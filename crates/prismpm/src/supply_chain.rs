@@ -982,15 +982,18 @@ fn selected_platform_descriptor(index: &Value, platform: &str) -> Option<Value> 
         .cloned()
 }
 
+/// A rating's value is the text after its last colon: a vendor's word, or the
+/// CVSS base score OSV-Scanner computes for `max_severity`. CVSS rates a score
+/// of 7.0 or above high or critical.
 fn rating_is_rejected(rating: &str) -> bool {
-    matches!(
-        rating
-            .rsplit_once(':')
-            .map_or(rating, |(_, value)| value)
-            .to_ascii_lowercase()
-            .as_str(),
-        "high" | "critical"
-    )
+    let value = rating
+        .rsplit_once(':')
+        .map_or(rating, |(_, value)| value)
+        .to_ascii_lowercase();
+    matches!(value.as_str(), "high" | "critical")
+        || value
+            .parse::<f64>()
+            .is_ok_and(|score| score.is_finite() && score >= 7.0)
 }
 
 fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
@@ -1139,10 +1142,9 @@ fn verify_image_scan(
     let findings = value["findings"]
         .as_array()
         .ok_or_else(|| PrismError::new("PP7801", "cached image scan findings are absent"))?;
-    let rejected = findings
-        .iter()
-        .filter(|finding| finding["rejected"] == true)
-        .count() as u64;
+    // The record's own flags decide nothing: only `result` is bound by a digest,
+    // so the findings are derived from it again under today's rules.
+    let (expected_findings, package_count, rejected) = finding_rows(&value["result"]);
     let index_manifest = value["index_manifest"]
         .as_str()
         .ok_or_else(|| PrismError::new("PP7801", "cached image index is absent"))?;
@@ -1186,7 +1188,9 @@ fn verify_image_scan(
         || value["platform"] != platform
         || value["database_set_digest"] != database_set_digest
         || value["result_digest"] != sha(&result_bytes)
+        || *findings != expected_findings
         || value["finding_count"].as_u64() != Some(findings.len() as u64)
+        || value["package_count"].as_u64() != Some(package_count)
         || value["rejected_count"].as_u64() != Some(rejected)
         || value["scanner_digest"]
             .as_str()
@@ -4591,9 +4595,10 @@ mod tests {
 
     use super::{
         bare_digest_hex, bundle_certificate_claims, finding_rows, provenance_statement,
-        redact_value, secret_marker, validate_advisory_coverage, validate_provenance_policy,
-        validate_sbom_closure, verification_arguments, AdvisoryPolicy, AdvisoryScanFact,
-        PromotionPolicy, ProvenanceInputs, VerifiedSignature,
+        rating_is_rejected, redact_value, secret_marker, sha, validate_advisory_coverage,
+        validate_provenance_policy, validate_sbom_closure, verification_arguments,
+        verify_image_scan, AdvisoryPolicy, AdvisoryScanFact, ImageInput, PromotionPolicy,
+        ProvenanceInputs, VerifiedSignature,
     };
     use crate::oci::Descriptor;
     use serde_json::{json, Value};
@@ -4835,5 +4840,126 @@ mod tests {
         assert_eq!(rejected_count, 1);
         assert!(findings.iter().any(|finding| finding["id"] == "GO-2"
             && finding["ratings"].as_array().is_some_and(Vec::is_empty)));
+    }
+
+    /// One package in the shape OSV-Scanner 2.4.0 writes: `max_severity` is the
+    /// `%.1f` of the highest CVSS score of the group, or empty when none is known.
+    fn grouped_result(max_severity: &str) -> Value {
+        json!({
+            "results":[{
+                "packages":[{
+                    "package":{"ecosystem":"Debian","name":"libc6","version":"1"},
+                    "vulnerabilities":[{"id":"CVE-1"}],
+                    "groups":[{"aliases":["CVE-1"],"ids":["CVE-1"],"max_severity":max_severity}]
+                }]
+            }]
+        })
+    }
+
+    #[test]
+    fn image_scan_rejects_numeric_scores_from_high_upward() {
+        for (max_severity, expected) in [
+            ("10.0", 1),
+            ("9.8", 1),
+            ("7.0", 1),
+            ("6.9", 0),
+            ("0.0", 0),
+            ("", 0),
+        ] {
+            let (findings, package_count, rejected) = finding_rows(&grouped_result(max_severity));
+            assert_eq!(rejected, expected, "max_severity {max_severity:?}");
+            assert_eq!((findings.len(), package_count), (1, 1));
+        }
+    }
+
+    #[test]
+    fn rating_values_are_vendor_words_or_finite_scores() {
+        for rejected in [
+            "vendor:HIGH",
+            "vendor:critical",
+            "scanner:7.0",
+            "scanner:9.8",
+            "9.8",
+        ] {
+            assert!(rating_is_rejected(rejected), "{rejected}");
+        }
+        for accepted in [
+            "vendor:medium",
+            "scanner:6.9",
+            "scanner:",
+            "scanner:NaN",
+            "scanner:inf",
+            "CVSS_V3:CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        ] {
+            assert!(!rating_is_rejected(accepted), "{accepted}");
+        }
+    }
+
+    fn cached_scan(result: Value) -> (Value, ImageInput) {
+        let descriptor = json!({
+            "digest":format!("sha256:{}", "a".repeat(64)),
+            "platform":{"architecture":"amd64","os":"linux"}
+        });
+        let index = json!({
+            "mediaType":crate::oci::OCI_INDEX,
+            "manifests":[descriptor.clone()]
+        })
+        .to_string();
+        let image = ImageInput {
+            reference: format!("registry.test/app@{}", sha(index.as_bytes())),
+            digest: sha(index.as_bytes()),
+            kind: "runtime".to_owned(),
+        };
+        let (findings, package_count, rejected_count) = finding_rows(&result);
+        let scan = json!({
+            "database_set_digest":"databases",
+            "finding_count":findings.len(),
+            "findings":findings,
+            "index_manifest":index,
+            "package_count":package_count,
+            "platform":"linux/amd64",
+            "platform_descriptor":descriptor,
+            "reference":image.reference,
+            "rejected_count":rejected_count,
+            "result_digest":sha(&crate::holo::canonical::encode_value(&result).unwrap()),
+            "result":result,
+            "scanner_digest":format!("sha256:{}", "b".repeat(64)),
+            "schema":"prismpm/image-advisory-scan/1",
+            "subject":image.digest,
+            "subject_kind":image.kind
+        });
+        (scan, image)
+    }
+
+    fn read_cached(scan: &Value, image: &ImageInput) -> Result<Value, crate::error::PrismError> {
+        verify_image_scan(
+            &serde_json::to_vec(scan).unwrap(),
+            image,
+            "linux/amd64",
+            "databases",
+        )
+    }
+
+    #[test]
+    fn cached_image_scan_is_judged_again_from_its_bound_result() {
+        let (scan, image) = cached_scan(grouped_result("9.8"));
+        assert_eq!(read_cached(&scan, &image).unwrap()["rejected_count"], 1);
+
+        // Edited to read clean, with counts that agree. A record written before
+        // numeric scores were rejected looks the same, so it must be scanned again.
+        let mut edited = scan.clone();
+        edited["findings"][0]["rejected"] = json!(false);
+        edited["rejected_count"] = json!(0);
+        assert_eq!(read_cached(&edited, &image).unwrap_err().code, "PP7801");
+
+        let mut emptied = scan.clone();
+        emptied["findings"] = json!([]);
+        emptied["finding_count"] = json!(0);
+        emptied["rejected_count"] = json!(0);
+        assert_eq!(read_cached(&emptied, &image).unwrap_err().code, "PP7801");
+
+        let mut recounted = scan;
+        recounted["package_count"] = json!(9);
+        assert_eq!(read_cached(&recounted, &image).unwrap_err().code, "PP7801");
     }
 }
