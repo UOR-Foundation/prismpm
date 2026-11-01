@@ -996,6 +996,43 @@ fn rating_is_rejected(rating: &str) -> bool {
             .is_ok_and(|score| score.is_finite() && score >= 7.0)
 }
 
+/// Every rating an OSV record states: its severities, as `type:score`, and its
+/// vendor's words.
+fn vulnerability_ratings(vulnerability: &Value) -> Vec<String> {
+    let mut ratings = vulnerability["severity"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|severity| {
+            Some(format!(
+                "{}:{}",
+                severity["type"].as_str()?,
+                severity["score"].as_str()?
+            ))
+        })
+        .collect::<Vec<_>>();
+    ratings.extend(
+        vulnerability["affected"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|affected| {
+                affected
+                    .pointer("/ecosystem_specific/urgency")
+                    .and_then(Value::as_str)
+                    .map(|urgency| format!("vendor:{urgency}"))
+            }),
+    );
+    if let Some(severity) = vulnerability
+        .pointer("/database_specific/severity")
+        .and_then(Value::as_str)
+        .filter(|severity| !severity.is_empty())
+    {
+        ratings.push(format!("vendor:{severity}"));
+    }
+    ratings
+}
+
 fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
     let mut findings = Vec::new();
     let mut package_count = 0_u64;
@@ -1023,37 +1060,7 @@ fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
                 .flatten()
                 .filter(|_| !grouped)
             {
-                let mut ratings = vulnerability["severity"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|severity| {
-                        Some(format!(
-                            "{}:{}",
-                            severity["type"].as_str()?,
-                            severity["score"].as_str()?
-                        ))
-                    })
-                    .collect::<Vec<_>>();
-                ratings.extend(
-                    vulnerability["affected"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|affected| {
-                            affected
-                                .pointer("/ecosystem_specific/urgency")
-                                .and_then(Value::as_str)
-                                .map(|urgency| format!("vendor:{urgency}"))
-                        }),
-                );
-                if let Some(severity) = vulnerability
-                    .pointer("/database_specific/severity")
-                    .and_then(Value::as_str)
-                    .filter(|severity| !severity.is_empty())
-                {
-                    ratings.push(format!("vendor:{severity}"));
-                }
+                let mut ratings = vulnerability_ratings(vulnerability);
                 ratings.sort();
                 ratings.dedup();
                 let rejected = ratings.iter().any(|rating| rating_is_rejected(rating));
@@ -1066,12 +1073,11 @@ fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
                     "version":version
                 }));
             }
-            // OSV-Scanner's container-image result schema groups aliases and
-            // exposes the computed maximum rating instead of embedding the
-            // complete vulnerability records used by source scans. Treating
-            // only `vulnerabilities` as findings would silently report every
-            // scanned image as clean. Retain every group, including unrated
-            // groups, and apply policy to the scanner's maximum rating.
+            // OSV-Scanner groups aliases and computes each group's maximum CVSS
+            // score. Treating only `vulnerabilities` as findings would silently
+            // report every scanned image as clean. Retain every group, including
+            // unrated groups, and apply policy to that score and to the vendor
+            // ratings of the group's own records, which a score can disagree with.
             for group in package["groups"].as_array().into_iter().flatten() {
                 let ids = group["ids"]
                     .as_array()
@@ -1092,6 +1098,18 @@ fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
                     .filter(|severity| !severity.is_empty())
                     .map(|severity| vec![format!("scanner:{severity}")])
                     .unwrap_or_default();
+                ratings.extend(
+                    package["vulnerabilities"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|vulnerability| {
+                            vulnerability["id"]
+                                .as_str()
+                                .is_some_and(|id| ids.iter().any(|group_id| group_id == id))
+                        })
+                        .flat_map(vulnerability_ratings),
+                );
                 ratings.sort();
                 ratings.dedup();
                 let rejected = ratings.iter().any(|rating| rating_is_rejected(rating));
@@ -4869,6 +4887,42 @@ mod tests {
             let (findings, package_count, rejected) = finding_rows(&grouped_result(max_severity));
             assert_eq!(rejected, expected, "max_severity {max_severity:?}");
             assert_eq!((findings.len(), package_count), (1, 1));
+        }
+    }
+
+    /// The shape of a real `osv-scanner` 2.4.0 scan of `ubuntu:18.04`: the score is
+    /// below high, and Ubuntu's own rating of the same record is not.
+    #[test]
+    fn image_scan_applies_vendor_ratings_of_the_records_in_a_group() {
+        let result = |word: &str, max_severity: &str| {
+            json!({"results":[{"packages":[{
+                "package":{"ecosystem":"Ubuntu:18.04","name":"glibc","version":"2.27"},
+                "vulnerabilities":[
+                    {"id":"UBUNTU-CVE-1","severity":[
+                        {"type":"CVSS_V3","score":"CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:N"},
+                        {"type":"Ubuntu","score":word}
+                    ]},
+                    {"id":"UBUNTU-CVE-2","severity":[{"type":"Ubuntu","score":"critical"}]}
+                ],
+                "groups":[
+                    {"aliases":["CVE-1","UBUNTU-CVE-1"],"ids":["UBUNTU-CVE-1"],"max_severity":max_severity}
+                ]
+            }]}]})
+        };
+        for (word, max_severity, expected) in [
+            ("high", "3.3", 1),
+            ("high", "", 1),
+            ("medium", "3.3", 0),
+            ("medium", "", 0),
+            ("medium", "7.5", 1),
+        ] {
+            let (findings, _, rejected) = finding_rows(&result(word, max_severity));
+            assert_eq!(rejected, expected, "{word} {max_severity:?}");
+            assert_eq!(
+                findings.len(),
+                1,
+                "another group's record is not this group's"
+            );
         }
     }
 
