@@ -8,7 +8,6 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 
 ## [0.10.4](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.10.3...prism-code-v0.10.4) (2026-11-21)
 
-
 ### Features Added
 
 * **holo:** ADR-018 and the v6 container, sealed and addressed by BLAKE3 ([9d18bf8](https://github.com/UOR-Foundation/prismpm/commit/9d18bf8242ba2955ba0bb4fad0e7eb64d4100c8c))
@@ -31,12 +30,14 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 * **prism-code:** the workbench opens a model by its BLAKE3 label from a kappa-registry ([35cbd60](https://github.com/UOR-Foundation/prismpm/commit/35cbd6093bfef68607be0073925e826d03ffde79))
 * **prism-code:** the workbench opens a model by its BLAKE3 label from a kappa-registry ([f5e83ad](https://github.com/UOR-Foundation/prismpm/commit/f5e83ad625ce832830bcfa1fd5689c1838b1d770))
 
+### Breaking Changes
+
+None.
 
 ### Bugs Fixed
 
 * **prism-code:** the workbench's terminal panel no longer calls the Prism command line pwsh ([967a95e](https://github.com/UOR-Foundation/prismpm/commit/967a95ea28e9d954d352ac412ccf0f66fa9e109f))
 * **prism-code:** the workbench's terminal panel no longer calls the Prism command line pwsh ([3d01ce1](https://github.com/UOR-Foundation/prismpm/commit/3d01ce17681e9562589171394cd972fb1123b93f))
-
 
 ### Other Changes
 
