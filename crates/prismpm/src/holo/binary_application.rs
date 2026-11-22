@@ -10,7 +10,6 @@
 
 use crate::error::PrismError;
 use crate::holo::application::Definitions;
-use crate::session_guest::{SessionGuestSpec, RESPONSE_COUNT_LIMIT};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -37,6 +36,8 @@ pub const MAXIMUM_INPUT_BYTES: u32 = 1024 * 1024 * 1024;
 pub const MAXIMUM_ACCEPTANCE_INPUT: usize = 1024 * 1024;
 /// The bytes of every acceptance vector, step and input together.
 pub const MAXIMUM_CORPUS_BYTES: usize = 16 * 1024 * 1024;
+/// The most responses one step of a session-world guest may return.
+pub const RESPONSE_COUNT_LIMIT: u32 = 65_535;
 const PAGE: u64 = 65_536;
 
 /// The session bounds of a session-world or checkpoint-world guest.
@@ -146,28 +147,6 @@ impl BinaryApplication {
         4 + u64::from(self.input_count_maximum) * (32 + 4)
             + u64::from(self.input_total_maximum)
             + u64::from(self.request_maximum)
-    }
-
-    /// The session guest spec its build generates, for @2 and @3.
-    pub fn session_spec(
-        &self,
-        crate_name: &str,
-        entry: &str,
-        input_ir_sha256: &str,
-    ) -> Option<SessionGuestSpec> {
-        let session = self.session.as_ref()?;
-        Some(SessionGuestSpec {
-            crate_name: crate_name.to_owned(),
-            entry: entry.to_owned(),
-            request_maximum: u32::try_from(self.resolved_frame_maximum()).ok()?,
-            state_maximum: session.state_maximum,
-            response_maximum: self.response_maximum,
-            response_count_maximum: session.response_count_maximum,
-            maximum_pages: self.core_memory_pages,
-            stack_bytes: self.core_stack_bytes,
-            input_ir_sha256: input_ir_sha256.to_owned(),
-            checkpoint: self.core_contract == CHECKPOINT,
-        })
     }
 }
 

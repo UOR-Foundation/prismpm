@@ -22,8 +22,34 @@ pub const SESSION_CONTRACT: &str = "hologram:guest/core-wasm@2";
 pub const CHECKPOINT_CONTRACT: &str = "hologram:guest/core-wasm@3";
 /// The schema of the package's `generation-manifest.json`.
 pub const TARGET_SCHEMA: &str = "prismpm/core-wasm-session-target/1";
-/// The most responses one step may return.
-pub const RESPONSE_COUNT_LIMIT: u32 = 65_535;
+/// The most responses one step may return; the binary application profile owns the bound.
+pub use crate::holo::binary_application::RESPONSE_COUNT_LIMIT;
+
+// The spec is built here, not in `holo`, so the format module never reaches the
+// generator: `session_guest` reads `holo`, and `holo` reads nothing of this module.
+impl crate::holo::binary_application::BinaryApplication {
+    /// The session guest spec its build generates, for @2 and @3.
+    pub fn session_spec(
+        &self,
+        crate_name: &str,
+        entry: &str,
+        input_ir_sha256: &str,
+    ) -> Option<SessionGuestSpec> {
+        let session = self.session.as_ref()?;
+        Some(SessionGuestSpec {
+            crate_name: crate_name.to_owned(),
+            entry: entry.to_owned(),
+            request_maximum: u32::try_from(self.resolved_frame_maximum()).ok()?,
+            state_maximum: session.state_maximum,
+            response_maximum: self.response_maximum,
+            response_count_maximum: session.response_count_maximum,
+            maximum_pages: self.core_memory_pages,
+            stack_bytes: self.core_stack_bytes,
+            input_ir_sha256: input_ir_sha256.to_owned(),
+            checkpoint: self.core_contract == crate::holo::binary_application::CHECKPOINT,
+        })
+    }
+}
 
 const RUNTIME_TEMPLATE: &str = include_str!("session_guest/runtime.rs.in");
 const CHECKPOINT_TEMPLATE: &str = include_str!("session_guest/checkpoint.rs.in");
@@ -144,6 +170,60 @@ fn valid_crate(value: &str) -> bool {
 
 fn refused(message: impl Into<String>) -> PrismError {
     PrismError::new("PP5101", message)
+}
+
+/// Check a compiled session guest against its world and its declared memory:
+/// a valid module with no imports and no start function, exactly the exports
+/// of `contract` (@2 or @3), and one 32-bit memory whose maximum is exactly
+/// `maximum_pages`. The generation manifest is not evidence of any of these.
+pub fn validate_session_guest(
+    wasm: &[u8],
+    contract: &str,
+    maximum_pages: u32,
+) -> Result<(), PrismError> {
+    let wrong = |why: &str| {
+        PrismError::new(
+            "PP5103",
+            format!("the session guest disagrees with {contract}: {why}"),
+        )
+    };
+    if contract != SESSION_CONTRACT && contract != CHECKPOINT_CONTRACT {
+        return Err(wrong("not a session world"));
+    }
+    wasmparser::Validator::new()
+        .validate_all(wasm)
+        .map_err(|_| wrong("not a valid module"))?;
+    let mut memories = 0;
+    for payload in wasmparser::Parser::new(0).parse_all(wasm) {
+        match payload.map_err(|_| wrong("not a valid module"))? {
+            wasmparser::Payload::ImportSection(section) if section.count() != 0 => {
+                return Err(wrong("it imports"));
+            }
+            wasmparser::Payload::StartSection { .. } => {
+                return Err(wrong("it has a start function"))
+            }
+            wasmparser::Payload::MemorySection(section) => {
+                for memory in section {
+                    let memory = memory.map_err(|_| wrong("not a valid module"))?;
+                    memories += 1;
+                    if memory.memory64
+                        || memory.shared
+                        || memory.maximum != Some(u64::from(maximum_pages))
+                    {
+                        return Err(wrong("its memory is not the declared maximum"));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if memories != 1 {
+        return Err(wrong("it has no single memory"));
+    }
+    if !crate::inspect::guest_conforms(contract, wasm) {
+        return Err(wrong("its exports are not exactly the world's"));
+    }
+    Ok(())
 }
 
 fn sha256(bytes: &[u8]) -> String {
