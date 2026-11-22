@@ -8,7 +8,6 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 
 ## [0.10.5](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.10.4...prism-code-v0.10.5) (2026-11-22)
 
-
 ### Features Added
 
 * **holo:** a holo v6 is read, verified, signed, pushed and pulled (ADR-018) ([ce0b6fd](https://github.com/UOR-Foundation/prismpm/commit/ce0b6fdf4d039fd3d8e60a020cc3a222ad7d22b8))
@@ -18,6 +17,9 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 * **prism-code:** the workbench proves a model's own theorems in the tab ([b732b39](https://github.com/UOR-Foundation/prismpm/commit/b732b39ffbfd33d735399a48a3e26c4bb730a7e3))
 * **prism-code:** the workbench proves a model's own theorems in the tab ([a183095](https://github.com/UOR-Foundation/prismpm/commit/a183095e897d277488f2862f45d616ceadc36797))
 
+### Breaking Changes
+
+None.
 
 ### Other Changes
 
