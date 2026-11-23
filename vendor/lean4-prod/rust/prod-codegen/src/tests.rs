@@ -648,7 +648,7 @@ fn test_generate_list_param_is_a_slice_and_return_is_a_buffer() {
     let out = generate(ir);
     assert_eq!(
         out,
-        "pub fn digitSum(xs: &[u64]) -> Result<u64, crate::ComputeError> {\n    Ok(match &(xs)[..] {\n        [] => 0,\n        [h, t @ ..] => { let h = h.clone(); core::convert::identity::<u64>(h).checked_add(digitSum(&(t))?).ok_or(crate::ComputeError::AddOverflow)? },\n    })\n}\n\npub fn digits(n: u64, output: &mut [u64]) -> Result<usize, crate::ComputeError> {\n    if (n < 8) { match (output).split_first_mut() { None => Err(crate::ComputeError::OutputTooSmall), Some((__head0, __rest0)) => { *__head0 = n; let __len0 = Ok::<usize, crate::ComputeError>(0)?; Ok(__len0 + 1) } } } else { match (output).split_first_mut() { None => Err(crate::ComputeError::OutputTooSmall), Some((__head0, __rest0)) => { *__head0 = match (core::convert::identity::<u64>(n), core::convert::identity::<u64>(8)) { (__left, 0) => __left, (__left, __right) => __left % __right }; let __len0 = digits(match (core::convert::identity::<u64>(n), core::convert::identity::<u64>(8)) { (__left, 0) => 0, (__left, __right) => __left / __right }, __rest0)?; Ok(__len0 + 1) } } }\n}\n\n"
+        "pub fn digitSum(xs: &[u64]) -> Result<u64, crate::ComputeError> {\n    Ok(match &(xs)[..] {\n        [] => 0,\n        [h, t @ ..] => { let h = h.clone(); core::convert::identity::<u64>(h).checked_add(digitSum(&(t))?).ok_or(crate::ComputeError::AddOverflow)? },\n    })\n}\n\npub fn digits(mut n: u64, output: &mut [u64]) -> Result<usize, crate::ComputeError> {\n    let mut __prod_written = 0usize; loop { let __prod_length = { if (n < 8) { match (&mut output[__prod_written..]).split_first_mut() { None => Err(crate::ComputeError::OutputTooSmall), Some((__head0, __rest0)) => { *__head0 = n; let __len0 = Ok::<usize, crate::ComputeError>(0)?; Ok(__len0 + 1) } } } else { match (&mut output[__prod_written..]).split_first_mut() { None => Err::<usize, crate::ComputeError>(crate::ComputeError::OutputTooSmall), Some((__head0, _)) => { *__head0 = match (core::convert::identity::<u64>(n), core::convert::identity::<u64>(8)) { (__left, 0) => __left, (__left, __right) => __left % __right }; { (n,) = (match (core::convert::identity::<u64>(n), core::convert::identity::<u64>(8)) { (__left, 0) => 0, (__left, __right) => __left / __right },); __prod_written += 1; continue; } } } } }?; return Ok(__prod_written + __prod_length); }\n}\n\n"
     );
 }
 
@@ -679,7 +679,7 @@ fn test_generate_list_builder_resolves_anf_let_bindings() {
     let out = generate(ir);
     assert_eq!(
         out,
-        "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Instance {\n    pub q: u64,\n    pub T: u64,\n    pub O: u64,\n}\n\npub fn digits(fuel: u64, n: u64, i: crate::Instance, output: &mut [u64]) -> Result<usize, crate::ComputeError> {\n    match fuel {\n        0 => Ok::<usize, crate::ComputeError>(0),\n        _ => { let n_25 = (fuel).saturating_sub(1); { let _x_47 = (i).O; if (n < _x_47) { match (output).split_first_mut() { None => Err(crate::ComputeError::OutputTooSmall), Some((__head0, __rest0)) => { *__head0 = n; let __len0 = Ok::<usize, crate::ComputeError>(0)?; Ok(__len0 + 1) } } } else { { let _x_50 = match (core::convert::identity::<u64>(n), core::convert::identity::<u64>(_x_47)) { (__left, 0) => __left, (__left, __right) => __left % __right }; { let _x_51 = match (core::convert::identity::<u64>(n), core::convert::identity::<u64>(_x_47)) { (__left, 0) => 0, (__left, __right) => __left / __right }; match (output).split_first_mut() { None => Err(crate::ComputeError::OutputTooSmall), Some((__head0, __rest0)) => { *__head0 = _x_50; let __len0 = digits(n_25, _x_51, i, __rest0)?; Ok(__len0 + 1) } } } } } } },\n    }\n}\n\n"
+        "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Instance {\n    pub q: u64,\n    pub T: u64,\n    pub O: u64,\n}\n\npub fn digits(mut fuel: u64, mut n: u64, i: crate::Instance, output: &mut [u64]) -> Result<usize, crate::ComputeError> {\n    let mut __prod_written = 0usize; loop { let __prod_length = { match fuel {\n        0 => Ok::<usize, crate::ComputeError>(0),\n        _ => { let n_25 = (fuel).saturating_sub(1); { let _x_47 = (i).O; if (n < _x_47) { match (&mut output[__prod_written..]).split_first_mut() { None => Err(crate::ComputeError::OutputTooSmall), Some((__head0, __rest0)) => { *__head0 = n; let __len0 = Ok::<usize, crate::ComputeError>(0)?; Ok(__len0 + 1) } } } else { { let _x_50 = match (core::convert::identity::<u64>(n), core::convert::identity::<u64>(_x_47)) { (__left, 0) => __left, (__left, __right) => __left % __right }; { let _x_51 = match (core::convert::identity::<u64>(n), core::convert::identity::<u64>(_x_47)) { (__left, 0) => 0, (__left, __right) => __left / __right }; match (&mut output[__prod_written..]).split_first_mut() { None => Err::<usize, crate::ComputeError>(crate::ComputeError::OutputTooSmall), Some((__head0, _)) => { *__head0 = _x_50; { (fuel, n,) = (n_25, _x_51,); __prod_written += 1; continue; } } } } } } } },\n    } }?; return Ok(__prod_written + __prod_length); }\n}\n\n"
     );
 }
 
@@ -727,33 +727,11 @@ fn test_fallibility_is_precise_not_uniform() {
     assert!(out.contains("(fuel, x,) = (k, core::convert::identity::<u64>(x).checked_add(1).ok_or(crate::ComputeError::AddOverflow)?,); continue;"));
 }
 
-#[test]
-fn test_intermediate_list_value_is_a_codegen_error() {
-    // A list that flows anywhere other than the output buffer would need an
-    // owned representation; fail honestly instead of allocating one.
-    let ir = r#"
-(module M
-  (def digitSum ((xs (List Nat))) Nat
-    (cases xs
-      (alt "List.nil" () 0)
-      (alt "List.cons" (h t) h)))
-  (def digits ((n Nat)) (List Nat) (ctor "List.nil"))
-  (def total ((n Nat)) Nat (call digitSum (call digits n)))
-)
-"#;
-    assert_eq!(
-        generate_err(ir),
-        Error::UnsupportedList(
-            "`digits` returns a list; its result cannot be used as an intermediate value"
-                .to_string()
-        )
-    );
-}
-
 /// UOR-Foundation/PrismPM#602: builder mode keeps a `let`-bound list only in
-/// its symbolic environment, so no Rust local exists for it. Any operand that
-/// reads such a binding in value position must be refused, never rendered as
-/// a reference to an undeclared local.
+/// its symbolic environment, so no Rust local exists for it. An operand that
+/// reads such a binding in value position must never be rendered as a
+/// reference to an undeclared local: a builder result becomes a materialized
+/// local, and any other list is refused.
 const PROBE_602: &str = r#"
 (module Probe
   (def build ((n Nat)) (List Nat)
@@ -774,70 +752,256 @@ fn probe_602(definitions: &str) -> String {
     alloc::format!("{PROBE_602}{definitions})")
 }
 
+/// List intermediates over `PROBE_602`: `sum` adds a list, `bad` fails with
+/// `AddOverflow`, `flags` builds Bools. Each consumer uses a builder's list
+/// somewhere other than its own builder result, so the list is materialized.
+const INTERMEDIATES: &str = r#"
+  (def digits ((n Nat)) (List Nat)
+    (if (lt n 8)
+        (ctor "List.cons" n (ctor "List.nil"))
+        (ctor "List.cons" (mod n 8) (call digits (div n 8)))))
+  (def sum ((xs (List Nat))) Nat
+    (cases xs
+      (alt "List.nil" () 0)
+      (alt "List.cons" (h t) (add h (call sum t)))))
+  (def flags ((n Nat)) (List Bool)
+    (cases n
+      (alt "Nat.zero" () (ctor "List.nil"))
+      (alt "Nat.succ" (k) (ctor "List.cons" (eq (mod k 2) 0) (call flags k)))))
+  (def countTrue ((xs (List Bool))) Nat
+    (cases xs
+      (alt "List.nil" () 0)
+      (alt "List.cons" (h t) (if h (add 1 (call countTrue t)) (call countTrue t)))))
+  (def bad ((n Nat)) (List Nat) (ctor "List.cons" (add n 1) (ctor "List.nil")))
+  (def sumDigits ((n Nat)) Nat (call sum (call digits n)))
+  (def sumBuild ((n Nat)) Nat (let x (call build n) (call sum x)))
+  (def chain ((n Nat)) Nat
+    (let x (call build n) (let y (call appN x x) (let z (call appN y x) (call sum z)))))
+  (def firstOr ((n Nat)) Nat
+    (cases (call build n) (alt "List.nil" () 99) (alt "List.cons" (h t) h)))
+  (def countFlags ((n Nat)) Nat (call countTrue (call flags n)))
+  (def useBad ((n Nat)) Nat (call sum (call bad n)))
+  (def owned ((n Nat)) (Tuple (List Nat) Nat)
+    (let x (call build n) (ctor "Prod.mk" x (call sum x))))
+  (def ownedDirect ((n Nat)) (Tuple (List Nat) Nat)
+    (ctor "Prod.mk" (call build n) 0))
+  (def twice ((n Nat)) (List Nat)
+    (let _x_1 (call build n) (let _x_2 (call appN _x_1 _x_1) _x_2)))
+  (def aliased ((n Nat)) (List Nat)
+    (let x (call build n) (let y x (call appN y x))))
+  (def condition ((n Nat)) (List Nat)
+    (let _x_1 (call build n) (if (eq (call total _x_1) 0) (ctor "List.nil") _x_1)))
+  (def consHead ((n Nat)) (List Nat)
+    (let _x_1 (call build n) (ctor "List.cons" (call total _x_1) (ctor "List.nil"))))
+  (def scalarLet ((n Nat)) (List Nat)
+    (let _x_1 (call build n) (let s (call total _x_1) (ctor "List.cons" s (ctor "List.nil")))))
+  (def scrutinee ((n Nat)) (List Nat)
+    (let _x_1 (call build n)
+      (cases _x_1 (alt "List.nil" () (ctor "List.nil"))
+        (alt "List.cons" (h t) (ctor "List.cons" (add h 1) (ctor "List.nil"))))))
+  (def nestedArgument ((n Nat)) (List Nat) (call appN (call build n) (call digits n)))
+  (def iterate ((fuel Nat) (acc Nat)) Nat
+    (cases fuel
+      (alt "Nat.zero" () acc)
+      (alt "Nat.succ" (k)
+        (let s (call sum (call build 3)) (call iterate k (add acc s))))))
+"#;
+
+const INTERMEDIATES_MAIN: &str = r#"
+fn built(f: impl Fn(&mut [u64]) -> Result<usize, ComputeError>) -> Vec<u64> {
+    let mut output = vec![0u64; 4096];
+    let length = f(&mut output).unwrap();
+    output.truncate(length);
+    output
+}
+fn main() {
+    // 541 is 1035 in base 8.
+    assert_eq!(sumDigits(541), Ok(9));
+    assert_eq!(sumDigits(0), Ok(0));
+    // Lists shorter and longer than any small initial capacity.
+    for n in [0u64, 1, 2, 15, 16, 17, 100, 1000] {
+        let list: Vec<u64> = (0..n).rev().collect();
+        let total: u64 = list.iter().sum();
+        let head = list.first().copied().unwrap_or(0);
+        assert_eq!(sumBuild(n), Ok(total), "{n}");
+        assert_eq!(chain(n), Ok(3 * total), "{n}");
+        assert_eq!(firstOr(n), Ok(if n == 0 { 99 } else { n - 1 }), "{n}");
+        assert_eq!(countFlags(n), Ok((n + 1) / 2), "{n}");
+        assert_eq!(owned(n), Ok((list.clone(), total)), "{n}");
+        assert_eq!(ownedDirect(n), Ok((list.clone(), 0)), "{n}");
+        let doubled: Vec<u64> = list.iter().chain(list.iter()).copied().collect();
+        assert_eq!(built(|out| twice(n, out)), doubled, "{n}");
+        assert_eq!(built(|out| aliased(n, out)), doubled, "{n}");
+        assert_eq!(built(|out| condition(n, out)), if head == 0 { vec![] } else { list.clone() }, "{n}");
+        assert_eq!(built(|out| consHead(n, out)), vec![head], "{n}");
+        assert_eq!(built(|out| scalarLet(n, out)), vec![head], "{n}");
+        assert_eq!(built(|out| scrutinee(n, out)), list.first().map(|h| vec![h + 1]).unwrap_or_default(), "{n}");
+        let mut digits_of = Vec::new();
+        let mut rest = n;
+        loop { digits_of.push(rest % 8); if rest < 8 { break; } rest /= 8; }
+        let appended: Vec<u64> = list.iter().chain(digits_of.iter()).copied().collect();
+        assert_eq!(built(|out| nestedArgument(n, out)), appended, "{n}");
+    }
+    // A materializing self-tail definition is a loop: 5,000 and 100,000
+    // iterations need no stack beyond one frame.
+    assert_eq!(iterate(5000, 0), Ok(15000));
+    assert_eq!(iterate(100000, 0), Ok(300000));
+    // Errors other than OutputTooSmall pass through the materialization.
+    assert_eq!(useBad(1), Ok(2));
+    assert_eq!(useBad(u64::MAX), Err(ComputeError::AddOverflow));
+    // The caller's own buffer still reports exhaustion.
+    let mut short = [0u64; 5];
+    assert_eq!(twice(3, &mut short), Err(ComputeError::OutputTooSmall));
+    println!("materialized list intermediates passed");
+}
+"#;
+
+/// Compile `generated` with `main` and run it; also compile it alone as a
+/// `no_std + alloc` library, the generated-package profile.
+fn compile_and_run(label: &str, generated: &str, main: &str) -> String {
+    let directory =
+        std::env::temp_dir().join(std::format!("prod-codegen-{label}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let prelude = "#![allow(dead_code, non_snake_case, unused_parens, unused_variables)]\nextern crate alloc;\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ComputeError { AddOverflow, MulOverflow, ShiftExponentTooLarge, ShiftOverflow, PowExponentTooLarge, PowOverflow, OutputTooSmall }\n";
+    let check = |command: &mut std::process::Command| {
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{command:?}\n{}\n{}",
+            std::string::String::from_utf8_lossy(&output.stdout),
+            std::string::String::from_utf8_lossy(&output.stderr)
+        );
+        std::string::String::from_utf8(output.stdout).unwrap()
+    };
+    let library = directory.join("lib.rs");
+    std::fs::write(&library, std::format!("#![no_std]\n{prelude}{generated}")).unwrap();
+    check(
+        std::process::Command::new("rustc")
+            .args([
+                "--edition",
+                "2021",
+                "--crate-type",
+                "rlib",
+                "--crate-name",
+                "probe",
+            ])
+            .arg(&library)
+            .arg("--out-dir")
+            .arg(&directory),
+    );
+    let source = directory.join("main.rs");
+    let executable = directory.join("probe");
+    std::fs::write(&source, std::format!("{prelude}{generated}{main}")).unwrap();
+    check(
+        std::process::Command::new("rustc")
+            .args(["--edition", "2021", "-C", "overflow-checks=yes"])
+            .arg(&source)
+            .arg("-o")
+            .arg(&executable),
+    );
+    let stdout = check(&mut std::process::Command::new(&executable));
+    std::fs::remove_dir_all(directory).unwrap();
+    stdout
+}
+
 #[test]
-fn test_let_bound_list_passed_to_builder_call_is_refused() {
+fn test_list_intermediates_are_materialized_and_execute() {
+    let out = generate(&probe_602(INTERMEDIATES));
+    // One call of the builder's Vec-writing twin, into an empty Vec.
+    assert!(
+        out.contains("let mut __prod_list: alloc::vec::Vec<u64> = alloc::vec::Vec::new(); __prod_push_5_build(n, &mut __prod_list)?; __prod_list"),
+        "{out}"
+    );
+    assert!(
+        out.contains("fn __prod_push_5_flags(mut n: u64, output: &mut alloc::vec::Vec<bool>)"),
+        "{out}"
+    );
+    assert!(!out.contains("checked_mul(2)"), "{out}");
+    // Every materializing consumer is fallible.
+    for consumer in [
+        "sumDigits",
+        "sumBuild",
+        "chain",
+        "firstOr",
+        "countFlags",
+        "useBad",
+    ] {
+        assert!(
+            out.contains(&std::format!(
+                "pub fn {consumer}(n: u64) -> Result<u64, crate::ComputeError>"
+            )),
+            "{consumer}\n{out}"
+        );
+    }
+    // Materializing definitions keep their self-tail loops.
+    assert!(
+        out.contains(
+            "pub fn iterate(mut fuel: u64, mut acc: u64) -> Result<u64, crate::ComputeError>"
+        ),
+        "{out}"
+    );
+    // A builder-mode let that an operand reads is a real local.
+    assert!(
+        out.contains("{ let _x_1 = &({ let mut __prod_list"),
+        "{out}"
+    );
+    assert_eq!(
+        compile_and_run("list-intermediates", &out, INTERMEDIATES_MAIN),
+        "materialized list intermediates passed\n"
+    );
+}
+
+#[test]
+fn test_list_intermediate_without_a_zero_value_is_refused() {
+    let types = r#"(type "Probe.Tag" (ctor "Probe.Tag.a") (ctor "Probe.Tag.b"))"#;
+    for (element, name) in [
+        ("String", "String"),
+        ("(named \"Probe.Tag\")", "Named(\"Probe.Tag\")"),
+        ("(Option Nat)", "Option(Nat)"),
+        ("(List Nat)", "List(Nat)"),
+    ] {
+        for consumer in [
+            "(def consumer ((n Nat)) Nat (call count (call items n)))",
+            "(def consumer ((n Nat)) (List Nat) (let x (call items n) (call keep x)))",
+        ] {
+            let ir = std::format!(
+                r#"(module Probe {types}
+                   (def items ((n Nat)) (List {element}) (ctor "List.nil"))
+                   (def count ((xs (List {element}))) Nat 0)
+                   (def keep ((xs (List {element}))) (List Nat) (ctor "List.nil"))
+                   {consumer})"#
+            );
+            assert_eq!(
+                generate_err(&ir),
+                Error::UnsupportedList(std::format!(
+                    "`consumer` uses the list returned by `items` as an intermediate value; \
+                     materializing it needs a zero value of its element type {name}, \
+                     and no zero value is known for that type"
+                )),
+                "{element} {consumer}"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_let_bound_constructed_list_read_as_an_operand_is_still_refused() {
+    // Only builder results are materialized; a list built from cons cells
+    // in this definition keeps the #602 refusal.
     let ir = probe_602(
-        r#"(def twice ((n Nat)) (List Nat)
-             (let _x_1 (call build n) (let _x_2 (call appN _x_1 _x_1) _x_2)))"#,
+        r#"(def f ((n Nat)) (List Nat)
+             (let _x_0 (ctor "List.nil")
+               (let _x_1 (ctor "List.cons" n _x_0) (call appN _x_1 _x_1))))"#,
     );
     assert_eq!(
         generate_err(&ir),
         Error::UnsupportedList(
-            "`twice` reads `_x_1`, the list returned by `build`, as an operand; \
+            "`f` reads `_x_1`, a list constructed in this definition, as an operand; \
              a let-bound list has no storage outside the output buffer"
                 .to_string()
         )
     );
-}
-
-#[test]
-fn test_let_bound_list_scalar_consumer_is_still_refused() {
-    let ir = probe_602(
-        r#"(def sumBuild ((n Nat)) Nat
-             (let _x_1 (call build n) (call total _x_1)))"#,
-    );
-    assert_eq!(
-        generate_err(&ir),
-        Error::UnsupportedList(
-            "`build` returns a list; its result cannot be used as an intermediate value"
-                .to_string()
-        )
-    );
-}
-
-#[test]
-fn test_let_bound_list_in_every_builder_value_position_is_refused() {
-    for (position, body) in [
-        (
-            "condition",
-            r#"(if (eq (call total _x_1) 0) (ctor "List.nil") _x_1)"#,
-        ),
-        (
-            "cons head",
-            r#"(ctor "List.cons" (call total _x_1) (ctor "List.nil"))"#,
-        ),
-        (
-            "scalar let",
-            r#"(let s (call total _x_1) (ctor "List.cons" s (ctor "List.nil")))"#,
-        ),
-        (
-            "scrutinee",
-            r#"(cases _x_1 (alt "List.nil" () (ctor "List.nil")) (alt "List.cons" (h t) t))"#,
-        ),
-    ] {
-        let ir = probe_602(&alloc::format!(
-            r#"(def f ((n Nat)) (List Nat) (let _x_1 (call build n) {body}))"#
-        ));
-        assert_eq!(
-            generate_err(&ir),
-            Error::UnsupportedList(
-                "`f` reads `_x_1`, the list returned by `build`, as an operand; \
-                 a let-bound list has no storage outside the output buffer"
-                    .to_string()
-            ),
-            "{position}"
-        );
-    }
 }
 
 #[test]

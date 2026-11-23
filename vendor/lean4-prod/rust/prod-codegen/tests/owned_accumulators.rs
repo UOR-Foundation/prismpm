@@ -141,7 +141,14 @@ fn raw_scope_reads_aliases_and_non_tail_shapes_keep_the_existing_borrowed_path()
         let (remaining, module) = parse_module(&ir).unwrap();
         assert!(remaining.is_empty());
         let generated = generate_module(&module).unwrap();
-        assert!(generated.contains("pub fn f(items: &[crate::Row], fuel: u64)"));
+        // Walking the borrowed list's own tail is a loop over the borrowed
+        // slice (no owned worker); every other body keeps plain recursion.
+        let signature = if body.contains("(call f tail ") {
+            "pub fn f(mut items: &[crate::Row], mut fuel: u64)"
+        } else {
+            "pub fn f(items: &[crate::Row], fuel: u64)"
+        };
+        assert!(generated.contains(signature), "{body}\n{generated}");
         assert!(
             !generated.contains("fn __prod_owned_1_f("),
             "{body}\n{generated}"
