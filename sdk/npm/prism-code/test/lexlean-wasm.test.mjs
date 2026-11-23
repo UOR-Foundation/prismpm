@@ -36,7 +36,7 @@ test('the front end is LexLean as WebAssembly, always: PRISM_CODE_TIER=hosted is
   assert.equal(proverWhere({ env: hosted }), 'kernel');
 });
 
-test('planted defect: a module whose bytes are not the pinned ones is refused, kept or named', async () => {
+test('planted defect: a module whose bytes are not the pinned ones is refused, kept or named, and none is ever fetched', async () => {
   const dir = scratch();
   const good = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
   const pin = { kappa: kappa(good), bytes: good.length, url: null };
@@ -46,26 +46,23 @@ test('planted defect: a module whose bytes are not the pinned ones is refused, k
   writeFileSync(file, new Uint8Array([...good, 0]));
   assert.throws(() => lexleanWasmFile({ env: { PRISM_LEXLEAN_WASM: file }, pin }), { code: 'lexlean.wasm-mismatch' });
   assert.equal(hasLexleanWasm({ env: { PRISM_LEXLEAN_WASM: file }, pin }), false);
-  // Nothing on this machine, and nowhere pinned to fetch it from: refused by name, and nothing is asked of the network.
+  // Nothing on this machine: refused by name, and the network is never asked, even when the pin names a URL.
   let asked = 0;
-  await assert.rejects(ensureLexleanWasm({ env: { PRISM_HOME: dir }, pin, fetch: async () => (asked++, new Response('')) }), { code: 'lexlean.wasm-unavailable' });
+  const spy = async () => (asked++, new Response(''));
+  const served = { ...pin, url: 'https://github.com/UOR-Foundation/lexlean/releases/download/x/lexlean.wasm.gz' };
+  assert.throws(() => ensureLexleanWasm({ env: { PRISM_HOME: dir }, pin: served, fetch: spy }), { code: 'lexlean.wasm-unavailable' });
   assert.equal(asked, 0);
-  // A fetched module is kept only when it has the pinned address.
+  // Kept in the pinned store by its BLAKE3 label, gzipped, it is admitted.
   const { gzipSync } = await import('node:zlib');
-  const served = { ...pin, url: 'https://raw.githubusercontent.com/someone/somewhere/0123456789abcdef0123456789abcdef01234567/lexlean.wasm.gz' };
-  await assert.rejects(ensureLexleanWasm({ env: { PRISM_HOME: dir }, pin: served, fetch: async () => new Response(gzipSync(new Uint8Array([1, 2, 3]))) }), { code: 'lexlean.wasm-mismatch' });
-  // Kept once per machine in the pinned store, by its BLAKE3 label.
-  const kept = join(dir, 'kappa', 'pinned', pin.kappa.slice(7, 9), pin.kappa.slice(9));
-  assert.equal(existsSync(kept), false);
-  assert.equal(await ensureLexleanWasm({ env: { PRISM_HOME: dir }, pin: served, fetch: async () => new Response(gzipSync(good)) }), kept);
-  // Kept as served, gzipped (4 MB in place of 19 for the real module), under the label of the decoded module.
   const gz = gzipSync(good);
   const zipped = { ...served, encoding: 'gzip', encodedBytes: gz.length };
   const zhome = scratch();
-  const keptGz = await ensureLexleanWasm({ env: { PRISM_HOME: zhome }, pin: zipped, fetch: async () => new Response(gz) });
-  assert.equal(keptGz, join(zhome, 'kappa', 'pinned', pin.kappa.slice(7, 9), pin.kappa.slice(9)));
-  assert.deepEqual(new Uint8Array(readFileSync(keptGz)), new Uint8Array(gz));
+  const keptGz = join(zhome, 'kappa', 'pinned', pin.kappa.slice(7, 9), pin.kappa.slice(9));
+  mkdirSync(join(zhome, 'kappa', 'pinned', pin.kappa.slice(7, 9)), { recursive: true });
+  writeFileSync(keptGz, gz);
+  assert.equal(ensureLexleanWasm({ env: { PRISM_HOME: zhome }, pin: zipped, fetch: spy }), keptGz);
   assert.equal(lexleanWasmFile({ env: { PRISM_HOME: zhome }, pin: zipped }), keptGz);
+  assert.equal(asked, 0);
   // Planted defects: kept bytes that do not decode, or decode to other bytes, are a miss.
   writeFileSync(keptGz, gz.subarray(0, gz.length - 4));
   assert.throws(() => lexleanWasmFile({ env: { PRISM_HOME: zhome }, pin: zipped }), { code: 'lexlean.wasm-mismatch' });

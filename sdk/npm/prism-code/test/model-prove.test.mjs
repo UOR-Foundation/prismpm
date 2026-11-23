@@ -44,7 +44,7 @@ test('the pinned files are the ones the lean-prover package carries', { skip: !h
 test('a file that is not the pinned bytes is refused', { skip: !here && 'no lean-prover package beside this one' }, async () => {
   const dir = kernelDir();
   writeFileSync(join(dir, 'base.ndjson.gz'), 'not the base library');
-  await assert.rejects(ensureModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: dir }, fetch: noFetch }), /pinned bytes/);
+  await assert.rejects(ensureModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: dir }, fetch: noFetch }), /is not the pinned base\.ndjson\.gz/);
 });
 
 test("a loan app and a seat-booking app are proved by Lean's kernel, sending nothing", { skip: !here && 'no lean-prover package beside this one' }, async () => {

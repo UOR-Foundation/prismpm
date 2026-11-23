@@ -408,7 +408,7 @@ test('providers are found like plugins, and the plugin scan does not list them',
   const help = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8', env });
   assert.ok(!help.stdout.includes('provider-kv'));
   const verb = spawnSync(process.execPath, [bin, 'provider-kv'], { encoding: 'utf8', env });
-  assert.equal(verb.status, 64);
+  assert.equal(verb.status, 2);
 });
 
 // --- prism-provider-kv through prism-code, end to end ---------------------------------------

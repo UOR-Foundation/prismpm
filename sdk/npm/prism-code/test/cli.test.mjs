@@ -43,7 +43,7 @@ test('vectors on a closure needs the model for the numeric profile', () => {
 
 test('usage errors exit 64 and name the problem', () => {
   assert.equal(run([]).code, 64);
-  assert.equal(run(['frobnicate']).code, 64);
+  assert.equal(run(['frobnicate']).code, 2, 'an unknown command is a malformed invocation');
   assert.equal(run(['vectors']).code, 64);
   assert.match(run(['--help']).out, /Usage:/);
   assert.match(run(['--version']).out, /^\d+\.\d+\.\d+/);

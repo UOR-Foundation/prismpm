@@ -14,17 +14,14 @@
  * writes is the one LexLean's model names.
  *
  * The kernel, its loader and the base library ship in the package (`wasm/pinned/`),
- * each admitted only when it decodes to its BLAKE3 label. A package without them
- * fetches each once per machine into the pinned store; `PRISM_MODEL_KERNEL_DIR`
- * names a folder to read them from by name. The request names no
- * app and carries nothing of the user's.
+ * each admitted only when it decodes to its BLAKE3 label, or in the pinned store; `PRISM_MODEL_KERNEL_DIR`
+ * names a folder to read them from by name. Nothing is ever fetched.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { buildFetch } from './hosts.mjs';
 import { admittedLabel, kappaDirectory, keptFile, pinnedFile, writeAtomic } from './kappa-store.mjs';
 // The UOR content-addressed label, BLAKE3: what this machine keeps is named by it.
 import { kappa } from '../blake3.mjs';
@@ -45,13 +42,11 @@ export const MODEL_KERNEL_FILES = Object.freeze({
 /** LexLean's proof kinds the proof finder covers, by the name it knows them by. */
 export const COVERED_PROOFS = COVERED;
 
-const RAW_URL = 'https://raw.githubusercontent.com';
-
 const fileOf = (name, env) => (env.PRISM_MODEL_KERNEL_DIR ? join(env.PRISM_MODEL_KERNEL_DIR, name) : pinnedFile(MODEL_KERNEL_FILES[name].kappa, env));
 
 /** One kept file's decoded bytes, admitted when they have its κ-label. Throws `ModelKernelMissing` otherwise. */
 function readFile(name, env) {
-  // Read from the store, else from the package's own copy; a fetched file is written to the store only (fileOf).
+  // Read from the store, else from the package's own copy.
   const file = env.PRISM_MODEL_KERNEL_DIR ? fileOf(name, env) : keptFile(MODEL_KERNEL_FILES[name].kappa, env);
   if (!existsSync(file)) throw new ModelKernelMissing(`${name} is not on this machine yet`);
   const bytes = readFileSync(file);
@@ -59,34 +54,9 @@ function readFile(name, env) {
   return MODEL_KERNEL_FILES[name].encoding === 'gzip' ? gunzipSync(bytes) : bytes;
 }
 
-/** Make sure every file is on this machine, fetching what is missing; a file is written only when it has its pinned label. */
-export async function ensureModelKernel({ env = process.env, fetch = globalThis.fetch, log = () => {} } = {}) {
-  const get = buildFetch({ fetch });
-  let said = false;
-  for (const [name, want] of Object.entries(MODEL_KERNEL_FILES)) {
-    try {
-      readFile(name, env);
-      continue;
-    } catch (error) {
-      if (!(error instanceof ModelKernelMissing)) throw error;
-    }
-    if (env.PRISM_MODEL_KERNEL_DIR) throw new ModelKernelMissing(`${name} is not in PRISM_MODEL_KERNEL_DIR with its pinned bytes`);
-    if (!said) log(`Fetching Lean's kernel and its base library once (about 1.7 MB) from github.com/${MODEL_KERNEL_REPOSITORY}; each file is checked against its BLAKE3 label. Nothing about the app is sent.`);
-    said = true;
-    const url = `${RAW_URL}/${MODEL_KERNEL_REPOSITORY}/${MODEL_KERNEL_COMMIT}/${want.path}`;
-    let response;
-    try {
-      response = await get(url);
-    } catch (error) {
-      if (error.code === 'build.host-not-allowed') throw error;
-      throw new ModelKernelMissing(`${url} did not answer: ${error.cause?.code ?? error.message}`);
-    }
-    if (!response.ok) throw new ModelKernelMissing(`${url} answered HTTP ${response.status}`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const got = admittedLabel(bytes);
-    if (got !== want.kappa) throw new ModelKernelMissing(`${url} decodes to ${got ?? 'nothing'}, not the pinned ${want.kappa}`);
-    writeAtomic(fileOf(name, env), bytes);
-  }
+/** Make sure every file is on this machine with its pinned label. prism-code ships them, so nothing is fetched. */
+export async function ensureModelKernel({ env = process.env } = {}) {
+  for (const name of Object.keys(MODEL_KERNEL_FILES)) readFile(name, env);
 }
 
 
@@ -172,10 +142,10 @@ export function openModelKernel({ env = process.env } = {}) {
  * same key is not judged again. When the kernel refuses one theorem's proof, that theorem is set aside as not proved
  * and the rest are judged again, so one false theorem never hides the others.
  */
-export async function modelProve(snapshot, { env = process.env, fetch = globalThis.fetch, log = () => {}, kernel = null } = {}) {
+export async function modelProve(snapshot, { env = process.env, kernel = null } = {}) {
   let k = kernel;
   if (!k) {
-    await ensureModelKernel({ env, fetch, log });
+    await ensureModelKernel({ env });
     k = await openModelKernel({ env });
   }
   return proveSnapshot(snapshot, k, { known: knownVerdicts({ env }), keep: (known) => keepVerdicts(env, known) });
@@ -189,10 +159,10 @@ export async function modelProve(snapshot, { env = process.env, fetch = globalTh
  * produced proof the kernel refuses is set aside and its theorem found like any other, so it never sinks the rest.
  * Resolves the same shape as `modelProve`, each theorem also carrying `produced` and, when set aside, `setAside`.
  */
-export async function modelProveDeclared(document, { env = process.env, fetch = globalThis.fetch, log = () => {}, kernel = null } = {}) {
+export async function modelProveDeclared(document, { env = process.env, kernel = null } = {}) {
   let k = kernel;
   if (!k) {
-    await ensureModelKernel({ env, fetch, log });
+    await ensureModelKernel({ env });
     k = await openModelKernel({ env });
   }
   return proveDeclared(document, k);

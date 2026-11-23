@@ -40,12 +40,12 @@ test('planted defect B1: a build that reaches a non-allowed host is refused befo
   await assert.rejects(guarded('https://example.com/telemetry'), (e) => e.name === 'PrismCodeError' && e.code === 'build.host-not-allowed' && e.url === 'https://example.com/telemetry');
   await assert.rejects(guarded('https://verifier.example.org/'), { code: 'build.host-not-allowed' });
   assert.equal(sent, 0);
-  // The pinned kernel is read through the same boundary, with no fallback.
+  // The pinned kernel is never fetched: with the package's copies set aside it is refused, and the network is not asked.
   const env = { PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-boundary-k-')), PRISM_CODE_BUNDLED: '0' };
   let asked = null;
   const spy = async (url) => ((asked = url), new Response('no', { status: 404 }));
   await assert.rejects(ensureKernel({ env, fetch: spy }), { code: 'kernel.unavailable' });
-  assert.match(asked, /^https:\/\/raw\.githubusercontent\.com\//);
+  assert.equal(asked, null);
 });
 
 test('planted defect B2: a redirect from an allowed host to one outside the boundary is refused before it is followed', async () => {

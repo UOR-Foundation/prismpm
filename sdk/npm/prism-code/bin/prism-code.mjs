@@ -50,7 +50,7 @@
  * capability set grants, a world outside the grant, a manifest that fails
  * its checks, or a provider that failed, included), no verdict, or an export that
  * differs from its build manifest, 3 signing failed or the sigstore
- * packages are missing, 10 to 13 a typed error from a run, 64 usage, 70
+ * packages are missing, 10 to 13 a typed error from a run, 64 usage (2 for an unknown command), 70
  * something untyped, otherwise the plugin's code. The model verbs (check,
  * build, verify) exit 0, 1 or 2, as src/model-cli.mjs says. `EXIT_CODES` in src/errors.mjs is the table for typed errors.
  * `push` and `pull` exit 1 when a digest or the holo fails, 2 when the registry
@@ -264,10 +264,10 @@ Options for closures: --model <model.prism.json>   the model document (numeric-p
 // The built-in verbs are the ones the usage text names and the delegated ones, so a new verb shadows a plugin of its name.
 const BUILTINS = new Set([...[...USAGE.matchAll(/^ {2}prism-code ([a-z][a-z-]*)/gm)].map((m) => m[1]), ...Object.keys(TOP_LEVEL), ...Object.keys(MODULE_ALIASES), 'help', 'version']);
 
-function usage(message) {
+function usage(message, code = 64) {
   if (message) process.stderr.write(`${message}\n\n`);
   process.stderr.write(USAGE);
-  return 64;
+  return code;
 }
 
 // Options that take a value. `--subject` also repeats, and collects into an array.
@@ -927,7 +927,8 @@ let ran = null;
 
 async function commandPlugin(command, args) {
   const file = BUILTINS.has(command) ? null : discover().get(command);
-  if (!file) return usage(`unknown command ${command}`);
+  // A verb prism-code does not have is a malformed invocation: exit 2, as the standalone CLI contract says.
+  if (!file) return usage(`unknown command ${command}`, 2);
   const { problem } = readMetadata(file);
   if (problem) return usage(`prism-${command} is not a valid plugin: ${problem}`);
   ran = command;

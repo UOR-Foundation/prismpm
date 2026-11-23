@@ -140,7 +140,7 @@ test('--help lists plugins under their own heading, and an invalid plugin is nam
   const broken = run(['broken'], env);
   assert.equal(broken.code, 64);
   assert.match(broken.err, /prism-broken is not a valid plugin: prism-cli-plugin-metadata did not print JSON/);
-  assert.equal(run(['nothing-here'], env).code, 64);
+  assert.equal(run(['nothing-here'], env).code, 2);
 });
 
 test('error hooks run after a hooked verb fails, and only then', () => {
