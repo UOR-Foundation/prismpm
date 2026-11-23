@@ -330,9 +330,11 @@ function v6Carried({ wrongSnapshot = false, outsideSources = false } = {}) {
  * The reference holo v5 with `guest` under `contract` and `modelDocument` in
  * place of its own, every κ, length, digest and seal recomputed, so only the
  * guest, its contract and the document differ. The wasm layer is entered
- * where the contract's world says: holo_step for the session worlds.
+ * where the contract's world says: holo_step for the session worlds. With
+ * `staticView`, the View binds no browser projection, as a binary application's
+ * generated static View does (#630 decision 2a).
  */
-function v5With({ guest, contract, modelDocument, entry = null }) {
+function v5With({ guest, contract, modelDocument, entry = null, staticView = false }) {
   const objects = readV5(new Uint8Array(readFileSync(REFERENCE_V5_PATH)));
   const json = (i) => JSON.parse(new TextDecoder().decode(objects[i]));
   const bytesOf = (value) => enc.encode(canonicalV5(value));
@@ -356,15 +358,18 @@ function v5With({ guest, contract, modelDocument, entry = null }) {
     model_content_kappa: kappaV5(model),
     model_id: sha256Hex(model),
   });
+  if (staticView) provenance.view_binding = { ...provenance.view_binding, browser_projection: { tag: 'none' } };
   objects[2] = bytesOf(provenance);
   return writeV5(objects);
 }
 
 /** The checkpoint-world counter document of @prism-code/spec, the binary application profile (#630). */
 const COUNTER_CHECKPOINT = here('../../spec/test/fixtures/documents/model-document-v9/counter-checkpoint.json');
-/** That document with the bounds the checkpoint probe is generated with: request 64, state 256, response 256, four responses. */
-function probeDocument() {
-  const document = JSON.parse(readFileSync(COUNTER_CHECKPOINT, 'utf8'));
+/** The session-world counter document of @prism-code/spec. */
+const COUNTER_SESSION = here('../../spec/test/fixtures/documents/model-document-v9/counter-session.json');
+/** A counter document with the bounds the probes are generated with: request 64, state 256, response 256, four responses. */
+function probeDocument(path = COUNTER_CHECKPOINT) {
+  const document = JSON.parse(readFileSync(path, 'utf8'));
   Object.assign(document.application, { request_maximum: 64, response_maximum: 256, session: { state_maximum: 256, response_count_maximum: 4 } });
   return document;
 }
@@ -478,6 +483,10 @@ export const ARCHIVES = Object.freeze({
     v5With({ guest: new Uint8Array(readFileSync(CHECKPOINT_PROBE)), contract: 'hologram:guest/core-wasm@3', modelDocument: probeDocument() }),
   'checkpoint-world-v5-entered-at-run': () =>
     v5With({ guest: new Uint8Array(readFileSync(CHECKPOINT_PROBE)), contract: 'hologram:guest/core-wasm@3', modelDocument: probeDocument(), entry: 'holo_run' }),
+  // A holo v5 of the session world as `prismpm build` writes a binary application: the session probe as its
+  // guest, a session-world counter document, and a static View that binds no browser projection (#630 decision 2a).
+  'session-world-v5-static-view': () =>
+    v5With({ guest: new Uint8Array(readFileSync(SESSION_PROBE)), contract: 'hologram:guest/core-wasm@2', modelDocument: probeDocument(COUNTER_SESSION), staticView: true }),
 
   // The attestation section.
   'unsigned-p3-claim': () => assemble([...rowsOf(reference()), attestationRow()]),

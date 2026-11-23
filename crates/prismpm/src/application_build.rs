@@ -890,12 +890,6 @@ fn generate_in(
             "a server application is built through the production API, not the application generator",
         ));
     }
-    if matches!(application, Application::Binary(_)) {
-        return Err(PrismError::new(
-            "PP9001",
-            "this generator composes legacy, text and browser applications; a binary application (#630) is not composed by it",
-        ));
-    }
     let stdlib: StdlibRelease = serde_json::from_str(STDLIB_RELEASE_SOURCE)
         .map_err(|error| PrismError::new("PP4101", format!("stdlib release: {error}")))?;
     if stdlib.schema != "prismpm/stdlib-release/1"
@@ -1197,11 +1191,21 @@ fn generate_in(
         maximum_pages: application.core_memory_pages(),
         input_ir_sha256: sha256(&kernel_bytes),
     };
-    let core_package = match application.core_stack_bytes() {
-        Some(stack) => generate_core_wasm_package_v2(&module, &core_spec, stack),
-        None => generate_core_wasm_package(&module, &core_spec),
-    }
-    .map_err(|error| PrismError::new("PP5101", error.to_string()))?;
+    // A binary application in the session or checkpoint world (#629, HO-47)
+    // takes the session shim; every other guest is the stateless core.
+    let session = session_spec(
+        application,
+        &core_spec.crate_name,
+        entry,
+        &core_spec.input_ir_sha256,
+    );
+    let core_package = match (&session, application.core_stack_bytes()) {
+        (Some(spec), _) => crate::session_guest::generate_session_guest_package(&module, spec),
+        (None, Some(stack)) => generate_core_wasm_package_v2(&module, &core_spec, stack)
+            .map_err(|error| PrismError::new("PP5101", error.to_string())),
+        (None, None) => generate_core_wasm_package(&module, &core_spec)
+            .map_err(|error| PrismError::new("PP5101", error.to_string())),
+    }?;
     let core_root = workspace.join("core-wasm");
     publish_package(&core_root, &core_package)?;
     let core_cargo_env =
@@ -1221,12 +1225,7 @@ fn generate_in(
         .join(format!("{wasm_stem}.wasm"));
     let wasm = std::fs::read(&wasm_path)
         .map_err(|error| PrismError::new("PP5101", format!("Core-Wasm output: {error}")))?;
-    validate_core_wasm_resources(
-        &wasm,
-        application.core_memory_pages(),
-        application.core_stack_bytes(),
-    )
-    .map_err(|error| PrismError::new("PP5103", error.to_string()))?;
+    validate_guest(application, &wasm)?;
 
     let generated_core_sha = sha256(
         package
@@ -1237,94 +1236,113 @@ fn generate_in(
             .bytes
             .as_slice(),
     );
-    let (generated_view, view_document_id, view_model_id) =
-        application_view(&module, model, application, &generated_core_sha)?;
+    let (generated_view, view_document_id, view_model_id) = match application {
+        Application::Binary(binary) => static_view(model, binary)?,
+        _ => application_view(&module, model, application, &generated_core_sha)?,
+    };
     add_application_to_registry(&registry, application, &crate_bytes, &stdlib.crate_sha256)?;
-    let browser_root = workspace.join("browser-adapter");
-    publish_package(&browser_root, &generated_view.browser_adapter)?;
-    run(
-        "browser-adapter-lock",
-        &cargo,
-        &["generate-lockfile", "--offline"],
-        &browser_root,
-        &cargo_env,
-        &replacements,
-        "PP5203",
-    )?;
-    run(
-        "browser-adapter-wasm",
-        &cargo,
-        &[
-            "build",
-            "--locked",
-            "--offline",
-            "--release",
-            "--target",
-            "wasm32-unknown-unknown",
-        ],
-        &browser_root,
-        &cargo_env,
-        &replacements,
-        "PP5203",
-    )?;
-    let wasm_bindgen = executable("wasm-bindgen")?;
-    let browser_stem = application.cargo_name().replace('-', "_");
-    let adapter_wasm = browser_root
-        .join("target/wasm32-unknown-unknown/release")
-        .join(format!("{browser_stem}_browser.wasm"));
-    let browser_binding = workspace.join("browser-binding");
-    std::fs::create_dir(&browser_binding)
-        .map_err(|error| PrismError::new("PP5203", format!("browser binding: {error}")))?;
-    let adapter_wasm_argument = adapter_wasm.to_string_lossy().into_owned();
-    let browser_binding_argument = browser_binding.to_string_lossy().into_owned();
-    run(
-        "browser-wasm-bindgen",
-        &wasm_bindgen,
-        &[
-            "--target",
-            "web",
-            "--no-typescript",
-            "--out-name",
-            &browser_stem,
-            "--out-dir",
-            &browser_binding_argument,
-            &adapter_wasm_argument,
-        ],
-        &browser_root,
-        &no_env,
-        &replacements,
-        "PP5203",
-    )?;
-    let browser_js_name = format!("{browser_stem}.js");
-    let browser_wasm_name = format!("{browser_stem}_bg.wasm");
-    let browser_js = std::fs::read(browser_binding.join(&browser_js_name))
-        .map_err(|error| PrismError::new("PP5203", format!("browser JavaScript: {error}")))?;
-    let browser_wasm = std::fs::read(browser_binding.join(&browser_wasm_name))
-        .map_err(|error| PrismError::new("PP5203", format!("browser Wasm: {error}")))?;
-    let browser_lock = std::fs::read(browser_root.join("Cargo.lock"))
-        .map_err(|error| PrismError::new("PP5203", format!("browser lock: {error}")))?;
-    // Closure v2 provenance names the digest of every other closure file.
-    let browser_files = generated_view
-        .browser_assets
-        .iter()
-        .map(|file| (file.path.clone(), json!(sha256(&file.bytes))))
-        .chain([
-            (browser_js_name.clone(), json!(sha256(&browser_js))),
-            (browser_wasm_name.clone(), json!(sha256(&browser_wasm))),
-        ])
-        .collect::<serde_json::Map<_, _>>();
-    let browser_provenance = encode_value(&json!({
-        "adapter_lock_sha256": sha256(&browser_lock),
-        "adapter_wasm_sha256": sha256(&browser_wasm),
-        "binding_javascript_sha256": sha256(&browser_js),
-        "generated_core_sha256": generated_core_sha,
-        "model_id": view_document_id,
-        "files": browser_files,
-        "schema": "prismpm/browser-provenance/2",
-        "view_manifest_sha256": sha256(&generated_view.view_manifest.bytes),
-        "view_model_id": view_model_id
-    }))?;
-    let browser_projection_sha = sha256(&browser_provenance);
+    // A static View runs nothing, so a binary application has no browser adapter.
+    let browser = if matches!(application, Application::Binary(_)) {
+        None
+    } else {
+        Some((|| -> Result<BrowserBuild, PrismError> {
+            let browser_root = workspace.join("browser-adapter");
+            publish_package(&browser_root, &generated_view.browser_adapter)?;
+            run(
+                "browser-adapter-lock",
+                &cargo,
+                &["generate-lockfile", "--offline"],
+                &browser_root,
+                &cargo_env,
+                &replacements,
+                "PP5203",
+            )?;
+            run(
+                "browser-adapter-wasm",
+                &cargo,
+                &[
+                    "build",
+                    "--locked",
+                    "--offline",
+                    "--release",
+                    "--target",
+                    "wasm32-unknown-unknown",
+                ],
+                &browser_root,
+                &cargo_env,
+                &replacements,
+                "PP5203",
+            )?;
+            let wasm_bindgen = executable("wasm-bindgen")?;
+            let browser_stem = application.cargo_name().replace('-', "_");
+            let adapter_wasm = browser_root
+                .join("target/wasm32-unknown-unknown/release")
+                .join(format!("{browser_stem}_browser.wasm"));
+            let browser_binding = workspace.join("browser-binding");
+            std::fs::create_dir(&browser_binding)
+                .map_err(|error| PrismError::new("PP5203", format!("browser binding: {error}")))?;
+            let adapter_wasm_argument = adapter_wasm.to_string_lossy().into_owned();
+            let browser_binding_argument = browser_binding.to_string_lossy().into_owned();
+            run(
+                "browser-wasm-bindgen",
+                &wasm_bindgen,
+                &[
+                    "--target",
+                    "web",
+                    "--no-typescript",
+                    "--out-name",
+                    &browser_stem,
+                    "--out-dir",
+                    &browser_binding_argument,
+                    &adapter_wasm_argument,
+                ],
+                &browser_root,
+                &no_env,
+                &replacements,
+                "PP5203",
+            )?;
+            let browser_js_name = format!("{browser_stem}.js");
+            let browser_wasm_name = format!("{browser_stem}_bg.wasm");
+            let browser_js =
+                std::fs::read(browser_binding.join(&browser_js_name)).map_err(|error| {
+                    PrismError::new("PP5203", format!("browser JavaScript: {error}"))
+                })?;
+            let browser_wasm = std::fs::read(browser_binding.join(&browser_wasm_name))
+                .map_err(|error| PrismError::new("PP5203", format!("browser Wasm: {error}")))?;
+            let browser_lock = std::fs::read(browser_root.join("Cargo.lock"))
+                .map_err(|error| PrismError::new("PP5203", format!("browser lock: {error}")))?;
+            // Closure v2 provenance names the digest of every other closure file.
+            let browser_files = generated_view
+                .browser_assets
+                .iter()
+                .map(|file| (file.path.clone(), json!(sha256(&file.bytes))))
+                .chain([
+                    (browser_js_name.clone(), json!(sha256(&browser_js))),
+                    (browser_wasm_name.clone(), json!(sha256(&browser_wasm))),
+                ])
+                .collect::<serde_json::Map<_, _>>();
+            let browser_provenance = encode_value(&json!({
+                "adapter_lock_sha256": sha256(&browser_lock),
+                "adapter_wasm_sha256": sha256(&browser_wasm),
+                "binding_javascript_sha256": sha256(&browser_js),
+                "generated_core_sha256": generated_core_sha,
+                "model_id": view_document_id,
+                "files": browser_files,
+                "schema": "prismpm/browser-provenance/2",
+                "view_manifest_sha256": sha256(&generated_view.view_manifest.bytes),
+                "view_model_id": view_model_id
+            }))?;
+            Ok(BrowserBuild {
+                js_name: browser_js_name,
+                js: browser_js,
+                wasm_name: browser_wasm_name,
+                wasm: browser_wasm,
+                lock: browser_lock,
+                projection_sha256: sha256(&browser_provenance),
+                provenance: browser_provenance,
+            })
+        })()?)
+    };
     // Text/3 applications also ship the modeled command line as static programs.
     let command_line = match application {
         Application::Text(text) if text.cli.is_some() => Some((
@@ -1348,6 +1366,7 @@ fn generate_in(
         &ApplicationArchiveInput {
             application_name: application.name().clone(),
             guest_wasm: wasm.clone(),
+            core_contract: application.core_contract().clone(),
             view_bundle: generated_view.hologram_bundle.bytes.clone(),
             model_document: model_bytes.to_vec(),
             source_manifest: source_manifest.clone(),
@@ -1371,7 +1390,9 @@ fn generate_in(
                 cargo_version: application.cargo_version().clone(),
                 cargo_crate_sha256: sha256(&crate_bytes),
                 view_model_id,
-                browser_projection_sha256: browser_projection_sha,
+                browser_projection_sha256: browser
+                    .as_ref()
+                    .map(|build| build.projection_sha256.clone()),
             },
             basis: sdk_basis(repository_root),
         },
@@ -1436,13 +1457,15 @@ fn generate_in(
             .into_iter()
             .map(|file| (format!("cargo/package/{}", file.path), file.bytes)),
     );
-    artifacts.push(("view/browser-adapter/Cargo.lock".to_owned(), browser_lock));
-    artifacts.push((format!("view/browser/{browser_js_name}"), browser_js));
-    artifacts.push((format!("view/browser/{browser_wasm_name}"), browser_wasm));
-    artifacts.push((
-        "view/browser/provenance.json".to_owned(),
-        browser_provenance,
-    ));
+    if let Some(browser) = browser {
+        artifacts.push(("view/browser-adapter/Cargo.lock".to_owned(), browser.lock));
+        artifacts.push((format!("view/browser/{}", browser.js_name), browser.js));
+        artifacts.push((format!("view/browser/{}", browser.wasm_name), browser.wasm));
+        artifacts.push((
+            "view/browser/provenance.json".to_owned(),
+            browser.provenance,
+        ));
+    }
     artifacts.extend(
         core_package
             .files
@@ -1670,7 +1693,152 @@ fn sdk_basis(repository_root: &Path) -> Option<String> {
     crate::holo::v5::is_kappa(digest).then(|| digest.to_owned())
 }
 
+/// The browser projection of a View: the wasm-bindgen adapter and its provenance.
+struct BrowserBuild {
+    js_name: String,
+    js: Vec<u8>,
+    wasm_name: String,
+    wasm: Vec<u8>,
+    lock: Vec<u8>,
+    provenance: Vec<u8>,
+    projection_sha256: String,
+}
+
+fn escape_html(text: &str) -> String {
+    text.chars()
+        .map(|character| match character {
+            '&' => "&amp;".to_owned(),
+            '<' => "&lt;".to_owned(),
+            '>' => "&gt;".to_owned(),
+            '"' => "&quot;".to_owned(),
+            '\'' => "&#39;".to_owned(),
+            other => other.to_string(),
+        })
+        .collect()
+}
+
+/// The View of a binary application (#630, maintainer decision 2a, 2026-11-18):
+/// a static page that describes the application and its acceptance and runs
+/// nothing. Its view model is the fields it shows, so its identity changes
+/// exactly when the page does.
+fn static_view(
+    model: &ModelDocument,
+    binary: &crate::holo::binary_application::BinaryApplication,
+) -> Result<(GeneratedViewV1, String, String), PrismError> {
+    let view = json!({
+        "acceptance_sessions": binary.acceptance_sessions.len(),
+        "acceptance_vectors": binary.acceptance_vectors.len(),
+        "contract": binary.core_contract,
+        "description": binary.cargo_description,
+        "name": binary.name,
+        "request_maximum": binary.request_maximum,
+        "response_maximum": binary.response_maximum,
+        "schema": "prismpm/binary-view/1"
+    });
+    let model_id = content_id(&encode_value(
+        &serde_json::to_value(model)
+            .map_err(|error| PrismError::new("PP9001", error.to_string()))?,
+    )?);
+    let view_model_id = content_id(&encode_value(&view)?);
+    let name = escape_html(&binary.name);
+    let index = format!(
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{name}</title>\n</head>\n<body>\n<main>\n<h1>{name}</h1>\n<p>{}</p>\n<dl>\n<dt>Guest world</dt><dd>{}</dd>\n<dt>Largest request</dt><dd>{} bytes</dd>\n<dt>Largest response</dt><dd>{} bytes</dd>\n<dt>Acceptance</dt><dd>{} vectors, {} sessions</dd>\n</dl>\n<p>This application exchanges bytes with its host. This page describes it and runs nothing.</p>\n</main>\n</body>\n</html>\n",
+        escape_html(&binary.cargo_description),
+        escape_html(&binary.core_contract),
+        binary.request_maximum,
+        binary.response_maximum,
+        binary.acceptance_vectors.len(),
+        binary.acceptance_sessions.len(),
+    );
+    let assets = vec![prod_codegen::PackageFile {
+        path: "index.html".to_owned(),
+        bytes: index.into_bytes(),
+    }];
+    let bundle = prod_codegen::generate_holoview_bundle(&assets)
+        .map_err(|error| PrismError::new("PP5203", error.to_string()))?;
+    let manifest = encode_value(&json!({
+        "files": {"index.html": sha256(&assets[0].bytes)},
+        "model_id": model_id,
+        "profile": "prism.binary-view/1",
+        "view_model_id": view_model_id
+    }))?;
+    Ok((
+        GeneratedViewV1 {
+            hologram_assets: assets,
+            hologram_bundle: bundle,
+            browser_assets: Vec::new(),
+            browser_adapter: GeneratedPackage { files: Vec::new() },
+            view_manifest: prod_codegen::PackageFile {
+                path: "view-manifest.json".to_owned(),
+                bytes: manifest,
+            },
+        },
+        model_id,
+        view_model_id,
+    ))
+}
+
+/// The session guest a binary application in the session or checkpoint world
+/// generates, or `None` for every stateless guest.
+fn session_spec(
+    application: &Application,
+    crate_name: &str,
+    entry: &str,
+    input_ir_sha256: &str,
+) -> Option<crate::session_guest::SessionGuestSpec> {
+    match application {
+        Application::Binary(binary) => binary.session_spec(crate_name, entry, input_ir_sha256),
+        _ => None,
+    }
+}
+
+/// The session guest of `application` with its declared bounds, named as the build names it.
+fn declared_session(application: &Application) -> Option<crate::session_guest::SessionGuestSpec> {
+    let entry_root = application.entry_root();
+    let entry = entry_root.rsplit('.').next().unwrap_or("");
+    session_spec(
+        application,
+        &format!("{}-core-wasm", application.cargo_name()),
+        entry,
+        "",
+    )
+}
+
+/// Check the compiled guest of `application` against its world and declared resources.
+fn validate_guest(application: &Application, wasm: &[u8]) -> Result<(), PrismError> {
+    match declared_session(application) {
+        Some(spec) => {
+            crate::session_guest::validate_session_guest(wasm, spec.contract(), spec.maximum_pages)
+        }
+        None => validate_core_wasm_resources(
+            wasm,
+            application.core_memory_pages(),
+            application.core_stack_bytes(),
+        )
+        .map_err(|error| PrismError::new("PP5103", error.to_string())),
+    }
+}
+
+/// The target profile of a session guest: its world, its entry and every bound
+/// its shim is generated from (`prismpm/core-wasm-session-target/1`).
+fn session_target_profile(spec: &crate::session_guest::SessionGuestSpec) -> Value {
+    json!({
+        "contract": spec.contract(),
+        "export": "holo_step",
+        "maximum_pages": spec.maximum_pages,
+        "request_maximum": spec.request_maximum,
+        "response_count_maximum": spec.response_count_maximum,
+        "response_maximum": spec.response_maximum,
+        "schema": crate::session_guest::TARGET_SCHEMA,
+        "stack_bytes": spec.stack_bytes,
+        "state_maximum": spec.state_maximum
+    })
+}
+
 pub(crate) fn application_target_profile(application: &Application) -> Value {
+    if let Some(spec) = declared_session(application) {
+        return session_target_profile(&spec);
+    }
     let mut target = json!({
         "contract": application.core_contract(),
         "export": "holo_run",
@@ -1706,6 +1874,25 @@ pub(crate) fn validate_application_core_resources(
     let generation: Value = serde_json::from_slice(generation).map_err(|error| {
         PrismError::new("PP5103", format!("Core-Wasm generation metadata: {error}"))
     })?;
+    if let Some(spec) = declared_session(application) {
+        // The session manifest is the target profile with the entry for the
+        // export, plus the generated files and the IR they come from.
+        let mut expected = session_target_profile(&spec);
+        let mut actual = generation.clone();
+        let expected_record = expected.as_object_mut().expect("the profile is an object");
+        expected_record.remove("export");
+        expected_record.insert("entry".to_owned(), json!(spec.entry));
+        let stripped = actual.as_object_mut().is_some_and(|record| {
+            record.remove("files").is_some() && record.remove("input_ir_sha256").is_some()
+        });
+        if !stripped || actual != expected {
+            return Err(PrismError::new(
+                "PP5103",
+                "session guest generation bounds differ from the source-owned model",
+            ));
+        }
+        return validate_guest(application, wasm);
+    }
     let mut fields = vec![
         "entry",
         "export",
@@ -1755,6 +1942,126 @@ pub(crate) fn validate_application_core_resources(
 #[cfg(test)]
 mod resource_tests {
     use super::*;
+
+    /// A binary application in a session world, with the bounds of the ABI probes.
+    fn session_application(contract: &str) -> Application {
+        Application::Binary(Box::new(
+            serde_json::from_value(json!({
+                "profile": "prismpm/binary-application/1",
+                "name": "Session Probe",
+                "cargo_name": "session-probe",
+                "cargo_version": "0.1.0",
+                "cargo_description": "A session guest probe.",
+                "cargo_repository": "https://github.com/UOR-Foundation/PrismPM",
+                "cargo_homepage": "https://github.com/UOR-Foundation/PrismPM",
+                "library_roots": ["SessionProbe.step"],
+                "entry_root": "SessionProbe.step",
+                "core_contract": contract,
+                "request_maximum": 60,
+                "response_maximum": 256,
+                "input_count_maximum": 0,
+                "input_maximum": 0,
+                "input_total_maximum": 0,
+                "core_memory_pages": 2,
+                "core_stack_bytes": 16384,
+                "session": {"state_maximum": 256, "response_count_maximum": 4},
+                "acceptance_vectors": [],
+                "acceptance_sessions": [],
+                "acceptance_inputs": [],
+                "capabilities_empty": true,
+                "fat_archive": true,
+                "primary_layer": 0,
+                "view_layer": 1
+            }))
+            .expect("the probe declaration deserializes"),
+        ))
+    }
+
+    /// The build generates a binary application's session shim, compiles it,
+    /// and checks the module and its recorded bounds against the model; a
+    /// planted disagreement in either is refused.
+    #[test]
+    fn a_session_guest_is_built_and_checked_against_its_model() {
+        use crate::session_guest::{CHECKPOINT_CONTRACT, SESSION_CONTRACT};
+        let ir = "(module SessionProbe (def step ((turn Bytes)) Bytes turn))";
+        let (remaining, module) = prod_ir::parser::parse_module(ir).unwrap();
+        assert!(remaining.trim().is_empty());
+        let directory = tempfile::tempdir().unwrap();
+        let base = BTreeMap::from([("CARGO_NET_OFFLINE".to_owned(), "true".to_owned())]);
+        for (contract, other) in [
+            (SESSION_CONTRACT, CHECKPOINT_CONTRACT),
+            (CHECKPOINT_CONTRACT, SESSION_CONTRACT),
+        ] {
+            let application = session_application(contract);
+            let spec = session_spec(
+                &application,
+                "session-probe-core-wasm",
+                "step",
+                &sha256(ir.as_bytes()),
+            )
+            .expect("a session world has a session spec");
+            assert_eq!(spec.contract(), contract);
+            let package =
+                crate::session_guest::generate_session_guest_package(&module, &spec).unwrap();
+            let root = directory.path().join(contract.rsplit('@').next().unwrap());
+            publish_package(&root, &package).unwrap();
+            let env =
+                core_wasm_cargo_environment(&package, &base, directory.path(), directory.path())
+                    .unwrap();
+            run(
+                "application-core-wasm",
+                &executable("cargo").unwrap(),
+                &["build", "--locked", "--offline", "--release"],
+                &root,
+                &env,
+                &[],
+                "PP5101",
+            )
+            .unwrap();
+            let wasm = std::fs::read(
+                root.join("target/wasm32-unknown-unknown/release/session_probe_core_wasm.wasm"),
+            )
+            .unwrap();
+            let target = encode_value(&application_target_profile(&application)).unwrap();
+            let manifest = package
+                .files
+                .iter()
+                .find(|file| file.path == "generation-manifest.json")
+                .unwrap()
+                .bytes
+                .clone();
+            validate_application_core_resources(&application, &wasm, &target, &manifest).unwrap();
+
+            let mut wider: Value = serde_json::from_slice(&manifest).unwrap();
+            wider["state_maximum"] = json!(257);
+            let mut stateless = application_target_profile(&application);
+            stateless["export"] = json!("holo_run");
+            let mut renamed: Value = serde_json::from_slice(&manifest).unwrap();
+            renamed["contract"] = json!(other);
+            let elsewhere = session_application(other);
+            let elsewhere_target = encode_value(&application_target_profile(&elsewhere)).unwrap();
+            for (declared, target, manifest) in [
+                (&application, target.clone(), encode_value(&wider).unwrap()),
+                (
+                    &application,
+                    encode_value(&stateless).unwrap(),
+                    manifest.clone(),
+                ),
+                (
+                    &elsewhere,
+                    elsewhere_target,
+                    encode_value(&renamed).unwrap(),
+                ),
+            ] {
+                assert_eq!(
+                    validate_application_core_resources(declared, &wasm, &target, &manifest)
+                        .expect_err("a disagreement is refused")
+                        .code,
+                    "PP5103"
+                );
+            }
+        }
+    }
 
     #[test]
     fn text_v2_resource_bounds_fallible_browser_entry_propagates_compute_error() {

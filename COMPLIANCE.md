@@ -22,7 +22,7 @@ Which Prism runtime passes which part of the runtime contract, from the results 
 | Typed errors (`errors`) | 8 | + | - | N/A |
 | Load a holo (`load`) | 25 | + | - | N/A |
 | Histories and replay (`replay`) | 5 | + | - | N/A |
-| Verify a holo (`verify`) | 36 | + | - | N/A |
+| Verify a holo (`verify`) | 37 | + | - | N/A |
 | The world contract (`world`) | 20 | + | - | N/A |
 
 ## Checks
@@ -206,6 +206,7 @@ Which Prism runtime passes which part of the runtime contract, from the results 
 | `verify.checkpoint-world.documents` | Format revision 2026-10-23 admits only the @1 guest contract in its documents, so an archive naming the checkpoint world fails holo.documents and withholds P1 until a revision admits it (HO-47, #630). | + | + | N/A |
 | `verify.checkpoint-world-v5.revision` | A holo v5 that names the checkpoint world, entered at holo_step, and packs prismpm/model-document/9 is of format revision 2026-11-18: its documents pass, and it is withheld only for the statements it does not carry (HO-49). | + | + | N/A |
 | `verify.checkpoint-world-v5.entered-at-run` | The same holo with its wasm layer entered at holo_run fails holo.documents, because the checkpoint world is entered at holo_step, and withholds P1 (HO-49). | + | + | N/A |
+| `verify.session-world-v5.static-view` | A holo v5 of the session world whose View is static, binding no browser projection as a binary application's generated View does, reads and is of format revision 2026-11-18: its documents pass, and it is withheld only for the statements it does not carry (#630 decision 2a). | + | + | N/A |
 
 ### The world contract
 

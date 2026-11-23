@@ -852,6 +852,14 @@
       "archive": "checkpoint-world-v5-entered-at-run",
       "input": { "policy": { "minimum": "P1" } },
       "expect": { "ok": true, "result": { "passed": false, "reasons": { "$contains": [{ "check": "holo.documents", "withholds": "P1" }] } } }
+    },
+    {
+      "id": "verify.session-world-v5.static-view",
+      "title": "A holo v5 of the session world whose View is static, binding no browser projection as a binary application's generated View does, reads and is of format revision 2026-11-18: its documents pass, and it is withheld only for the statements it does not carry (#630 decision 2a).",
+      "op": "verify",
+      "archive": "session-world-v5-static-view",
+      "input": { "policy": { "minimum": "P0" } },
+      "expect": { "ok": true, "result": { "passed": true, "level": "P0" } }
     }
   ]
 }

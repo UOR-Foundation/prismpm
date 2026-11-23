@@ -110,11 +110,11 @@ type WorldExport = (
 
 /// A guest world a format revision admits: `sdk/npm/spec/constants.mjs`, `WORLDS`.
 pub(crate) struct World {
-    contract: &'static str,
+    pub(crate) contract: &'static str,
     package: &'static str,
-    file: &'static str,
-    blake3: &'static str,
-    sha256: &'static str,
+    pub(crate) file: &'static str,
+    pub(crate) blake3: &'static str,
+    pub(crate) sha256: &'static str,
     exports: &'static [WorldExport],
 }
 
@@ -165,6 +165,11 @@ const WORLDS: [World; 3] = [
 /// The world `contract` names, or `None` for a contract this reader has no world for.
 pub(crate) fn world_of(contract: &str) -> Option<&'static World> {
     WORLDS.iter().find(|world| world.contract == contract)
+}
+
+/// Whether `guest` imports nothing and exports exactly the world of `contract`.
+pub(crate) fn guest_conforms(contract: &str, guest: &[u8]) -> bool {
+    world_of(contract).is_some_and(|world| conforms(Some(guest), world.exports) == json!(true))
 }
 
 fn modeled<T>(value: Result<T, wire::ComputeError>) -> Result<T, PrismError> {
