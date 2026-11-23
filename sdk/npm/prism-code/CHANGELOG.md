@@ -8,11 +8,6 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 
 ## [0.11.0](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.10.5...prism-code-v0.11.0) (2026-11-23)
 
-
-### ⚠ BREAKING CHANGES
-
-* **prism-code:** every app starts from the canonical template, and check holds it to contract 2
-
 ### Features Added
 
 * **holo:** builds write a holo v6, sealed and named by BLAKE3 (ADR-018 step 5) ([a6f12a5](https://github.com/UOR-Foundation/prismpm/commit/a6f12a5806bd6a4d7a931dbc3d8dccdd68309eff))
@@ -64,6 +59,9 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 * **prism-code:** vectors --json prints the report with a row for each vector ([a5d466f](https://github.com/UOR-Foundation/prismpm/commit/a5d466f92205e319807abb9c3ba318deaa443623))
 * **prismpm:** Rust reads, verifies and upgrades to a holo v6; v6 in the live OCI run (ADR-018) ([ee71335](https://github.com/UOR-Foundation/prismpm/commit/ee7133541db34739f1398992660c091018d7438f))
 
+### Breaking Changes
+
+* **prism-code:** every app starts from the canonical template, and check holds it to contract 2
 
 ### Bugs Fixed
 
@@ -89,7 +87,6 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 * **prism-code:** the IDE site takes Holospace's library from a release ([231da12](https://github.com/UOR-Foundation/prismpm/commit/231da12d07a7bcf29d1961bbedd7855af6ce203b))
 * **prism-code:** the IDE site takes Holospace's library from a release ([005cc5c](https://github.com/UOR-Foundation/prismpm/commit/005cc5c632a5e11b4cdf4eb1e028884bfe4ba813))
 * **prism-code:** the IDE's site builder reads a pinned file where it is kept ([3653ae2](https://github.com/UOR-Foundation/prismpm/commit/3653ae2b60c7d7c45a7a76266c64f39cdc6e370d))
-
 
 ### Other Changes
 
