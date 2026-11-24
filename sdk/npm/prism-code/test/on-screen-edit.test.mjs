@@ -107,7 +107,11 @@ test('a style edit is one rule per selector in one block at the end of the style
 });
 
 test('the messages between the page and the editor are a closed set: an unknown type or field, a wrong value or an oversize one is dropped', () => {
-  const select = message('select', { index: 3, tag: 'h1', label: 'Heading', selector: '#title', count: 1, text: 'Chess', editable: true, drawn: 'page', rect: { x: 1, y: 2, w: 3, h: 4 }, styles: { 'font-size': '18px' } });
+  const select = message('select', { index: 3, tag: 'h1', label: 'Heading', selector: '#title', count: 1, text: 'Chess', editable: true, drawn: 'page', rect: { x: 1, y: 2, w: 3, h: 4 }, styles: { 'font-size': '18px' }, slot: 'button', slotIndex: 3, variant: 'outline', size: null, classes: 'px-4 text-sm' });
+  const attr = message('attr', { index: 3, name: 'data-variant', value: 'ghost' });
+  assert.deepEqual(checked('toPage', attr), attr, 'a variant or a class list may be set in place');
+  for (const name of ['data-slot', 'onclick', 'style', 'href', 'src']) assert.equal(checked('toPage', { ...attr, name }), null, `${name} is never set from the editor`);
+  assert.equal(checked('toEditor', { ...select, slot: 'Button<script>' }), null);
   assert.deepEqual(checked('toEditor', select), select);
   assert.equal(checked('toPage', select), null, 'a message is only good in its own direction');
   assert.equal(checked('toEditor', { ...select, extra: 1 }), null);
@@ -361,4 +365,57 @@ test('any host can carry the agent inline: one script that imports nothing, that
   assert.equal(shown.replace(tag, ''), HTML, 'the page shown for editing is the page and one script, first in its head');
   assert.ok(shown.indexOf(EDIT_SCRIPT_ID) < shown.indexOf('src="app.js"'), "the agent runs before the page's own scripts");
   for (const editor of ['*', 'null', 'javascript:alert(1)', 'https://a.example/path', '']) assert.throws(() => editAgent({ editor, html: HTML }), TypeError, editor);
+});
+
+test('on a page built from the design system, a variant is an attribute and a style is a utility class, both gated, and the sheet follows the page', async () => {
+  const { swapClass } = await import('../src/edit/design-edit.mjs');
+  const roles = ['foreground', 'primary', 'muted-foreground'];
+  assert.equal(swapClass('px-4 text-sm text-muted-foreground sm:p-2', 'font-size', 'var(--text-lg)', roles), 'px-4 text-muted-foreground sm:p-2 text-lg', 'one class of the same kind is swapped; a colour and a prefixed class are kept');
+  assert.equal(swapClass('p-2', 'display', 'none', roles), 'p-2 hidden');
+  assert.equal(swapClass('p-2 hidden', 'display', null, roles), 'p-2');
+  assert.equal(swapClass('p-2', 'color', 'var(--not-a-role)', roles), null);
+  const DS = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>DS</title><link rel="stylesheet" href="prism.css"><script src="prism-ui.js"></script></head>
+<body><header data-slot="toolbar"><h1 class="text-sm">Title</h1><span data-slot="badge" data-variant="success">Proved</span></header></body></html>
+`;
+  const dir = project(new Map([['index.html', enc.encode(DS)]]));
+  const editor = await startEditor({ dir, app: fakeApp, sealer: fakeSealer(), port: 0 });
+  const origin = new URL(editor.editorUrl).origin;
+  const post = (body) => fetch(new URL('/_prism/edit', editor.editorUrl), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    const els = pageElements(DS);
+    const badge = els.findIndex((e) => e.slot === 'badge');
+    const h1 = els.findIndex((e) => e.tag === 'h1');
+    const state = await (await fetch(new URL('/_prism/state', editor.editorUrl))).json();
+    assert.ok(state.design && state.design.slots.badge.variants['data-variant'].includes('outline'));
+    const sheet0 = await (await fetch(new URL('/prism.css', editor.pageUrl))).text();
+    assert.match(sheet0, /@layer tokens/);
+    assert.ok(!sheet0.includes('.text-lg'));
+    const variant = await (await post({ op: 'attr', index: badge, name: 'data-variant', value: 'outline' })).json();
+    assert.deepEqual(variant.step, { attrs: [{ index: badge, name: 'data-variant', value: 'outline' }], css: ['prism.css'] });
+    assert.ok(readFileSync(join(dir, 'view', 'index.html'), 'utf8').includes('data-slot="badge" data-variant="outline"'));
+    const size = await (await post({ op: 'style', index: h1, selector: 'h1', prop: 'font-size', value: 'var(--text-lg)' })).json();
+    assert.deepEqual(size.step, { attrs: [{ index: h1, name: 'class', value: 'text-lg' }], css: ['prism.css'] });
+    assert.ok(readFileSync(join(dir, 'view', 'index.html'), 'utf8').includes('<h1 class="text-lg">'), 'no stylesheet is written on the design system');
+    assert.ok(!readdirSync(join(dir, 'view')).some((f) => f.endsWith('.css')));
+    assert.match(await (await fetch(new URL('/prism.css', editor.pageUrl))).text(), /\.text-lg/, 'the sheet is compiled from the page as it is now');
+    for (const [body, why] of [
+      [{ op: 'attr', index: badge, name: 'data-variant', value: 'sparkly' }, 'a variant the catalogue does not have'],
+      [{ op: 'attr', index: badge, name: 'onclick', value: 'x' }, 'an attribute an edit never sets'],
+      [{ op: 'attr', index: h1, name: 'data-variant', value: 'outline' }, 'an element that is no component'],
+      [{ op: 'style', index: h1, selector: 'h1', prop: 'color', value: 'var(--not-a-role)' }, 'a colour that is no role'],
+    ]) {
+      const refused = await post(body);
+      assert.equal(refused.status, 422, why);
+      assert.equal((await refused.json()).code, 'edit.refused', why);
+    }
+    await post({ op: 'style', index: h1, selector: 'h1', prop: 'font-size', value: null });
+    await fetch(new URL('/_prism/undo', editor.editorUrl), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{}' });
+    await fetch(new URL('/_prism/undo', editor.editorUrl), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{}' });
+    await fetch(new URL('/_prism/undo', editor.editorUrl), { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(readFileSync(join(dir, 'view', 'index.html'), 'utf8'), DS, 'undo gives the page back byte for byte');
+  } finally {
+    await editor.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

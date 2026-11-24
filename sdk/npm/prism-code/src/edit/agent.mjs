@@ -150,6 +150,13 @@ export function agent(EDITOR, MAP, { checked, message }) {
       editable,
       drawn: k !== -1 && (editable || MAP[k].text === null) ? 'page' : 'script',
       rect: rectOf(el),
+      // The component it is part of, on a page built from the design system (DK-54): the nearest data-slot.
+      ...(() => {
+        const part = el.closest('[data-slot]');
+        const word = (v) => (v && /^[a-z0-9][a-z0-9-]{0,63}$/.test(v) ? v : null);
+        return { slot: word(part?.getAttribute('data-slot')), slotIndex: part ? indexOf.get(part) ?? -1 : -1, variant: word(part?.getAttribute('data-variant')), size: word(part?.getAttribute('data-size')) };
+      })(),
+      classes: (el.getAttribute('class') ?? '').slice(0, 2048),
       styles: { 'font-size': cs.fontSize, padding: cs.paddingTop, 'border-radius': cs.borderTopLeftRadius, color: cs.color, 'background-color': cs.backgroundColor, 'font-weight': cs.fontWeight, display: cs.display, rem: getComputedStyle(document.documentElement).fontSize },
     };
     send('select', last);
@@ -360,6 +367,17 @@ export function agent(EDITOR, MAP, { checked, message }) {
       if (picked) {
         place(pickBox, picked);
         report(picked);
+      }
+    } else if (m.type === 'attr') {
+      // A variant or a class list set in place, as the file now has it.
+      const el = byIndex[m.index];
+      if (el) {
+        if (m.value === null) el.removeAttribute(m.name);
+        else el.setAttribute(m.name, m.value);
+        if (picked) {
+          place(pickBox, picked);
+          report(picked);
+        }
       }
     } else if (m.type === 'select') {
       if (on && byIndex[m.index]) pick(byIndex[m.index]);

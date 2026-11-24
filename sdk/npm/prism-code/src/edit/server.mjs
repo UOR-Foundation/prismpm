@@ -12,7 +12,7 @@
  * the editor server. Every write comes to the editor server from its own origin, as JSON, within a bound, and
  * names a file of the page; the page server refuses a request for any other host, as the editor server does.
  */
-import { watch } from 'node:fs';
+import { existsSync, readFileSync, watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -20,7 +20,13 @@ import { fileURLToPath } from 'node:url';
 import { PrismCodeError } from '../errors.mjs';
 import { PAGE_CLIENT } from '../journey/app-view.mjs';
 import { VIEW_CONTENT_SECURITY_POLICY } from '../node.mjs';
-import { pageElements, plainText, replaceText, rootTokens, setDeclaration, stylesheetOf } from './source.mjs';
+import { EDITABLE_ATTRIBUTE, pageElements, plainText, replaceText, rootTokens, setAttribute, setDeclaration, stylesheetOf } from './source.mjs';
+import { COMPONENTS } from '../design/catalogue.mjs';
+import { DESIGN_RUNTIME, DESIGN_SHEET, compileDesign, usesDesign } from '../design/compile.mjs';
+import { checkDesign } from '../design/gate.mjs';
+import { COLOR_ROLES, THEME_FILE, resolveTheme } from '../design/system.mjs';
+import { known as knownUtility } from '../design/utilities.mjs';
+import { swapClass } from './design-edit.mjs';
 import { SCALES } from './scales.mjs';
 import { editAgent } from './embed.mjs';
 import { changedPaths, pageLabel, readPage, versionStore, writePage } from './store.mjs';
@@ -89,6 +95,7 @@ export { pageMap } from './embed.mjs';
  */
 export function stepBetween(before, after) {
   const changed = changedPaths(before, after);
+  const sheetToo = usesDesign(after) ? [DESIGN_SHEET] : [];
   if (changed.length === 0) return { none: true };
   if (changed.every((p) => p.endsWith('.css') && before.has(p) && after.has(p))) return { css: changed };
   if (changed.length === 1 && changed[0] === 'index.html' && before.has('index.html') && after.has('index.html')) {
@@ -111,6 +118,26 @@ export function stepBetween(before, after) {
         if (e.text && a.slice(e.text.start, e.text.end) !== b.slice(eb[i].text.start, eb[i].text.end)) text.push({ index: i, text: plainText(b.slice(eb[i].text.start, eb[i].text.end)) });
       });
       return { text };
+    }
+    // Only attributes changed, each one an edit may set: the page sets them in place, and loads the design sheet
+    // again for a class it did not use before.
+    const shape = (html, els) => {
+      let out = '';
+      let at = 0;
+      for (const el of els) {
+        out += `${html.slice(at, el.start)}<${el.tag}>`;
+        at = el.openEnd;
+      }
+      return out + html.slice(at);
+    };
+    if (ea.length === eb.length && ea.every((e, i) => e.tag === eb[i].tag) && shape(a, ea) === shape(b, eb)) {
+      const attrs = [];
+      ea.forEach((e, i) => {
+        for (const name of new Set([...Object.keys(e.attrs), ...Object.keys(eb[i].attrs)])) {
+          if ((e.attrs[name] ?? null) !== (eb[i].attrs[name] ?? null)) attrs.push({ index: i, name, value: eb[i].attrs[name] ?? null });
+        }
+      });
+      if (attrs.every((x) => EDITABLE_ATTRIBUTE.test(x.name) && x.name !== 'data-slot')) return { attrs, css: sheetToo };
     }
   }
   return { reload: true };
@@ -232,9 +259,70 @@ export async function startEditor({ dir, app, sealer, trust = null, port = EDIT_
     return { sheet, css, tokens: rootTokens(css) };
   };
 
+  // ---- the design system (DK-54), when the page links prism.css ----------------------------------------------------
+  const themeBytes = () => {
+    const file = join(dir, ...THEME_FILE.split('/'));
+    return existsSync(file) ? new Uint8Array(readFileSync(file)) : null;
+  };
+  const designFiles = (files) => {
+    const all = new Map([...files].map(([path, bytes]) => [`view/${path}`, bytes]));
+    const theme = themeBytes();
+    if (theme) all.set(THEME_FILE, theme);
+    return all;
+  };
+  const refusalKey = (r) => `${r.code} ${r.message}`;
+  // An edit that would give the page a refusal of the design gate it did not have is not written.
+  const gated = (files) => {
+    if (!usesDesign(files)) return files;
+    const before = new Set(checkDesign(designFiles(current)).map(refusalKey));
+    const added = checkDesign(designFiles(files)).filter((r) => !before.has(refusalKey(r)));
+    if (added.length) throw new PrismCodeError('edit.refused', `the design system refuses it: ${added[0].message}. ${added[0].remediation ?? ''}`.trim());
+    return files;
+  };
+  let compiled = null;
+  const designSheet = () => {
+    const theme = themeBytes();
+    const key = `${pageLabel(current)} ${theme ? theme.length : 0}`;
+    if (compiled?.key !== key) compiled = { key, ...compileDesign(current, theme) };
+    return compiled;
+  };
+  const designState = () => {
+    if (!usesDesign(current)) return null;
+    const theme = resolveTheme(themeBytes());
+    return {
+      roles: COLOR_ROLES,
+      colors: Object.fromEntries(COLOR_ROLES.map((role) => [role, { light: theme.light[role] ?? null, dark: theme.dark[role] ?? null }])),
+      slots: Object.fromEntries(Object.values(COMPONENTS).map((c) => [c.slot, { variants: c.variants }])),
+    };
+  };
+
   function edit(op) {
     if (op === null || typeof op !== 'object') throw new PrismCodeError('edit.refused', 'an edit is a JSON object');
     const html = dec.decode(current.get('index.html'));
+    if (op.op === 'attr') {
+      // A component's variant or size, as the catalogue gives them.
+      if (!Number.isSafeInteger(op.index) || typeof op.name !== 'string') throw new PrismCodeError('edit.refused', 'a variant edit names an element by its number and the attribute it sets');
+      const el = pageElements(html)[op.index];
+      const allowed = el?.slot ? COMPONENTS[el.slot]?.variants?.[op.name] : null;
+      if (!allowed) throw new PrismCodeError('edit.refused', `${el?.slot ?? 'that element'} has no ${String(op.name).slice(0, 40)} in the design system`);
+      if (op.value !== null && !allowed.includes(op.value)) throw new PrismCodeError('edit.refused', `${el.slot} takes ${op.name} ${allowed.join(', ')}, not ${JSON.stringify(String(op.value).slice(0, 40))}`);
+      const files = new Map(current);
+      files.set('index.html', enc.encode(setAttribute(html, op.index, op.name, op.value ?? null)));
+      return commit(gated(files), `${el.slot}: ${op.name.replace(/^data-/, '')} ${op.value ?? 'as the catalogue has it'}`, 'screen');
+    }
+    if (op.op === 'style' && usesDesign(current) && Number.isSafeInteger(op.index) && op.index >= 0) {
+      // On the design system a style edit to an element of index.html is a change of its utility classes.
+      const el = pageElements(html)[op.index];
+      if (!el) throw new PrismCodeError('edit.refused', `the page has no element number ${op.index}`);
+      const had = (el.attrs.class ?? '').split(/\s+/).filter(Boolean);
+      const classes = swapClass(had.join(' '), op.prop, op.value ?? null, COLOR_ROLES);
+      if (classes === null) throw new PrismCodeError('edit.refused', `the design system has no utility for ${op.prop} ${String(op.value).slice(0, 40)}`);
+      const unknown = classes.split(' ').filter(Boolean).find((c) => !knownUtility(c) && !had.includes(c));
+      if (unknown) throw new PrismCodeError('edit.refused', `${unknown} is not in the design system's vocabulary`);
+      const files = new Map(current);
+      files.set('index.html', enc.encode(setAttribute(html, op.index, 'class', classes === '' ? null : classes)));
+      return commit(gated(files), `${String(op.label ?? el.tag).slice(0, 40)}: ${op.prop} ${op.value === null ? 'as before' : String(op.value).replace(/^var\(--(.+)\)$/, '$1')}`, op.by === 'words' ? 'words' : 'screen');
+    }
     if (op.op === 'text') {
       if (!Number.isSafeInteger(op.index) || typeof op.text !== 'string' || op.text.length > 16384) throw new PrismCodeError('edit.refused', 'a text edit names an element by its number and gives the new text');
       const el = pageElements(html)[op.index];
@@ -253,7 +341,7 @@ export async function startEditor({ dir, app, sealer, trust = null, port = EDIT_
       const changed = setDeclaration(css, op.selector, op.prop, op.value ?? null, { catalogue });
       const files = new Map(current);
       files.set(sheet, enc.encode(changed));
-      return commit(files, `${String(op.label ?? op.selector).slice(0, 40)}: ${op.prop} ${op.value === null ? 'as before' : String(op.value).replace(/^var\(--(.+)\)$/, '$1')}`, op.by === 'words' ? 'words' : 'screen');
+      return commit(gated(files), `${String(op.label ?? op.selector).slice(0, 40)}: ${op.prop} ${op.value === null ? 'as before' : String(op.value).replace(/^var\(--(.+)\)$/, '$1')}`, op.by === 'words' ? 'words' : 'screen');
     }
     if (op.op === 'file') {
       if (typeof op.path !== 'string' || !current.has(op.path) || op.path === PAGE_CLIENT || typeof op.text !== 'string') throw new PrismCodeError('edit.refused', 'a code edit names a file of the page and gives its text');
@@ -331,6 +419,9 @@ export async function startEditor({ dir, app, sealer, trust = null, port = EDIT_
       if (v && rest === PAGE_CLIENT) body = client;
       else if (v && Object.hasOwn(v.files, rest)) body = store.files(v.n).get(rest);
       type = typeOf(rest ?? '');
+    } else if ((path === DESIGN_SHEET || path === DESIGN_RUNTIME) && usesDesign(files)) {
+      // The design system's sheet and runtime for the page as it is now, as a build of it compiles them.
+      body = enc.encode(path === DESIGN_SHEET ? designSheet().css : designSheet().js);
     } else if (path === PAGE_CLIENT) {
       body = client;
     } else if (files.has(path)) {
@@ -366,6 +457,7 @@ export async function startEditor({ dir, app, sealer, trust = null, port = EDIT_
           files: [...current.keys()],
           stylesheet: sheet,
           tokens,
+          design: designState(),
           sealing,
           message: sealProblem,
           trust: { ...(trust ?? {}), ...(sealer.proved() ?? {}) },
