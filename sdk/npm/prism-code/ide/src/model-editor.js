@@ -601,6 +601,7 @@ let buildNow = null; // the terminal's build: the page's own, so what it builds 
 let verifyNow = null;
 let liveJudge = null;
 let liveShow = null;
+let markBuilt = null; // says the model with this label is the one the running app was built from
 const theorems = () => {
   if (!theoremProver) {
     theoremProver = channel(EDIT + 'model-prove-worker.mjs', (note) => { if (note.stage) { state.building = note.stage; onBuildStage?.(note.stage); } else state.modelKernel = note; });
@@ -608,6 +609,36 @@ const theorems = () => {
   }
   return theoremProver;
 };
+
+// What this IDE worked out before, kept in this browser by the BLAKE3 label of what it was worked out from, so the
+// same work is never done twice. A verdict is kept only when the IDE was itself taken by its label (/ide/<label>/),
+// so the label names every line of code that did the work: another IDE finds no verdict kept by this one. Which holo
+// a model made is a fact about the holo, so every IDE finds it.
+//   - verdict-<label>: Lean's kernel's verdict on a model's theorems, under the label of the model's exact files and
+//     this IDE. Only a verdict that proved every theorem is kept.
+//   - model-<label>:   the label of a holo made from the model with that label (modelTar): one this IDE built, or
+//                      the running app, when the model is the one that app carries, unedited.
+// It is this origin's own record of its own work, trusted no further than the origin that serves this page's code.
+const KEPT = 'prism-ide-kept/1';
+const IDE_LABEL = /\/ide\/([0-9a-f]{64})\//.exec(location.pathname)?.[1] ?? null;
+const shared = (name) => name.startsWith('model-');
+const keptAt = (name) => new URL(shared(name) ? `_kept/${name}` : `_kept/${IDE_LABEL}/${name}`, location.origin).href;
+// The holo the holospace runs now: the one it opened, until it replaces it with a build from this page.
+let appNow = null;
+const ideKept = {
+  async get(name) {
+    if (!IDE_LABEL && !shared(name)) return null;
+    try { const found = await (await caches.open(KEPT)).match(keptAt(name)); return found ? await found.json() : null; } catch { return null; }
+  },
+  async put(name, value) {
+    if (!IDE_LABEL && !shared(name)) return;
+    try { await (await caches.open(KEPT)).put(keptAt(name), new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } })); } catch { /* not kept: done again next time */ }
+  },
+};
+let blake3 = null;
+/** The label of a model's exact files: every path and its text, in path order. */
+const filesLabel = async (project) => (await (blake3 ??= import(/* @vite-ignore */ EDIT + 'prism-code/blake3.mjs'))).kappa(new TextEncoder().encode(JSON.stringify(Object.keys(project).sort().map((path) => [path, project[path]])))).slice('blake3:'.length);
+const modelLabelOf = (project) => { try { return modelTar(project).label; } catch { return null; } };
 
 // The terminal panel's command line: the one the plain edit page uses, from the files published beside it.
 // `projectNow` is the model as it is in the editor, once the editor has opened it.
@@ -1091,6 +1122,7 @@ try {
     state.live.building = true;
     try { return await buildAsk(project); } catch { return null; } finally { state.live.building = false; }
   };
+  markBuilt = (label) => { builtModel = label; };
   liveShow = async (reply) => {
     try { await liveDone(reply); } catch (error) { took.textContent = 'Not built: ' + String(error?.message ?? error); took.hidden = false; }
     if (liveAgain) { liveAgain = false; liveBuild(); }
@@ -1165,6 +1197,8 @@ try {
         await window.prismModel.send(before.last).catch(() => {});
       }
     }
+    // Kept, so a later visit knows the running app is this model's build and builds nothing.
+    if (reply.model) ideKept.put('model-' + reply.model.slice('blake3:'.length), { holo: built.holo.label });
     const name = `${built.holo.name || 'app'}.holo`;
     took.classList.remove('refused');
     took.textContent = '';
@@ -1193,6 +1227,7 @@ try {
       state.replaced = told.state;
       took.append(' ' + told.text);
       // In the app's holospace the build line is shown only when the person must act: here, a build it refused.
+      if (told.state.replaced) appNow = built.holo.label;
       if (!told.state.replaced) { took.classList.add('refused', 'problem'); }
     };
     if (HOST) { if (live) askHost().catch(() => {}); else await askHost(); }
@@ -1301,11 +1336,35 @@ try {
       markers.changeOne('prism-guarantees', resource, []);
       state.proof = { table: false };
       compare(null, edited);
-      say(`The model checks, in ${reply.ms} ms. Lean's kernel is judging its theorems in this tab` + (state.modelKernel?.ready ? '…' : '; the kernel is opened once, which takes some seconds…'));
-      const liveReply = await liveJudge?.(project) ?? null;
-      const judgedByBuild = Array.isArray(liveReply?.built?.theorems);
-      const put = judgedByBuild ? { result: { theorems: liveReply.built.theorems, via: 'the build', message: liveReply.built.message }, ms: null } : await theorems().ask({ files: project });
+      // The running app is already this model's build when it is the holo the model came from, unedited, or the holo
+      // this IDE built from a model with the same label. Then there is nothing for Live to build.
+      const modelLabel = modelLabelOf(project);
+      const [verdictName, builtBefore] = await Promise.all([filesLabel(project).catch(() => null), modelLabel ? ideKept.get('model-' + modelLabel.slice('blake3:'.length)) : null]);
+      appNow ??= APP_ADDRESS;
+      const appIsThis = HOST !== null && appNow !== null && modelLabel !== null
+        && ((state.source?.kind === 'holo' && !edited && appNow === APP_ADDRESS) || builtBefore?.holo === appNow);
+      if (appIsThis) {
+        markBuilt?.(modelLabel);
+        if (builtBefore?.holo !== appNow) ideKept.put('model-' + modelLabel.slice('blake3:'.length), { holo: appNow });
+      }
+      const keptVerdict = verdictName && (appIsThis || !state.live?.on) ? await ideKept.get('verdict-' + verdictName) : null;
       if (mine !== latest) return;
+      let liveReply = null;
+      let judgedByBuild = false;
+      let put;
+      if (keptVerdict) {
+        put = { result: keptVerdict.result, ms: null, kept: true };
+      } else {
+        say(`The model checks, in ${reply.ms} ms. Lean's kernel is judging its theorems in this tab` + (state.modelKernel?.ready ? '…' : '; the kernel is opened once, which takes some seconds…'));
+        liveReply = appIsThis ? null : await liveJudge?.(project) ?? null;
+        judgedByBuild = Array.isArray(liveReply?.built?.theorems);
+        put = judgedByBuild ? { result: { theorems: liveReply.built.theorems, via: 'the build', message: liveReply.built.message }, ms: null } : await theorems().ask({ files: project });
+        const all = put.result?.theorems;
+        if (verdictName && Array.isArray(all) && all.length > 0 && all.every((t) => t.status === 'proved')) ideKept.put('verdict-' + verdictName, { result: { theorems: all, via: put.result.via, message: put.result.message } });
+      }
+      if (mine !== latest) return;
+      // With nothing judged now, the kernel is opened while the page is idle, so the first edit is judged without waiting for it.
+      if (put.kept) setTimeout(() => (window.requestIdleCallback ?? ((f) => f()))(() => theorems(), { timeout: 4000 }), 1500);
       const proving = put.result;
       if (!proving) {
         // The kernel could not be opened or did not answer: nothing is called proved, and the page says why.
@@ -1337,8 +1396,9 @@ try {
       }
       const total = proving.theorems.length;
       const provedCount = total - missed.length;
-      state.proof = { table: false, proved: provedCount, total, ms: put.ms ?? null, via: proving.via, theorems: proving.theorems.map((t) => ({ theorem: t.theorem, status: t.status, ms: t.ms })), message: proving.message };
+      state.proof = { table: false, proved: provedCount, total, ms: put.ms ?? null, via: proving.via, kept: put.kept === true, theorems: proving.theorems.map((t) => ({ theorem: t.theorem, status: t.status, ms: t.ms })), message: proving.message };
       say(total === 0 ? `The model checks, in ${reply.ms} ms. ${proving.message ?? 'It states no theorem the kernel was given.'}`
+        : put.kept ? `${provedCount} of ${total} theorems proved by Lean's kernel in this browser, on these exact files.`
         : `${provedCount} of ${total} theorems proved by Lean's kernel in this tab` + (put.ms ? `, in ${put.ms} ms` : '') + (missed.length === 0 ? '.' : `; ${missed.length} not, listed under Problems.`), total > 0 && missed.length === 0 ? 'ok' : total === 0 ? 'ok' : 'bad');
       state.markers = markers.read({}).length;
       state.ready = true;
