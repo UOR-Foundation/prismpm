@@ -616,12 +616,13 @@ const theorems = () => {
 // a model made is a fact about the holo, so every IDE finds it.
 //   - verdict-<label>: Lean's kernel's verdict on a model's theorems, under the label of the model's exact files and
 //     this IDE. Only a verdict that proved every theorem is kept.
-//   - model-<label>:   the label of a holo made from the model with that label (modelTar): one this IDE built, or
-//                      the running app, when the model is the one that app carries, unedited.
+//   - holo-<label>:    the label of the model (modelTar) the holo with that label was made from: a holo this IDE
+//                      built, or the running app, when the model opened is the one that app carries, unedited.
+//                      A holo is made from one model, so this is never written two ways.
 // It is this origin's own record of its own work, trusted no further than the origin that serves this page's code.
 const KEPT = 'prism-ide-kept/1';
 const IDE_LABEL = /\/ide\/([0-9a-f]{64})\//.exec(location.pathname)?.[1] ?? null;
-const shared = (name) => name.startsWith('model-');
+const shared = (name) => name.startsWith('holo-');
 const keptAt = (name) => new URL(shared(name) ? `_kept/${name}` : `_kept/${IDE_LABEL}/${name}`, location.origin).href;
 // The holo the holospace runs now: the one it opened, until it replaces it with a build from this page.
 let appNow = null;
@@ -1184,6 +1185,15 @@ try {
       took.textContent = `Not built (stopped at ${built.stage}): ${built.message}`;
       return state.built;
     }
+    // Under a host the holospace is handed the build first. It judges the bytes itself and swaps them in while this
+    // tab opens the same holo for its own preview, so the app shown changes as soon as the holospace has judged it,
+    // not after the preview has opened too. It is given its own copy of the bytes.
+    // The holospace may refuse, for a reason it names: a proof it cannot check, a build over its limits. It is waited
+    // for a minute and no longer, so a holospace that does not answer shows as that and not as a hang.
+    const hostAnswer = HOST ? (async () => {
+      const unanswered = new Promise((resolve) => setTimeout(() => resolve({ replaced: false, reason: 'replace.unanswered' }), 60000));
+      try { return await Promise.race([HOST.replace(built.holo.bytes.slice()), unanswered]); } catch (error) { return { replaced: false, reason: String(error?.code ?? error?.message ?? error) }; }
+    })() : null;
     if (live && running && built.holo.label === runningLabel) {
       // The same holo, byte for byte, is already the one running: nothing is opened again.
     } else {
@@ -1198,7 +1208,7 @@ try {
       }
     }
     // Kept, so a later visit knows the running app is this model's build and builds nothing.
-    if (reply.model) ideKept.put('model-' + reply.model.slice('blake3:'.length), { holo: built.holo.label });
+    if (reply.model) ideKept.put('holo-' + built.holo.label.slice('blake3:'.length), { model: reply.model });
     const name = `${built.holo.name || 'app'}.holo`;
     took.classList.remove('refused');
     took.textContent = '';
@@ -1210,17 +1220,13 @@ try {
       : `Built in this tab in ${reply.ms} ms, with nothing compiled: ${name}, ${built.holo.bytes.length} bytes, ${built.holo.label}. `
         + (built.theorems ? `Proved: Lean's kernel accepted all ${built.theorems.length} of its theorems. ` : '')
         + (built.vectors ? `Tested: ${built.vectors.passed} of ${built.vectors.total} examples give their recorded answer through it. ` : ''), link);
-    // Under a host, the running app is the holospace's to replace. It judges the bytes itself and says what it
-    // did, or why it did nothing; this page's own account of the build is not what decides.
+    // Under a host, the running app is the holospace's to replace, asked above. It says what it did, or why it did
+    // nothing; this page's own account of the build is not what decides.
     // A live build does not wait for that answer: the next edit is built while the holospace is still judging this
     // one, and what it says is added when it comes, if this build is still the one shown.
     const shown = state.built;
     const askHost = async () => {
-      let said;
-      // The holospace may refuse, for a reason it names: a proof it cannot check, a build over its limits. It is
-      // waited for a minute and no longer, so a holospace that does not answer shows as that and not as a hang.
-      const answer = new Promise((resolve) => setTimeout(() => resolve({ replaced: false, reason: 'replace.unanswered' }), 60000));
-      try { said = await Promise.race([HOST.replace(built.holo.bytes), answer]); } catch (error) { said = { replaced: false, reason: String(error?.code ?? error?.message ?? error) }; }
+      const said = await hostAnswer;
       if (state.built !== shown) return;
       // Said as the holospace gave it (host-words.mjs): replaced or not, why, and whether a session was carried.
       const told = replaceSaid(said);
@@ -1339,14 +1345,19 @@ try {
       // The running app is already this model's build when it is the holo the model came from, unedited, or the holo
       // this IDE built from a model with the same label. Then there is nothing for Live to build.
       const modelLabel = modelLabelOf(project);
-      const [verdictName, builtBefore] = await Promise.all([filesLabel(project).catch(() => null), modelLabel ? ideKept.get('model-' + modelLabel.slice('blake3:'.length)) : null]);
       appNow ??= APP_ADDRESS;
-      const appIsThis = HOST !== null && appNow !== null && modelLabel !== null
-        && ((state.source?.kind === 'holo' && !edited && appNow === APP_ADDRESS) || builtBefore?.holo === appNow);
-      if (appIsThis) {
-        markBuilt?.(modelLabel);
-        if (builtBefore?.holo !== appNow) ideKept.put('model-' + modelLabel.slice('blake3:'.length), { holo: appNow });
+      const holoName = appNow ? 'holo-' + appNow.slice('blake3:'.length) : null;
+      let [verdictName, madeFrom] = await Promise.all([filesLabel(project).catch(() => null), holoName ? ideKept.get(holoName) : null]);
+      // The app the holospace opened carries its model: what it was made from is read from it once, and kept.
+      if (!madeFrom && HOST && appNow === APP_ADDRESS) {
+        const carried = state.source?.kind === 'holo' && !edited ? { files: project } : await holoModel().catch(() => null);
+        const label = carried ? modelLabelOf(carried.files) : null;
+        if (label) { madeFrom = { model: label }; ideKept.put(holoName, madeFrom); }
       }
+      const appIsThis = HOST !== null && appNow !== null && modelLabel !== null && madeFrom?.model === modelLabel;
+      // What was compared, for whoever asks why Live built or did not.
+      state.appModel = { app: appNow, madeFrom: madeFrom?.model ?? null, model: modelLabel, same: appIsThis };
+      if (appIsThis) markBuilt?.(modelLabel);
       const keptVerdict = verdictName && (appIsThis || !state.live?.on) ? await ideKept.get('verdict-' + verdictName) : null;
       if (mine !== latest) return;
       let liveReply = null;
