@@ -648,13 +648,7 @@ function channel(url, onNote) {
     waiting.get(data.id)?.(data);
     waiting.delete(data.id);
   };
-  return {
-    post: (message) => worker.postMessage(message),
-    ask: (message) => new Promise((resolve) => { const id = ++next; waiting.set(id, resolve); worker.postMessage({ id, ...message }); }),
-    // The worker is ended, and every request still waiting is answered as ended.
-    idle: () => waiting.size === 0,
-    end: () => { worker.terminate(); for (const done of waiting.values()) done({ error: 'the worker was ended' }); waiting.clear(); },
-  };
+  return { post: (message) => worker.postMessage(message), ask: (message) => new Promise((resolve) => { const id = ++next; waiting.set(id, resolve); worker.postMessage({ id, ...message }); }) };
 }
 // What each executable turned out to be, once known: 'pinned', 'mismatch' or 'absent'. The terminal asks.
 const settle = {};
@@ -680,18 +674,6 @@ const theorems = () => {
     theoremProver.post({ start: { lexlean: { url: EDIT + 'lexlean.wasm.gz', pin: { kappa: pin.kappa, encoding: pin.encoding } }, kernel: EDIT + 'model-kernel/pins.json' } });
   }
   return theoremProver;
-};
-// A build replays every acceptance vector, each in a fresh instance of the app's guest, and an instance's memory is
-// reserved until the worker's collector frees it: hundreds can be waiting at once. Where a browser keeps this frame in
-// the holospace page's own process, those reservations leave the page none for its own instances. So after a build the
-// worker is ended, every instance with it, and a fresh one is started at once to be ready for the next: its kernel
-// resumes from the image this origin keeps, so a build after the first waits for nothing it did not wait for before.
-const freshProver = () => {
-  // A request still waiting (a judgement asked beside the build) is let finish: the next build ends the worker.
-  if (!theoremProver || !theoremProver.idle()) return;
-  theoremProver.end();
-  theoremProver = null;
-  theorems();
 };
 
 // What this IDE worked out before, kept in this browser by the BLAKE3 label of what it was worked out from, so the
@@ -1346,7 +1328,6 @@ try {
     took.textContent = 'Building in this tab' + (state.modelKernel?.ready ? '…' : '; the kernel is opened once, which takes some seconds…');
     took.hidden = false;
     const reply = await theorems().ask({ build: true, files: project });
-    freshProver();
     onBuildStage = null;
     buildButton.disabled = false;
     return { ...reply, model };
