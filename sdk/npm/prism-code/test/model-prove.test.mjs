@@ -130,6 +130,17 @@ test("a decide over CRC-32 of 400 bytes is proved, and a theorem the kernel trap
   assert.equal(r.ok, false);
 });
 
+test('a decide over a conjunction is planned without unfolding a branch its evaluation never takes', { skip: !here && 'no lean-prover package beside this one', timeout: 60000 }, async () => {
+  // `route 0 v` is `v`; its other branch doubles `v` 32 times, a term of 2^32 appends once unfolded. Each closed
+  // equation of the conjunction is the kernel's to evaluate (Eq.refl), as a closed equation alone is. Before, the
+  // planner unfolded every branch of each part and never finished.
+  const r = await modelProve(snapshot('planner-branch'), { kernel: await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } }), fetch: noFetch });
+  assert.equal(r.refusal ?? null, null);
+  assert.equal(r.theorems.length, 2);
+  assert.ok(r.theorems.every((t) => /^proved/.test(t.status)), JSON.stringify(r.theorems));
+  assert.equal(r.ok, true);
+});
+
 test('a theorem whose proof kind is not covered is not proved, and says why', { skip: !here && 'no lean-prover package beside this one' }, async () => {
   const s = snapshot('loan');
   const th = s.modules.flatMap((m) => m.semantic.declarations).find((d) => d.kind === 'theorem');
