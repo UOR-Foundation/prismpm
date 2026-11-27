@@ -144,6 +144,7 @@ export function lower(snap, em, { hash = null } = {}) {
     remainder: { nat: () => [N, c0("LexLeanRuntime.instQuotientNat")] },
     equal: Object.fromEntries(["string", "uint8", "uint32", "uint64"].map((k) => [k, () => [c0(prim[k]), apps(E.const("instBEqOfDecidableEq", [z]), c0(prim[k]), c0("instDecidableEq" + prim[k]))]])),
     length: { bytes: () => [BA, c0("LexLeanRuntime.instLengthableByteArray")] },
+    append: { bytes: () => [BA, c0("LexLeanRuntime.instAppendableByteArray")] },
     index: { bytes: () => [BA, c0("UInt8"), c0("LexLeanRuntime.instIndexableByteArrayUInt8")] },
   };
   const listOf = (ty, xs) => xs.reduceRight((acc, x) => apps(E.const("List.cons", [z]), ty, x, acc), E.app(E.const("List.nil", [z]), ty));

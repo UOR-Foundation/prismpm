@@ -69,6 +69,16 @@ test("a loan app and a seat-booking app are proved by Lean's kernel, sending not
   assert.ok(seat.theorems.some((t) => t.status === 'proved, on fewer axioms than declared'));
 });
 
+test("a model that joins bytes with append is put to Lean's kernel and proved", { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  // A seed-to-SVG generator: dispatch joins the document's fixed parts and a digit with LexLeanRuntime.append over
+  // ByteArray. Before, lowering refused the whole model ("primitive append over bytes is not covered yet").
+  const r = await modelProve(snapshot('svg-seed'), { kernel: await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } }), fetch: noFetch });
+  assert.equal(r.refusal ?? null, null);
+  assert.equal(r.theorems.length, 1);
+  assert.match(r.theorems[0].status, /^proved/, r.theorems[0].status);
+  assert.equal(r.ok, true);
+});
+
 test('a theorem whose proof kind is not covered is not proved, and says why', { skip: !here && 'no lean-prover package beside this one' }, async () => {
   const s = snapshot('loan');
   const th = s.modules.flatMap((m) => m.semantic.declarations).find((d) => d.kind === 'theorem');
