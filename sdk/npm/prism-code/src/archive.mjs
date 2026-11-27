@@ -341,8 +341,14 @@ function parseArchiveV5(bytes) {
   if (holoManifest?.schema !== MANIFEST_SCHEMA[format]) fail('archive.manifest', `the manifest schema is ${JSON.stringify(holoManifest?.schema)}, expected ${MANIFEST_SCHEMA[format]}`);
   const layer = (kind) => (Array.isArray(holoManifest.layers) ? holoManifest.layers.find((l) => l.kind === kind) : undefined);
   const labels = [holoManifest.requires, layer('wasm')?.kappa, layer('view')?.kappa];
+  // Each object's label, computed once: the blobs and the comparison with the manifest's rows share it.
+  const found = new Map();
+  const labelAt = (index) => {
+    if (!found.has(index)) found.set(index, kappa(objects[index].bytes));
+    return found.get(index);
+  };
   // The capability set, guest, view and model, then the optional objects: each a blob a statement may name.
-  const blobs = [3, 4, 5, 6, ...optional.map((_, i) => ROLES_V5.length + i)].map((index) => ({ label: kappa(objects[index].bytes), content: objects[index].bytes, section: index }));
+  const blobs = [3, 4, 5, 6, ...optional.map((_, i) => ROLES_V5.length + i)].map((index) => ({ label: labelAt(index), content: objects[index].bytes, section: index }));
   const extensions = [
     { name: MODEL_EXTENSION, payload: objects[2].bytes, text: text(objects[2].bytes, 'the provenance object'), section: 2 },
   ];
@@ -352,7 +358,7 @@ function parseArchiveV5(bytes) {
   }
   const metadataText = text(objects[1].bytes, 'the source manifest');
   const listed = Array.isArray(holoManifest.objects) ? holoManifest.objects : [];
-  const expected = [1, 3, 4, 5, 6, ...optional.map((_, i) => ROLES_V5.length + i)].map((index) => ({ role: roles[index], kappa: kappa(objects[index].bytes), length: objects[index].length }));
+  const expected = [1, 3, 4, 5, 6, ...optional.map((_, i) => ROLES_V5.length + i)].map((index) => ({ role: roles[index], kappa: labelAt(index), length: objects[index].length }));
   const labelMismatches = expected
     .filter((row, i) => listed[i]?.role !== row.role || listed[i]?.kappa !== row.kappa || listed[i]?.length !== row.length)
     .map((row) => ({ section: roles.indexOf(row.role), label: listed.find((l) => l.role === row.role)?.kappa ?? null, actual: row.kappa }));
