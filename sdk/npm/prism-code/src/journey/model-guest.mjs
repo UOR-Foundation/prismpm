@@ -68,7 +68,11 @@ const refuse = (code, message) => { throw new ModelEvalRefused(code, message); }
  * kernel proves it as it stands, and `guestAgrees` holds the guest's native answer to the reference evaluator,
  * which runs the definition itself.
  */
-export const JETS = Object.freeze({});
+export const JETS = Object.freeze({
+  // Verdant Studio's FIPS 180-4 definitions, Studio.Prism.Bundle.Digest::sha256 and ::sha512 (afflom/verdant-studio).
+  'blake3:2abe8bae8678605e2295fbceb33548d5a2dc75513de1e3f33341c780c7879de8': 'sha256',
+  'blake3:44b09dff5a3789798fa19d57361c06269e092a40ca7e5c56ecd54d689fa00473': 'sha512',
+});
 
 /** The canonical text of a JSON value: objects with their keys sorted, nothing else changed. */
 const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
