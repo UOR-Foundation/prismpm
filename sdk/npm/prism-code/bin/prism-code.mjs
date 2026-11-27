@@ -89,7 +89,7 @@ const { version } = require('../package.json');
 const USAGE = `prism-code ${version}
 
 Usage:
-  prism-code run [<project>] [<input> | --input <text>] [--rm] [--port N] [--host H] [--no-watch] [--no-open]
+  prism-code run [<project>] [<input> | --input <text>] [--rm] [--port N] [--host H] [--watch | --no-watch] [--no-open]
                                                     in a project, or given its folder: build it when the model changed,
                                                     proving every theorem and replaying every vector in this process,
                                                     then run exactly the holo that build wrote, pinned by its digest,
