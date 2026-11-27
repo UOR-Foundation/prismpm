@@ -79,6 +79,16 @@ test("a model that joins bytes with append is put to Lean's kernel and proved", 
   assert.equal(r.ok, true);
 });
 
+test("a model that cuts bytes with slice is put to Lean's kernel and proved", { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  // A seed-to-SVG wordmark: escapeFrom copies each byte of the seed with LexLeanRuntime.slice over ByteArray, escaping
+  // & < > as XML requires. Before, lowering refused the whole model ("primitive slice over bytes is not covered yet").
+  const r = await modelProve(snapshot('svg-wordmark'), { kernel: await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } }), fetch: noFetch });
+  assert.equal(r.refusal ?? null, null);
+  assert.equal(r.theorems.length, 2);
+  assert.ok(r.theorems.every((t) => /^proved/.test(t.status)), JSON.stringify(r.theorems));
+  assert.equal(r.ok, true);
+});
+
 test('a theorem whose proof kind is not covered is not proved, and says why', { skip: !here && 'no lean-prover package beside this one' }, async () => {
   const s = snapshot('loan');
   const th = s.modules.flatMap((m) => m.semantic.declarations).find((d) => d.kind === 'theorem');
