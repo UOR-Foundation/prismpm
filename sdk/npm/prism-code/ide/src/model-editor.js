@@ -878,7 +878,7 @@ try {
     ...getExtensionsOverride({ enableWorkerExtensionHost: true }), ...getFilesOverride(), ...getConfigurationOverride(),
     ...getWorkbenchOverride(), ...getModelOverride(), ...getLanguagesOverride(), ...getThemeOverride(), ...getMarkersOverride(),
     ...getStorageOverride(), ...getLifecycleOverride(), ...getNotificationsOverride(), ...getDialogsOverride(),
-    ...prismTerminal(commandLine, terminals),
+    ...prismTerminal(commandLine, terminals, HOST?.machine ?? null),
     // The Explorer, so every file of the model can be opened; the keyboard shortcuts and the command palette.
     ...getExplorerOverride(), ...getKeybindingsOverride(), ...getQuickAccessOverride(),
     ...getSearchOverride(), ...getPreferencesOverride(), ...getOutlineOverride(), ...getOutputOverride(), ...getSnippetsOverride(), ...getAccessibilityOverride(),
@@ -922,7 +922,8 @@ try {
   window.prismModel.xterm = () => terminalService.activeInstance?.xterm?.raw ?? null;
   // In an app's holospace the panel starts closed, as VS Code's does: the code and the app are what is shown, and the
   // terminal is one shortcut away (Ctrl+`), with its words, when the person asks for it.
-  if (HOST) (await getService(ICommandService)).executeCommand('workbench.action.closePanel').catch((error) => { state.terminalError = String(error?.message ?? error); });
+  // An app that names a machine is a machine: its terminal is open from the start, on the machine's console.
+  if (HOST && !HOST.machine) (await getService(ICommandService)).executeCommand('workbench.action.closePanel').catch((error) => { state.terminalError = String(error?.message ?? error); });
   else (await getService(ICommandService)).executeCommand('workbench.action.terminal.focus').catch((error) => { state.terminalError = String(error?.message ?? error); });
   const themes = await getService(IWorkbenchThemeService);
   // The editor gives each token a class, mtk<n>, where n indexes the theme's table of colours. In VS Code the

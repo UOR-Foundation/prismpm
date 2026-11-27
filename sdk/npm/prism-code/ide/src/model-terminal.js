@@ -18,8 +18,10 @@ import { Emitter } from '@codingame/monaco-vscode-api/vscode/vs/base/common/even
 /**
  * The service override for `initialize`. `makeLine({ sink, echo, clear })` resolves a command line
  * (programs.mjs, createCommandLine) that writes through the three it is given. `seen` records each terminal made.
+ * `machine` is the hosting holospace's machine (`{ arch, terminal(listener) -> { write, close } }`) or null; given
+ * one, every terminal is a console on it, not the command line.
  */
-export function prismTerminal(makeLine, seen = []) {
+export function prismTerminal(makeLine, seen = [], machine = null) {
   let next = 0;
   class Process extends SimpleTerminalProcess {
     constructor(id, out) {
@@ -68,9 +70,33 @@ export function prismTerminal(makeLine, seen = []) {
     resize() {}
     clearBuffer() {}
   }
+  // A terminal on the machine the app names, when its holospace runs one (holospaceHost.machine): the panel is the
+  // machine's console. Keys go to its tty as they are and what it prints is drawn as it is, control sequences
+  // included, so its shell's line editing, colours and full-screen programs work as in any terminal.
+  class MachineProcess extends SimpleTerminalProcess {
+    constructor(id, out) {
+      super(id, id, '/workspace', out.event);
+      this.out = out;
+      this.properties = new Emitter();
+      this.onDidChangeProperty = this.properties.event;
+    }
+    async start() {
+      this.session = machine.terminal((text) => { if (text) this.out.fire(text); });
+      seen.push(this);
+      setTimeout(() => this.properties.fire({ type: 'title', value: `${machine.arch} Linux` }), 0);
+      return undefined;
+    }
+    input(data) { this.session?.write(data); }
+    acknowledgeDataEvent() {}
+    // Ctrl+C is a key like any other; the machine's tty turns it into the signal.
+    sendSignal() {}
+    shutdown() { this.session?.close(); }
+    resize() {}
+    clearBuffer() {}
+  }
   class Backend extends SimpleTerminalBackend {
-    getDefaultSystemShell = async () => 'prism';
-    createProcess = async () => new Process(++next, new Emitter());
+    getDefaultSystemShell = async () => (machine ? 'sh' : 'prism');
+    createProcess = async () => (machine ? new MachineProcess(++next, new Emitter()) : new Process(++next, new Emitter()));
   }
   return getTerminalOverride(new Backend());
 }
