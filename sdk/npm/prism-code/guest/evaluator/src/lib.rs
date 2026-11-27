@@ -51,9 +51,22 @@ const H_NODES: usize = 4;
 const H_POOL: usize = 6;
 const H_TOTAL: usize = 7;
 
-/// An allocator that never frees: a host runs every request on a fresh instance.
-struct Bump;
+/// An allocator of power-of-two blocks, one free list for each size: a block a value drops is the next one of its
+/// size, so a request holds the memory its live values take, not all it ever made. A host runs every request on a
+/// fresh instance.
+struct Blocks;
 static mut NEXT: usize = 0;
+static mut FREE: [usize; 33] = [0; 33];
+
+/// The size class of a block: the least power of two at least `size`, `align` and 16 bytes.
+fn class(size: usize, align: usize) -> usize {
+    let need = if size > align { size } else { align };
+    let need = if need > 16 { need } else { 16 };
+    match need.checked_next_power_of_two() {
+        Some(p) => p.trailing_zeros() as usize,
+        None => trap(),
+    }
+}
 
 fn bump(size: usize, align: usize) -> *mut u8 {
     // SAFETY: a guest is single-threaded, so `NEXT` has one reader and writer.
@@ -79,16 +92,30 @@ fn bump(size: usize, align: usize) -> *mut u8 {
     }
 }
 
-// SAFETY: `bump` returns distinct, aligned blocks inside the module's memory, and nothing is freed.
-unsafe impl GlobalAlloc for Bump {
+// SAFETY: every block is aligned to its own size, which is at least the layout's size and alignment; a block is
+// on a free list only after it is freed, and leaves it before it is handed out again.
+unsafe impl GlobalAlloc for Blocks {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        bump(layout.size(), layout.align())
+        let c = class(layout.size(), layout.align());
+        let lists = core::ptr::addr_of_mut!(FREE) as *mut usize;
+        let head = *lists.add(c);
+        if head != 0 {
+            *lists.add(c) = *(head as *const usize);
+            return head as *mut u8;
+        }
+        let block = 1usize << c;
+        bump(block, if block < 65536 { block } else { 65536 })
     }
-    unsafe fn dealloc(&self, _: *mut u8, _: Layout) {}
+    unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
+        let c = class(layout.size(), layout.align());
+        let lists = core::ptr::addr_of_mut!(FREE) as *mut usize;
+        *(at as *mut usize) = *lists.add(c);
+        *lists.add(c) = at as usize;
+    }
 }
 
 #[global_allocator]
-static ALLOCATOR: Bump = Bump;
+static ALLOCATOR: Blocks = Blocks;
 
 // ---- Values.
 

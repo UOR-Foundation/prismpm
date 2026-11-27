@@ -22,8 +22,8 @@ import { kappa } from '../blake3.mjs';
  */
 export const EVALUATOR_GUEST = Object.freeze({
   file: 'guest/evaluator.wasm',
-  kappa: 'blake3:1c7808481594cd3ed3966f6a6096a9ccc5a565c990b45365d3b8f43e276e30bc',
-  bytes: 22709,
+  kappa: 'blake3:cb67c2764b66d8c01bcd4780c7ce10e3adb742d53607118c24c3ae79716742c2',
+  bytes: 23696,
   rustc: '1.97.1',
 });
 
