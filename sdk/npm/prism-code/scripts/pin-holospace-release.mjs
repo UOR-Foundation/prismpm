@@ -4,7 +4,10 @@
  * IPFS directory and every file in it by size and BLAKE3 κ-label. `run` keeps that release from IPFS and serves a file
  * only when its bytes have the label pinned here.
  *
- *   node scripts/pin-holospace-release.mjs <release-dir> --cid <CIDv1> --commit <holospace-shell commit>
+ *   node scripts/pin-holospace-release.mjs <release-dir> --cid <CIDv1> --commit <holospace-shell commit> [--ide <CIDv1>]
+ *
+ * --ide is the IPFS directory of the Prism IDE the release's ide.json names (its by-label store under kappa/): `run`
+ * serves that IDE beside the page, from IPFS, each file only as its label.
  *
  * <release-dir> is the site the holospace-shell pages workflow assembles: precache.json and every file it lists, and
  * ide.json. <CIDv1> is that folder added to IPFS as is:
@@ -25,8 +28,9 @@ const value = (name) => {
 const dir = args.find((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'));
 const cid = value('cid');
 const commit = value('commit');
-if (!dir || !cid || !CID.test(cid) || !/^[0-9a-f]{7,40}$/.test(commit ?? '')) {
-  process.stderr.write('usage: pin-holospace-release.mjs <release-dir> --cid <CIDv1 base32> --commit <hex>\n');
+const ideCid = value('ide');
+if (!dir || !cid || !CID.test(cid) || !/^[0-9a-f]{7,40}$/.test(commit ?? '') || (ideCid !== undefined && !CID.test(ideCid))) {
+  process.stderr.write('usage: pin-holospace-release.mjs <release-dir> --cid <CIDv1 base32> --commit <hex> [--ide <CIDv1 base32> --ide-dir <dir>]\n');
   process.exit(64);
 }
 const walk = (at, out = []) => {
@@ -50,6 +54,28 @@ const pin = {
   cid,
   files,
 };
+if (ideCid) {
+  const named = JSON.parse(readFileSync(join(dir, 'ide.json'), 'utf8'));
+  pin.ide = { label: named.label, cid: ideCid, ...(named.commit ? { commit: named.commit } : {}) };
+  // The IDE site's files its listing (offline.json, the IDE's label) does not name: its service worker, the page that
+  // starts it, and the store's indexes. Each is pinned here by its label, as everything else is by the listing.
+  const ideDir = value('ide-dir');
+  if (ideDir) {
+    const listing = readFileSync(join(ideDir, 'offline.json'));
+    if (kappa(new Uint8Array(listing)) !== named.label) throw new Error(`${ideDir}/offline.json is not the IDE ${named.label}`);
+    const listed = JSON.parse(listing).files;
+    const files = {};
+    const all = (at, base = '') => {
+      for (const entry of readdirSync(at, { withFileTypes: true })) {
+        const path = base ? `${base}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) all(join(at, entry.name), path);
+        else if (!listed[path] && path !== 'offline.json' && !/^kappa\/[0-9a-f]{64}$/.test(path)) files[path] = kappa(new Uint8Array(readFileSync(join(at, entry.name))));
+      }
+    };
+    all(ideDir);
+    pin.ide.files = Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
+  }
+}
 const out = fileURLToPath(new URL('../src/holospace-release.json', import.meta.url));
 writeFileSync(out, `${JSON.stringify(pin, null, 1)}\n`);
 process.stdout.write(`${out}: release ${pin.version}, ${files.length} files, ${cid}\n`);

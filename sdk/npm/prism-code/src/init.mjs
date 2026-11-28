@@ -112,10 +112,16 @@ export function planInit({ name, template = DEFAULT_TEMPLATE }) {
  * wrote the project: a bare `npx prism-code` in a folder that installs nothing runs whichever version npx last
  * kept, which may be an older one whose verbs differ.
  */
-export function nextSteps(directory, { shadow = null, from = installedFrom() } = {}) {
-  // A prism-code npx fetched from somewhere other than the registry (an IPFS gateway) is run again from there, so the
+/** `node <path>`, the path quoted when it holds a space, and no character a shell reads as another command. */
+const SAFE_RUNNER = /^node (?:"[^"\r\n;&|`$]+"|[^\s"\r\n;&|`$]+)$/;
+
+export function nextSteps(directory,{ shadow = null, from = installedFrom() } = {}) {
+  // Started by the IPFS bootstrap (bootstrap/prism-init.mjs), the gates run it again; a prism-code npx fetched from
+  // somewhere other than the registry (an IPFS gateway) is run again from there, so the
   // gates below work with the registry unreachable; else the registry's version by number.
-  const run = from ? `npx ${from}` : `npx prism-code@${VERSION}`;
+  const runner = process.env.PRISM_CODE_RUNNER;
+  // A runner is used only when it is `node <path>` and nothing a shell would read as another command.
+  const run = typeof runner === 'string' && SAFE_RUNNER.test(runner) ? runner : from ? `npx ${from}` : `npx prism-code@${VERSION}`;
   const step = (verb, what) => `  ${`${run} ${verb}`.padEnd(run.length + 26)}${what}`;
   // npx runs the first prism-code it finds in a node_modules at or above the folder before it fetches one asked for
   // by name alone, and that one may be older, with other verbs. Say which, so the pinned spelling is not a matter of taste.

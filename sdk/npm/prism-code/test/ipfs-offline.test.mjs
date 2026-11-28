@@ -172,3 +172,34 @@ test('a holo shared on IPFS resolves from a holo link naming its store, taken on
     await ipfs.close();
   }
 });
+
+test('run serves the pinned release\'s IDE from IPFS beside the page, each file only as its BLAKE3 label', { timeout: 120000 }, async () => {
+  const where = mkdtempSync(join(tmpdir(), 'prism-ipfs-ide-'));
+  const pin = release(join(where, 'release'));
+  const good = new TextEncoder().encode('an IDE file');
+  const label = kappa(good);
+  const forged = `blake3:${'3'.repeat(64)}`;
+  mkdirSync(join(where, 'ide', 'kappa'), { recursive: true });
+  writeFileSync(join(where, 'ide', 'kappa', label.slice(7)), good);
+  writeFileSync(join(where, 'ide', 'kappa', forged.slice(7)), 'not the bytes of that label');
+  const ideCid = 'bafybeiebrb53uttgzq6twewhebhs4r6yhiqi4knknnogsvqutnvcaiab5y';
+  pin.ide = { label, cid: ideCid };
+  const ipfs = await gateway({ [pin.cid]: join(where, 'release'), [ideCid]: join(where, 'ide') });
+  const app = { name: 'ide', kind: 'holo', view: { files: new Map([['index.html', new TextEncoder().encode('<p>app</p>')]]), entry: 'index.html' }, capabilities: { set: null }, dispatch: async (b) => b, limits: {} };
+  const served = await serve(app, { holo: new TextEncoder().encode('a holo'), shell: { pin, dir: join(where, 'kept'), env: { PRISM_IPFS_GATEWAYS: ipfs.origin } }, shellFreshMs: 0 });
+  try {
+    const base = new URL('/holospace/', served.url);
+    const named = await (await fetch(new URL('ide.json', base))).json();
+    // Another origin than the page's: holospace opens an IDE only from one.
+    assert.deepEqual(named, { label, source: new URL('_ide/', base).href.replace('127.0.0.1', 'localhost'), store: 'kappa/' });
+    const file = await fetch(new URL(`_ide/kappa/${label.slice(7)}`, base));
+    assert.equal(file.status, 200);
+    assert.equal(await file.text(), 'an IDE file');
+    assert.equal((await fetch(new URL(`_ide/kappa/${forged.slice(7)}`, base))).status, 404);
+    assert.ok(existsSync(join(where, 'kept', 'ide', label.slice(7))));
+    assert.ok(!existsSync(join(where, 'kept', 'ide', forged.slice(7))));
+  } finally {
+    await served.close();
+    await ipfs.close();
+  }
+});

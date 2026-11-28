@@ -413,6 +413,69 @@ async function pinnedShellFile(shell, release, path) {
   return { bytes, type: null };
 }
 
+const IDE_OBJECT = /^_ide\/kappa\/([0-9a-f]{64})$/;
+const HOST = /^(?:127\.0\.0\.1|localhost|\[::1\]|[A-Za-z0-9.-]+):\d{1,5}$/;
+
+/**
+ * The IDE of a pinned release (`shell.pin.ide`: `{ label, cid, commit }`), served beside the page. `ide.json` names
+ * the same label as the release's own, and this server as where its files are, by label (`_ide/kappa/<hex>`); each
+ * of those is read from IPFS (`<cid>/kappa/<hex>`), from what an earlier run kept, and is given only when its BLAKE3
+ * label is its name. The page holds the IDE to its label again. Undefined for any other path; null when not had.
+ */
+async function ideFile(shell, path, host) {
+  const { ide } = shell.pin;
+  if (path === 'ide.json') {
+    if (!HOST.test(String(host ?? ''))) return null;
+    // Holospace opens an IDE only from another origin than its own, so the IDE is named at this server's other
+    // loopback name: 127.0.0.1 and localhost are two origins to a browser, and the same server here.
+    const [, name, port] = /^(.*):(\d+)$/.exec(host);
+    const other = name === 'localhost' ? '127.0.0.1' : 'localhost';
+    const named = { label: ide.label, source: `http://${other}:${port}${SERVED_SHELL_PATH}_ide/`, store: 'kappa/', ...(ide.commit ? { commit: ide.commit } : {}) };
+    return { bytes: Buffer.from(`${JSON.stringify(named)}\n`), type: 'application/json' };
+  }
+  if (!path.startsWith('_ide/')) return undefined;
+  const rest = path.slice('_ide/'.length) || 'index.html';
+  // The label each file of the IDE's site must have: by its name in the by-label store, as the listing (the IDE's own
+  // label) names it, or as the pin names the few files outside the listing (its worker and the page that starts it).
+  let label = null;
+  const m = IDE_OBJECT.exec(path);
+  if (m) label = `blake3:${m[1]}`;
+  else if (rest === 'offline.json') label = ide.label;
+  else if (ide.files?.[rest]) label = ide.files[rest];
+  else {
+    const listing = await ideListing(shell);
+    label = listing?.files?.[rest]?.kappa ?? null;
+  }
+  // A path the site does not have is answered as the site answers it: its 404 page, which starts its worker.
+  if (!label) {
+    const missing = ide.files?.['404.html'] ? await ideObject(shell, '404.html', ide.files['404.html']) : null;
+    return missing ? { ...missing, type: 'text/html; charset=utf-8', status: 404 } : null;
+  }
+  return ideObject(shell, m ? `kappa/${m[1]}` : rest, label);
+}
+
+/** The IDE's listing (offline.json), admitted by the IDE's own label, once per server. */
+async function ideListing(shell) {
+  if (shell.ideListing === undefined) {
+    const found = await ideObject(shell, 'offline.json', shell.pin.ide.label);
+    shell.ideListing = found ? JSON.parse(Buffer.from(found.bytes).toString('utf8')) : null;
+  }
+  return shell.ideListing;
+}
+
+/** One file of the IDE at `rest` under its CID, kept on this machine by its label; given only as the bytes of `label`. */
+async function ideObject(shell, rest, label) {
+  if (!/^blake3:[0-9a-f]{64}$/.test(label)) return null;
+  const kept = join(shell.dir, 'ide', label.slice(7));
+  const held = await readFile(kept).catch(() => null);
+  if (held && kappa(new Uint8Array(held)) === label) return { bytes: held, type: null };
+  const { bytes } = await fetchFromIpfs(shell.pin.ide.cid, rest, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch, admit: (b) => kappa(b) === label }).catch(() => ({ bytes: null }));
+  if (!bytes) return null;
+  await mkdir(dirname(kept), { recursive: true });
+  await writeFile(kept, bytes);
+  return { bytes: Buffer.from(bytes), type: null };
+}
+
 /**
  * One file of the holospace page. A file of the release kept is read from disk at once, so the page opens as fast as
  * the disk answers and with no network. Any other (a file this release does not list, or every file before a release is
@@ -594,13 +657,15 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
       }
       const path = decodeURIComponent(url.pathname.slice(SERVED_SHELL_PATH.length)) || 'index.html';
       shellServed = true;
-      const found = SHELL_PATH.test(path) && !path.split('/').includes('..') ? await shellFile(shell, release, path) : null;
+      // The IDE the pinned release names, from IPFS through this server: the page is told to read it here, by label.
+      const ide = shell.pin?.ide ? await ideFile(shell, path, request.headers.host) : undefined;
+      const found = ide !== undefined ? ide : SHELL_PATH.test(path) && !path.split('/').includes('..') ? await shellFile(shell, release, path) : null;
       if (!found) {
         response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found');
         return;
       }
       const served = path === 'space.html' ? withLive(path, found.bytes) : found.bytes;
-      response.writeHead(200, { 'content-type': CONTENT_TYPES[extname(path)] ?? found.type ?? 'application/octet-stream', 'content-length': served.length, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+      response.writeHead(found.status ?? 200, { 'content-type': CONTENT_TYPES[extname(path)] ?? found.type ?? 'application/octet-stream', 'content-length': served.length, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
       response.end(request.method === 'HEAD' ? undefined : served);
       return;
     }

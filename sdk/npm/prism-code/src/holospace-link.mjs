@@ -10,7 +10,7 @@
 import { VERSION } from './version.mjs';
 
 /** The holospace release this prism-code pins (holospace-release.json, which a test keeps equal to it): its IPFS directory. */
-export const HOLOSPACE_RELEASE_CID = 'bafybeigwybh27dowhjgt3gezvzicfs5lkpf2mdqxq27uu5rz4z2gwpyiqu';
+export const HOLOSPACE_RELEASE_CID = 'bafybeibvj6dbjedp37ba43hn2rpkjvg4ixhnjgfjmfylismw4fl5bnhfb4';
 
 /** The published Holospace page: the pinned release on IPFS, at its own origin (a subdomain gateway), so no other site shares it. */
 export const HOLOSPACE_PAGE = `https://${HOLOSPACE_RELEASE_CID}.ipfs.dweb.link/space.html`;
