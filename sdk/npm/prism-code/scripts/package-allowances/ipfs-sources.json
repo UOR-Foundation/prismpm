@@ -1,0 +1,1 @@
+{ "kib": 35, "reason": "everything prism-code pins is fetched from IPFS: the gateway reader (ipfs.mjs), the pinned holospace release by BLAKE3 (holospace-release.json, about 17 KiB) and push ipfs (about 30 KiB in all, with the edits beside them)" }

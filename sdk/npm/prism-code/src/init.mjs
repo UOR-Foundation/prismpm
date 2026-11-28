@@ -133,7 +133,7 @@ export function nextSteps(directory, { shadow = null } = {}) {
     step('run --input <text>', 'one request, answered and printed'),
     '',
     'To share it:',
-    step('push github:<you>/<repo>', 'publishes the app to your public repository and prints the link anyone runs or opens'),
+    step('push ipfs', 'shares the app on IPFS through your IPFS node and prints the link anyone runs or opens'),
     '',
   ].join('\n');
 }

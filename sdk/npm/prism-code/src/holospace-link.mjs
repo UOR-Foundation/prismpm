@@ -1,7 +1,7 @@
 /**
  * Where a built holo is opened: its own holospace, on the published Holospace page, in the browser, with no server.
  *
- *   https://hologram-technologies.github.io/holospace-shell/space.html#app=blake3:<label>
+ *   https://<release CID>.ipfs.dweb.link/space.html#app=blake3:<label>
  *
  * The link names the app by its κ-label only. A holo built on this machine is at no address that page can fetch,
  * so the page asks for the file and takes it only if its bytes are that label; the link chooses which app is
@@ -9,7 +9,17 @@
  */
 import { VERSION } from './version.mjs';
 
-export const HOLOSPACE_PAGE = 'https://hologram-technologies.github.io/holospace-shell/space.html';
+/** The holospace release this prism-code pins (holospace-release.json, which a test keeps equal to it): its IPFS directory. */
+export const HOLOSPACE_RELEASE_CID = 'bafybeigwybh27dowhjgt3gezvzicfs5lkpf2mdqxq27uu5rz4z2gwpyiqu';
+
+/** The published Holospace page: the pinned release on IPFS, at its own origin (a subdomain gateway), so no other site shares it. */
+export const HOLOSPACE_PAGE = `https://${HOLOSPACE_RELEASE_CID}.ipfs.dweb.link/space.html`;
+
+/** The pinned release of the holospace page, as src/holospace-release.json states it. Node only: it reads a file. */
+export async function holospaceRelease() {
+  const { readFile } = await import('node:fs/promises');
+  return JSON.parse(await readFile(new URL('./holospace-release.json', import.meta.url), 'utf8'));
+}
 
 const LABEL = /^blake3:[0-9a-f]{64}$/;
 
