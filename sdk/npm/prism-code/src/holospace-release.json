@@ -3,7 +3,11 @@
  "repository": "Hologram-Technologies/holospace-shell",
  "commit": "7eaf742bc8831ffbd144c2d20ea2462f7b980916",
  "version": "70cb4fafb43a74d1",
- "cid": "bafybeifnjillnaudcwd3om6cgrtxopcc75xix6xrf742g2izxrxlngtr4m",
+ "cid": "bafybeidqxfdhs2jshww3iqxw7gia73aihbcktmkhmri7ucncoqjvl2dl3a",
+ "adjusted": [
+  "ide.json: names Prism IDE blake3:176dd86d2311… at https://www.uor.foundation/prism/ide/",
+  "space.html: frame-src also admits https://www.uor.foundation, where that IDE is served"
+ ],
  "files": [
   {
    "path": "adopt.mjs",
@@ -777,8 +781,8 @@
   },
   {
    "path": "space.html",
-   "bytes": 12346,
-   "blake3": "blake3:f9d9484c55fde52683f078b2ebeb7a394a033848fa62174a5077fe877f7f826d"
+   "bytes": 12373,
+   "blake3": "blake3:3f56d3953b1455ffd21122d982fef9e111b57d9c43d72ebdcc4e12c626b0e07e"
   },
   {
    "path": "space.mjs",
