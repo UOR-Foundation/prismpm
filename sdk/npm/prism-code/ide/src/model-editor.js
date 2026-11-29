@@ -1258,6 +1258,10 @@ try {
   try { const kept = localStorage.getItem('prism-ide-live'); if (kept !== null) liveBox.checked = kept === 'on'; } catch { /* no storage: the box as the page has it */ }
   // In an app's holospace there is no bar to switch it with: every edit that is proved runs, as a preview does.
   if (HOST) liveBox.checked = true;
+  // In an app's holospace the app it holds is running already, so its preview is open beside the code from the
+  // start, as a project's is in an editor in a browser; each proved build then takes its place. The holo is the
+  // one the holospace handed over, judged again here like any other before anything of it is shown.
+  if (HOST?.app?.holo) openRun(new Uint8Array(HOST.app.holo)).then(() => { if (running) runningLabel = APP_ADDRESS; }).catch(() => {});
   // And the build line says nothing while all is well: it is shown only for a build that did not happen ("Not built")
   // or that the holospace refused, so the code, the app and the editor's own marks are all there is.
   if (HOST) new MutationObserver(() => took.classList.toggle('problem', /^Not built/.test(took.textContent ?? '') || took.classList.contains('refused'))).observe(took, { childList: true, characterData: true, subtree: true });

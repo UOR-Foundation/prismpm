@@ -32,9 +32,12 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
  * The handshake. Resolves with { port, connect } once the parent connects; rejects with code ide.connect when it does
  * not within `timeout` ms. `every` is how often hello is said again.
  */
+/** What this editor draws itself, said with each hello, so a holospace need not draw the same thing beside it. */
+export const SHOWS = Object.freeze(['preview']);
+
 export function handshake(win = globalThis, { timeout = 60000, every = 500 } = {}) {
   return new Promise((resolve, reject) => {
-    const hello = () => { try { win.parent.postMessage({ holospaceIde: 'hello', protocol: PROTOCOL }, '*'); } catch { /* said again */ } };
+    const hello = () => { try { win.parent.postMessage({ holospaceIde: 'hello', protocol: PROTOCOL, shows: SHOWS }, '*'); } catch { /* said again */ } };
     let again = null;
     let late = null;
     const stop = () => { win.removeEventListener('message', onMessage); clearInterval(again); clearTimeout(late); };
