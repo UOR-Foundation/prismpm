@@ -22,7 +22,7 @@ import { gunzipSync } from 'node:zlib';
 
 // Written by scripts/pin-bootstrap.mjs for each release.
 const PIN = { version: '@VERSION@', cid: '@CID@', file: '@FILE@', integrity: '@INTEGRITY@' };
-const GATEWAYS = (process.env.PRISM_IPFS_GATEWAYS ?? 'http://127.0.0.1:8080 https://trustless-gateway.link https://dweb.link https://ipfs.io').split(/[\s,]+/).filter(Boolean);
+const GATEWAYS = (process.env.PRISM_IPFS_GATEWAYS ?? 'http://127.0.0.1:8080 https://trustless-gateway.link https://ipfs.filebase.io').split(/[\s,]+/).filter(Boolean);
 const NL = String.fromCharCode(10);
 
 const die = (message) => {
@@ -147,7 +147,10 @@ async function fetchVerified() {
         tried.push(`${gateway}: HTTP ${response.status}`);
         continue;
       }
-      const bytes = fileOf(readCar(new Uint8Array(await response.arrayBuffer())), root.key, PIN.file);
+      const body = new Uint8Array(await response.arrayBuffer());
+      // A trustless gateway sends a CAR, checked block by block; another sends the file, held to the integrity alone.
+      const car = /application\/vnd\.ipld\.car/.test(response.headers.get('content-type') ?? '');
+      const bytes = car ? fileOf(readCar(body), root.key, PIN.file) : Buffer.from(body);
       if (integrityOf(bytes) !== PIN.integrity) throw new Error('the file is not the pinned npm integrity');
       return bytes;
     } catch (error) {

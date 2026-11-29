@@ -43,8 +43,8 @@ export const LEXLEAN_WASM = Object.freeze({
   encoding: 'gzip',
   encodedBytes: 4140342,
   // Built from the pre-release asset the user approved (UOR-Foundation/lexlean wasm-snapshot-9ba600d), served from IPFS
-  // in the pinned objects (journey/ipfs.mjs) and admitted when it decodes to `kappa`. A page fetches this URL itself.
-  url: 'https://dweb.link/ipfs/bafybeibnuijnquh62jtpfmquqmzpkglswt7s53nw7bz37z65gq2vz2bzxu/4f/302c18e02a46b0d015c57bd389a0754b301ec876aa7a637f786c4562274ecb',
+  // in the pinned objects (journey/ipfs.mjs), which the Foundation's site serves, and admitted when it decodes to `kappa`. A page fetches this URL itself.
+  url: 'https://uor.foundation/prism/objects/4f/302c18e02a46b0d015c57bd389a0754b301ec876aa7a637f786c4562274ecb',
 });
 
 

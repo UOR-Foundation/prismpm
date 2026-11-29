@@ -3,7 +3,7 @@
  "repository": "Hologram-Technologies/holospace-shell",
  "commit": "7eaf742bc8831ffbd144c2d20ea2462f7b980916",
  "version": "70cb4fafb43a74d1",
- "cid": "bafybeibvj6dbjedp37ba43hn2rpkjvg4ixhnjgfjmfylismw4fl5bnhfb4",
+ "cid": "bafybeifnjillnaudcwd3om6cgrtxopcc75xix6xrf742g2izxrxlngtr4m",
  "files": [
   {
    "path": "adopt.mjs",
@@ -602,8 +602,8 @@
   },
   {
    "path": "ide.json",
-   "bytes": 261,
-   "blake3": "blake3:e743704bcca6256a55e8dff2712016a1eee175fe0ee5e02460c9b10acdf66306"
+   "bytes": 215,
+   "blake3": "blake3:b02708aa36b910318c10c672e3351619f28004e272455a1bb8c0598874982a54"
   },
   {
    "path": "ide.mjs",

@@ -22,7 +22,8 @@ import { kappa } from './blake3.mjs';
 import { HOLOSPACE_PAGE } from './holospace-link.mjs';
 import { VERSION } from './version.mjs';
 import { holoLink, learnStore, storeUrl } from './journey/stores.mjs';
-import { CID, gatewayOrigin, ipfsUrls } from './journey/ipfs.mjs';
+import { CID, gatewayOrigin, ipfsUrls, readGateway } from './journey/ipfs.mjs';
+import { buildFetch } from './journey/hosts.mjs';
 
 const fail = (code, message) => {
   throw new PrismCodeError(code, message);
@@ -83,9 +84,10 @@ export async function pushToIpfs(bytes, { api, fetch: f = globalThis.fetch, proo
   const store = storeUrl(`ipfs:${cid}`);
   let read = null;
   if (confirm) {
+    const get = buildFetch({ fetch: f, env });
     for (const url of ipfsUrls(cid, label.slice(7), env)) {
-      const response = await f(url).catch(() => null);
-      if (response?.ok && kappa(new Uint8Array(await response.arrayBuffer())) === label) {
+      const bytes = await readGateway(get, url).catch(() => null);
+      if (bytes && kappa(bytes) === label) {
         read = url;
         break;
       }
@@ -93,7 +95,8 @@ export async function pushToIpfs(bytes, { api, fetch: f = globalThis.fetch, proo
     if (!read) fail('push.unconfirmed', `no gateway gives ${label} under ${cid} yet; the link opens once one does`);
   }
   const published = proofs ? { key: proofs.key, label: kappa(proofs.bytes), theorems: proofs.theorems, size: proofs.bytes.byteLength } : null;
-  const page = `https://dweb.link/ipfs/${cid}/`;
+  // A page reads the store over plain HTTPS: Filebase serves any CID by path once it can find it.
+  const page = `https://ipfs.filebase.io/ipfs/${cid}/`;
   return { label, cid, store, read, size: bytes.byteLength, holo: holoLink(label, [store]), link: `${HOLOSPACE_PAGE}#app=${label}&from=${encodeURIComponent(page)}`, proofs: published };
 }
 

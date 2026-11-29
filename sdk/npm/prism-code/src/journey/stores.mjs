@@ -21,7 +21,7 @@ import { PrismCodeError } from '../errors.mjs';
 import { kappa } from '../blake3.mjs';
 import { prismHome } from '../home.mjs';
 import { buildFetch } from './hosts.mjs';
-import { CID, ipfsUrls } from './ipfs.mjs';
+import { CID, ipfsUrls, readGateway } from './ipfs.mjs';
 import { writeAtomic } from './kappa-store.mjs';
 
 const RAW = 'https://raw.githubusercontent.com/';
@@ -135,15 +135,20 @@ export function learnStore(url, { env = process.env } = {}) {
 export function storeSync(stores, { fetch = globalThis.fetch, timeout = 15000, env = process.env } = {}) {
   const get = buildFetch({ fetch, env });
   const read = async (url) => {
-    for (const at of gatewayUrls(url, env)) {
-      try {
-        const response = await get(at, { signal: AbortSignal.timeout(timeout) });
-        if (response.ok) return new Uint8Array(await response.arrayBuffer());
-      } catch {
-        // The next gateway, or none.
+    // An IPFS store is read as a CAR through each gateway in turn (ipfs.mjs, readGateway); any other as a plain GET.
+    if (url.startsWith('ipfs://')) {
+      for (const at of gatewayUrls(url, env)) {
+        const bytes = await readGateway(get, at, { timeout }).catch(() => null);
+        if (bytes) return bytes;
       }
+      return null;
     }
-    return null;
+    try {
+      const response = await get(url, { signal: AbortSignal.timeout(timeout) });
+      return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+    } catch {
+      return null;
+    }
   };
   return {
     stores: [...stores],

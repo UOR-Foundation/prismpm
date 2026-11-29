@@ -27,7 +27,8 @@ async function gateway(roots, { lie = new Set() } = {}) {
   const asked = [];
   const server = createServer((request, response) => {
     asked.push(request.url);
-    const m = /^\/ipfs\/([a-z2-7]+)\/(.*)$/.exec(request.url);
+    // The file's bytes, whatever format was asked for: a gateway that is not a trustless one answers so.
+    const m = /^\/ipfs\/([a-z2-7]+)\/([^?]*)/.exec(request.url);
     const root = m && roots[m[1]];
     const file = root && join(root, ...decodeURIComponent(m[2]).split('/'));
     if (!file || m[2].split('/').includes('..') || !existsSync(file)) return response.writeHead(404).end();
@@ -82,7 +83,7 @@ test('init, check, build and verify fetch Lean and LexLean from IPFS alone, with
     const hosts = new Set(network.filter((n) => n.fetch).map((n) => new URL(n.fetch).origin));
     assert.deepEqual([...hosts], [ipfs.origin], 'every fetch went to the IPFS gateway');
     // Each pinned file was asked for once, by its label under the pinned objects, and kept by that label.
-    const objects = ipfs.asked.map((u) => u.slice(`/ipfs/${PINNED_OBJECTS_CID}/`.length));
+    const objects = ipfs.asked.map((u) => u.slice(`/ipfs/${PINNED_OBJECTS_CID}/`.length).replace(/\?.*$/, ''));
     assert.ok(objects.length > 0);
     assert.equal(new Set(objects).size, objects.length, 'nothing was fetched twice');
     for (const path of objects) assert.ok(existsSync(join(env.PRISM_HOME, 'kappa', 'pinned', ...path.split('/'))), path);
@@ -140,7 +141,7 @@ test('run opens the app in the pinned holospace release from IPFS, each file adm
     // A file the gateway gives with other bytes is not served; a file the pin does not name is not asked for at all.
     assert.equal((await fetch(new URL('kernels/kernel.json', base))).status, 404);
     assert.equal((await fetch(new URL('extra.js', base))).status, 404);
-    assert.ok(!ipfs.asked.some((u) => u.endsWith('/extra.js')));
+    assert.ok(!ipfs.asked.some((u) => /\/extra\.js(\?|$)/.test(u)));
     assert.ok(ipfs.asked.every((u) => u.startsWith(`/ipfs/${pin.cid}/`)));
     // The whole release is not kept, since one file of it never came with its pinned bytes.
     await served.shellSynced;

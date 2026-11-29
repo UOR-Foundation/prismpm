@@ -1,7 +1,7 @@
 /**
  * Where a built holo is opened: its own holospace, on the published Holospace page, in the browser, with no server.
  *
- *   https://<release CID>.ipfs.dweb.link/space.html#app=blake3:<label>
+ *   https://uor.foundation/prism/holospace/space.html#app=blake3:<label>
  *
  * The link names the app by its κ-label only. A holo built on this machine is at no address that page can fetch,
  * so the page asks for the file and takes it only if its bytes are that label; the link chooses which app is
@@ -10,10 +10,14 @@
 import { VERSION } from './version.mjs';
 
 /** The holospace release this prism-code pins (holospace-release.json, which a test keeps equal to it): its IPFS directory. */
-export const HOLOSPACE_RELEASE_CID = 'bafybeibvj6dbjedp37ba43hn2rpkjvg4ixhnjgfjmfylismw4fl5bnhfb4';
+export const HOLOSPACE_RELEASE_CID = 'bafybeifnjillnaudcwd3om6cgrtxopcc75xix6xrf742g2izxrxlngtr4m';
 
-/** The published Holospace page: the pinned release on IPFS, at its own origin (a subdomain gateway), so no other site shares it. */
-export const HOLOSPACE_PAGE = `https://${HOLOSPACE_RELEASE_CID}.ipfs.dweb.link/space.html`;
+/**
+ * The published Holospace page: the pinned release, which the Foundation's site carries at /prism/holospace/ and serves
+ * from IPFS (its Prism IDE at www.uor.foundation, another origin, as holospace requires). The same release opens from
+ * any IPFS gateway by HOLOSPACE_RELEASE_CID.
+ */
+export const HOLOSPACE_PAGE = 'https://uor.foundation/prism/holospace/space.html';
 
 /** The pinned release of the holospace page, as src/holospace-release.json states it. Node only: it reads a file. */
 export async function holospaceRelease() {

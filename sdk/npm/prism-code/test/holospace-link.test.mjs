@@ -8,8 +8,8 @@ import { VERSION } from '../src/version.mjs';
 const label = `blake3:${'0123456789abcdef'.repeat(4)}`;
 
 test('the link names the app by its κ-label on the published Holospace page, and nothing else', () => {
-  // The pinned release on IPFS, at an origin of its own: a subdomain gateway names the directory by its CID.
-  assert.equal(HOLOSPACE_PAGE, `https://${HOLOSPACE_RELEASE_CID}.ipfs.dweb.link/space.html`);
+  // The pinned release, as the Foundation's site serves it from IPFS.
+  assert.equal(HOLOSPACE_PAGE, 'https://uor.foundation/prism/holospace/space.html');
   assert.ok(!/github/.test(HOLOSPACE_PAGE));
   assert.equal(holospaceLink(label), `${HOLOSPACE_PAGE}#app=${label}`);
   const url = new URL(holospaceLink(label));

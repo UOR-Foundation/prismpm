@@ -56,14 +56,15 @@ test('the first use fetches four files from IPFS by label, sends nothing else, a
   assert.equal(asked.length, 4);
   for (const { url, init } of asked) {
     // The first gateway, this machine's kubo by default, answers: the path is the file's label under the pinned objects.
-    assert.ok(Object.values(KERNEL_FILES).some((f) => url === ipfsUrls(PINNED_OBJECTS_CID, pinnedObjectPath(f.kappa), {})[0]), url);
+    assert.ok(Object.values(KERNEL_FILES).some((f) => url === `${ipfsUrls(PINNED_OBJECTS_CID, pinnedObjectPath(f.kappa), {})[0]}?format=car`), url);
     assert.ok(!/github/.test(url), url);
-    // A plain GET: no body, no header, no query, so nothing of the user's or the app's can ride on it. The options are
-    // the boundary's own, which follows redirects itself so every hop is checked (hosts.mjs, planted defect B2), and a
-    // timeout, so a gateway that does not answer gives way to the next.
-    assert.deepEqual(Object.keys(init).sort(), ['redirect', 'signal']);
+    // The boundary follows redirects itself so every hop is checked (hosts.mjs, planted defect B2), and a timeout lets
+    // a gateway that does not answer give way to the next.
+    // A GET of a CAR (the trustless gateway format), with nothing of the user's or the app's in it.
+    assert.deepEqual(Object.keys(init).sort(), ['headers', 'redirect', 'signal']);
+    assert.deepEqual(init.headers, { accept: 'application/vnd.ipld.car' });
     assert.equal(init.redirect, 'manual');
-    assert.ok(!url.includes('?'));
+    assert.equal(new URL(url).search, '?format=car');
   }
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^Fetching Lean's kernel once .* checked against its BLAKE3 digest\. Nothing about the app is sent\.$/);

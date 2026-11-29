@@ -106,6 +106,7 @@
   "src/journey/build-cache.mjs",
   "src/journey/build-core.mjs",
   "src/journey/canonical-rules.mjs",
+  "src/journey/car.mjs",
   "src/journey/card.mjs",
   "src/journey/engine.mjs",
   "src/journey/frontend.mjs",

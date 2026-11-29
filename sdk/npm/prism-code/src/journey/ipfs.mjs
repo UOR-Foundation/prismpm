@@ -1,19 +1,26 @@
 /**
  * Where prism-code fetches what it pins: IPFS. Each pinned thing is a path under a CIDv1 directory (raw leaves), and
- * is read from IPFS gateways, a local kubo first, then public ones. A gateway is never trusted: bytes are taken only
- * when the caller's `admit` says they are the pinned ones (their BLAKE3 κ-label), so where they came from decides
- * nothing. Nothing is fetched from GitHub.
+ * is read from IPFS gateways, a local kubo first, then public ones. Each is asked for a CAR (the trustless gateway
+ * format), whose every block is checked against its CID before the file is rebuilt from them (car.mjs); a gateway
+ * that answers with the file's bytes instead is read as it is. Either way a gateway is never trusted: bytes are taken
+ * only when the caller's `admit` says they are the pinned ones (their BLAKE3 κ-label), so where they came from
+ * decides nothing. Nothing is fetched from GitHub.
  *
  *   PRISM_IPFS_GATEWAYS   the gateways to ask, in order, by space or comma; each an origin such as
- *                         http://127.0.0.1:8080 or https://dweb.link. Replaces the default list.
+ *                         http://127.0.0.1:8080 or https://trustless-gateway.link. Replaces the default list.
  */
 import { buildFetch } from './hosts.mjs';
+import { cidKey, fileAt, readCar, webSha256 } from './car.mjs';
 
 /** The directory of every file prism-code pins by label (`wasm/pinned/`): `<hex 0..2>/<hex 2..>` of each label. */
 export const PINNED_OBJECTS_CID = 'bafybeibnuijnquh62jtpfmquqmzpkglswt7s53nw7bz37z65gq2vz2bzxu';
 
-/** The gateways asked when PRISM_IPFS_GATEWAYS names none: this machine's kubo, then public path gateways. */
-export const DEFAULT_GATEWAYS = Object.freeze(['http://127.0.0.1:8080', 'https://dweb.link', 'https://ipfs.io', 'https://trustless-gateway.link']);
+/**
+ * The gateways asked when PRISM_IPFS_GATEWAYS names none: this machine's kubo, then public ones that answer a program:
+ * a trustless gateway (CARs) and Filebase, which holds the Foundation's pins. (dweb.link and ipfs.io answer browsers
+ * only, through a service worker, since 2026.)
+ */
+export const DEFAULT_GATEWAYS = Object.freeze(['http://127.0.0.1:8080', 'https://trustless-gateway.link', 'https://ipfs.filebase.io']);
 
 /** A CIDv1 in base32, the only form pinned. */
 export const CID = /^b[a-z2-7]{58,}$/;
@@ -60,8 +67,25 @@ export function ipfsUrls(cid, path = '', env = process.env) {
 /** The path of a pinned file under PINNED_OBJECTS_CID, by its label. */
 export const pinnedObjectPath = (label) => `${label.slice(7, 9)}/${label.slice(9)}`;
 
-/** The first public URL of a pinned file, for a page that fetches it itself (it holds the bytes to the label too). */
-export const pinnedObjectUrl = (label) => `https://dweb.link/ipfs/${PINNED_OBJECTS_CID}/${pinnedObjectPath(label)}`;
+/** Where a page reads a pinned file itself (it holds the bytes to the label too): the Foundation's site, which serves the pinned objects from IPFS. */
+export const pinnedObjectUrl = (label) => `https://uor.foundation/prism/objects/${pinnedObjectPath(label)}`;
+
+/**
+ * The bytes a gateway gives for `url` (`<gateway>/ipfs/<cid>[/<path>]`), through `get` (a fetch behind the serverless
+ * boundary): a CAR, checked block by block and rebuilt into the file, or the file's bytes when the gateway sends
+ * those. Throws when the gateway does not answer or answers with an error or a CAR that is not the CID's.
+ */
+export async function readGateway(get, url, { timeout = 120000 } = {}) {
+  const u = new URL(url);
+  const m = /^\/ipfs\/(b[a-z2-7]{58,})(?:\/(.*))?$/.exec(u.pathname);
+  if (!m) throw new Error(`${url} is not an IPFS path`);
+  u.search = '?format=car';
+  const response = await get(u.href, { headers: { accept: 'application/vnd.ipld.car' }, signal: AbortSignal.timeout(timeout) });
+  if (!response.ok) throw Object.assign(new Error(`answered HTTP ${response.status}`), { status: response.status });
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!/application\/vnd\.ipld\.car/.test(response.headers?.get?.('content-type') ?? '')) return bytes;
+  return fileAt(await readCar(bytes, { sha256: webSha256 }), cidKey(m[1]), decodeURIComponent(m[2] ?? ''));
+}
 
 /**
  * The bytes of `path` under `cid` that `admit` takes, from the first gateway that gives them. Each gateway is asked
@@ -74,17 +98,12 @@ export async function fetchFromIpfs(cid, path, { admit, env = process.env, fetch
   const tried = [];
   for (const url of ipfsUrls(cid, path, env)) {
     try {
-      const response = await get(url, { signal: AbortSignal.timeout(timeout) });
-      if (!response.ok) {
-        tried.push(`${url} answered HTTP ${response.status}`);
-        continue;
-      }
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      const bytes = await readGateway(get, url, { timeout });
       if (admit(bytes)) return { bytes, url, tried };
       tried.push(`${url} gave bytes that are not the pinned ones`);
     } catch (error) {
       if (error?.code === 'build.host-not-allowed') throw error;
-      tried.push(`${url} did not answer: ${error.cause?.code ?? error.message}`);
+      tried.push(error.status ? `${url} answered HTTP ${error.status}` : `${url} did not answer: ${error.cause?.code ?? error.message}`);
     }
   }
   return { bytes: null, url: null, tried };
