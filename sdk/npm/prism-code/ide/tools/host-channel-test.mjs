@@ -1,7 +1,7 @@
 // The IDE's side of holospace-ide/1 (src/host-channel.mjs), against a fake parent window and a fake port.
 // Usage: node ide/tools/host-channel-test.mjs
 import assert from 'node:assert/strict';
-import { PROTOCOL, SHOWS, FileChangeType, FileType, asBytes, asText, channelAsked, connectHost, handshake, hostOverPort } from '../src/host-channel.mjs';
+import { PROTOCOL, SHOWS, sayDrawn, FileChangeType, FileType, asBytes, asText, channelAsked, connectHost, handshake, hostOverPort } from '../src/host-channel.mjs';
 import { serveIntents, viewDocument, viewFiles, VIEW_POLICY } from '../src/host-view.mjs';
 
 const enc = new TextEncoder();
@@ -297,6 +297,14 @@ const connectMessage = { holospaceIde: 'connect', protocol: PROTOCOL, space: { i
   assert.equal(asText(Uint8Array.of(0xff)), 'hex:ff');
   assert.deepEqual(asBytes('hex:0aff'), Uint8Array.of(10, 255));
   assert.deepEqual(asBytes('hi'), enc.encode('hi'));
+}
+
+// Drawn: one statement to the parent, with the protocol and nothing else; a window with no parent to tell says nothing.
+{
+  const { win, parent } = frameWindow();
+  assert.equal(sayDrawn(win), true);
+  assert.deepEqual(parent.said, [{ message: { holospaceIde: 'drawn', protocol: PROTOCOL }, target: '*' }]);
+  assert.equal(sayDrawn({ parent: { postMessage() { throw new Error('gone'); } } }), false);
 }
 
 console.log('host-channel: the handshake is hello then connect from the parent; each call is its holospace-ide/1 message; a refusal is an error with its code; the workbench and Views are made in the IDE');

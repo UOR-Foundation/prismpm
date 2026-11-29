@@ -55,7 +55,7 @@ import extHostWorkerUrl from '@codingame/monaco-vscode-api/workers/extensionHost
 import editorWorkerUrl from '@codingame/monaco-vscode-api/workers/editor.worker?worker&url';
 import { LEXLEAN, registerLexLean, tokenTypes } from './lexlean-language.js';
 import { limitsSaid, replaceSaid, stoppedSaid } from './host-words.mjs';
-import { channelAsked, connectHost } from './host-channel.mjs';
+import { channelAsked, connectHost, sayDrawn } from './host-channel.mjs';
 import { prismTerminal } from './model-terminal.js';
 import { ITerminalService } from '@codingame/monaco-vscode-terminal-service-override';
 
@@ -915,6 +915,8 @@ try {
   // The file ending should be enough; if the workbench chose otherwise, say which language this is.
   if (model.getLanguageId() !== LEXLEAN) monaco.editor.setModelLanguage(model, LEXLEAN);
   state.model = { lines: model.getLineCount(), language: model.getLanguageId() };
+  // The window is drawn and the code is open in it: a holospace is told, after the frame that paints it.
+  if (HOST) requestAnimationFrame(() => requestAnimationFrame(() => { state.drawnSaid = sayDrawn(); }));
   // The terminal panel, open from the start. A test reaches its command lines through window.prismModel.terminals.
   window.prismModel.terminals = terminals;
   // The workbench's emulator for the terminal in front, so a test can read what was drawn and when.

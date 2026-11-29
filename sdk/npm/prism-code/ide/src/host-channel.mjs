@@ -367,6 +367,15 @@ export function hostOverPort(port, connect, { digest = null, scope = null } = {}
 }
 
 /** Handshake, then the host. Rejects with the handshake's error. */
+/**
+ * Says to the holospace that this editor has drawn its window: the code is open in it. A holospace that showed
+ * something in the editor's place while it loaded can take it away now. It is a statement, like hello: it asks
+ * for nothing, and a holospace that does not know it hears nothing.
+ */
+export function sayDrawn(win = globalThis) {
+  try { win.parent.postMessage({ holospaceIde: 'drawn', protocol: PROTOCOL }, '*'); return true; } catch { return false; }
+}
+
 export async function connectHost(win = globalThis, options = {}) {
   const { port, connect, origin } = await handshake(win, options);
   const host = hostOverPort(port, connect, { ...options, scope: win });
