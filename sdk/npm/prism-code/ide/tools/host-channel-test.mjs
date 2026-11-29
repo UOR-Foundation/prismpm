@@ -1,7 +1,7 @@
 // The IDE's side of holospace-ide/1 (src/host-channel.mjs), against a fake parent window and a fake port.
 // Usage: node ide/tools/host-channel-test.mjs
 import assert from 'node:assert/strict';
-import { PROTOCOL, FileChangeType, FileType, asBytes, asText, channelAsked, connectHost, handshake, hostOverPort } from '../src/host-channel.mjs';
+import { PROTOCOL, SHOWS, FileChangeType, FileType, asBytes, asText, channelAsked, connectHost, handshake, hostOverPort } from '../src/host-channel.mjs';
 import { serveIntents, viewDocument, viewFiles, VIEW_POLICY } from '../src/host-view.mjs';
 
 const enc = new TextEncoder();
@@ -52,7 +52,10 @@ const connectMessage = { holospaceIde: 'connect', protocol: PROTOCOL, space: { i
   const { win, parent } = frameWindow();
   const port = fakePort(() => undefined);
   const done = handshake(win, { every: 5, timeout: 1000 });
-  assert.deepEqual(parent.said[0], { message: { holospaceIde: 'hello', protocol: PROTOCOL }, target: '*' });
+  // The hello says the protocol and what this editor draws itself (its preview), and nothing of the page it is in.
+  assert.deepEqual(parent.said[0], { message: { holospaceIde: 'hello', protocol: PROTOCOL, shows: ['preview'] }, target: '*' });
+  assert.deepEqual([...SHOWS], ['preview']);
+  assert.ok(Object.isFrozen(SHOWS));
   win.fire({ source: { other: true }, origin: 'https://evil.example', data: connectMessage, ports: [fakePort(() => undefined)] });
   win.fire({ source: parent, origin: 'https://holo.example', data: { holospaceIde: 'hello' }, ports: [port] });
   await new Promise((resolve) => setTimeout(resolve, 20));
