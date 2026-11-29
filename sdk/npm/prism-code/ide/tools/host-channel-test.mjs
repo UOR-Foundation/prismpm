@@ -53,8 +53,8 @@ const connectMessage = { holospaceIde: 'connect', protocol: PROTOCOL, space: { i
   const port = fakePort(() => undefined);
   const done = handshake(win, { every: 5, timeout: 1000 });
   // The hello says the protocol and what this editor draws itself (its preview), and nothing of the page it is in.
-  assert.deepEqual(parent.said[0], { message: { holospaceIde: 'hello', protocol: PROTOCOL, shows: ['preview'] }, target: '*' });
-  assert.deepEqual([...SHOWS], ['preview']);
+  assert.deepEqual(parent.said[0], { message: { holospaceIde: 'hello', protocol: PROTOCOL, shows: ['preview', 'terminal'] }, target: '*' });
+  assert.deepEqual([...SHOWS], ['preview', 'terminal']);
   assert.ok(Object.isFrozen(SHOWS));
   win.fire({ source: { other: true }, origin: 'https://evil.example', data: connectMessage, ports: [fakePort(() => undefined)] });
   win.fire({ source: parent, origin: 'https://holo.example', data: { holospaceIde: 'hello' }, ports: [port] });
@@ -171,6 +171,35 @@ const connectMessage = { holospaceIde: 'connect', protocol: PROTOCOL, space: { i
   await tick();
   assert.deepEqual(port.sent.filter((m) => m.call === 'run.close').map((m) => m.args).sort(), [[7], [8]]);
   assert.throws(() => host.run.runner({ handle: 10, verdict: 'refused' }), { code: 'shell.not-verified' });
+  // The app the holospace itself runs is handle 0: it is asked like any other, and a runner made for it closes the rest.
+  replies['run.open'] = { handle: 0, live: true, verdict: 'verified', name: 'Counter' };
+  const running = await host.run.open(holo);
+  assert.equal(running.live, true);
+  const liveRunner = host.run.runner(running);
+  assert.deepEqual(await liveRunner.step('inc'), ['3']);
+  assert.deepEqual(last(), { call: 'run.dispatch', args: [0, enc.encode('inc')] });
+  await tick();
+  assert.ok(port.sent.some((m) => m.call === 'run.close' && m.args[0] === 9), 'the copy that ran before is closed');
+  // The holospace's shell in this page's terminal: what it writes is drawn, the prompt sent before the answer included;
+  // what is typed and the panel's size are sent; another terminal's words are not drawn here.
+  replies['terminal.open'] = { id: 4, name: 'holospace' };
+  const drawn = [];
+  let ended = 0;
+  const opening = host.terminal.open({ cols: 90, rows: 20, write: (text) => drawn.push(text), ended: () => { ended += 1; } });
+  port.emit({ event: 'terminal', value: { id: 4, text: '/$ ' } });
+  const term = await opening;
+  assert.deepEqual(port.sent.find((m) => m.call === 'terminal.open').args, [90, 20]);
+  assert.deepEqual([term.id, term.name, drawn], [4, 'holospace', ['/$ ']]);
+  port.emit({ event: 'terminal', value: { id: 5, text: 'another' } });
+  port.emit({ event: 'terminal', value: { id: 4, text: 'ls' } });
+  assert.deepEqual(drawn, ['/$ ', 'ls']);
+  await term.input('ls' + String.fromCharCode(13));
+  assert.deepEqual(last(), { call: 'terminal.input', args: [4, 'ls' + String.fromCharCode(13)] });
+  await term.resize(100, 30);
+  assert.deepEqual(last(), { call: 'terminal.resize', args: [4, 100, 30] });
+  port.emit({ event: 'terminal', value: { id: 4, text: null } });
+  port.emit({ event: 'terminal', value: { id: 4, text: 'late' } });
+  assert.deepEqual([ended, drawn.length], [1, 2], 'an ended shell draws nothing more');
   // Requests are told apart by id.
   assert.equal(new Set(port.sent.map((m) => m.id)).size, port.sent.length);
 }

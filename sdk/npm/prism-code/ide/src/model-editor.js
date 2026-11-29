@@ -878,7 +878,7 @@ try {
     ...getExtensionsOverride({ enableWorkerExtensionHost: true }), ...getFilesOverride(), ...getConfigurationOverride(),
     ...getWorkbenchOverride(), ...getModelOverride(), ...getLanguagesOverride(), ...getThemeOverride(), ...getMarkersOverride(),
     ...getStorageOverride(), ...getLifecycleOverride(), ...getNotificationsOverride(), ...getDialogsOverride(),
-    ...prismTerminal(commandLine, terminals),
+    ...prismTerminal(commandLine, terminals, HOST?.terminal ?? null),
     // The Explorer, so every file of the model can be opened; the keyboard shortcuts and the command palette.
     ...getExplorerOverride(), ...getKeybindingsOverride(), ...getQuickAccessOverride(),
     ...getSearchOverride(), ...getPreferencesOverride(), ...getOutlineOverride(), ...getOutputOverride(), ...getSnippetsOverride(), ...getAccessibilityOverride(),
@@ -1110,7 +1110,7 @@ try {
       const h = await library();
       const opened = await h.open(bytes.slice());
       const replayed = opened.replay ? `; ${opened.replay.passed} of ${opened.replay.total} of its examples replayed` : '';
-      state.run = { verdict: opened.verdict, error: opened.error ?? null, kind: opened.kind ?? null, stateful: opened.stateful ?? null, replay: opened.replay ?? null, sent: [], answers: [] };
+      state.run = { verdict: opened.verdict, error: opened.error ?? null, kind: opened.kind ?? null, stateful: opened.stateful ?? null, replay: opened.replay ?? null, live: opened.live === true, sent: [], answers: [] };
       if (opened.verdict !== 'verified') {
         runBox.dataset.state = 'refused';
         runVerdict.textContent = `Not run: the holo was judged "${opened.verdict}"` + (opened.error ? ` (${opened.error})` : '') + '. Nothing of it was started.';
@@ -1134,6 +1134,7 @@ try {
         running = { runner: h.run(opened), steps: [] };
         runBox.dataset.state = 'verified';
         runVerdict.textContent = `Ready to run ${opened.name ?? 'the app'}: its holo was judged verified in this tab${replayed}. Each request is one call on a fresh instance.`;
+        if (opened.live === true) runVerdict.textContent = `${opened.name ?? 'The app'} is running in this holospace; what is asked here is asked of it.`;
       }
       runForm.hidden = false;
       // The preview tab takes the app's name, and opens to the side the first time an app runs on this page.
@@ -1413,6 +1414,15 @@ try {
       took.append(' ' + told.text);
       // In the app's holospace the build line is shown only when the person must act: here, a build it refused.
       if (told.state.replaced) appNow = built.holo.label;
+      // The holospace now runs this build itself. The copy this page had it run, to show the change before the
+      // holospace had judged it, is given up for the one that runs there: asked for by the same bytes, the holospace
+      // hands back the app it runs (handle 0, `live`), and making its runner closes the copy. One app runs, once.
+      if (told.state.replaced && running && runningLabel === built.holo.label) {
+        try {
+          const now = await HOST.run.open(built.holo.bytes.slice());
+          if (now?.live === true && running && runningLabel === built.holo.label) { running.runner = HOST.run.runner(now); state.run.live = true; }
+        } catch { /* a holospace that does not offer it: the copy keeps answering */ }
+      }
       if (!told.state.replaced) { took.classList.add('refused', 'problem'); }
     };
     if (HOST) { if (live) askHost().catch(() => {}); else await askHost(); }
