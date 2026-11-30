@@ -6,6 +6,28 @@ Version 0.1.0 was a canonicalization library with no entry here; its API lives o
 
 To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.md).
 
+## [0.11.9](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.8...prism-code-v0.11.9) (2026-11-30)
+
+
+### Features Added
+
+* **ide:** in a holospace, the app's preview is open beside the code from the start ([#935](https://github.com/UOR-Foundation/prismpm/issues/935)) ([7733f8b](https://github.com/UOR-Foundation/prismpm/commit/7733f8b25a17115198ef2f367df37cf69c4fc940))
+* **prism-code:** build says what a first open downloads, by part, against a 200 KB budget ([#930](https://github.com/UOR-Foundation/prismpm/issues/930)) ([a38d275](https://github.com/UOR-Foundation/prismpm/commit/a38d275bc379bd90d02e44487692329cf75eefa3))
+
+
+### Bugs Fixed
+
+* **lean-prover:** lower append over bytes, so a model that builds its response is proved ([#928](https://github.com/UOR-Foundation/prismpm/issues/928)) ([5b50aeb](https://github.com/UOR-Foundation/prismpm/commit/5b50aeb6106041138c51dc2a75e38003a6badfb2))
+* **prism-code:** a guest that frees memory, native SHA-2 jets, and a prover that survives deep decides and conjunctions ([#931](https://github.com/UOR-Foundation/prismpm/issues/931)) ([93f5640](https://github.com/UOR-Foundation/prismpm/commit/93f5640c6014c9a4700ec5f5c0069b3f6e50d444))
+* **prism-code:** open built apps on the Holospace page, now at hologram-technologies.github.io/holospace ([#938](https://github.com/UOR-Foundation/prismpm/issues/938)) ([7a9deb7](https://github.com/UOR-Foundation/prismpm/commit/7a9deb7279c10cfe9be7af265171f4f134e93a90))
+* **prism-code:** the IDE runs a build's guest replays in a worker of their own ([#933](https://github.com/UOR-Foundation/prismpm/issues/933)) ([a719646](https://github.com/UOR-Foundation/prismpm/commit/a719646a0a46707ee6d470cde5a1ac20dca01cc7))
+* **prism-code:** the IDE site says when it is ahead of the release, and keeps each release's build by version ([#934](https://github.com/UOR-Foundation/prismpm/issues/934)) ([5d6b544](https://github.com/UOR-Foundation/prismpm/commit/5d6b5448b4afdc7937a48a19690191d6ed4b88f9))
+
+
+### Other Changes
+
+* **prism-code:** the archive reader hashes each byte once, and loadArchive takes only its own parses ([#932](https://github.com/UOR-Foundation/prismpm/issues/932)) ([642257c](https://github.com/UOR-Foundation/prismpm/commit/642257cc85e6d5d5b20dc98b435c4caf0322c543))
+
 ## [0.11.8](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.7...prism-code-v0.11.8) (2026-11-27)
 
 
