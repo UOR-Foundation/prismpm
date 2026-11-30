@@ -15,7 +15,8 @@ export const HOLOSPACE_RELEASE_CID = 'bafybeidqxfdhs2jshww3iqxw7gia73aihbcktmkhm
 /**
  * The published Holospace page: the pinned release, which the Foundation's site carries at /prism/holospace/ and serves
  * from IPFS (its Prism IDE at www.uor.foundation, another origin, as holospace requires). The same release opens from
- * any IPFS gateway by HOLOSPACE_RELEASE_CID.
+ * any IPFS gateway by HOLOSPACE_RELEASE_CID. Hologram also publishes the shell, now part of Hologram-Technologies/holospace,
+ * at hologram-technologies.github.io/holospace; prism-code links to and reads nothing there, so it works with GitHub down.
  */
 export const HOLOSPACE_PAGE = 'https://uor.foundation/prism/holospace/space.html';
 
