@@ -142,7 +142,8 @@ test('run opens the app in the pinned holospace release from IPFS, each file adm
     assert.equal((await fetch(new URL('kernels/kernel.json', base))).status, 404);
     assert.equal((await fetch(new URL('extra.js', base))).status, 404);
     assert.ok(!ipfs.asked.some((u) => /\/extra\.js(\?|$)/.test(u)));
-    assert.ok(ipfs.asked.every((u) => u.startsWith(`/ipfs/${pin.cid}/`)));
+    // Only the pinned CID is asked for: the release whole, as one CAR, then a file of it on its own.
+    assert.ok(ipfs.asked.every((u) => u.startsWith(`/ipfs/${pin.cid}/`) || u.startsWith(`/ipfs/${pin.cid}?`)), ipfs.asked.join(' '));
     // The whole release is not kept, since one file of it never came with its pinned bytes.
     await served.shellSynced;
     assert.equal(existsSync(join(where, 'kept', 'release.json')), false);

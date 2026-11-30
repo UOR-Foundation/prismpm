@@ -80,11 +80,45 @@ export async function readGateway(get, url, { timeout = 120000 } = {}) {
   const m = /^\/ipfs\/(b[a-z2-7]{58,})(?:\/(.*))?$/.exec(u.pathname);
   if (!m) throw new Error(`${url} is not an IPFS path`);
   u.search = '?format=car';
-  const response = await get(u.href, { headers: { accept: 'application/vnd.ipld.car' }, signal: AbortSignal.timeout(timeout) });
-  if (!response.ok) throw Object.assign(new Error(`answered HTTP ${response.status}`), { status: response.status });
+  const response = await askGateway(get, u.href, timeout);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (!/application\/vnd\.ipld\.car/.test(response.headers?.get?.('content-type') ?? '')) return bytes;
   return fileAt(await readCar(bytes, { sha256: webSha256 }), cidKey(m[1]), decodeURIComponent(m[2] ?? ''));
+}
+
+/**
+ * One GET of a gateway, asked once more after a pause when it answers 429 or 5xx: a public gateway that is busy, or still
+ * finding the content, often answers the second time. Resolves the response when it is OK; throws with `status` otherwise.
+ */
+async function askGateway(get, url, timeout) {
+  for (let attempt = 0; ; attempt++) {
+    const response = await get(url, { headers: { accept: 'application/vnd.ipld.car' }, signal: AbortSignal.timeout(timeout) });
+    if (response.ok) return response;
+    if (attempt === 0 && (response.status === 429 || response.status >= 500)) {
+      await new Promise((done) => setTimeout(done, 2000));
+      continue;
+    }
+    throw Object.assign(new Error(`answered HTTP ${response.status}`), { status: response.status });
+  }
+}
+
+/**
+ * The whole directory `cid` as one CAR, from the first gateway that gives one: `{ blocks, rootKey, url }`, every block
+ * already checked against its CID (car.mjs), from which `fileAt` rebuilds any file under it. One request in place of one
+ * per file, so a public gateway is asked once. Null when no gateway gives a CAR; the caller then asks file by file.
+ */
+export async function fetchTree(cid, { env = process.env, fetch = globalThis.fetch, timeout = 600000 } = {}) {
+  const get = buildFetch({ fetch, env });
+  for (const url of ipfsUrls(cid, '', env)) {
+    try {
+      const response = await askGateway(get, `${url}?format=car`, timeout);
+      if (!/application\/vnd\.ipld\.car/.test(response.headers?.get?.('content-type') ?? '')) continue;
+      return { blocks: await readCar(new Uint8Array(await response.arrayBuffer()), { sha256: webSha256 }), rootKey: cidKey(cid), url };
+    } catch (error) {
+      if (error?.code === 'build.host-not-allowed') throw error;
+    }
+  }
+  return null;
 }
 
 /**

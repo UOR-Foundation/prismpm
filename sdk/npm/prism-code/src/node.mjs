@@ -13,7 +13,8 @@ import { createPrism, loadArchive, loadClosure } from './index.mjs';
 import { createAuth } from './auth.mjs';
 import { PrismCodeError, fail } from './errors.mjs';
 import { kappa } from './blake3.mjs';
-import { fetchFromIpfs } from './journey/ipfs.mjs';
+import { fetchFromIpfs, fetchTree } from './journey/ipfs.mjs';
+import { fileAt } from './journey/car.mjs';
 import { fileImageStore, imagesDirectory } from './image-store.mjs';
 
 /** Whether anything is at this path; the client opens a stored image only when nothing is (#347). */
@@ -366,12 +367,22 @@ async function syncPinned(shell) {
   const part = join(shell.dir, 'releases', `${pin.version}.part`);
   await rm(part, { recursive: true, force: true });
   const files = [...pin.files];
+  // The whole release as one CAR, checked block by block, when a gateway gives one; each file is still admitted by its
+  // BLAKE3 label. A file it does not yield is asked for on its own below.
+  const tree = await fetchTree(pin.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
+  const fromTree = (want) => {
+    try {
+      return tree ? admitted(Buffer.from(fileAt(tree.blocks, tree.rootKey, want.path)), want) : null;
+    } catch {
+      return null;
+    }
+  };
   let next = 0;
   let failed = false;
   const worker = async () => {
     while (!failed && next < files.length) {
       const want = files[next++];
-      const bytes = await pinnedFromIpfs(shell, want).catch(() => null);
+      const bytes = fromTree(want) ?? (await pinnedFromIpfs(shell, want).catch(() => null));
       if (!bytes) { failed = true; return; }
       const target = join(part, ...want.path.split('/'));
       await mkdir(dirname(target), { recursive: true });
@@ -469,6 +480,22 @@ async function ideObject(shell, rest, label) {
   const kept = join(shell.dir, 'ide', label.slice(7));
   const held = await readFile(kept).catch(() => null);
   if (held && kappa(new Uint8Array(held)) === label) return { bytes: held, type: null };
+  // The IDE's whole site as one CAR, fetched once per server and checked block by block; a file is taken from it only
+  // as the bytes of its label, else asked for on its own.
+  shell.ideTree ??= fetchTree(shell.pin.ide.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
+  const tree = await shell.ideTree;
+  let taken = null;
+  try {
+    const bytes = tree ? fileAt(tree.blocks, tree.rootKey, rest) : null;
+    if (bytes && kappa(bytes) === label) taken = bytes;
+  } catch {
+    taken = null;
+  }
+  if (taken) {
+    await mkdir(dirname(kept), { recursive: true });
+    await writeFile(kept, taken);
+    return { bytes: Buffer.from(taken), type: null };
+  }
   const { bytes } = await fetchFromIpfs(shell.pin.ide.cid, rest, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch, admit: (b) => kappa(b) === label }).catch(() => ({ bytes: null }));
   if (!bytes) return null;
   await mkdir(dirname(kept), { recursive: true });
@@ -581,6 +608,9 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
   let shellServed = false;
   const shellSynced = hosted ? syncShell(shell).then((kept) => { if (!shellServed || release === null) release = kept ?? release; return kept; }, () => null) : Promise.resolve(null);
   if (hosted && release !== null && shellFreshMs > 0) await Promise.race([shellSynced, new Promise((done) => setTimeout(done, shellFreshMs).unref?.())]);
+  // A pinned release not kept yet is kept before the page is served: one download, then every file from disk, rather
+  // than each file asked of a public gateway as the page asks for it.
+  if (hosted && shell.pin && release?.version !== shell.pin.version) await shellSynced;
   // A write of the workspace: from this server's own origin only (see above), then as `workspace.write` judges it.
   const writeWorkspace = async (request, response) => {
     const answer = (status, value) => {
