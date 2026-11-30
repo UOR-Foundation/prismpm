@@ -90,15 +90,19 @@ export async function readGateway(get, url, { timeout = 120000 } = {}) {
 }
 
 /**
- * One GET of a gateway, asked once more after a pause when it answers 429 or 5xx: a public gateway that is busy, or still
- * finding the content, often answers the second time. Resolves the response when it is OK; throws with `status` otherwise.
+ * One GET of a gateway, asked again after a pause when it is busy: up to three more times for 429 (a public gateway
+ * throttling one address), after its Retry-After or 2, 4 and 8 seconds, and once more for a 5xx (still finding the
+ * content). Resolves the response when it is OK; throws with `status` otherwise.
  */
 async function askGateway(get, url, timeout) {
   for (let attempt = 0; ; attempt++) {
     const response = await get(url, { headers: { accept: 'application/vnd.ipld.car' }, signal: AbortSignal.timeout(timeout) });
     if (response.ok) return response;
-    if (attempt === 0 && (response.status === 429 || response.status >= 500)) {
-      await new Promise((done) => setTimeout(done, 2000));
+    const throttled = response.status === 429 && attempt < 3;
+    if (throttled || (response.status >= 500 && attempt === 0)) {
+      const after = Number(response.headers?.get?.('retry-after'));
+      const pause = Number.isFinite(after) && after > 0 ? Math.min(after, 30) * 1000 : 2000 * 2 ** attempt;
+      await new Promise((done) => setTimeout(done, pause));
       continue;
     }
     throw Object.assign(new Error(`answered HTTP ${response.status}`), { status: response.status });
