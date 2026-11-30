@@ -228,6 +228,8 @@ test('next steps run prism-code again from where npx fetched it, when that was n
   const lock = (resolved) => () => JSON.stringify({ packages: { 'node_modules/prism-code': { resolved } } });
   assert.equal(installedFrom({ packageDir: '/x/node_modules/prism-code', readText: lock(url) }), url);
   assert.equal(installedFrom({ packageDir: '/x/node_modules/prism-code', readText: lock('https://registry.npmjs.org/prism-code/-/prism-code-0.11.8.tgz') }), null);
+  // A mirror of the registry is a registry too: npx asks it by name and version.
+  assert.equal(installedFrom({ packageDir: '/x/node_modules/prism-code', readText: lock('http://127.0.0.1:4873/prism-code/-/prism-code-0.11.9.tgz') }), null);
   assert.equal(installedFrom({ packageDir: '/x', readText: () => { throw new Error('no file'); } }), null);
   assert.equal(installedFrom({ packageDir: '/x/node_modules/prism-code', readText: lock('http://h/a b;rm') }), null);
   assert.match(nextSteps('app', { from: url }), new RegExp(`npx ${url.replace(/[.?/]/g, '\$&')} check --json`));

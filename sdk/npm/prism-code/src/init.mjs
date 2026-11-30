@@ -147,15 +147,17 @@ export function nextSteps(directory,{ shadow = null, from = installedFrom() } = 
 }
 
 /**
- * Where `npx` fetched this prism-code from, when that was not the npm registry: the tarball URL its own install
- * records (`.package-lock.json` beside it, as `npm exec` writes one into its cache). Null when it came from the
- * registry, or was not installed by npm at all, as in a checkout.
+ * Where `npx` fetched this prism-code from, when that was not a registry: the tarball URL its own install records
+ * (`.package-lock.json` beside it, as `npm exec` writes one into its cache). Null when it came from npm's registry or
+ * a mirror of it (a registry's tarball path), or was not installed by npm at all, as in a checkout.
  */
 export function installedFrom({ packageDir = fileURLToPath(new URL('..', import.meta.url)), readText = (path) => readFileSync(path, 'utf8') } = {}) {
   try {
     const lock = JSON.parse(readText(join(packageDir, '..', '.package-lock.json')));
     const resolved = lock?.packages?.['node_modules/prism-code']?.resolved;
-    if (typeof resolved !== 'string' || !/^https?:\/\//.test(resolved) || /^https:\/\/registry\.npmjs\.org\//.test(resolved)) return null;
+    if (typeof resolved !== 'string' || !/^https?:\/\//.test(resolved)) return null;
+    // A registry, npm's or a mirror, keeps a version at /prism-code/-/prism-code-<version>.tgz: npx asks it by name.
+    if (/\/prism-code\/-\/prism-code-[^/]+\.tgz$/.test(new URL(resolved).pathname)) return null;
     return /^[\w./:%@+~-]+$/.test(resolved) ? resolved : null;
   } catch {
     return null;
