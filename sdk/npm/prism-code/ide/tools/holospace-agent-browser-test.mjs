@@ -136,6 +136,11 @@ try {
   page.on('pageerror', (error) => errors.push(String(error?.message ?? error)));
   const said = globalThis.said;
   page.on('console', (message) => { if (message.type() === 'error' || message.type() === 'warn' || /extension/i.test(message.text())) said.push(`${message.type()}: ${message.text()}`.slice(0, 400)); });
+  // What reached the webview host, and what did not: said on a failure, so a run on another machine says why.
+  if (webviewPin.origin) {
+    page.on('requestfailed', (request) => { if (request.url().startsWith(webviewPin.origin)) said.push(`webview host: failed ${request.url().slice(0, 200)} (${request.failure()?.errorText})`); });
+    page.on('response', (response) => { if (response.url().startsWith(webviewPin.origin)) said.push(`webview host: ${response.status()} ${response.url().slice(0, 200)}`); });
+  }
   await page.goto(`http://localhost:${SHELL_PORT}/`, { waitUntil: 'load' });
   const ideFrame = await until('the IDE frame', async () => page.frames().find((frame) => frame.url().startsWith(IDE)));
   const agent = () => ideFrame.evaluate(() => JSON.parse(JSON.stringify(window.prismModel?.agent ?? null)));
