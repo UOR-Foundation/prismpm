@@ -54,7 +54,11 @@ const webviewPin = { ...JSON.parse(readFileSync(join(ide, 'src', 'webview-host.j
 let webviewServer = null;
 if (webviewPin.origin) {
   const at = new URL(webviewPin.origin);
-  assert.ok(at.hostname === 'localhost', `the build names ${webviewPin.origin}: build and run this test with VITE_PRISM_WEBVIEW_ORIGIN=http://localhost:4193, a webview host on this machine and another origin than the IDE at 127.0.0.1`);
+  // PRISM_WEBVIEW_LIVE=1: the published webview host itself, reached over the network (a build with no test origin).
+  if (process.env.PRISM_WEBVIEW_LIVE !== '1') assert.ok(at.hostname === 'localhost', `the build names ${webviewPin.origin}: build and run this test with VITE_PRISM_WEBVIEW_ORIGIN=http://localhost:4193, a webview host on this machine and another origin than the IDE at 127.0.0.1`);
+}
+if (webviewPin.origin && process.env.PRISM_WEBVIEW_LIVE !== '1') {
+  const at = new URL(webviewPin.origin);
   const folder = join(ide, 'dist-webview', webviewPin.label.slice(7));
   const types = { '.html': 'text/html', '.js': 'text/javascript' };
   webviewServer = createServer((request, response) => {
@@ -113,7 +117,7 @@ window.progress = (value) => port.postMessage({ event: 'ai', value });
 const shellServer = createServer((request, response) => response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(shell));
 await new Promise((resolve) => shellServer.listen(SHELL_PORT, 'localhost', resolve));
 
-const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ['--no-first-run', '--window-size=1600,1000'], defaultViewport: { width: 1600, height: 1000 } });
+const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ['--no-first-run', '--window-size=1600,1000', ...(process.env.PRISM_CHROME_ARGS ? JSON.parse(process.env.PRISM_CHROME_ARGS) : [])], defaultViewport: { width: 1600, height: 1000 } });
 const until = async (what, test, ms = 120000) => { const end = Date.now() + ms; for (;;) { const got = await test().catch(() => undefined); if (got) return got; if (Date.now() > end) throw new Error(`timed out waiting for ${what}`); await new Promise((r) => setTimeout(r, 250)); } };
 const failures = [];
 try {
