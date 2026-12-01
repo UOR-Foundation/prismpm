@@ -1096,33 +1096,47 @@ async function wireTitlebar() {
     const menus = [...bar.querySelectorAll('.menubar .menubar-menu-button')].filter(shown);
     const toggle = bar.querySelector('.holo-sidebar-toggle');
     const search = bar.querySelector('.command-center .action-item.command-center-center');
+    const arrows = [...bar.querySelectorAll('.command-center .monaco-action-bar .action-item')].filter((el) => el !== search && !search?.contains(el) && shown(el));
     const icons = [...bar.querySelectorAll('.titlebar-right .action-item')].filter(shown);
-    const items = [...menus, toggle, search, ...icons].filter(shown);
+    const last = (list) => list[list.length - 1];
+    // Where the search box goes, worked out here, not left to the workbench (which does not know the side bar's
+    // button is there): on the window's middle, 1/φ³ of its width up to 466 px, when that leaves 13 px to spare
+    // beside the left (and the box's 52 px of arrows) and beside the right; else on the middle of the room between
+    // them, narrowed to fit it. Nothing the box's place changes is measured to find it, so this settles at once.
+    const W = window.innerWidth;
+    const leftEnd = toggle && shown(toggle) ? box(toggle).right : menus.length ? box(last(menus)).right : 0;
+    const rightStart = icons.length ? box(icons[0]).left : W;
+    const from = leftEnd + 13 + 52;
+    const to = rightStart - 13;
+    const wanted = Math.min(466, Math.round(W / (PHI * PHI * PHI)));
+    const onMiddle = W / 2 - wanted / 2 >= from && W / 2 + wanted / 2 <= to;
+    const width = onMiddle ? wanted : Math.max(0, Math.min(wanted, Math.floor(to - from)));
+    const target = onMiddle ? W / 2 : (from + to) / 2;
+    const placed = `${width}/${Math.round(target - W / 2)}`;
+    if (bar.dataset.holoPlaced !== placed || !bar.classList.contains('holo-centred')) {
+      bar.classList.add('holo-centred');
+      bar.style.setProperty('--holo-search-width', `${width}px`);
+      bar.style.setProperty('--holo-search-shift', `${Math.round(target - W / 2)}px`);
+      bar.dataset.holoPlaced = placed;
+      requestAnimationFrame(judgeLayout);
+      return;
+    }
+    const items = [...menus, toggle, ...arrows, search, ...icons].filter(shown);
     const line = box(bar).mid;
     const row = Math.round(Math.max(0, ...items.map((el) => Math.abs(box(el).mid - line))));
     let overlap = 'no';
-    const rects = items.map(box).sort((a, b) => a.left - b.left);
+    const rects = items.map(box).sort((x, y) => x.left - y.left);
     for (let i = 1; i < rects.length; i++) if (rects[i].left < rects[i - 1].right - 0.5) overlap = 'yes';
-    const last = (list) => list[list.length - 1];
     const order = menus.length && toggle && search && icons.length
-      && box(last(menus)).right <= box(toggle).left && box(toggle).right <= box(search).left && box(search).right <= box(icons[0]).left ? 'right' : 'wrong';
-    // Where the search box must be: on the window's middle when it fits there, its arrows (52 px) to its left and 13 px
-    // to spare either side of both; else, with its arrows, on the middle of the room between the left and the right.
-    const leftEnd = toggle && shown(toggle) ? box(toggle).right : menus.length ? box(last(menus)).right : 0;
-    const rightStart = icons.length ? box(icons[0]).left : window.innerWidth;
-    const middle = window.innerWidth / 2;
-    const fits = search ? middle - box(search).width / 2 - 52 >= leftEnd + 13 && middle + box(search).width / 2 <= rightStart - 13 : false;
-    if (bar.classList.contains('holo-centred') !== fits) { bar.classList.toggle('holo-centred', fits); requestAnimationFrame(judgeLayout); return; }
-    const back = bar.querySelector('.command-center .action-item');
-    const centre = !search ? 4096 : fits
-      ? Math.round(Math.abs((box(search).left + box(search).right) / 2 - middle))
-      : Math.round(Math.abs((box(back ?? search).left + box(search).right) / 2 - (leftEnd + rightStart) / 2));
-    // The space between adjacent labels' text, which a menu's own padding is part of.
-    const texts = menus.map((el) => { const range = document.createRange(); range.selectNodeContents(el.querySelector('.menubar-menu-title') ?? el); return box(range); });
+      && box(last(menus)).right <= box(toggle).left && box(toggle).right <= box(arrows[0] ?? search).left && box(search).right <= box(icons[0]).left ? 'right' : 'wrong';
+    const centre = search ? Math.round(Math.abs((box(search).left + box(search).right) / 2 - target)) : 4096;
+    // The space between adjacent labels' text, which a menu's own padding is part of; a button with no label (the
+    // workbench's More) has no text to space.
+    const texts = menus.map((el) => { const range = document.createRange(); range.selectNodeContents(el.querySelector('.menubar-menu-title') ?? el); return box(range); }).filter((t) => t.width > 0);
     const spaces = texts.slice(1).map((t, i) => t.left - texts[i].right);
     const gap = spaces.length ? Math.round(Math.max(...spaces) - Math.min(...spaces)) : 0;
     const request = [Math.min(row, 4096), overlap === 'yes' ? 1 : 0, order === 'wrong' ? 1 : 0, Math.min(centre, 4096), Math.min(gap, 4096)];
-    state.layout = { answer: judge.answers[judgeTable(judge, request).answer], row, overlap, order, centre, gap, width: window.innerWidth, on: fits ? 'window' : 'room' };
+    state.layout = { answer: judge.answers[judgeTable(judge, request).answer], row, overlap, order, centre, gap, width: W, on: onMiddle ? 'window' : 'room', search: width };
   };
   setTimeout(judgeLayout, 500);
   window.addEventListener('resize', () => requestAnimationFrame(judgeLayout));
