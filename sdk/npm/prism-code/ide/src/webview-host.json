@@ -1,6 +1,6 @@
 {
   "schema": "prism/webview-host/1",
-  "origin": "",
+  "origin": "https://webview.uor.foundation",
   "label": "blake3:1cdec32266bcc95d4b0ccbeafa2ad3bf1e4dcc649b814a8f870465365a531e6c",
   "monacoVscode": "39.0.5",
   "files": {
