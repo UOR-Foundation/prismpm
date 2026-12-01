@@ -960,11 +960,12 @@ async function showProof() {
  */
 /** The Holospace Agent's panel, placed once where agent.place() puts it (the secondary side bar). */
 let agentPlaced = null;
-// A webview moved to another side bar while it is shown stays blank until it is shown again, so the bar it was moved
-// to is closed once after the move: whatever asked for the agent then opens it, drawn.
-const placeAgent = () => (agentPlaced ??= (agent
+// When something asks for the agent (`asked`), it is placed and the bar it was moved to closed once: a webview moved
+// to another side bar while it is shown stays blank until it is shown again, so whatever asked then opens it drawn.
+// A project's own opening places it and leaves it open beside the code.
+const placeAgent = ({ asked = false } = {}) => (agentPlaced ??= (agent
   ? agent.place()
-    .then(() => getService(ICommandService)).then((commands) => commands.executeCommand('workbench.action.closeAuxiliaryBar'))
+    .then(() => (asked ? getService(ICommandService).then((commands) => commands.executeCommand('workbench.action.closeAuxiliaryBar')) : undefined))
     .catch((error) => { state.agent.error ??= { code: 'agent.place', message: String(error?.message ?? error) }; })
   : Promise.resolve()));
 async function typeInTerminal(line) {
@@ -992,8 +993,8 @@ async function wireTitlebar() {
     const command = (id) => getService(ICommandService).then((s) => s.executeCommand(id));
     // The agent is placed where an AI editor keeps it, the secondary side bar on the right, when it is first asked
     // for: an empty project's start does not place it before then (openEmpty), so nothing opens unasked.
-    if (answer === 'newagent') { await placeAgent(); return command('holospace.newAgent'); }
-    if (answer === 'toggleagent') { await placeAgent(); return command('workbench.action.toggleAuxiliaryBar'); }
+    if (answer === 'newagent') { await placeAgent({ asked: true }); return command('holospace.newAgent'); }
+    if (answer === 'toggleagent') { await placeAgent({ asked: true }); return command('workbench.action.toggleAuxiliaryBar'); }
     if (answer === 'settings') return command('workbench.action.openSettings');
     if (answer === 'togglesidebar') return command('workbench.action.toggleSidebarVisibility');
     if (answer === 'togglepanel') return command('workbench.action.togglePanel');
@@ -1159,7 +1160,7 @@ function showStart(terminalService) {
     if (agent && tries > 0) setTimeout(() => found(tries - 1), 500);
   };
   found(20);
-  ask.addEventListener('click', async () => { start.hidden = true; await placeAgent(); return run('holospace.newAgent').catch((error) => {
+  ask.addEventListener('click', async () => { start.hidden = true; await placeAgent({ asked: true }); return run('holospace.newAgent').catch((error) => {
     start.hidden = false;
     ask.hidden = true;
     state.empty = { ...state.empty, agentError: String(error?.message ?? error) };
