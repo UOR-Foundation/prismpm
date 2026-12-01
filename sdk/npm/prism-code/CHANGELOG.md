@@ -8,12 +8,14 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 
 ## [0.11.13](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.12...prism-code-v0.11.13) (2026-12-01)
 
+### Breaking Changes
+
+None.
 
 ### Bugs Fixed
 
 * **lean-prover:** prove models with Result, list primitives and implication; lock --toolchain ([#946](https://github.com/UOR-Foundation/prismpm/issues/946)) ([c491bcb](https://github.com/UOR-Foundation/prismpm/commit/c491bcb0ca46cbd83e59843a04197a3d5112dcf0))
 * **prism-code:** allow the 6 KiB [#946](https://github.com/UOR-Foundation/prismpm/issues/946) added to the package ([#947](https://github.com/UOR-Foundation/prismpm/issues/947)) ([ed27478](https://github.com/UOR-Foundation/prismpm/commit/ed274786eb1c064b9de092b4b54ab548d4db75d9))
-
 
 ### Other Changes
 
@@ -26,7 +28,15 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 
 * **prism-code:** BLAKE3 throughout: IPFS CIDs by BLAKE3, and the label of the package that is running ([#943](https://github.com/UOR-Foundation/prismpm/issues/943)) ([1c39727](https://github.com/UOR-Foundation/prismpm/commit/1c39727c8779ab6728dcfd1132417c257fd54e29))
 
+### Breaking Changes
+
+None.
+
 ## [0.11.11](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.10...prism-code-v0.11.11) (2026-11-30)
+
+### Breaking Changes
+
+None.
 
 
 ### Bugs Fixed
@@ -39,6 +49,10 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 ### Features Added
 
 * **prism-code:** everything prism-code pins comes from IPFS, never GitHub ([#937](https://github.com/UOR-Foundation/prismpm/issues/937)) ([9da6d89](https://github.com/UOR-Foundation/prismpm/commit/9da6d89aee9898c7b74173fac5ddba338d287250))
+
+### Breaking Changes
+
+None.
 
 ## [0.11.9](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.8...prism-code-v0.11.9) (2026-11-30)
 
