@@ -220,6 +220,7 @@ try {
 } catch (error) {
   failures.push(error);
   if (globalThis.said) console.error(globalThis.said.slice(-40).join('\n'));
+  for (const each of await browser.pages().catch(() => [])) console.error(`frames: ${each.frames().map((frame) => frame.url().slice(0, 120)).join(' | ')}`);
   // What the workbench showed when it failed, to say why.
   for (const frame of (await browser.pages()).flatMap((p) => p.frames()).filter((f) => f.url().startsWith(IDE))) {
     console.error(await frame.evaluate(() => JSON.stringify({ agent: window.prismModel?.agent, error: window.prismModel?.error, auxiliary: [...document.querySelectorAll('.part.auxiliarybar')].map((p) => ({ width: p.offsetWidth, text: p.innerText.slice(0, 200), frames: p.querySelectorAll('iframe').length, html: p.outerHTML.slice(0, 600) })), sidebar: document.querySelector('.part.sidebar')?.innerText.slice(0, 200), activity: [...document.querySelectorAll('.activitybar .action-label')].map((a) => a.getAttribute('aria-label')) }, null, 1)).catch((e) => String(e)));
