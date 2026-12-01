@@ -59,7 +59,15 @@ if (webviewPin.origin) {
 }
 if (webviewPin.origin && process.env.PRISM_WEBVIEW_LIVE !== '1') {
   const at = new URL(webviewPin.origin);
-  const folder = join(ide, 'dist-webview', webviewPin.label.slice(7));
+  // The webview host's folder, made here from the installed monaco-vscode as tools/webview-host.mjs makes it (it is not
+  // committed), each file held to its pinned label: a monaco-vscode that is not the pinned one fails here, not later.
+  const folder = mkdtempSync(join(tmpdir(), 'webview-host-'));
+  const PRE = join(ide, 'node_modules/@codingame/monaco-vscode-view-common-service-override/service-override/viewCommon/vs/workbench/contrib/webview/browser/pre');
+  for (const [name, label] of Object.entries(webviewPin.files)) {
+    const bytes = new Uint8Array(readFileSync(join(PRE, name)));
+    assert.equal(kappa(bytes), label, `${name} of the installed monaco-vscode is not the pinned webview file: run node tools/webview-host.mjs`);
+    writeFileSync(join(folder, name), bytes);
+  }
   const types = { '.html': 'text/html', '.js': 'text/javascript' };
   webviewServer = createServer((request, response) => {
     const name = new URL(request.url, 'http://x').pathname.split('/').pop();
