@@ -47,7 +47,25 @@ for (const pin of pins.files) {
 // The IDE's site on one origin, the holospace's page on another: the IDE is walled, as holospace-ide/1 has it.
 const IDE_PORT = 4191;
 const SHELL_PORT = 4192;
-const server = spawn(process.execPath, [join(ide, 'tools', 'serve-edit.mjs'), join(ide, '..', 'model', 'ide-capability-gate'), String(IDE_PORT)], { env: { ...process.env, PRISM_HOLOSPACE_AGENT_DIR: agentDir }, stdio: ['ignore', 'pipe', 'inherit'] });
+// The webview host (tools/webview-host.mjs), when the build names one: its folder served as plain files on its own
+// origin, and the IDE's own copy of the webview's service worker not served, as on the published site.
+const webviewPin = JSON.parse(readFileSync(join(ide, 'src', 'webview-host.json'), 'utf8'));
+let webviewServer = null;
+if (webviewPin.origin) {
+  const at = new URL(webviewPin.origin);
+  assert.ok(['localhost', '127.0.0.1'].includes(at.hostname) && at.hostname !== '127.0.0.1', 'a test names a webview origin on localhost, another origin than the IDE at 127.0.0.1');
+  const folder = join(ide, 'dist-webview', webviewPin.label.slice(7));
+  const types = { '.html': 'text/html', '.js': 'text/javascript' };
+  webviewServer = createServer((request, response) => {
+    const name = new URL(request.url, 'http://x').pathname.split('/').pop();
+    const file = join(folder, name);
+    if (!request.url.startsWith(`/${webviewPin.label.slice(7)}/`) || !existsSync(file)) { response.writeHead(404).end(); return; }
+    const bytes = new Uint8Array(readFileSync(file));
+    if (name !== 'listing.json') assert.equal(kappa(bytes), webviewPin.files[name], `${name} is not the pinned webview file`);
+    response.writeHead(200, { 'content-type': types[name.slice(name.lastIndexOf('.'))] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(bytes);
+  }).listen(Number(at.port));
+}
+const server = spawn(process.execPath, [join(ide, 'tools', 'serve-edit.mjs'), join(ide, '..', 'model', 'ide-capability-gate'), String(IDE_PORT)], { env: { ...process.env, PRISM_HOLOSPACE_AGENT_DIR: agentDir, ...(webviewPin.origin ? { PRISM_NO_IDE_WEBVIEW_SW: '1' } : {}) }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((resolve, reject) => { server.stdout.on('data', (chunk) => { if (String(chunk).includes('edit page:')) resolve(); }); server.on('exit', (code) => reject(new Error(`serve-edit stopped with ${code}`))); });
 const IDE = `http://127.0.0.1:${IDE_PORT}/edit/ide/`;
 
@@ -148,6 +166,11 @@ try {
     return null;
   }, 60000);
   assert.ok(panel.nodes > 5, 'the panel built its nodes');
+  if (webviewPin.origin) {
+    const hosts = await ideFrame.evaluate(() => [...document.querySelectorAll('iframe.webview')].map((frame) => new URL(frame.src).origin));
+    assert.ok(hosts.length && hosts.every((origin) => origin === new URL(webviewPin.origin).origin), `the webviews run on the webview host: ${hosts}`);
+    console.log(`webview host: the panel drew from ${webviewPin.origin}/${webviewPin.label.slice(7, 19)}…, the IDE's own webview service worker refused`);
+  }
 
   // 2. The extension's own holospace.call('ai.review', [{}]), from the person's command palette.
   const askedOf = (call) => page.evaluate((name) => window.asked.filter((m) => m.call === name), call);
@@ -198,6 +221,7 @@ try {
 } finally {
   await browser.close();
   server.kill();
+  webviewServer?.close();
   shellServer.close();
   rmSync(agentDir, { recursive: true, force: true });
 }
