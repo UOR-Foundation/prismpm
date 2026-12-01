@@ -49,11 +49,12 @@ const IDE_PORT = 4191;
 const SHELL_PORT = 4192;
 // The webview host (tools/webview-host.mjs), when the build names one: its folder served as plain files on its own
 // origin, and the IDE's own copy of the webview's service worker not served, as on the published site.
-const webviewPin = JSON.parse(readFileSync(join(ide, 'src', 'webview-host.json'), 'utf8'));
+// The build under test names its webview host as the test does: VITE_PRISM_WEBVIEW_ORIGIN at build and here, else the pin.
+const webviewPin = { ...JSON.parse(readFileSync(join(ide, 'src', 'webview-host.json'), 'utf8')), ...(process.env.VITE_PRISM_WEBVIEW_ORIGIN ? { origin: process.env.VITE_PRISM_WEBVIEW_ORIGIN } : {}) };
 let webviewServer = null;
 if (webviewPin.origin) {
   const at = new URL(webviewPin.origin);
-  assert.ok(['localhost', '127.0.0.1'].includes(at.hostname) && at.hostname !== '127.0.0.1', 'a test names a webview origin on localhost, another origin than the IDE at 127.0.0.1');
+  assert.ok(at.hostname === 'localhost', `the build names ${webviewPin.origin}: build and run this test with VITE_PRISM_WEBVIEW_ORIGIN=http://localhost:4193, a webview host on this machine and another origin than the IDE at 127.0.0.1`);
   const folder = join(ide, 'dist-webview', webviewPin.label.slice(7));
   const types = { '.html': 'text/html', '.js': 'text/javascript' };
   webviewServer = createServer((request, response) => {
