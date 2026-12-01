@@ -901,6 +901,10 @@ function showStart(terminalService) {
       <button type="submit">Create</button>
     </form>
     <p class="prism-start-line">runs <code>npx prism-code@latest init <span id="prismStartShown">my-app</span></code> in the terminal</p>
+    <form id="prismStartAgent" autocomplete="off" hidden>
+      <textarea id="prismStartPrompt" rows="2" spellcheck="true" aria-label="What the app does" placeholder="Or describe your app, and the agent writes it…"></textarea>
+      <button type="submit">Ask the agent</button>
+    </form>
     <dl>
       <dt>Terminal</dt><dd>${key('Ctrl', '`')}</dd>
       <dt>Commands</dt><dd>${key('Ctrl', 'Shift', 'P')}</dd>
@@ -916,6 +920,27 @@ function showStart(terminalService) {
     terminal.sendText(`npx prism-code@latest init ${name.value}`, true);
     terminal.focus();
     state.empty = { ...state.empty, created: name.value };
+  });
+  // With the Holospace Agent loaded (holospace-agent-load.js), the app can be begun by describing it: its command
+  // opens a fresh chat with what was written, and its agent runs init and writes the model, on a branch of its own.
+  // Shown only when that command is there; one that fails takes the form away again.
+  const asking = start.querySelector('#prismStartAgent');
+  // The extension registers its commands once its host has started, so the command is looked for a while.
+  const found = (tries) => {
+    if (CommandsRegistry.getCommand('holospace.newAgent')) { asking.hidden = false; return; }
+    if (agent && tries > 0) setTimeout(() => found(tries - 1), 500);
+  };
+  found(20);
+  asking.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const prompt = start.querySelector('#prismStartPrompt').value.trim();
+    try {
+      await (await getService(ICommandService)).executeCommand('holospace.newAgent', prompt ? { prompt } : undefined);
+      state.empty = { ...state.empty, asked: prompt.length };
+    } catch (error) {
+      asking.hidden = true;
+      state.empty = { ...state.empty, agentError: String(error?.message ?? error) };
+    }
   });
   // An editor opened in that area (a file from the Explorer) takes its place, as an editor's own start does.
   getService(IEditorService).then((editors) => editors.onDidActiveEditorChange(() => { start.hidden = editors.activeEditor !== undefined; })).catch(() => {});
