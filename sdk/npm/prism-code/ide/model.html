@@ -67,8 +67,14 @@
      a little lighter than the bar, a hairline round it, its icon and label together at its middle; and at the right a
      row of small quiet icons, evenly spaced. */
   .monaco-workbench .part.titlebar { background-color: var(--vscode-editor-background) !important; border-bottom: 1px solid color-mix(in srgb, var(--hg-foreground) 7%, transparent); }
-  .monaco-workbench .part.titlebar .menubar { margin-left: var(--g2, 8px); }
-  .monaco-workbench .part.titlebar .menubar .menubar-menu-button { font-size: 12px; color: color-mix(in srgb, var(--hg-foreground) 72%, transparent); padding: 0 var(--g1, 5px); margin: 0 1px; height: 22px; border-radius: 4px; }
+  /* Every item of the bar on its middle line (the menus were 2.5 px above it), and the menus' labels 12 px apart: one
+     6 px pad either side of each, in place of the workbench's 8 px inside a further 5 px. */
+  .monaco-workbench .part.titlebar .titlebar-left, .monaco-workbench .part.titlebar .titlebar-right { align-items: center; }
+  .monaco-workbench .part.titlebar .menubar { margin-left: var(--g2, 8px); height: 100%; align-items: center; }
+  .monaco-workbench .part.titlebar .menubar .menubar-menu-button { font-size: 12px; color: color-mix(in srgb, var(--hg-foreground) 72%, transparent); padding: 0 !important; margin: 0 !important; height: 22px; align-self: center; border-radius: 4px; }
+  .monaco-workbench .part.titlebar .menubar .menubar-menu-button .menubar-menu-title { padding: 0 6px !important; line-height: 22px; }
+  /* The workbench's More button is for a bar too narrow for every menu; a wide one has room for them all. */
+  @media (min-width: 900px) { .monaco-workbench .part.titlebar .menubar .menubar-menu-button[aria-label="More"] { display: none !important; } }
   .monaco-workbench .part.titlebar .menubar .menubar-menu-button:hover, .monaco-workbench .part.titlebar .menubar .menubar-menu-button.open { color: var(--hg-foreground); background: color-mix(in srgb, var(--hg-foreground) 8%, transparent); }
   .monaco-workbench .part.titlebar .command-center .action-item.command-center-navigation-back .action-label, .monaco-workbench .part.titlebar .command-center .action-item.command-center-navigation-forward .action-label { opacity: .38; }
   .monaco-workbench .part.titlebar .titlebar-center .window-title > .command-center .action-item.command-center-center { width: 23.6vw !important; min-width: 233px; max-width: 466px; height: 22px !important; border-radius: 6px !important; border: 1px solid color-mix(in srgb, var(--hg-foreground) 14%, transparent) !important; background: color-mix(in srgb, var(--hg-foreground) 6%, transparent) !important; }
@@ -86,7 +92,7 @@
   /* The search box's icon and label, together at its middle. */
   .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .action-item.command-center-quick-pick { display: flex !important; width: 100%; justify-content: center !important; align-items: center; }
   .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .search-icon::before { font-family: codicon; content: "\ea6d"; }
-  .holo-sidebar-toggle { margin: 0 var(--g2, 8px) 0 var(--g4, 21px); width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: color-mix(in srgb, var(--hg-foreground) 62%, transparent); background: none; border: 0; border-radius: 4px; cursor: pointer; -webkit-app-region: no-drag; }
+  .holo-sidebar-toggle { margin: 0 var(--g2, 8px) 0 var(--g3, 13px); width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: color-mix(in srgb, var(--hg-foreground) 62%, transparent); background: none; border: 0; border-radius: 4px; cursor: pointer; -webkit-app-region: no-drag; }
   .holo-sidebar-toggle:hover { color: var(--hg-foreground); background: color-mix(in srgb, var(--hg-foreground) 8%, transparent); }
   #run { padding: .35rem .75rem; border-bottom: 1px solid var(--hg-border-solid); max-height: 32vh; overflow: auto; }
   #run[data-state="verified"] #runVerdict { color: var(--hg-success); } #run[data-state="refused"] #runVerdict { color: var(--hg-destructive); }
