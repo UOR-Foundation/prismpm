@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kappa } from '../../src/blake3.mjs';
 import { PROTOCOL, hostOverPort } from '../src/host-channel.mjs';
-import { AGENT_ID, CALL, EVENT, admitAgent, agentHost, commonJsEntry, dataUrl, guardCommands, typeOf } from '../src/holospace-agent.mjs';
+import { AGENT_ID, CALL, EVENT, admitAgent, agentHost, dataUrl, guardCommands, typeOf } from '../src/holospace-agent.mjs';
 
 const enc = new TextEncoder();
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,28 +51,6 @@ const base = 'https://site.example/edit/holospace-agent/';
   const url = dataUrl('extension.js', published['extension.js']);
   assert.ok(url.startsWith('data:text/javascript;base64,'));
   assert.deepEqual(new Uint8Array(await (await fetch(url)).arrayBuffer()), published['extension.js']);
-}
-
-// The entry as the web extension host runs it: compiled with one require that answers 'vscode' only, as that host's
-// is. Its requires of its own files are answered from the admitted bytes; a script that is not a module is never read.
-{
-  const files = new Map([
-    ['extension.js', enc.encode('const vscode = require("vscode"); const { panelHtml } = require("./media/panel-html.js"); exports.activate = () => vscode.say(panelHtml());')],
-    ['media/panel-html.js', enc.encode('const { tag } = require("../lib/tag"); module.exports = { panelHtml: () => tag("app") };')],
-    ['lib/tag.js', enc.encode('exports.tag = (name) => `<div id="${name}">`; exports.loaded = (exports.loaded ?? 0) + 1;')],
-    ['media/panel.js', enc.encode('import "nothing"; document.body.append("not a module");')],
-  ]);
-  const said = [];
-  const hostRequire = (request) => { if (request === 'vscode') return { say: (text) => said.push(text) }; throw new Error(`Cannot load module '${request}'`); };
-  const module = { exports: {} };
-  new Function('module', 'exports', 'require', commonJsEntry('./extension.js', files))(module, module.exports, hostRequire);
-  module.exports.activate();
-  assert.deepEqual(said, ['<div id="app">']);
-  const missing = new Map([['extension.js', enc.encode('require("./absent.js");')]]);
-  assert.throws(() => new Function('module', 'exports', 'require', commonJsEntry('extension.js', missing))({ exports: {} }, {}, hostRequire), /Cannot load module '\.\/absent\.js'/);
-  // The pinned entry's own requires are all answered by pinned files.
-  const pins = JSON.parse(readFileSync(join(here, 'holospace-agent-pins.json'), 'utf8'));
-  assert.ok(pins.files.some((pin) => pin.path === 'media/panel-html.js'));
 }
 
 // The page's extension service as the guard reads it: where each extension runs, and each host's RPC protocol.

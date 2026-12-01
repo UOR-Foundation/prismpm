@@ -11,7 +11,7 @@
 // The workbench's own pieces are handed in by the page (`lib`), not imported here: an import of them from this chunk
 // would make the bundler split the page's one chunk to share them, and every page would load more, holospace or not.
 import PINS from '../tools/holospace-agent-pins.json';
-import { AGENT_CONTAINER, CALL, EVENT, admitAgent, commonJsEntry, dataUrl, guardCommands } from './holospace-agent.mjs';
+import { AGENT_CONTAINER, CALL, EVENT, admitAgent, dataUrl, guardCommands } from './holospace-agent.mjs';
 
 const AUXILIARY_BAR = 2; // ViewContainerLocation.AuxiliaryBar: the secondary side bar
 
@@ -36,10 +36,7 @@ export function prepare({ host, base, kappa, lib }) {
     const extension = registerExtension(manifest, ExtensionHostKind.LocalWebWorker, { system: true });
     // Each file as a data: address holding the admitted bytes themselves: the extension host's worker, which reads
     // them, cannot fetch this page's blob: addresses, and a fetch of the published path could be answered otherwise.
-    // The entry is given the loader that answers its requires of its own files (commonJsEntry); every file is still
-    // served as it was admitted.
-    const entry = manifest.browser.replace(/^\.\//, '');
-    for (const [path, bytes] of files) extension.registerFileUrl('./' + path, dataUrl(path, path === entry ? new TextEncoder().encode(commonJsEntry(entry, files)) : bytes));
+    for (const [path, bytes] of files) extension.registerFileUrl('./' + path, dataUrl(path, bytes));
     state.registered = true;
     return true;
   }

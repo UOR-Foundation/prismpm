@@ -42,49 +42,6 @@ export const typed = (error) => {
 const TYPES = { js: 'text/javascript', json: 'application/json', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', html: 'text/html' };
 /** The type a file is served as, by its ending. */
 export const typeOf = (path) => TYPES[(/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? '').toLowerCase()] ?? 'application/octet-stream';
-/**
- * The extension's entry as the web extension host can run it. That host gives a module one `require`, which answers
- * 'vscode' and nothing else, so a web extension is meant to be one file; the agent's entry also requires its own
- * files (./media/panel-html.js). This is the entry wrapped in a CommonJS loader that answers each relative request
- * with an admitted .js file of the extension, its text unchanged and compiled when first required, as the host
- * compiles the entry itself (a script of the panel's is never read as a module); any other request goes to the
- * host's own require. `files` is admitted bytes by path; gives the entry's source.
- */
-export function commonJsEntry(entry, files) {
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  const path = (name) => name.replace(/^\.\//, '');
-  const sources = Object.fromEntries([...files].filter(([name]) => /\.js$/.test(name)).map(([name, bytes]) => [path(name), decoder.decode(bytes)]));
-  return `(function (hostRequire) {
-const sources = ${JSON.stringify(sources)};
-const made = {};
-const folderOf = (name) => name.slice(0, name.lastIndexOf('/') + 1);
-const resolve = (from, request) => {
-  const parts = [];
-  for (const part of (folderOf(from) + request).split('/')) { if (part === '..') parts.pop(); else if (part !== '.' && part !== '') parts.push(part); }
-  const name = parts.join('/');
-  return [name, name + '.js', name + '/index.js'].find((each) => Object.prototype.hasOwnProperty.call(sources, each)) ?? null;
-};
-const load = (name) => {
-  if (!made[name]) {
-    const module = { exports: {} };
-    made[name] = module;
-    new Function('module', 'exports', 'require', sources[name] + '\\n//# sourceURL=holospace-agent/' + name)(module, module.exports, requireFrom(name));
-  }
-  return made[name].exports;
-};
-const requireFrom = (from) => (request) => {
-  if (typeof request === 'string' && (request.startsWith('./') || request.startsWith('../'))) {
-    const name = resolve(from, request);
-    if (name === null) throw new Error("Cannot load module '" + request + "'");
-    return load(name);
-  }
-  return hostRequire(request);
-};
-module.exports = load(${JSON.stringify(path(entry))});
-})(require);
-`;
-}
-
 /** A file as a data: address that holds its bytes, typed by its ending. */
 export function dataUrl(path, bytes) {
   let text = '';
