@@ -50,6 +50,8 @@ import { RPCProtocol } from '@codingame/monaco-vscode-api/vscode/vs/workbench/se
 import { CommandsRegistry } from '@codingame/monaco-vscode-api/vscode/vs/platform/commands/common/commands';
 import { IStatusbarService } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/statusbar/browser/statusbar.service';
 import { StatusbarAlignment } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/statusbar/browser/statusbar';
+import { IWorkbenchLayoutService } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/layout/browser/layoutService.service';
+import { Parts } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/layout/browser/layoutService';
 import { ContextKeyExpr } from '@codingame/monaco-vscode-api/vscode/vs/platform/contextkey/common/contextkey';
 import { IContextKeyService } from '@codingame/monaco-vscode-api/vscode/vs/platform/contextkey/common/contextkey.service';
 import { Codicon } from '@codingame/monaco-vscode-api/vscode/vs/base/common/codicons';
@@ -1019,6 +1021,18 @@ async function wireTitlebar() {
   setTimeout(again, 3000);
   state.titlebar = { items: Object.fromEntries(ITEMS.map((it) => [it.item, ask(it.item)])) };
   window.prismModel.titlebar = (item) => carry(ask(item));
+  // The agent's panel, as an AI editor has it: on the right, the smaller share of the window, 1/φ² of its width
+  // (38%), the editor keeping the rest. Set each time the panel is shown, however it was asked for.
+  const layout = await getService(IWorkbenchLayoutService);
+  const sizeAgent = () => {
+    if (!layout.isVisible(Parts.AUXILIARYBAR_PART)) return;
+    const width = Math.round(window.innerWidth / (1.618 * 1.618));
+    const now = layout.getSize(Parts.AUXILIARYBAR_PART);
+    if (Math.abs(now.width - width) > 2) layout.setSize(Parts.AUXILIARYBAR_PART, { width, height: now.height });
+    state.agentWidth = { width, of: window.innerWidth };
+  };
+  layout.onDidChangePartVisibility((event) => { if (!event || event.partId === Parts.AUXILIARYBAR_PART) requestAnimationFrame(sizeAgent); });
+  requestAnimationFrame(sizeAgent);
 }
 const OPENED_EMPTY = Symbol('opened empty');
 // Kept in this tab's session storage across the reload that opens a project the empty workbench found.
