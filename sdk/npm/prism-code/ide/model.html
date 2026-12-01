@@ -77,6 +77,7 @@
      is laid over the whole bar, and only its own items take clicks. */
   .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-center { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; }
   .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-center > * { pointer-events: auto; }
+  .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-center > .window-title { flex: none !important; width: auto !important; max-width: none !important; margin: 0 auto !important; }
   /* The workbench's More button is for a bar too narrow for every menu; a wide one has room for them all. */
   @media (min-width: 900px) { .monaco-workbench .part.titlebar .menubar .menubar-menu-button[aria-label="More"] { display: none !important; } }
   .monaco-workbench .part.titlebar .menubar .menubar-menu-button:hover, .monaco-workbench .part.titlebar .menubar .menubar-menu-button.open { color: var(--hg-foreground); background: color-mix(in srgb, var(--hg-foreground) 8%, transparent); }
