@@ -6,6 +6,19 @@ Version 0.1.0 was a canonicalization library with no entry here; its API lives o
 
 To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.md).
 
+## [0.11.13](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.12...prism-code-v0.11.13) (2026-12-01)
+
+
+### Bugs Fixed
+
+* **lean-prover:** prove models with Result, list primitives and implication; lock --toolchain ([#946](https://github.com/UOR-Foundation/prismpm/issues/946)) ([c491bcb](https://github.com/UOR-Foundation/prismpm/commit/c491bcb0ca46cbd83e59843a04197a3d5112dcf0))
+* **prism-code:** allow the 6 KiB [#946](https://github.com/UOR-Foundation/prismpm/issues/946) added to the package ([#947](https://github.com/UOR-Foundation/prismpm/issues/947)) ([ed27478](https://github.com/UOR-Foundation/prismpm/commit/ed274786eb1c064b9de092b4b54ab548d4db75d9))
+
+
+### Other Changes
+
+* **prism-code:** every release's notes carry its BLAKE3 labels ([#945](https://github.com/UOR-Foundation/prismpm/issues/945)) ([ebffbf5](https://github.com/UOR-Foundation/prismpm/commit/ebffbf5c7c55d54e09fcb1cfdb1fab2c18054c24))
+
 ## [0.11.12](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.11...prism-code-v0.11.12) (2026-11-30)
 
 
