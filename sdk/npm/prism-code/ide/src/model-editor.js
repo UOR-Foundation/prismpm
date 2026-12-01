@@ -1106,13 +1106,23 @@ async function wireTitlebar() {
     const last = (list) => list[list.length - 1];
     const order = menus.length && toggle && search && icons.length
       && box(last(menus)).right <= box(toggle).left && box(toggle).right <= box(search).left && box(search).right <= box(icons[0]).left ? 'right' : 'wrong';
-    const centre = search ? Math.round(Math.abs((box(search).left + box(search).right) / 2 - window.innerWidth / 2)) : 4096;
+    // Where the search box must be: on the window's middle when it fits there, its arrows (52 px) to its left and 13 px
+    // to spare either side of both; else, with its arrows, on the middle of the room between the left and the right.
+    const leftEnd = toggle && shown(toggle) ? box(toggle).right : menus.length ? box(last(menus)).right : 0;
+    const rightStart = icons.length ? box(icons[0]).left : window.innerWidth;
+    const middle = window.innerWidth / 2;
+    const fits = search ? middle - box(search).width / 2 - 52 >= leftEnd + 13 && middle + box(search).width / 2 <= rightStart - 13 : false;
+    if (bar.classList.contains('holo-centred') !== fits) { bar.classList.toggle('holo-centred', fits); requestAnimationFrame(judgeLayout); return; }
+    const back = bar.querySelector('.command-center .action-item');
+    const centre = !search ? 4096 : fits
+      ? Math.round(Math.abs((box(search).left + box(search).right) / 2 - middle))
+      : Math.round(Math.abs((box(back ?? search).left + box(search).right) / 2 - (leftEnd + rightStart) / 2));
     // The space between adjacent labels' text, which a menu's own padding is part of.
     const texts = menus.map((el) => { const range = document.createRange(); range.selectNodeContents(el.querySelector('.menubar-menu-title') ?? el); return box(range); });
     const spaces = texts.slice(1).map((t, i) => t.left - texts[i].right);
     const gap = spaces.length ? Math.round(Math.max(...spaces) - Math.min(...spaces)) : 0;
     const request = [Math.min(row, 4096), overlap === 'yes' ? 1 : 0, order === 'wrong' ? 1 : 0, Math.min(centre, 4096), Math.min(gap, 4096)];
-    state.layout = { answer: judge.answers[judgeTable(judge, request).answer], row, overlap, order, centre, gap, width: window.innerWidth };
+    state.layout = { answer: judge.answers[judgeTable(judge, request).answer], row, overlap, order, centre, gap, width: window.innerWidth, on: fits ? 'window' : 'room' };
   };
   setTimeout(judgeLayout, 500);
   window.addEventListener('resize', () => requestAnimationFrame(judgeLayout));

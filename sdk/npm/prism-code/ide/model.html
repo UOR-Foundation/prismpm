@@ -73,13 +73,14 @@
   .monaco-workbench .part.titlebar .menubar { margin-left: var(--g2, 8px); height: 100%; align-items: center; }
   .monaco-workbench .part.titlebar .menubar .menubar-menu-button { font-size: 12px; color: color-mix(in srgb, var(--hg-foreground) 72%, transparent); padding: 0 !important; margin: 0 !important; height: 22px; align-self: center; border-radius: 4px; }
   .monaco-workbench .part.titlebar .menubar .menubar-menu-button .menubar-menu-title { padding: 0 6px !important; line-height: 22px; }
-  /* The search box on the window's own middle, not the middle of what the menus and the icons leave: the bar's centre
+  /* The search box on the window's own middle when it fits there with 13 px to spare either side (the IDE sets
+     holo-centred, src/model-editor.js); else the workbench's own, the middle of what the menus and the icons leave: the bar's centre
      is laid over the whole bar, and only its own items take clicks. */
-  .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-center { position: absolute !important; inset: 0 !important; left: 0 !important; width: 100% !important; max-width: none !important; margin: 0 !important; display: flex; justify-content: center; align-items: center; pointer-events: none; }
-  .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-center > * { pointer-events: auto; }
-  .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-center > .window-title { flex: none !important; width: auto !important; max-width: none !important; margin: 0 auto !important; }
+  .monaco-workbench .part.titlebar.holo-centred > .titlebar-container > .titlebar-center { position: absolute !important; inset: 0 !important; left: 0 !important; width: 100% !important; max-width: none !important; margin: 0 !important; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+  .monaco-workbench .part.titlebar.holo-centred > .titlebar-container > .titlebar-center > * { pointer-events: auto; }
+  .monaco-workbench .part.titlebar.holo-centred > .titlebar-container > .titlebar-center > .window-title { flex: none !important; width: auto !important; max-width: none !important; margin: 0 auto !important; }
   /* The back and forward arrows sit left of the box; as much room on its right puts the box itself on the middle. */
-  .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-center > .window-title > .command-center { padding-right: 52px; }
+  .monaco-workbench .part.titlebar.holo-centred > .titlebar-container > .titlebar-center > .window-title > .command-center { padding-right: 52px; }
   /* The workbench's More button is for a bar too narrow for every menu; a wide one has room for them all. */
   @media (min-width: 900px) { .monaco-workbench .part.titlebar .menubar .menubar-menu-button[aria-label="More"] { display: none !important; } }
   .monaco-workbench .part.titlebar .menubar .menubar-menu-button:hover, .monaco-workbench .part.titlebar .menubar .menubar-menu-button.open { color: var(--hg-foreground); background: color-mix(in srgb, var(--hg-foreground) 8%, transparent); }
