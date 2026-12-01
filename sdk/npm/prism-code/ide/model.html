@@ -25,6 +25,22 @@
   #pushTarget { min-width: 18rem; }
   #pushForm button { font: inherit; color: var(--hg-foreground); background: none; border: 1px solid var(--hg-muted-foreground-subtle); border-radius: 3px; padding: .1rem .5rem; cursor: pointer; }
   #pushSaid { overflow-wrap: anywhere; }
+  /* An empty project's start, in the middle of the editor area as an editor's own start is (src/model-editor.js,
+     showStart): one field and one button, the keys people already know under them, nothing else. */
+  #prismStart { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 2rem; background: var(--hg-background); color: var(--hg-foreground); font: 13px/1.5 var(--hg-font-sans), system-ui, sans-serif; text-align: center; }
+  #prismStart[hidden] { display: none; }
+  #prismStart h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  #prismStart p { margin: 0; color: var(--hg-muted-foreground-subtle); }
+  #prismStartForm { display: flex; gap: .5rem; margin-top: .9rem; width: min(26rem, 100%); }
+  #prismStartName { flex: 1; min-width: 0; font: 13px/1.4 ui-monospace, Consolas, monospace; color: var(--hg-foreground); background: var(--hg-card); border: 1px solid var(--hg-border-strong); border-radius: 6px; padding: .5rem .7rem; }
+  #prismStartForm button { font: 600 13px/1 var(--hg-font-sans), system-ui, sans-serif; color: var(--hg-background); background: var(--hg-foreground); border: 0; border-radius: 6px; padding: 0 1rem; cursor: pointer; transition: opacity .12s; }
+  #prismStartForm button:hover { opacity: .88; }
+  #prismStartName:focus-visible, #prismStartForm button:focus-visible { outline: var(--hg-ring-width, 2px) solid var(--hg-ring); outline-offset: 1px; }
+  #prismStart .prism-start-line { font-size: 12px; }
+  #prismStart code { font: 12px ui-monospace, Consolas, monospace; color: var(--hg-foreground); }
+  #prismStart dl { display: grid; grid-template-columns: auto auto; gap: .35rem 1.25rem; margin: 1.6rem 0 0; font-size: 12px; color: var(--hg-muted-foreground-subtle); }
+  #prismStart dt { text-align: right; } #prismStart dd { margin: 0; text-align: left; }
+  #prismStart kbd { display: inline-block; min-width: 1.2em; margin-right: .2rem; padding: .05rem .35rem; font: 11px/1.4 var(--hg-font-sans), system-ui, sans-serif; color: var(--hg-foreground); background: var(--hg-card); border: 1px solid var(--hg-border-solid); border-radius: 4px; text-align: center; }
   #run { padding: .35rem .75rem; border-bottom: 1px solid var(--hg-border-solid); max-height: 32vh; overflow: auto; }
   #run[data-state="verified"] #runVerdict { color: var(--hg-success); } #run[data-state="refused"] #runVerdict { color: var(--hg-destructive); }
   #run form { display: flex; gap: .5rem; align-items: center; margin: .3rem 0; flex-wrap: wrap; }

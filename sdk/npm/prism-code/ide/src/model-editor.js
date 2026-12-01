@@ -881,12 +881,52 @@ registerAction2(class extends Action2 {
 const OPENED_EMPTY = Symbol('opened empty');
 // Kept in this tab's session storage across the reload that opens a project the empty workbench found.
 const TERMINAL_KEPT = 'prism-ide-terminal-kept';
+/**
+ * The start of an empty project, where an editor shows its own: in the middle of the editor area, quiet, with one
+ * thing to do first. Naming the app and pressing Create types `npx prism-code@latest init <name>` into the terminal,
+ * the same line a person would type, so what runs is what they see run. The keys an editor's users already know are
+ * listed under it. It goes when an editor opens there, and with the page when the project it began opens.
+ */
+function showStart(terminalService) {
+  const area = document.querySelector('.part.editor') ?? document.getElementById('workbench');
+  const start = document.createElement('section');
+  start.id = 'prismStart';
+  start.setAttribute('aria-label', 'Start');
+  const key = (...keys) => keys.map((k) => `<kbd>${k}</kbd>`).join('');
+  start.innerHTML = `
+    <h1>Start a Prism app</h1>
+    <p>Every app is a LexLean model, proved by Lean's kernel in this tab.</p>
+    <form id="prismStartForm" autocomplete="off">
+      <input id="prismStartName" value="my-app" spellcheck="false" aria-label="The app's name" pattern="[a-z][a-z0-9-]{0,62}" required>
+      <button type="submit">Create</button>
+    </form>
+    <p class="prism-start-line">runs <code>npx prism-code@latest init <span id="prismStartShown">my-app</span></code> in the terminal</p>
+    <dl>
+      <dt>Terminal</dt><dd>${key('Ctrl', '`')}</dd>
+      <dt>Commands</dt><dd>${key('Ctrl', 'Shift', 'P')}</dd>
+      <dt>Go to file</dt><dd>${key('Ctrl', 'P')}</dd>
+    </dl>`;
+  area.append(start);
+  const name = start.querySelector('#prismStartName');
+  name.addEventListener('input', () => { start.querySelector('#prismStartShown').textContent = name.value || 'my-app'; });
+  start.querySelector('#prismStartForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!name.checkValidity()) { name.reportValidity(); return; }
+    const terminal = terminalService.activeInstance ?? await terminalService.createTerminal();
+    terminal.sendText(`npx prism-code@latest init ${name.value}`, true);
+    terminal.focus();
+    state.empty = { ...state.empty, created: name.value };
+  });
+  // An editor opened in that area (a file from the Explorer) takes its place, as an editor's own start does.
+  getService(IEditorService).then((editors) => editors.onDidActiveEditorChange(() => { start.hidden = editors.activeEditor !== undefined; })).catch(() => {});
+  requestAnimationFrame(() => name.focus());
+}
 async function openEmpty() {
   window.prismModel.terminals = terminals;
   const terminalService = await getService(ITerminalService);
   window.prismModel.xterm = () => terminalService.activeInstance?.xterm?.raw ?? null;
   await (await getService(ICommandService)).executeCommand('workbench.action.terminal.focus').catch((error) => { state.terminalError = String(error?.message ?? error); });
-  sayTemplate('An empty project. Start an app in the terminal: npx prism-code@latest init my-app');
+  showStart(terminalService);
   state.empty = { waiting: true };
   if (HOST) requestAnimationFrame(() => requestAnimationFrame(() => { state.drawnSaid = sayDrawn(); }));
   // The agent, where it is when a model is open: an empty project is where an app is most often begun with it.
