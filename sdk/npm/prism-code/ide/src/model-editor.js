@@ -447,8 +447,8 @@ if (BY_LABEL) {
     Object.assign(files, project.files);
     state.source = { kind: 'workspace', root: project.root, files: listing.files.length };
     await rememberListing(listing, project.root);
-  } else if (HOST && !ArrayBuffer.isView(HOST.app.holo) && typeof HOST.app.from !== 'string') {
-    // A new project: the holospace handed over no app to take a model from, and its workspace holds none yet. The
+  } else if (HOST?.project === 'new') {
+    // A new project: the holospace handed over no app (`app: null`), and its workspace holds no model yet. The
     // workbench opens on the workspace as it is, with its terminal, as an editor opens an empty window; a model put
     // there (npx prism-code@latest init <name> in the terminal) is opened as soon as it is there.
     EMPTY = true;
