@@ -57,7 +57,7 @@
      until its workbench is drawn (src/model-editor.js, html.drawn). The page's own bar is not shown meanwhile. */
   #holoLoading { display: none; }
   html.booting:not(.drawn) #holoLoading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 21px; position: fixed; inset: 0; z-index: 1000; background: var(--hg-background); }
-  #holoLoading p { margin: 0; font: 300 21px/1 "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", system-ui, sans-serif; letter-spacing: .14em; color: color-mix(in srgb, var(--hg-foreground) 82%, transparent); -webkit-font-smoothing: antialiased; }
+  #holoLoading p { margin: 0; font: 600 21px/1 "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", system-ui, sans-serif; letter-spacing: .02em; color: var(--hg-foreground); -webkit-font-smoothing: antialiased; }
   html.booting:not(.drawn) #top, html.booting:not(.drawn) #notes { visibility: hidden; }
   #holoLoading svg { width: 89px; height: 89px; fill: var(--hg-foreground); }
   /* The menus where an editor keeps them: in the title bar, at its left. */
