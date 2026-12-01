@@ -1,16 +1,16 @@
 {
  "schema": "prism-ide/holospace-agent-pins/1",
  "note": "The Holospace Agent (Holospace's shell/ide-extension), loaded as a built-in web extension when Prism IDE is opened from a holospace over holospace-ide/1. Each file is published beside the page only when its bytes derive to the BLAKE3 label here, and the page admits each by the same label before the workbench reads it. Written by tools/holospace-agent-pin.mjs from the commit named; a newer extension is taken by a pull request that runs it again.",
- "from": "https://raw.githubusercontent.com/Hologram-Technologies/holospace/7b2d814087a7cb5faec86cb6f8b93a9bbf7b2e86/shell/ide-extension/",
+ "from": "https://raw.githubusercontent.com/Hologram-Technologies/holospace/fbbe14570798a24e7489acd077d745215133a45a/shell/ide-extension/",
  "repository": "https://github.com/Hologram-Technologies/holospace",
- "commit": "7b2d814087a7cb5faec86cb6f8b93a9bbf7b2e86",
+ "commit": "fbbe14570798a24e7489acd077d745215133a45a",
  "id": "hologram-technologies.holospace-agent",
  "version": "0.1.0",
  "files": [
   {
    "path": "extension.js",
-   "kappa": "blake3:24378bbbc6964363af1b1760c5fd1732b9edfa834c57937266be9bc829856cbf",
-   "bytes": 18251
+   "kappa": "blake3:c89f70d3ab392cc128991fba9cf3e1b20099841f2652c7d99f984f6dd1005045",
+   "bytes": 21294
   },
   {
    "path": "media/agent.svg",
@@ -29,13 +29,13 @@
   },
   {
    "path": "media/panel.js",
-   "kappa": "blake3:0dd186dd51a75790a10b3f802f61ff6a7d69e35f5fbdffe0661ba7aad51f9833",
-   "bytes": 28446
+   "kappa": "blake3:de07546fd2b5a399ae79994cce6f10aa3ddae0361b33c7464fe4c22de9100a66",
+   "bytes": 28550
   },
   {
    "path": "package.json",
-   "kappa": "blake3:d01476b6c130d5e8acb645a9248320a470a2fa9f8f94313bd202b675d0bdc98b",
-   "bytes": 4962
+   "kappa": "blake3:3c8a4c0759e52f822976aaaa9fb728658110111427044ba4206fd7b897e31a59",
+   "bytes": 5171
   }
  ]
 }
