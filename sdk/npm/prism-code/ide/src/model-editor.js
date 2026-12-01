@@ -44,13 +44,14 @@ import getSnippetsOverride from '@codingame/monaco-vscode-snippets-service-overr
 import getAccessibilityOverride from '@codingame/monaco-vscode-accessibility-service-override';
 import '@codingame/monaco-vscode-theme-defaults-default-extension';
 import { registerExtension, ExtensionHostKind } from '@codingame/monaco-vscode-api/extensions';
-import { Action2, MenuId, registerAction2 } from '@codingame/monaco-vscode-api/vscode/vs/platform/actions/common/actions';
+import { Action2, MenuId, MenuRegistry, registerAction2 } from '@codingame/monaco-vscode-api/vscode/vs/platform/actions/common/actions';
 // What the Holospace Agent is put into the workbench with (holospace-agent-load.js), named here so its chunk imports none.
 import { RPCProtocol } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/extensions/common/rpcProtocol';
 import { CommandsRegistry } from '@codingame/monaco-vscode-api/vscode/vs/platform/commands/common/commands';
 import { IStatusbarService } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/statusbar/browser/statusbar.service';
 import { StatusbarAlignment } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/statusbar/browser/statusbar';
 import { ContextKeyExpr } from '@codingame/monaco-vscode-api/vscode/vs/platform/contextkey/common/contextkey';
+import { IContextKeyService } from '@codingame/monaco-vscode-api/vscode/vs/platform/contextkey/common/contextkey.service';
 import { Codicon } from '@codingame/monaco-vscode-api/vscode/vs/base/common/codicons';
 import { SimpleEditorInput, SimpleEditorPane, registerEditorPane } from '@codingame/monaco-vscode-workbench-service-override';
 // The workbench's own theme, from the Hologram brand kit (tools/build-theme.mjs, tools/brand-pins.json).
@@ -944,6 +945,81 @@ async function showProof() {
   proofUi = { refresh };
   refresh();
 }
+/**
+ * Holo Build's title bar and Run menu, decided by a proved table. What each item does is not written here: the page
+ * asks model/ide-titlebar (a LexLean rule table whose 15 guarantees Lean's kernel proved, published in
+ * terminal/tables.json with the other tables the IDE asks) with the item, whether a project is open and whether an
+ * agent is there, and carries out only the answer. "hide" is no item at all. The answers it carries out:
+ *   newagent       the Holospace Agent's new chat         toggleagent  its panel, shown or hidden
+ *   settings       the editor's settings                  togglesidebar the side bar, shown or hidden
+ *   newapp         `npx prism-code@latest init my-app`    check, build, verify, run  that verb, in the project's folder
+ */
+async function typeInTerminal(line) {
+  const terminalService = await getService(ITerminalService);
+  await (await getService(ICommandService)).executeCommand('workbench.action.terminal.focus').catch(() => {});
+  const terminal = terminalService.activeInstance ?? await terminalService.createTerminal();
+  // A terminal opened just now has no shell behind it yet: a line typed before its prompt is lost.
+  await terminal.processReady?.catch?.(() => {});
+  const prompt = () => { const b = terminal.xterm?.raw?.buffer?.active; return b ? /\$ ?$/.test(b.getLine(b.cursorY)?.translateToString(true) ?? '') : false; };
+  for (let i = 0; i < 40 && !prompt(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  terminal.sendText(line, true);
+  terminal.focus();
+}
+async function wireTitlebar() {
+  const [{ judgeTable }, tables] = await Promise.all([import(/* @vite-ignore */ EDIT + 'prism-code/journey/rule-table.mjs'), json(EDIT + 'terminal/tables.json')]);
+  const table = tables?.tables?.titlebar;
+  if (!table) throw new Error('terminal/tables.json carries no titlebar table');
+  const index = (field, value) => table.fields[field].values.indexOf(value);
+  const agentThere = () => CommandsRegistry.getCommand('holospace.newAgent') !== undefined;
+  const ask = (item) => table.answers[judgeTable(table, [Math.max(0, index(0, item)), EMPTY ? 0 : 1, agentThere() ? 1 : 0]).answer];
+  // The project's own folder, where its verbs run: the folder init wrote (my-app), around the model (my-app/app).
+  const folder = () => (PROJECT_ROOT ? PROJECT_ROOT.replace(/\/app$/, '') : '');
+  const carry = async (answer) => {
+    state.titlebar = { ...(state.titlebar ?? {}), last: answer };
+    const command = (id) => getService(ICommandService).then((s) => s.executeCommand(id));
+    if (answer === 'newagent') return command('holospace.newAgent');
+    if (answer === 'toggleagent') return command('workbench.action.toggleAuxiliaryBar');
+    if (answer === 'settings') return command('workbench.action.openSettings');
+    if (answer === 'togglesidebar') return command('workbench.action.toggleSidebarVisibility');
+    if (answer === 'newapp') return typeInTerminal('npx prism-code@latest init my-app');
+    if (['check', 'build', 'verify', 'run'].includes(answer)) return typeInTerminal(`cd /${folder()} && ${answer}`);
+    // hide: nothing to do.
+  };
+  // Each item is shown only where the table does not answer "hide" for it, kept as a context key the menus read.
+  const keys = await getService(IContextKeyService);
+  const shown = {};
+  const ITEMS = [
+    { item: 'newagent', title: 'New Agent', icon: Codicon.add, menu: { id: MenuId.TitleBar, group: 'navigation', order: 1 } },
+    { item: 'agentpanel', title: 'Toggle Agent', icon: Codicon.commentDiscussion, menu: { id: MenuId.TitleBar, group: 'navigation', order: 2 } },
+    { item: 'settings', title: 'Settings', icon: Codicon.settingsGear, menu: { id: MenuId.TitleBar, group: 'navigation', order: 3 } },
+    { item: 'check', title: 'Check', menu: { id: MenuId.MenubarDebugMenu, group: '1_prism', order: 1 } },
+    { item: 'build', title: 'Build', menu: { id: MenuId.MenubarDebugMenu, group: '1_prism', order: 2 }, key: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyB },
+    { item: 'verify', title: 'Verify', menu: { id: MenuId.MenubarDebugMenu, group: '1_prism', order: 3 } },
+    { item: 'run', title: 'Run App', menu: { id: MenuId.MenubarDebugMenu, group: '2_run', order: 1 }, key: monaco.KeyCode.F5 },
+  ];
+  for (const it of ITEMS) {
+    shown[it.item] = keys.createKey(`holo.titlebar.${it.item}`, ask(it.item) !== 'hide');
+    registerAction2(class extends Action2 {
+      constructor() {
+        super({
+          id: `holo.titlebar.${it.item}`, title: { value: it.title, original: it.title }, category: { value: 'Holo Build', original: 'Holo Build' }, f1: true,
+          ...(it.icon ? { icon: it.icon } : {}),
+          menu: { ...it.menu, when: ContextKeyExpr.equals(`holo.titlebar.${it.item}`, true) },
+          ...(it.key ? { keybinding: { primary: it.key, weight: 200 } } : {}),
+        });
+      }
+      run() { return carry(ask(it.item)); }
+    });
+  }
+  // The Run menu, between Go and Terminal, as an editor has it.
+  MenuRegistry.appendMenuItem(MenuId.MenubarMainMenu, { submenu: MenuId.MenubarDebugMenu, title: { value: 'Run', original: 'Run', mnemonicTitle: '&&Run' }, order: 6 });
+  // An agent registers its commands after the workbench starts: what the table says is asked again then.
+  const again = () => { for (const it of ITEMS) shown[it.item].set(ask(it.item) !== 'hide'); };
+  CommandsRegistry.onDidRegisterCommand?.((id) => { if (id === 'holospace.newAgent') again(); });
+  setTimeout(again, 3000);
+  state.titlebar = { items: Object.fromEntries(ITEMS.map((it) => [it.item, ask(it.item)])) };
+  window.prismModel.titlebar = (item) => carry(ask(item));
+}
 const OPENED_EMPTY = Symbol('opened empty');
 // Kept in this tab's session storage across the reload that opens a project the empty workbench found.
 const TERMINAL_KEPT = 'prism-ide-terminal-kept';
@@ -1098,6 +1174,7 @@ try {
     contributes: { themes: [{ id: HOLOGRAM_THEME, label: HOLOGRAM_THEME, uiTheme: 'vs-dark', path: './hologram-dark.json' }] } }, ExtensionHostKind.LocalProcess, { system: true });
   hologram.registerFileUrl('./hologram-dark.json', hologramThemeUrl);
   if (!EMPTY) showProof().catch((error) => { state.proofUi = { error: String(error?.message ?? error) }; });
+  wireTitlebar().catch((error) => { state.titlebar = { error: String(error?.message ?? error) }; });
   // File: Open Folder… in the File menu, the command palette and on VS Code's keys (Ctrl+K Ctrl+O), as in VS Code; it
   // does what the Open folder button does. Not under a host: there the holospace is the host's to choose.
   if (!HOST) {
