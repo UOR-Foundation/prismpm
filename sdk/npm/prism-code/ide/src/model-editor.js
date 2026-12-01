@@ -956,6 +956,15 @@ async function showProof() {
  *   settings       the editor's settings                  togglesidebar the side bar, shown or hidden
  *   newapp         `npx prism-code@latest init my-app`    check, build, verify, run  that verb, in the project's folder
  */
+/** The Holospace Agent's panel, placed once where agent.place() puts it (the secondary side bar). */
+let agentPlaced = null;
+// A webview moved to another side bar while it is shown stays blank until it is shown again, so the bar it was moved
+// to is closed once after the move: whatever asked for the agent then opens it, drawn.
+const placeAgent = () => (agentPlaced ??= (agent
+  ? agent.place()
+    .then(() => getService(ICommandService)).then((commands) => commands.executeCommand('workbench.action.closeAuxiliaryBar'))
+    .catch((error) => { state.agent.error ??= { code: 'agent.place', message: String(error?.message ?? error) }; })
+  : Promise.resolve()));
 async function typeInTerminal(line) {
   const terminalService = await getService(ITerminalService);
   await (await getService(ICommandService)).executeCommand('workbench.action.terminal.focus').catch(() => {});
@@ -979,8 +988,10 @@ async function wireTitlebar() {
   const carry = async (answer) => {
     state.titlebar = { ...(state.titlebar ?? {}), last: answer };
     const command = (id) => getService(ICommandService).then((s) => s.executeCommand(id));
-    if (answer === 'newagent') return command('holospace.newAgent');
-    if (answer === 'toggleagent') return command('workbench.action.toggleAuxiliaryBar');
+    // The agent is placed where an AI editor keeps it, the secondary side bar on the right, when it is first asked
+    // for: an empty project's start does not place it before then (openEmpty), so nothing opens unasked.
+    if (answer === 'newagent') { await placeAgent(); return command('holospace.newAgent'); }
+    if (answer === 'toggleagent') { await placeAgent(); return command('workbench.action.toggleAuxiliaryBar'); }
     if (answer === 'settings') return command('workbench.action.openSettings');
     if (answer === 'togglesidebar') return command('workbench.action.toggleSidebarVisibility');
     if (answer === 'newapp') return typeInTerminal('npx prism-code@latest init my-app');
@@ -1129,7 +1140,7 @@ function showStart(terminalService) {
     if (agent && tries > 0) setTimeout(() => found(tries - 1), 500);
   };
   found(20);
-  ask.addEventListener('click', () => { start.hidden = true; return run('holospace.newAgent').catch((error) => {
+  ask.addEventListener('click', async () => { start.hidden = true; await placeAgent(); return run('holospace.newAgent').catch((error) => {
     start.hidden = false;
     ask.hidden = true;
     state.empty = { ...state.empty, agentError: String(error?.message ?? error) };
@@ -1285,7 +1296,7 @@ try {
   // The window is drawn and the code is open in it: a holospace is told, after the frame that paints it.
   if (HOST) requestAnimationFrame(() => requestAnimationFrame(() => { state.drawnSaid = sayDrawn(); }));
   // The agent where Cursor keeps it: the secondary side bar, open beside the code.
-  if (agent) agent.place().catch((error) => { state.agent.error ??= { code: 'agent.place', message: String(error?.message ?? error) }; });
+  placeAgent();
   // The terminal panel, open from the start. A test reaches its command lines through window.prismModel.terminals.
   window.prismModel.terminals = terminals;
   // The workbench's emulator for the terminal in front, so a test can read what was drawn and when.
