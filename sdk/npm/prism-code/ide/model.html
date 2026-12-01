@@ -62,17 +62,23 @@
   #holoLoading svg { width: 89px; height: 89px; fill: var(--hg-foreground); }
   /* The menus where an editor keeps them: in the title bar, at its left. */
   .part.titlebar .menubar { display: flex !important; }
-  /* The title bar, as an AI editor draws it: one tone with the editor, quiet type that comes up on hover, a search box
-     at the window's middle a golden share of its width (1/φ², 38%), and a row of quiet icons at the right. */
-  .monaco-workbench .part.titlebar { background-color: var(--vscode-editor-background) !important; border-bottom: 1px solid color-mix(in srgb, var(--hg-foreground) 8%, transparent); }
-  .monaco-workbench .part.titlebar .menubar .menubar-menu-button { font-size: 12px; color: color-mix(in srgb, var(--hg-foreground) 62%, transparent); padding: 0 var(--g2, 8px); }
-  .monaco-workbench .part.titlebar .menubar .menubar-menu-button:hover, .monaco-workbench .part.titlebar .menubar .menubar-menu-button.open { color: var(--hg-foreground); }
-  .monaco-workbench .part.titlebar .titlebar-center .window-title > .command-center .action-item.command-center-center { width: 38.2vw !important; max-width: 610px; border-radius: 5px !important; border-color: color-mix(in srgb, var(--hg-foreground) 12%, transparent) !important; background: color-mix(in srgb, var(--hg-foreground) 4%, transparent) !important; }
-  .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .action-item.command-center-quick-pick { justify-content: center; gap: var(--g1, 5px); }
-  .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .search-icon { display: inline-flex !important; font-size: 12px; opacity: .62; }
-  .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .search-label { flex: 0 1 auto !important; font-size: 12px; color: color-mix(in srgb, var(--hg-foreground) 78%, transparent); }
-  .monaco-workbench .part.titlebar .titlebar-right .action-item .action-label { color: color-mix(in srgb, var(--hg-foreground) 62%, transparent) !important; }
-  .monaco-workbench .part.titlebar .titlebar-right .action-item .action-label:hover { color: var(--hg-foreground) !important; }
+  /* The title bar, as an AI editor draws it: one tone with the editor, a hairline under it; tight, quiet menus that
+     come up on hover; dim back and forward arrows; a search box at the window's middle, 1/φ³ of its width (24%),
+     a little lighter than the bar, a hairline round it, its icon and label together at its middle; and at the right a
+     row of small quiet icons, evenly spaced. */
+  .monaco-workbench .part.titlebar { background-color: var(--vscode-editor-background) !important; border-bottom: 1px solid color-mix(in srgb, var(--hg-foreground) 7%, transparent); }
+  .monaco-workbench .part.titlebar .menubar { margin-left: var(--g2, 8px); }
+  .monaco-workbench .part.titlebar .menubar .menubar-menu-button { font-size: 12px; color: color-mix(in srgb, var(--hg-foreground) 72%, transparent); padding: 0 var(--g1, 5px); margin: 0 1px; height: 22px; border-radius: 4px; }
+  .monaco-workbench .part.titlebar .menubar .menubar-menu-button:hover, .monaco-workbench .part.titlebar .menubar .menubar-menu-button.open { color: var(--hg-foreground); background: color-mix(in srgb, var(--hg-foreground) 8%, transparent); }
+  .monaco-workbench .part.titlebar .command-center .action-item.command-center-navigation-back .action-label, .monaco-workbench .part.titlebar .command-center .action-item.command-center-navigation-forward .action-label { opacity: .38; }
+  .monaco-workbench .part.titlebar .titlebar-center .window-title > .command-center .action-item.command-center-center { width: 23.6vw !important; min-width: 233px; max-width: 466px; height: 22px !important; border-radius: 6px !important; border: 1px solid color-mix(in srgb, var(--hg-foreground) 14%, transparent) !important; background: color-mix(in srgb, var(--hg-foreground) 6%, transparent) !important; }
+  .monaco-workbench .part.titlebar .titlebar-center .window-title > .command-center .action-item.command-center-center:hover { background: color-mix(in srgb, var(--hg-foreground) 9%, transparent) !important; border-color: color-mix(in srgb, var(--hg-foreground) 21%, transparent) !important; }
+  .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .action-item.command-center-quick-pick { justify-content: center; gap: 6px; }
+  .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .search-icon { display: inline-flex !important; font-size: 12px; color: color-mix(in srgb, var(--hg-foreground) 72%, transparent); }
+  .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .search-label { flex: 0 1 auto !important; font-size: 12px; color: color-mix(in srgb, var(--hg-foreground) 82%, transparent); }
+  .monaco-workbench .part.titlebar .titlebar-right .actions-container { gap: var(--g1, 5px); padding-right: var(--g2, 8px); }
+  .monaco-workbench .part.titlebar .titlebar-right .action-item .action-label { width: 22px; height: 22px; padding: 0; display: inline-flex !important; align-items: center; justify-content: center; font-size: 14px; border-radius: 4px; color: color-mix(in srgb, var(--hg-foreground) 62%, transparent) !important; }
+  .monaco-workbench .part.titlebar .titlebar-right .action-item .action-label:hover { color: var(--hg-foreground) !important; background: color-mix(in srgb, var(--hg-foreground) 8%, transparent) !important; }
   /* In the title bar's left, in this order: the mark, the menus, the side bar's button. */
   .monaco-workbench .part.titlebar .titlebar-left > .window-appicon { order: 0; }
   .monaco-workbench .part.titlebar .titlebar-left > .menubar { order: 1; }
@@ -80,7 +86,7 @@
   /* The search box's icon and label, together at its middle. */
   .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .action-item.command-center-quick-pick { display: flex !important; width: 100%; justify-content: center !important; align-items: center; }
   .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .search-icon::before { font-family: codicon; content: "\ea6d"; }
-  .holo-sidebar-toggle { margin: 0 var(--g2, 8px) 0 var(--g3, 13px); width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: color-mix(in srgb, var(--hg-foreground) 62%, transparent); background: none; border: 0; border-radius: 4px; cursor: pointer; -webkit-app-region: no-drag; }
+  .holo-sidebar-toggle { margin: 0 var(--g2, 8px) 0 var(--g4, 21px); width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: color-mix(in srgb, var(--hg-foreground) 62%, transparent); background: none; border: 0; border-radius: 4px; cursor: pointer; -webkit-app-region: no-drag; }
   .holo-sidebar-toggle:hover { color: var(--hg-foreground); background: color-mix(in srgb, var(--hg-foreground) 8%, transparent); }
   #run { padding: .35rem .75rem; border-bottom: 1px solid var(--hg-border-solid); max-height: 32vh; overflow: auto; }
   #run[data-state="verified"] #runVerdict { color: var(--hg-success); } #run[data-state="refused"] #runVerdict { color: var(--hg-destructive); }
