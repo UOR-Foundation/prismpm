@@ -1084,6 +1084,39 @@ async function wireTitlebar() {
     requestAnimationFrame(() => { size(event.partId); if (event.partId === Parts.AUXILIARYBAR_PART) size(Parts.SIDEBAR_PART); });
   });
   requestAnimationFrame(() => { for (const part of [Parts.AUXILIARYBAR_PART, Parts.SIDEBAR_PART, Parts.PANEL_PART]) size(part); });
+  // The title bar is judged by a proved table (model/ide-titlebar-layout) from what it measures, once drawn and each
+  // time the window changes size: state.layout holds the answer and the numbers, and a browser test requires "pass".
+  const judge = tables?.tables?.layout;
+  const judgeLayout = () => {
+    if (!judge) { state.layout = { error: 'terminal/tables.json carries no layout table' }; return; }
+    const bar = document.querySelector('.part.titlebar');
+    if (!bar || !bar.offsetHeight) return;
+    const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, mid: (r.top + r.bottom) / 2 }; };
+    const shown = (el) => el && el.offsetWidth > 0 && el.offsetHeight > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const menus = [...bar.querySelectorAll('.menubar .menubar-menu-button')].filter(shown);
+    const toggle = bar.querySelector('.holo-sidebar-toggle');
+    const search = bar.querySelector('.command-center .action-item.command-center-center');
+    const icons = [...bar.querySelectorAll('.titlebar-right .action-item')].filter(shown);
+    const items = [...menus, toggle, search, ...icons].filter(shown);
+    const line = box(bar).mid;
+    const row = Math.round(Math.max(0, ...items.map((el) => Math.abs(box(el).mid - line))));
+    let overlap = 'no';
+    const rects = items.map(box).sort((a, b) => a.left - b.left);
+    for (let i = 1; i < rects.length; i++) if (rects[i].left < rects[i - 1].right - 0.5) overlap = 'yes';
+    const last = (list) => list[list.length - 1];
+    const order = menus.length && toggle && search && icons.length
+      && box(last(menus)).right <= box(toggle).left && box(toggle).right <= box(search).left && box(search).right <= box(icons[0]).left ? 'right' : 'wrong';
+    const centre = search ? Math.round(Math.abs((box(search).left + box(search).right) / 2 - window.innerWidth / 2)) : 4096;
+    // The space between adjacent labels' text, which a menu's own padding is part of.
+    const texts = menus.map((el) => { const range = document.createRange(); range.selectNodeContents(el.querySelector('.menubar-menu-title') ?? el); return box(range); });
+    const spaces = texts.slice(1).map((t, i) => t.left - texts[i].right);
+    const gap = spaces.length ? Math.round(Math.max(...spaces) - Math.min(...spaces)) : 0;
+    const request = [Math.min(row, 4096), overlap === 'yes' ? 1 : 0, order === 'wrong' ? 1 : 0, Math.min(centre, 4096), Math.min(gap, 4096)];
+    state.layout = { answer: judge.answers[judgeTable(judge, request).answer], row, overlap, order, centre, gap, width: window.innerWidth };
+  };
+  setTimeout(judgeLayout, 500);
+  window.addEventListener('resize', () => requestAnimationFrame(judgeLayout));
+  window.prismModel.judgeLayout = () => { judgeLayout(); return state.layout; };
 }
 const OPENED_EMPTY = Symbol('opened empty');
 // Kept in this tab's session storage across the reload that opens a project the empty workbench found.

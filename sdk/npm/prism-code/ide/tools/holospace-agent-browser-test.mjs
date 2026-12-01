@@ -138,6 +138,14 @@ try {
     });
     return /agent/i.test(text) && webview ? { width: Math.round(box.width), left: Math.round(box.left), title: text.split('\n')[0], webview: [Math.round(webview.getBoundingClientRect().width), Math.round(webview.getBoundingClientRect().height)] } : null;
   }));
+  // Holo Build's title bar is judged by its proved layout table (model/ide-titlebar-layout): one row, nothing
+  // overlapping, its parts in order, its search box on the middle, its menus evenly spaced. Asked again at three widths.
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await until(`the title bar judged at ${width} px`, () => ideFrame.evaluate(() => (window.prismModel.judgeLayout?.()?.answer ? window.prismModel.layout : null)));
+    assert.equal(layout.answer, 'pass', `the title bar at ${width} px: ${JSON.stringify(layout)}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   // The Agent's container is not in the primary side bar or the activity bar.
   assert.equal(await ideFrame.evaluate(() => !!document.querySelector('.part.sidebar .composite.title')?.innerText?.match(/^agent$/i)), false);
   const panel = await until('the panel drawn in its webview', async () => {
