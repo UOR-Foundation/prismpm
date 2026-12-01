@@ -1021,18 +1021,38 @@ async function wireTitlebar() {
   setTimeout(again, 3000);
   state.titlebar = { items: Object.fromEntries(ITEMS.map((it) => [it.item, ask(it.item)])) };
   window.prismModel.titlebar = (item) => carry(ask(item));
-  // The agent's panel, as an AI editor has it: on the right, the smaller share of the window, 1/φ² of its width
-  // (38%), the editor keeping the rest. Set each time the panel is shown, however it was asked for.
+  // The window in golden sections, as each part is shown (a part the person then drags keeps their size):
+  //   the agent's panel against the rest of the width   1 : φ    (the panel 1/φ² of the window, 38%)
+  //   the side bar against the editor beside it          1 : φ²
+  //   the terminal's panel against the editor above it    1 : φ
+  const PHI = (1 + Math.sqrt(5)) / 2;
   const layout = await getService(IWorkbenchLayoutService);
-  const sizeAgent = () => {
-    if (!layout.isVisible(Parts.AUXILIARYBAR_PART)) return;
-    const width = Math.round(window.innerWidth / (1.618 * 1.618));
-    const now = layout.getSize(Parts.AUXILIARYBAR_PART);
-    if (Math.abs(now.width - width) > 2) layout.setSize(Parts.AUXILIARYBAR_PART, { width, height: now.height });
-    state.agentWidth = { width, of: window.innerWidth };
+  const golden = {
+    [Parts.AUXILIARYBAR_PART]: () => ({ width: Math.round(window.innerWidth / (PHI * PHI)) }),
+    [Parts.SIDEBAR_PART]: () => {
+      const left = window.innerWidth - (layout.isVisible(Parts.AUXILIARYBAR_PART) ? layout.getSize(Parts.AUXILIARYBAR_PART).width : 0);
+      return { width: Math.round(left / (1 + PHI * PHI)) };
+    },
+    [Parts.PANEL_PART]: () => {
+      const column = (document.querySelector('.part.editor')?.offsetHeight ?? 0) + (layout.isVisible(Parts.PANEL_PART) ? layout.getSize(Parts.PANEL_PART).height : 0);
+      return { height: Math.round(column / (1 + PHI)) };
+    },
   };
-  layout.onDidChangePartVisibility((event) => { if (!event || event.partId === Parts.AUXILIARYBAR_PART) requestAnimationFrame(sizeAgent); });
-  requestAnimationFrame(sizeAgent);
+  const sized = {};
+  const size = (part) => {
+    if (!layout.isVisible(part)) return;
+    const now = layout.getSize(part);
+    const want = { ...now, ...golden[part]() };
+    if (Math.abs(now.width - want.width) > 2 || Math.abs(now.height - want.height) > 2) layout.setSize(part, want);
+    sized[part] = want;
+    state.golden = { ...sized };
+  };
+  layout.onDidChangePartVisibility((event) => {
+    if (!event?.visible || !golden[event.partId]) return;
+    // The panel beside the side bar changes what the side bar's share is of: both are laid again.
+    requestAnimationFrame(() => { size(event.partId); if (event.partId === Parts.AUXILIARYBAR_PART) size(Parts.SIDEBAR_PART); });
+  });
+  requestAnimationFrame(() => { for (const part of [Parts.AUXILIARYBAR_PART, Parts.SIDEBAR_PART, Parts.PANEL_PART]) size(part); });
 }
 const OPENED_EMPTY = Symbol('opened empty');
 // Kept in this tab's session storage across the reload that opens a project the empty workbench found.
