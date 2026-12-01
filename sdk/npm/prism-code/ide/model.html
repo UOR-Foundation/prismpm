@@ -32,21 +32,21 @@
   #prismStart { --g1: 5px; --g2: 8px; --g3: 13px; --g4: 21px; --g5: 34px; --g6: 55px; position: fixed; top: 35px; bottom: 22px; left: 0; right: 0; z-index: 100; display: grid; grid-template-rows: 1fr auto 1.618fr; justify-items: center; padding: var(--g5); background: var(--vscode-editor-background, var(--hg-background)); color: var(--hg-foreground); font: 13px/1.618 var(--hg-font-sans), system-ui, sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
   #prismStart[hidden] { display: none; }
   /* At the golden section of the window: the space above it is to the space below as 1 is to φ (the grid's rows).
-     Two cards and the gap between them. A card is 194 wide and 194 / 1.618^2.5 = 58 high. */
-  .prism-start-inner { grid-row: 2; width: calc(2 * 194px + var(--g3)); display: flex; flex-direction: column; animation: prism-start-in .21s cubic-bezier(.2, .8, .2, 1) both; }
+     Two cards and the gap between them. A card is 314 wide and 314 / 1.618^2.5 = 94 high: one golden step up from 194 by 58. */
+  .prism-start-inner { grid-row: 2; width: calc(2 * 314px + var(--g4)); display: flex; flex-direction: column; animation: prism-start-in .21s cubic-bezier(.2, .8, .2, 1) both; }
   @keyframes prism-start-in { from { opacity: 0; transform: translateY(var(--g1)); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .prism-start-inner { animation: none; } }
-  .prism-brand { display: flex; align-items: center; gap: var(--g2); }
-  .prism-mark { display: inline-flex; width: var(--g4); height: var(--g4); color: var(--hg-foreground); }
+  .prism-brand { display: flex; align-items: center; gap: var(--g3); }
+  .prism-mark { display: inline-flex; width: var(--g5); height: var(--g5); color: var(--hg-foreground); }
   .prism-mark svg { width: 100%; height: 100%; }
-  .prism-wordmark { font-size: 21px; font-weight: 700; letter-spacing: .03em; line-height: 1; }
-  .prism-start-sub { margin: var(--g1) 0 0 calc(var(--g4) + var(--g2)); font-size: 11px; line-height: 1; color: var(--hg-muted-foreground-subtle); }
+  .prism-wordmark { font-size: 34px; font-weight: 700; letter-spacing: .03em; line-height: 1; }
+  .prism-start-sub { margin: var(--g2) 0 0 calc(var(--g5) + var(--g3)); font-size: 13px; line-height: 1; color: var(--hg-muted-foreground-subtle); }
   .prism-dot { margin: 0 var(--g1); opacity: .62; }
-  .prism-cards { display: grid; grid-template-columns: 194px 194px; gap: var(--g3); margin-top: var(--g4); }
-  .prism-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; height: 58px; padding: var(--g3); text-align: left; font: 400 12px/1 var(--hg-font-sans), system-ui, sans-serif; color: var(--hg-foreground); background: color-mix(in srgb, var(--hg-foreground) 5%, transparent); border: 1px solid color-mix(in srgb, var(--hg-foreground) 12%, transparent); border-radius: var(--g1); cursor: pointer; transition: background .13s ease, border-color .13s ease; }
+  .prism-cards { display: grid; grid-template-columns: 314px 314px; gap: var(--g4); margin-top: var(--g5); }
+  .prism-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; height: 94px; padding: var(--g4); text-align: left; font: 500 15px/1 var(--hg-font-sans), system-ui, sans-serif; color: var(--hg-foreground); background: color-mix(in srgb, var(--hg-foreground) 5%, transparent); border: 1px solid color-mix(in srgb, var(--hg-foreground) 12%, transparent); border-radius: var(--g1); cursor: pointer; transition: background .13s ease, border-color .13s ease; }
   .prism-card[hidden] { display: none; }
   .prism-card:hover { background: color-mix(in srgb, var(--hg-foreground) 9%, transparent); border-color: color-mix(in srgb, var(--hg-foreground) 21%, transparent); }
-  .prism-card .codicon { font-size: 13px; line-height: 1; opacity: .9; }
+  .prism-card .codicon { font-size: 21px; line-height: 1; opacity: .9; }
   .prism-card-label { line-height: 1; }
   .prism-card-primary { color: #141312; background: #f6f5f4; border-color: #f6f5f4; }
   .prism-card-primary:hover { background: #ffffff; border-color: #ffffff; }
@@ -56,10 +56,10 @@
   /* Opened by a holospace, the page shows what the holospace shows while it loads: blank, Hologram's H in the middle,
      until its workbench is drawn (src/model-editor.js, html.drawn). The page's own bar is not shown meanwhile. */
   #holoLoading { display: none; }
-  html.booting:not(.drawn) #holoLoading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 13px; position: fixed; inset: 0; z-index: 1000; background: var(--hg-background); }
-  #holoLoading p { margin: 0; font: 400 13px/1 var(--hg-font-sans), system-ui, sans-serif; letter-spacing: .02em; color: color-mix(in srgb, var(--hg-foreground) 62%, transparent); }
+  html.booting:not(.drawn) #holoLoading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 21px; position: fixed; inset: 0; z-index: 1000; background: var(--hg-background); }
+  #holoLoading p { margin: 0; font: 400 21px/1 var(--hg-font-sans), system-ui, sans-serif; letter-spacing: .02em; color: color-mix(in srgb, var(--hg-foreground) 62%, transparent); }
   html.booting:not(.drawn) #top, html.booting:not(.drawn) #notes { visibility: hidden; }
-  #holoLoading svg { width: 34px; height: 34px; fill: var(--hg-foreground); }
+  #holoLoading svg { width: 89px; height: 89px; fill: var(--hg-foreground); }
   /* The menus where an editor keeps them: in the title bar, at its left. */
   .part.titlebar .menubar { display: flex !important; }
   /* The title bar, as an AI editor draws it: one tone with the editor, quiet type that comes up on hover, a search box
@@ -73,6 +73,13 @@
   .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .search-label { flex: 0 1 auto !important; font-size: 12px; color: color-mix(in srgb, var(--hg-foreground) 78%, transparent); }
   .monaco-workbench .part.titlebar .titlebar-right .action-item .action-label { color: color-mix(in srgb, var(--hg-foreground) 62%, transparent) !important; }
   .monaco-workbench .part.titlebar .titlebar-right .action-item .action-label:hover { color: var(--hg-foreground) !important; }
+  /* In the title bar's left, in this order: the mark, the menus, the side bar's button. */
+  .monaco-workbench .part.titlebar .titlebar-left > .window-appicon { order: 0; }
+  .monaco-workbench .part.titlebar .titlebar-left > .menubar { order: 1; }
+  .monaco-workbench .part.titlebar .titlebar-left > .holo-sidebar-toggle { order: 2; }
+  /* The search box's icon and label, together at its middle. */
+  .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .action-item.command-center-quick-pick { display: flex !important; width: 100%; justify-content: center !important; align-items: center; }
+  .monaco-workbench .part.titlebar .command-center .action-item.command-center-center .search-icon::before { font-family: codicon; content: "\ea6d"; }
   .holo-sidebar-toggle { margin: 0 var(--g2, 8px) 0 var(--g3, 13px); width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: color-mix(in srgb, var(--hg-foreground) 62%, transparent); background: none; border: 0; border-radius: 4px; cursor: pointer; -webkit-app-region: no-drag; }
   .holo-sidebar-toggle:hover { color: var(--hg-foreground); background: color-mix(in srgb, var(--hg-foreground) 8%, transparent); }
   #run { padding: .35rem .75rem; border-bottom: 1px solid var(--hg-border-solid); max-height: 32vh; overflow: auto; }
