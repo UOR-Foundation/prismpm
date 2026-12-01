@@ -151,6 +151,8 @@ if (state.hostChannel) {
 // Opened from an app's holospace, the page says only what the person acts on: the app, its code, the proof, and what
 // went wrong. Where the model came from and how the app is run are the holospace's to know, and are not said here.
 document.documentElement.classList.toggle('hosted', HOST !== null);
+// With no holospace connected, nothing will say the workbench is drawn for it: the page is shown as it is.
+if (HOST === null) document.documentElement.classList.add('drawn');
 
 // Offline, by content: the site's service worker, where the site was assembled with one (tools/build-offline-site.mjs).
 // It serves each published file only as the bytes its BLAKE3 label names, from this browser once it has them. This
@@ -1174,7 +1176,7 @@ async function openEmpty() {
   // (closing the workbench's parts while it lays itself out the first time sends its layout round in a loop).
   showStart(terminalService);
   state.empty = { waiting: true };
-  if (HOST) requestAnimationFrame(() => requestAnimationFrame(() => { state.drawnSaid = sayDrawn(); }));
+  if (HOST) requestAnimationFrame(() => requestAnimationFrame(() => { state.drawnSaid = sayDrawn(); document.documentElement.classList.add('drawn'); }));
   // Looked at again while the person works in the terminal; the first project found opens the editor on it.
   const look = async () => {
     const found = await workspaceProject();
@@ -1311,7 +1313,7 @@ try {
   if (model.getLanguageId() !== LEXLEAN) monaco.editor.setModelLanguage(model, LEXLEAN);
   state.model = { lines: model.getLineCount(), language: model.getLanguageId() };
   // The window is drawn and the code is open in it: a holospace is told, after the frame that paints it.
-  if (HOST) requestAnimationFrame(() => requestAnimationFrame(() => { state.drawnSaid = sayDrawn(); }));
+  if (HOST) requestAnimationFrame(() => requestAnimationFrame(() => { state.drawnSaid = sayDrawn(); document.documentElement.classList.add('drawn'); }));
   // The agent where Cursor keeps it: the secondary side bar, open beside the code.
   placeAgent();
   // The terminal panel, open from the start. A test reaches its command lines through window.prismModel.terminals.
@@ -2111,6 +2113,7 @@ try {
   moveButton.addEventListener('click', () => { moveButton.disabled = true; moveToolchain().catch((error) => say('The project was not moved: ' + (error?.message ?? error), 'bad')).finally(() => { moveButton.disabled = false; }); });
   await run();
 } catch (e) {
+  document.documentElement.classList.add('drawn');
   if (e !== OPENED_EMPTY) {
     state.error = String(e?.stack ?? e);
     say('The editor could not start: ' + (e?.message ?? e), 'bad');
