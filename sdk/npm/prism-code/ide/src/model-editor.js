@@ -994,6 +994,7 @@ async function wireTitlebar() {
     if (answer === 'toggleagent') { await placeAgent(); return command('workbench.action.toggleAuxiliaryBar'); }
     if (answer === 'settings') return command('workbench.action.openSettings');
     if (answer === 'togglesidebar') return command('workbench.action.toggleSidebarVisibility');
+    if (answer === 'togglepanel') return command('workbench.action.togglePanel');
     if (answer === 'newapp') return typeInTerminal('npx prism-code@latest init my-app');
     if (['check', 'build', 'verify', 'run'].includes(answer)) return typeInTerminal(`cd /${folder()} && ${answer}`);
     // hide: nothing to do.
@@ -1002,9 +1003,13 @@ async function wireTitlebar() {
   const keys = await getService(IContextKeyService);
   const shown = {};
   const ITEMS = [
+    // The title bar's right, in an AI editor's order: a new agent, the panel, the agent's chat, settings.
     { item: 'newagent', title: 'New Agent', icon: Codicon.add, menu: { id: MenuId.TitleBar, group: 'navigation', order: 1 } },
-    { item: 'agentpanel', title: 'Toggle Agent', icon: Codicon.commentDiscussion, menu: { id: MenuId.TitleBar, group: 'navigation', order: 2 } },
-    { item: 'settings', title: 'Settings', icon: Codicon.settingsGear, menu: { id: MenuId.TitleBar, group: 'navigation', order: 3 } },
+    { item: 'panel', title: 'Toggle Panel', icon: Codicon.layoutPanel, menu: { id: MenuId.TitleBar, group: 'navigation', order: 2 } },
+    { item: 'agentpanel', title: 'Toggle Agent', icon: Codicon.commentDiscussion, menu: { id: MenuId.TitleBar, group: 'navigation', order: 3 } },
+    { item: 'settings', title: 'Settings', icon: Codicon.settingsGear, menu: { id: MenuId.TitleBar, group: 'navigation', order: 4 } },
+    // The side bar, as a button just after the menus (drawn there by placeSidebarToggle); its action is the table's too.
+    { item: 'sidebar', title: 'Toggle Side Bar', icon: Codicon.layoutSidebarLeft, menu: { id: MenuId.CommandPalette } },
     { item: 'check', title: 'Check', menu: { id: MenuId.MenubarDebugMenu, group: '1_prism', order: 1 } },
     { item: 'build', title: 'Build', menu: { id: MenuId.MenubarDebugMenu, group: '1_prism', order: 2 }, key: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyB },
     { item: 'verify', title: 'Verify', menu: { id: MenuId.MenubarDebugMenu, group: '1_prism', order: 3 } },
@@ -1032,6 +1037,18 @@ async function wireTitlebar() {
   setTimeout(again, 3000);
   state.titlebar = { items: Object.fromEntries(ITEMS.map((it) => [it.item, ask(it.item)])) };
   window.prismModel.titlebar = (item) => carry(ask(item));
+  // The side bar's button sits just after the menus, as an AI editor's does. The workbench gives that place no menu
+  // of its own, so it is drawn there, and kept there when the title bar draws itself again.
+  const placeSidebarToggle = () => {
+    const left = document.querySelector('.part.titlebar .titlebar-left');
+    if (!left || left.querySelector('.holo-sidebar-toggle')) return;
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'holo-sidebar-toggle codicon codicon-layout-sidebar-left', title: 'Toggle Side Bar (Ctrl+B)' });
+    button.setAttribute('aria-label', 'Toggle Side Bar');
+    button.addEventListener('click', () => carry(ask('sidebar')));
+    (left.querySelector('.menubar')?.after.bind(left.querySelector('.menubar')) ?? left.append.bind(left))(button);
+  };
+  placeSidebarToggle();
+  new MutationObserver(placeSidebarToggle).observe(document.querySelector('.part.titlebar') ?? document.body, { childList: true, subtree: true });
   // The window in golden sections, as each part is shown (a part the person then drags keeps their size):
   //   the agent's panel against the rest of the width   1 : φ    (the panel 1/φ² of the window, 38%)
   //   the side bar against the editor beside it          1 : φ²
@@ -1237,7 +1254,7 @@ try {
   const theme = new URLSearchParams(location.search).get('theme') || HOLOGRAM_THEME;
   // The editor's font and its size are VS Code's own, untouched: code reads as it does there.
   // No minimap: it is one more thing drawn on every keystroke, and the files here are short.
-  await initUserConfiguration(JSON.stringify({ 'editor.semanticHighlighting.enabled': true, 'window.menuBarVisibility': 'classic', 'window.title': 'Holo Build', 'window.commandCenter': true, 'workbench.colorTheme': theme, 'editor.minimap.enabled': false,
+  await initUserConfiguration(JSON.stringify({ 'editor.semanticHighlighting.enabled': true, 'window.menuBarVisibility': 'classic', 'window.title': 'Holo Build', 'window.commandCenter': true, 'workbench.layoutControl.enabled': false, 'workbench.colorTheme': theme, 'editor.minimap.enabled': false,
     // The project's ID file is the holospace's, not the model's: kept in the workspace, not listed for editing.
     // Opened from an app's holospace, the explorer lists the app: its own modules and its page. What every app carries
     // from the canonical template (its foundation modules, its glossaries, the LexLean and Lean toolchain files) stays

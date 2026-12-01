@@ -10,7 +10,7 @@ A request is three words: the item, whether a project is open, and whether an ag
 
 | Field | Values |
 |---|---|
-| item | other, newagent, agentpanel, settings, sidebar, check, build, verify, run |
+| item | other, newagent, agentpanel, settings, sidebar, panel, check, build, verify, run |
 | project | no, yes |
 | agent | no, yes |
 
@@ -21,6 +21,7 @@ A request is three words: the item, whether a project is open, and whether an ag
 | toggleagent | the agent's panel, shown or hidden |
 | settings | the editor's settings |
 | togglesidebar | the side bar, shown or hidden |
+| togglepanel | the terminal's panel, shown or hidden |
 | newapp | `npx prism-code@latest init my-app`, typed into the terminal |
 | check, build, verify, run | that verb, typed into the terminal in the project's folder |
 
@@ -28,14 +29,14 @@ Rules, the first that holds answers:
 
 1. `newagent` or `agentpanel` with no agent → `hide`.
 2. `newagent` → `newagent`. `agentpanel` → `toggleagent`.
-3. `settings` → `settings`. `sidebar` → `togglesidebar`.
+3. `settings` → `settings`. `sidebar` → `togglesidebar`. `panel` → `togglepanel`.
 4. `check`, `build`, `verify` or `run` with no project → `newapp`.
 5. `check`, `build`, `verify` or `run` → that verb.
 6. Otherwise → `hide`.
 
 ## Proved
 
-Lean's kernel accepted all fifteen, for every request.
+Lean's kernel accepted all sixteen, for every request.
 
 1. An unlisted item is always `hide`.
 2. and 3. With no agent, `newagent` and `agentpanel` are always `hide`.
@@ -44,9 +45,10 @@ Lean's kernel accepted all fifteen, for every request.
 7. `sidebar` is always `togglesidebar`.
 8. to 11. With no project, nothing answers `check`, `build`, `verify` or `run`.
 12. to 15. With a project, each of those four items answers its own verb.
+16. `panel` is always `togglepanel`.
 
-Built app: `blake3:8e736ef6873380c1051208b53d05d87a78995f3845ceae899ae407c21c401d06`. Model: `sha256:2f603f89b2666d40a8e9cdc45d848d6cde239482f0ef508db107c1a4c5cafb30`.
+Built app: `blake3:5e36a016f94e9631532e93c64a536543ccf4bdd767e18b5dbe90f2ee4990e3ee`. Model: `sha256:f1d911df41eeccccc67c3f0f741264b16c319636f1b1edaa8a142ad4dc97c596`.
 
 ## Tested, not proved
 
-All 14 acceptance vectors pass through the built judge. In Chromium, with the IDE built from this checkout, the Run menu and the title bar's three items were drawn. Run > Build, asked of this table, built `my-app/app/.prism/build/my-app.holo`.
+All 15 acceptance vectors pass through the built judge. In Chromium, with the IDE built from this checkout, the Run menu and the title bar's three items were drawn. Run > Build, asked of this table, built `my-app/app/.prism/build/my-app.holo`.

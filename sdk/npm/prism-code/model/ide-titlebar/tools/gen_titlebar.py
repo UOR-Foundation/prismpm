@@ -11,10 +11,10 @@ path = os.path.join(here, "..", "src", "App.lex.tex")
 src = open(path, encoding="utf-8").read()
 head = src[: src.index("definition{name: title")]
 
-ITEMS = ["other", "newagent", "agentpanel", "settings", "sidebar", "check", "build", "verify", "run"]
+ITEMS = ["other", "newagent", "agentpanel", "settings", "sidebar", "panel", "check", "build", "verify", "run"]
 FIELDS = [("item", ITEMS), ("project", ["no", "yes"]), ("agent", ["no", "yes"])]
 F = {n: i for i, (n, _) in enumerate(FIELDS)}
-ANSWERS = ["hide", "newagent", "toggleagent", "settings", "togglesidebar", "newapp", "check", "build", "verify", "run"]
+ANSWERS = ["hide", "newagent", "toggleagent", "settings", "togglesidebar", "togglepanel", "newapp", "check", "build", "verify", "run"]
 A = {n: i for i, n in enumerate(ANSWERS)}
 OTHERWISE = "hide"
 LT, LE, GT, GE, EQ, NE = range(6)
@@ -36,6 +36,7 @@ RULES = [
     ([c("item", EQ, "agentpanel")], "toggleagent"),
     ([c("item", EQ, "settings")], "settings"),
     ([c("item", EQ, "sidebar")], "togglesidebar"),
+    ([c("item", EQ, "panel")], "togglepanel"),
 ]
 # The Run menu's verbs need a project; with none, each starts a new app instead.
 RULES += [([c("item", EQ, v), c("project", EQ, "no")], "newapp") for v in VERBS]
@@ -50,6 +51,7 @@ GUARANTEES = [
     (0, [c("agent", EQ, "no")], "toggleagent"),
     (1, [c("item", EQ, "settings")], "settings"),
     (1, [c("item", EQ, "sidebar")], "togglesidebar"),
+    (1, [c("item", EQ, "panel")], "togglepanel"),
 ]
 GUARANTEES += [(0, [c("project", EQ, "no")], v) for v in VERBS]
 GUARANTEES += [(1, [c("item", EQ, v), c("project", EQ, "yes")], v) for v in VERBS]
@@ -62,6 +64,7 @@ EXAMPLES = [
     ("agentpanel yes yes", "toggleagent"),
     ("settings no no", "settings"),
     ("sidebar no no", "togglesidebar"),
+    ("panel yes no", "togglepanel"),
     ("build no yes", "newapp"),
     ("build yes no", "build"),
     ("check yes no", "check"),
