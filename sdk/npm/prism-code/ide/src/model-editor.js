@@ -48,6 +48,8 @@ import { Action2, MenuId, registerAction2 } from '@codingame/monaco-vscode-api/v
 // What the Holospace Agent is put into the workbench with (holospace-agent-load.js), named here so its chunk imports none.
 import { RPCProtocol } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/extensions/common/rpcProtocol';
 import { CommandsRegistry } from '@codingame/monaco-vscode-api/vscode/vs/platform/commands/common/commands';
+import { IStatusbarService } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/statusbar/browser/statusbar.service';
+import { StatusbarAlignment } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/statusbar/browser/statusbar';
 import { ContextKeyExpr } from '@codingame/monaco-vscode-api/vscode/vs/platform/contextkey/common/contextkey';
 import { Codicon } from '@codingame/monaco-vscode-api/vscode/vs/base/common/codicons';
 import { SimpleEditorInput, SimpleEditorPane, registerEditorPane } from '@codingame/monaco-vscode-workbench-service-override';
@@ -880,6 +882,68 @@ registerAction2(class extends Action2 {
  * and once it holds a LexLean project the page opens again on it (workspaceProject). Nothing after this runs: there
  * is no model to edit, check or build. Ends by throwing OPENED_EMPTY, which the workbench's catch takes as done.
  */
+/**
+ * What Lean's kernel and the build said, where an editor's user looks for it: one item in the status bar (theorems
+ * proved, examples passing; a click opens Problems), and over each theorem in the code, its own verdict. Both are
+ * read from what this page already holds (state.proof, state.built) and change when it does (proofChanged); nothing
+ * here proves or builds anything. The workbench's status bar and Monaco's code lenses, so no extension host is needed.
+ */
+let proofUi = null;
+function proofChanged() { proofUi?.refresh(); }
+async function showProof() {
+  const statusbar = await getService(IStatusbarService);
+  CommandsRegistry.registerCommand('holo.proof.proved', () => {});
+  let entry = null;
+  const lensesChanged = new monaco.Emitter();
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, (c) => '\\' + c);
+  monaco.languages.registerCodeLensProvider('lexlean', {
+    onDidChange: lensesChanged.event,
+    provideCodeLenses(model) {
+      const theorems = state.proof?.theorems ?? [];
+      const lenses = [];
+      const text = model.getValue();
+      for (const t of theorems) {
+        // Where the kernel placed it, when that line names it in this file; else its `name:` under a `theorem{`.
+        let line = Number.isInteger(t.line) && t.line >= 1 && t.line <= model.getLineCount() && model.getLineContent(t.line).includes(t.theorem) ? t.line : 0;
+        if (!line) {
+          const at = new RegExp(`theorem\\{\\s*\\n\\s*name:\\s*${escape(t.theorem)}\\s*,`).exec(text);
+          if (!at) continue;
+          line = model.getPositionAt(at.index).lineNumber;
+        }
+        const proved = t.status === 'proved';
+        lenses.push({
+          range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
+          command: proved
+            ? { id: 'holo.proof.proved', title: `✓ Proved by Lean's kernel${Number.isFinite(t.ms) ? ` · ${Math.round(t.ms)} ms` : ''}`, tooltip: 'Lean\'s kernel checked this proof in this tab, within its declared axioms' }
+            : { id: 'workbench.actions.view.problems', title: '✗ Not proved · see Problems', tooltip: 'Lean\'s kernel did not accept this proof' },
+        });
+      }
+      return { lenses, dispose() {} };
+    },
+  });
+  const refresh = () => {
+    const p = state.proof;
+    const b = state.built;
+    if (!p || p.error) { entry?.dispose(); entry = null; lensesChanged.fire(); return; }
+    const total = p.total ?? 0;
+    const proved = p.proved ?? 0;
+    const vectors = b?.vectors && Number.isInteger(b.vectors.total) ? ` · ${b.vectors.passed}/${b.vectors.total} examples` : '';
+    const all = total === 0 || proved === total;
+    const shown = {
+      name: 'Proof',
+      text: total === 0 ? '$(check) Model checks' : `${all ? '$(pass-filled)' : '$(error)'} ${proved}/${total} proved${vectors}`,
+      ariaLabel: `${proved} of ${total} theorems proved by Lean's kernel`,
+      tooltip: total === 0 ? 'LexLean checked the model; it states no theorem' : `${proved} of ${total} theorems proved by Lean's kernel in this tab${vectors ? `; ${b.vectors.passed} of ${b.vectors.total} acceptance examples pass` : ''}`,
+      command: 'workbench.actions.view.problems',
+      kind: all ? undefined : 'error',
+    };
+    if (entry) entry.update(shown); else entry = statusbar.addEntry(shown, 'holo.proof', StatusbarAlignment.LEFT, 100);
+    lensesChanged.fire();
+    state.proofUi = { text: shown.text };
+  };
+  proofUi = { refresh };
+  refresh();
+}
 const OPENED_EMPTY = Symbol('opened empty');
 // Kept in this tab's session storage across the reload that opens a project the empty workbench found.
 const TERMINAL_KEPT = 'prism-ide-terminal-kept';
@@ -902,7 +966,7 @@ function showStart(terminalService) {
   start.innerHTML = `
     <div class="prism-start-inner">
       <div class="prism-brand"><span class="prism-mark">${holospaceMark}</span><span class="prism-wordmark">HOLO BUILD</span></div>
-      <p class="prism-start-sub">Prism SDK <span class="prism-dot">·</span> proved in this tab</p>
+      <p class="prism-start-sub"><span id="prismStartSdk">Prism SDK</span> <span class="prism-dot">·</span> proved in this tab</p>
       <div class="prism-cards">
         ${card('prismOpenFolder', 'folder-opened', 'Open folder', 'A project on this computer, read into this holospace')}
         ${card('prismNewApp', 'new-file', 'New app', 'npx prism-code@latest init my-app, in the terminal')}
@@ -912,6 +976,8 @@ function showStart(terminalService) {
       </div>
     </div>`;
   area.append(start);
+  // The release this IDE carries, as prism-code states it: what `npx prism-code@latest init` writes here.
+  fresh(EDIT + 'prism-code/version.mjs').then((r) => r.text()).then((text) => { const v = /VERSION = '([^']+)'/.exec(text)?.[1]; if (v) start.querySelector('#prismStartSdk').textContent = `Prism SDK ${v}`; }).catch(() => {});
   const commands = getService(ICommandService);
   const run = (id, ...args) => commands.then((service) => service.executeCommand(id, ...args));
   const terminalNow = async () => {
@@ -1031,6 +1097,7 @@ try {
   const hologram = registerExtension({ name: 'hologram-theme', publisher: 'prism', version: '1.0.0', engines: { vscode: '*' },
     contributes: { themes: [{ id: HOLOGRAM_THEME, label: HOLOGRAM_THEME, uiTheme: 'vs-dark', path: './hologram-dark.json' }] } }, ExtensionHostKind.LocalProcess, { system: true });
   hologram.registerFileUrl('./hologram-dark.json', hologramThemeUrl);
+  if (!EMPTY) showProof().catch((error) => { state.proofUi = { error: String(error?.message ?? error) }; });
   // File: Open Folder… in the File menu, the command palette and on VS Code's keys (Ctrl+K Ctrl+O), as in VS Code; it
   // does what the Open folder button does. Not under a host: there the holospace is the host's to choose.
   if (!HOST) {
@@ -1553,6 +1620,7 @@ try {
       // Each theorem a build did not prove, with where the package says it is stated and what to do about it.
       unproved: (built.theorems ?? []).filter((t) => t.status !== 'proved').map((t) => ({ theorem: t.theorem, status: t.status, file: t.place?.file ?? null, line: t.place?.line ?? null, remedy: t.remedy ?? null })),
       diagnostics: (built.diagnostics ?? []).length, holo: built.holo ? { label: built.holo.label, name: built.holo.name, bytes: built.holo.bytes.length, semanticId: built.holo.semanticId } : null };
+    proofChanged();
     // The bytes are kept for whoever runs or saves the holo next; a failed build keeps none.
     window.prismModel.holo = built.holo ? () => built.holo.bytes : null;
     document.getElementById('pushButton').disabled = !built.holo;
@@ -1803,7 +1871,8 @@ try {
       }
       const total = proving.theorems.length;
       const provedCount = total - missed.length;
-      state.proof = { table: false, proved: provedCount, total, ms: put.ms ?? null, via: proving.via, kept: put.kept === true, theorems: proving.theorems.map((t) => ({ theorem: t.theorem, status: t.status, ms: t.ms })), message: proving.message };
+      state.proof = { table: false, proved: provedCount, total, ms: put.ms ?? null, via: proving.via, kept: put.kept === true, theorems: proving.theorems.map((t) => ({ theorem: t.theorem, status: t.status, ms: t.ms, line: t.at?.line ?? null })), message: proving.message };
+      proofChanged();
       say(total === 0 ? `The model checks, in ${reply.ms} ms. ${proving.message ?? 'It states no theorem the kernel was given.'}`
         : put.kept ? `${provedCount} of ${total} theorems proved by Lean's kernel in this browser, on these exact files.`
         : `${provedCount} of ${total} theorems proved by Lean's kernel in this tab` + (put.ms ? `, in ${put.ms} ms` : '') + (missed.length === 0 ? '.' : `; ${missed.length} not, listed under Problems.`), total > 0 && missed.length === 0 ? 'ok' : total === 0 ? 'ok' : 'bad');
@@ -1832,6 +1901,7 @@ try {
     }])));
     const proved = statuses.filter((s) => s === 'proved').length;
     state.proof = { table: true, proved, total: statuses.length, ms: judged.ms ?? null, statuses, breaking: found.map((f) => f.request), line: at };
+    proofChanged();
     say(`${proved} of ${statuses.length} guarantees proved by Lean's kernel in this tab` + (judged.ms ? `, in ${judged.ms} ms` : '') + (proved === statuses.length ? '.' : `; ${statuses.length - proved} not, listed under Problems.`), proved === statuses.length ? 'ok' : 'bad');
     state.markers = markers.read({ resource }).length;
     state.ready = true;
