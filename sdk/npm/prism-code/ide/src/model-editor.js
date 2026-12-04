@@ -1541,6 +1541,10 @@ try {
   const runLog = document.getElementById('runLog');
   let running = null;
   let previewOpenedOnce = false;
+  // Whether the app that runs draws its own screen beside the editor (a machine with a display): said when the holospace
+  // connects and again with each app it runs (host-channel.mjs). Then no View is drawn here and the tab does not open itself.
+  let screenBeside = HOST?.app?.screen === true;
+  HOST?.channel?.on?.('running', (value) => { screenBeside = value?.screen === true; });
   let runningLabel = null; // the BLAKE3 label of the holo that is running
   let lastSent = null; // the last request typed in the box, sent again to the next build when Live is on
   // The app's own page, when its holo carries one: the View's files made into one document by Holospace's library
@@ -1607,10 +1611,12 @@ try {
         if (opened.live === true) runVerdict.textContent = `${opened.name ?? 'The app'} is running in this holospace; what is asked here is asked of it.`;
       }
       runForm.hidden = false;
-      // The preview tab takes the app's name, and opens to the side the first time an app runs on this page.
+      // The preview tab takes the app's name, and opens to the side the first time an app runs on this page; not for an
+      // app whose machine draws its screen beside the editor (screenBeside): that screen is its preview.
       previewName = `Preview ${opened.name ?? 'app'}`;
       previewInput.setName(previewName);
-      if (!previewOpenedOnce) { previewOpenedOnce = true; openPreview().catch(() => {}); }
+      if (screenBeside) runVerdict.textContent += ` Its screen is shown beside the editor, by the holospace; what is typed here is a command line to its machine.`;
+      else if (!previewOpenedOnce) { previewOpenedOnce = true; openPreview().catch(() => {}); }
       // A View that cannot be shown does not stop the app being run by request.
       try { state.run.view = await showView(opened); } catch (error) { state.run.view = { shown: false, why: String(error?.message ?? error) }; }
       if (state.run.view?.shown) runVerdict.textContent += ' Its own page is shown below, in a frame that can reach nothing but the app.';
