@@ -1,0 +1,118 @@
+name: npm create-prism-code
+
+# The scaffolder in sdk/npm/create-prism-code: `npm create prism-code` is
+# `prism-code init` and nothing else. Its tests also run in npm-prism-code.yml,
+# against the sibling package; here they run on its own changes, and the package
+# is published. Publishing runs only on a `create-prism-code-v*` tag, with npm
+# provenance. A tag release-please created starts no workflow, so a maintainer
+# publishes it by hand:
+#   gh workflow run npm-create-prism-code.yml --ref create-prism-code-v<version>
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - sdk/npm/create-prism-code/**
+      - .github/workflows/npm-create-prism-code.yml
+  push:
+    tags:
+      - create-prism-code-v*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-create-prism-code-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: sdk/npm/create-prism-code
+
+jobs:
+  test:
+    name: node ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Unit tests
+        run: node --test "test/*.test.mjs"
+      # What is published is the bin, the README and the licence, and nothing else.
+      - name: Package contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm pack --dry-run --json > "$RUNNER_TEMP/pack.json"
+          node -e '
+            const files = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[0].files.map((f) => f.path).sort();
+            const want = ["LICENSE", "README.md", "bin/create-prism-code.mjs", "package.json"];
+            if (JSON.stringify(files) !== JSON.stringify(want)) { console.error(files); process.exit(1); }
+          ' "$RUNNER_TEMP/pack.json"
+      # Installed from the packed tarball beside the published prism-code its dependency names, it starts an app.
+      - name: The packed package starts an app
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/work" && cd "$RUNNER_TEMP/work"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/create-prism-code-*.tgz
+          npx --no-install create-prism-code app
+          test -f app/prism.toml
+          test -f app/model/ids.toml
+          test -f app/.claude/skills/prism/SKILL.md
+      - name: Release tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/create-prism-code-v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          test "refs/tags/create-prism-code-v${version}" = "${{ github.ref }}"
+
+  publish:
+    name: publish to npm
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/create-prism-code-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      # Trusted publishing, as npm-prism-code.yml does it: npm exchanges this job's
+      # OIDC token (repository UOR-Foundation/PrismPM, workflow
+      # npm-create-prism-code.yml, environment npm, as registered on npmjs.com for
+      # create-prism-code) for a short-lived publish credential and attaches
+      # provenance itself. No npm token may be set here.
+      - name: npm 11.5 or newer, the first release with trusted publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@11
+          node -e 'const [a, b] = process.argv[1].split(".").map(Number); if (a < 11 || (a === 11 && b < 5)) throw new Error("npm 11.5+ required")' "$(npm --version)"
+      # npm refuses a prerelease without --tag, and a candidate must not become latest.
+      - name: Publish with provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(node -p 'require("./package.json").version')" in
+            *-*) npm publish --provenance --access public --tag next ;;
+            *) npm publish --provenance --access public ;;
+          esac
