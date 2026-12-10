@@ -69,3 +69,34 @@ Schema/contract version remain the existing draft-compatible format;
 release semantic version and issuer migration require accepted disposition.
 The new lock is byte-consistent, not an authorization or a release receipt.
 Historical locks and existing packaged bundle remain untouched.
+
+## Integrated committed-subtree packager
+
+The existing pin-template script is replaced on this held branch with a
+PrismPM-owned subtree reader and consistency validation. It resolves HEAD
+once, disables replacement objects, requires regular blobs and portable
+paths, excludes producer-only records, and verifies the complete policy set
+and issuer before constructing the index. Preview does not write; generation
+and check use the existing output layout. The schema-1 index retains its
+existing fields and adds source_path and source_tree. Reader and test
+compatibility with a new generated index still require qualification.
+
+Exact locally tested Git blobs:
+- starter-source.mjs: fdb9be3ad6a01a6eab41b145c32a386e95fa6cc0
+- pin-template.mjs: 8f362cd5bb0bd00a1d2da3e1e96e8be4532e7182
+- template-paths.mjs: c6847e64bc4698a0b77442a24ccaaf9bf4106a83
+- starter-source.test.mjs: 2537507d550a754139901d32d1fe7e8a2eba812e
+
+Node 22.16.0 / Git 2.47.3 on Linux: 22/22 tests pass (zero skips).
+The exact upstream BLAKE3 blob e06d6dd1 was reconstructed and Git-hash
+verified, not substituted. Real raw malformed tree tests refuse dot and
+dot-dot, Git-reserved names, NTFS alias, device and separator names,
+symlinks, executable entries and case collisions. Tests also refuse
+producer journals, incomplete/duplicate policy entries, wrong issuer,
+wrong contract label and changed policy. Actual subprocess preview,
+generation and check exercised on an isolated fixture; invalid source
+left the existing generated index unchanged. No actual candidate bundle
+generation, full package test, native platform qualification or publish
+was performed. A self-consistent lock does not authenticate source
+authority. Existing bundle/index/objects remain byte-identical; writer
+destination preflight and release admission are still held work.
