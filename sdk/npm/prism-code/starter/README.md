@@ -1,17 +1,22 @@
-# UOR Prism template
+# Prism application starter
 
-The starting point for every Prism application: a repository whose every claim
-is registered, specified as a scenario, and proved by Lean's kernel, all
-checked by one command that runs in its own process.
+A technical starting point for Prism applications. Registered built claims
+name the theorems Lean's kernel must prove; imported and open claims retain
+their distinct evidence requirements. This is not the Foundation's general
+repository template.
 
 ```sh
-npx prism-code@latest init my-app
+prism-code init my-app
 cd my-app
-npx prism-code check
-npx prism-code build
+prism-code check
+prism-code build
 ```
 
-`init` writes this template from the copy `prism-code` carries, each file
+Use an installed, approved exact version of prism-code. The source-transfer
+candidate is not a release or a recommendation to install the current latest
+package.
+
+`init` writes this starter from the copy `prism-code` carries, each file
 admitted by its BLAKE3 label, so it reads nothing from the network. `check` and
 `build` need no container, toolchain, workflow or server.
 
@@ -34,8 +39,10 @@ before it runs, offline, with `prism-code verify`.
 ## The template is a Prism application
 
 `app/` is the smallest Prism app that is still a whole one: one claim, one
-scenario, one theorem and one acceptance vector. It answers every request with
-the request itself, and Lean proves it does:
+scenario, one theorem and one acceptance vector. The model's dispatch function returns its Bytes argument unchanged, as stated
+by the theorem below. The runtime has declared request and response limits
+(64 and 128 bytes); the public APP-01 wording and boundary qualification
+remain a technical acceptance hold for this candidate:
 
 ```
 theorem answers_with_the_request : dispatch request = request
@@ -65,10 +72,12 @@ Read it first. Every refusal `check` reports names the rule it enforces.
 `init` also writes the Prism skill into `.claude/skills/prism` and
 `.agents/skills/prism`.
 
-Repositories generated from this template are already Qortara-initialized; do
-not re-append managed sections; keep `.qortara/` journals empty here. The kit
-these files came from is pinned in
-[docs/qortara-template-pin.json](docs/qortara-template-pin.json).
+This starter is application content, not repository onboarding. Preserve the
+actual parent repository's accepted governance when creating a nested app.
+For a new Foundation repository, use the authorized onboarding procedure
+and the [technology-neutral template](https://github.com/UOR-Foundation/template).
+Do not inherit producer authority or evidence; no governance integration is
+asserted by these files.
 
 ## Repository layout
 

@@ -1,17 +1,17 @@
-# UOR template contract 2
+# Prism application contract 2
 
 `template-contract.json` is the canonical `uor/template-contract/2` machine
 contract. Its disjoint `universal_policy_paths` and `project_content_paths`
-sets separate repository policy inherited by every UOR project from content
+sets separate technical policy inherited by Prism application instances from content
 owned by the instantiated project. `required_paths` is their exact union.
 
-Contract 2 is the standalone frame: a repository made from this template needs
+Contract 2 is the standalone application frame: an application made from this starter needs
 only `prism-code` to check, build and verify it. It carries no SDK container
 lock, no devcontainer, no GitHub workflow and no Rust tooling.
 
 ## Universal policy
 
-The following are template-owned policy and remain present in every instance:
+The following are starter-owned technical policy and remain present in every application instance:
 
 - R1 to R6 and the claim, authority, ID and ledger discipline (`AGENTS.md`);
 - the universal verification policy (`VERIFICATION.md`);
@@ -74,5 +74,7 @@ a file whose bytes differ. Line endings are part of those bytes:
 
 `init` writes the template from the copy prism-code carries, admitted by its
 BLAKE3 labels, so starting a project reads nothing from the network. A
-template release is a reviewed commit here, then a prism-code release that
-carries it.
+new starter release requires an admitted PrismPM source revision and a qualified
+prism-code release carrying its exact bytes. Historical Template-issued locks
+retain their original issuer and release history. General repository governance
+is a separate obligation at the actual repository root.

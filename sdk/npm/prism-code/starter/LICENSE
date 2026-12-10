@@ -1,8 +1,11 @@
-This repository is licensed under either of
+The supplied Prism starter material is licensed under either of
 
 - Apache License, Version 2.0 (LICENSE-APACHE)
 - MIT License (LICENSE-MIT)
 
 at your option. SPDX-License-Identifier: MIT OR Apache-2.0
 
-GOVERNANCE.md 13 makes MIT the default across Foundation repositories; offering Apache-2.0 beside it is the exception this file documents.
+Existing grants and notices are preserved. Recipient product licensing is a
+separate authorized decision under the Foundation Governance Framework,
+Section 13. The dual-license treatment remains subject to owner acceptance
+for the successor release; this candidate revokes no existing grant.

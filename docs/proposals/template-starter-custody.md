@@ -46,3 +46,26 @@ this candidate as though it were approved.
 Related open PrismPM PRs #818 (attributes) and #655 (register behavior) are
 not modified. Coordinate before changing overlapping behavior. This
 candidate creates no new issue, PR, version, tag, or publication.
+
+## Scoped policy successor (candidate only)
+
+The imported application contract is scoped to Prism workspaces, with R1-R6
+and the actual verification map preserved. The historical managed Qortara
+append is removed only from the proposed new application starter; actual
+repository governance and mandatory gates remain independently applicable.
+The README no longer claims inherited onboarding or recommends an unpinned
+latest version, and distinguishes dispatch from runtime boundaries. The
+original MIT/Apache notices are byte-identical. No APP-01 register, model,
+scenario or generated conformance edit was performed: the request-boundary
+and R5 acceptance work remains explicitly held.
+
+Executed the exact pinned upstream BLAKE3 implementation (e06d6dd1) in an
+isolated JS environment, checked empty and abc official digests, and
+recomputed all three original lock labels (3/3 matched). The candidate
+lock changes only the AGENTS label and issuer; VERIFICATION and machine
+contract labels are unchanged. New AGENTS label:
+`blake3:c25847ac16c062fb4c2d64729b75e3caf09aa67f3711df320bba7828ba46428d`.
+Schema/contract version remain the existing draft-compatible format;
+release semantic version and issuer migration require accepted disposition.
+The new lock is byte-consistent, not an authorization or a release receipt.
+Historical locks and existing packaged bundle remain untouched.
