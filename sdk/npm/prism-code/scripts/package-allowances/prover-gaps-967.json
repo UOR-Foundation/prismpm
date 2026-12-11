@@ -1,0 +1,4 @@
+{
+  "kib": 14,
+  "reason": "The kernel path's induction and cases from LexLean's shape, simplify by the induction hypothesis and named theorems, sums by associativity and commutativity, the runtime's remainder and quotient tied to Nat's, Lean's definition heights (vendor/kernel-path), the kernel opened again after a refusal (journey/kernel-thread.mjs), and prism-code lock from the template's lock (journey/relock.mjs, model-cli.mjs) (#964, #967): 13,844 bytes."
+}

@@ -10,7 +10,7 @@
 //
 // Only what the theorems' statements reach is lowered: that is what a proof needs.
 //
-//   lower(snapshot, emitter, { hash }) -> { theorems: [{ name, statement, axioms, proof, key }], declared: [names], recursive: [names] }
+//   lower(snapshot, emitter, { hash }) -> { theorems: [{ name, statement, axioms, proof, proofJson, key }], declared: [names], recursive: [names] }
 //
 // With `hash` (a string to its BLAKE3 label), each theorem carries a Merkle key: the label of its own declaration and of
 // the labels of everything it reaches, each declaration's label being that of its content and its dependencies' labels.
@@ -291,6 +291,21 @@ export function lower(snap, em, { hash = null } = {}) {
     const value = apps(E.const(shape.rec, shape.levels), ...shape.params, E.lam(params[k].name, tys[k], motiveBody), ...minors, outer[k], ...others.map((i) => outer[i]));
     return { value: lamOver(outer, value), ty: piOver(outer, R) };
   };
+  // A definition's height, as Lean's elaborator gives it: one more than the highest definition its value uses. The
+  // kernel unfolds the higher side first when it compares two terms, so a model's definition, unfolded first, meets
+  // the runtime's operations as they stand; with every model definition at 1, the kernel would unfold Nat.mod at
+  // `n + C` instead, counting up to C one step at a time (#964).
+  const height = (value) => {
+    let top = 0;
+    const seen = new Set(), walk = (e) => {
+      if (!e || typeof e !== "object" || seen.has(e)) return;
+      seen.add(e);
+      if (e.k === "const") { const r = em.lib.decls.get(e.name)?.hints?.regular; if (r > top) top = r; return; }
+      for (const k of ["fn", "arg", "type", "body", "value", "struct"]) walk(e[k]);
+    };
+    walk(value);
+    return top + 1;
+  };
   // Parameters as free variables, then closed over: λ for a value, Π for a type.
   const withParams = (here, params, body) => {
     const ctx = new Map(), fvs = [];
@@ -352,7 +367,7 @@ export function lower(snap, em, { hash = null } = {}) {
         : withParams(mod, d.parameters ?? [], (ctx, lam, pi) => ({ value: lam(term(mod, ctx, d.body)), ty: pi(type(mod, absType(mod, d.result))) }));
       if (d.recursive_argument) recursiveNames.push(n);
       claim(n);
-      em.writeDef({ name: n, type: ty, value, hints: { regular: 1 } });
+      em.writeDef({ name: n, type: ty, value, hints: { regular: height(value) } });
     } else fail(`${n}: a ${d.kind} is not covered yet`);
     declared.push(n);
   };
@@ -382,7 +397,7 @@ export function lower(snap, em, { hash = null } = {}) {
     // How much it reaches: a stand-in for how long the kernel takes, until a judged time is known.
     const seen = new Set(), stack = [...depsOf(n)];
     while (stack.length) { const m = stack.pop(); if (!seen.has(m)) { seen.add(m); stack.push(...depsOf(m)); } }
-    theorems.push({ name: n, statement, axioms: d.axioms ?? [], proof: d.proof?.kind ?? null, parameters: (d.parameters ?? []).map((p) => p.name), key, weight: seen.size });
+    theorems.push({ name: n, statement, axioms: d.axioms ?? [], proof: d.proof?.kind ?? null, proofJson: d.proof ?? null, parameters: (d.parameters ?? []).map((p) => p.name), key, weight: seen.size });
   }
   return { theorems, declared, recursive: recursiveNames };
 }
