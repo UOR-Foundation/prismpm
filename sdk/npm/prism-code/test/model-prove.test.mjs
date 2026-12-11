@@ -163,10 +163,10 @@ test('a decide over a conjunction is planned without unfolding a branch its eval
 test('a theorem whose proof kind is not covered is not proved, and says why', { skip: !here && 'no lean-prover package beside this one' }, async () => {
   const s = snapshot('loan');
   const th = s.modules.flatMap((m) => m.semantic.declarations).find((d) => d.kind === 'theorem');
-  th.proof = { kind: 'induction' };
+  th.proof = { kind: 'calculation' }; // induction is covered since #967
   const r = await modelProve(s, { kernel: await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } }) });
   assert.equal(r.ok, false);
-  assert.match(r.theorems.find((t) => t.name.endsWith(`.${th.name}`)).status, /proof kind induction is not covered/);
+  assert.match(r.theorems.find((t) => t.name.endsWith(`.${th.name}`)).status, /proof kind calculation is not covered/);
 });
 
 test('a false statement is not proved', { skip: !here && 'no lean-prover package beside this one' }, async () => {
@@ -333,4 +333,38 @@ test("a statement LexLean declared that no longer type-checks refuses the model;
   assert.equal(r.ok, false);
   assert.match(r.refusal, /refused LexLean's declarations/);
   assert.equal(r.theorems.length, 0);
+});
+
+test("induction, simplify by its hypothesis and named theorems, sums and a remainder by 2^32 are proved by Lean's kernel (#964, #967)", { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  // prover-gaps.lex.tex beside the snapshot: the issues' minimal cases. Before, the inductions were "not covered",
+  // the theorem that applies one with them, add_regroup rested on Quot.sound it does not declare, and the two nibble
+  // theorems sent the kernel counting to 2^32 one step at a time, until its stack ran into its memory.
+  const r = await modelProve(snapshot('prover-gaps'), { kernel: await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } }), fetch: noFetch });
+  assert.equal(r.refusal ?? null, null);
+  const by = Object.fromEntries(r.theorems.map((t) => [t.name.slice(t.name.lastIndexOf('.') + 1), t]));
+  assert.deepEqual(Object.keys(by).sort(), ['accumulator_is_the_total', 'add_regroup', 'every_list_comes_back', 'nibble_at_least_eight_is_minus_eight', 'nibble_below_eight_is_negative', 'the_total_bounds_the_start']);
+  for (const t of r.theorems) assert.match(t.status, /^proved/, `${t.name}: ${t.status}`);
+  // A sum regrouped rests on no axiom, so it passes as LexLean declares it, [propext].
+  assert.deepEqual(by.add_regroup.axioms, []);
+  assert.equal(r.ok, true);
+  // The induction is the kernel's to judge: the same model claiming a list comes back with one more element is not.
+  const wrong = structuredClone(snapshot('prover-gaps'));
+  const th = wrong.modules.flatMap((m) => m.semantic.declarations).find((d) => d.name === 'every_list_comes_back');
+  th.statement.right = { kind: 'cons', head: { kind: 'nat', value: '0' }, tail: th.statement.right };
+  const refused = await modelProve(wrong, { kernel: await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } }), fetch: noFetch });
+  assert.doesNotMatch(refused.theorems.find((t) => t.name.endsWith('.every_list_comes_back')).status, /^proved/);
+});
+
+test('after the kernel refuses a check, the next is judged by a kernel as it was before any check (#964)', { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  const { planOnce } = await import('../src/journey/prove-core.mjs');
+  const k = await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } });
+  const p = planOnce(snapshot('prover-gaps'), k.library);
+  const good = p.file([p.theorems.find((t) => t.name.endsWith('.add_regroup')).name]).text;
+  // The proof's last line, its theorem, with its statement as its proof: a proposition is no proof of itself.
+  const lines = good.trimEnd().split('\n'), last = JSON.parse(lines.at(-1));
+  last.thm.value = last.thm.type;
+  const bad = [...lines.slice(0, -1), JSON.stringify(last)].join('\n') + '\n';
+  assert.notEqual(k.check(bad).exit, 0);
+  const again = k.check(good);
+  assert.equal(again.exit, 0, again.output);
 });

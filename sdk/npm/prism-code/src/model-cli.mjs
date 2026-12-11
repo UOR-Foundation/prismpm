@@ -332,9 +332,11 @@ export async function modelLock(path, { project: explicit = null, check = false,
   if (toolchain) return moveLock(project, started, env);
   const { lockCandidate } = await import('./journey/relock.mjs');
   const { projectFiles, runLexleanWasm } = await import('./journey/lexlean-wasm.mjs');
+  const { templateToolchain } = await import('./journey/template.mjs');
   let candidate;
   try {
-    candidate = lockCandidate(projectFiles(project.dir));
+    // A project with no lock starts from the template's, which LexLean wrote; LexLean then judges the result.
+    candidate = lockCandidate(projectFiles(project.dir), { reference: templateToolchain().lock });
   } catch (error) {
     if (!(error instanceof PrismCodeError)) throw error;
     return answer('lock', started, EXIT.REFUSED, {}, [...project.diagnostics, diagnostic({ code: error.code, message: error.message, file: 'lexlean.toml', remediation: 'Change what the message names, then run prism-code lock again; never edit the lock by hand.' })]);

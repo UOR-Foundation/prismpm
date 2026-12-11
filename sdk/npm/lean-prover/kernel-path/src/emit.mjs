@@ -46,7 +46,7 @@ export function loadLibrary(text) {
   const walk = (o) => {
     if (Array.isArray(o)) return o.forEach(walk);
     if (o && typeof o === "object") {
-      if ("name" in o && "type" in o && "levelParams" in o) lib.decls.set(lib.names[o.name], { levelParams: o.levelParams.map((n) => lib.names[n]), type: lib.exprs[o.type], value: "value" in o ? lib.exprs[o.value] : null });
+      if ("name" in o && "type" in o && "levelParams" in o) lib.decls.set(lib.names[o.name], { levelParams: o.levelParams.map((n) => lib.names[n]), type: lib.exprs[o.type], value: "value" in o ? lib.exprs[o.value] : null, ...(o.hints ? { hints: o.hints } : {}) });
       if ("name" in o && Array.isArray(o.ctors) && o.ctors.every((c) => typeof c === "number")) lib.ctors.set(lib.names[o.name], o.ctors.map((c) => lib.names[c]));
       // An inductive group (mutual types share `all`), and how many parameters its types take.
       if ("name" in o && Array.isArray(o.all) && Array.isArray(o.ctors) && "numParams" in o) lib.groups.set(lib.names[o.name], { all: o.all.map((n) => lib.names[n]), params: o.numParams });
@@ -574,7 +574,23 @@ export function emitter(base) {
             fact(L, kq, lemma("nat_divmod_le", l, kT)); fact(kq, L, lemma("nat_divmod_ge", l, kT));
             fact(m, R.k(k.n - 1n), lemma("nat_mod_hi", l, kT, yes()));
           }
-          return isDiv ? sites.get(id).q : sites.get(id).m;
+          if (!runtime) return isDiv ? sites.get(id).q : sites.get(id).m;
+          // The runtime's operation is its own unknown, equal to Nat's by a theorem over any x. Taking one for the other
+          // in place would have the kernel unfold Nat.mod at l, and at l = n + C it then counts up to C one step at a
+          // time: past 2^16 its stack runs out (#964). Over a free x it unfolds nothing.
+          if (!atomIx.has(view)) {
+            const natOp = isDiv ? "Nat.div" : "Nat.mod", aux = `${th.name}.runtime_${isDiv ? "div" : "mod"}_${k.n}`;
+            if (!lib.decls.has(aux)) {
+              const x = E.fvar("x", NatC()), f = E.fvar("f", NatC()), rhs = apps(c0(natOp), x, kT);
+              const type = forall([x, f], eqN(apps(h, a[0], a[1], x, kT, f), rhs));
+              write({ name: aux, type, value: lambda([x, f], apps(E.const("Eq.refl", [u1]), NatC(), rhs)) });
+              lib.decls.set(aux, { levelParams: [], type });
+            }
+            const v = atom(view), other = isDiv ? sites.get(id).q : sites.get(id).m, otherT = apps(c0(natOp), l, kT), same = apps(c0(aux), l, a[4]);
+            factI(R.k(0n), v, lemma("nat_nonneg", n));
+            fact(v, other, lemma("nat_eq_le", n, otherT, same)); fact(other, v, lemma("nat_eq_ge", n, otherT, same));
+          }
+          return atom(view);
         }
       }
       // `if c = true then t else e` with c a Boolean: an unknown, and c is taken both ways when the search needs it.
@@ -1050,7 +1066,7 @@ export function emitter(base) {
         return { name: th.name, type: S, value };
       }
     }
-    { const r = substitute(th.name, S); if (r) { lib.decls.set(th.name, { levelParams: [], type: S }); return { name: th.name, type: S, value: r.value }; } }
+    { const r = sums(S) ?? substitute(th.name, S); if (r) { lib.decls.set(th.name, { levelParams: [], type: S }); return { name: th.name, type: S, value: r.value }; } }
     { const parts = decompose(th, S); if (parts) return parts; }
     return compile(th, S);
   }
@@ -1161,7 +1177,7 @@ export function emitter(base) {
     const name = nameIx(t.name), type = exprIx(t.type), value = exprIx(t.value);
     const levels = t.levelParams ?? [];
     out.push(JSON.stringify({ def: { all: [name], hints: t.hints ?? "abbrev", levelParams: levels.map(nameIx), name, safety: "safe", type, value } }));
-    lib.decls.set(t.name, { levelParams: levels, type: t.type, value: t.value });
+    lib.decls.set(t.name, { levelParams: levels, type: t.type, value: t.value, hints: t.hints ?? "abbrev" });
   }
   // An inductive type and its constructors, with no recursor: the kernel builds `T.rec` itself when it adds the type.
   function writeInductive(t) {
@@ -1391,7 +1407,7 @@ export function emitter(base) {
   }
   function prove(name, S, proof, deps) {
     const kind = proof?.kind;
-    const viaFinder = () => { const th = { name, sub: true }; return substitute(name, S) ?? caseHyp(name, S, deps) ?? decompose(th, S) ?? compile(th, S); };
+    const viaFinder = () => { const th = { name, sub: true }; return sums(S) ?? substitute(name, S) ?? caseHyp(name, S, deps) ?? decompose(th, S) ?? compile(th, S); };
     if (kind === "decide" && !hasFree(S)) {
       // A closed proposition: the kernel evaluates `decide S`. Under binders it is the finder's.
       const [fvs, body] = piOpen(S);
@@ -1404,7 +1420,13 @@ export function emitter(base) {
       if (g.k === "const" && g.name === "Eq" && a.length === 3) return { value: lamClose(fvs, apps(E.const("Eq.refl", g.us), a[0], a[1])) };
       return viaFinder();
     }
-    if (kind === "simplify") { try { return simplify(S); } catch { return viaFinder(); } }
+    // A simplification, or arithmetic over the model's recursion: the goal reduced and rewritten, and what is left the
+    // finder's. Each way is tried from the same point, so a way that fails leaves nothing written.
+    const attempt = (...ways) => {
+      const c = checkpoint();
+      for (const [i, way] of ways.entries()) { try { return way(); } catch (e) { rollback(c); if (i === ways.length - 1) throw e; } }
+    };
+    if (kind === "simplify") return attempt(() => simplify(name, S, proof, deps), () => simplify(name, S, proof, deps, true), viaFinder);
     if (kind === "apply" && proof.arguments.some((x) => !["var", "first", "second"].includes(x.kind))) return viaFinder(); // term arguments: the statement itself
     if (kind === "apply") {
       const [fvs] = piOpen(S), parts = name.split(".");
@@ -1444,13 +1466,15 @@ export function emitter(base) {
       return { value: lamClose(fvs, apps(c0("And.intro"), a[0], a[1], ...sides)) };
     }
     if (kind === "cases" || kind === "induction") {
-      // Π before. Π x:T. R  =>  λ before x. T.casesOn params (λ x. R) x minors  (T.rec with the major last, for induction).
-      const before = []; let rest = S;
-      while (rest.k === "pi" && rest.name !== proof.scrutinee) { const fv = E.fvar(rest.name, rest.type); before.push(fv); rest = instantiate(rest.body, fv); }
-      if (rest.k !== "pi") fail(`${kind}: no binder ${proof.scrutinee}`);
-      const [T, params] = spine(rest.type);
+      // Π ps. R, x among ps  =>  λ ps. T.casesOn params (λ x. Π gs. R) x minors gs  (T.rec with the major last, for
+      // induction). The binders after x, and those `generalizing` names, are gs: they stay quantified in the motive, so
+      // each induction hypothesis holds for every value of them. The rest are fixed for the whole proof.
+      const [ps, R] = piOpen(S), x = ps.find((fv) => fv.name === proof.scrutinee) ?? fail(`${kind}: no binder ${proof.scrutinee}`);
+      const at = ps.indexOf(x), named = new Set(proof.generalizing ?? []);
+      const gs = ps.filter((fv, i) => i > at || (i < at && named.has(fv.name))), fixed = ps.filter((fv) => fv !== x && !gs.includes(fv));
+      const [T, params] = spine(x.type);
       if (T.k !== "const") fail(`${kind}: the scrutinee's type is not an inductive`);
-      const x = E.fvar(rest.name, rest.type), motive = E.lam(rest.name, rest.type, rest.body);
+      const motive = E.lam(x.name, x.type, abstract(piClose(gs, R), x));
       const ctors = lib.ctorsOf(T.name) ?? fail(`${kind}: ${T.name} is not a known inductive`);
       const minors = ctors.map((cname) => {
         const short = cname.slice(T.name.length + 1), branch = proof.branches.find((b) => b.constructor === short) ?? fail(`${kind}: no branch for ${short}`);
@@ -1459,13 +1483,13 @@ export function emitter(base) {
         while (cty.k === "pi") { const f = E.fvar(branch.binders[fields.length] ?? "a" + fields.length, cty.type); fields.push(f); if (spine(cty.type)[0].k === "const" && spine(cty.type)[0].name === T.name) recs.push(f); cty = instantiate(cty.body, f); }
         const built = apps(E.const(cname, T.us), ...params, ...fields);
         const ihs = kind === "induction" ? recs.map((f, i) => E.fvar(branch.binders[fields.length + i] ?? "ih", beta(E.app(motive, f)))) : [];
-        const Si = piClose([...before, ...fields, ...ihs], beta(E.app(motive, built)));
+        const Si = piClose([...fixed, ...fields, ...ihs], beta(E.app(motive, built)));
         const c = partTheorem(`${name}.${short}`, Si, branch.proof, deps);
-        return lamClose([...fields, ...ihs], apps(c, ...before, ...fields, ...ihs));
+        return lamClose([...fields, ...ihs], apps(c, ...fixed, ...fields, ...ihs));
       });
       const elim = E.const(`${T.name}.${kind === "cases" ? "casesOn" : "rec"}`, [L.zero, ...T.us]);
       const body = kind === "cases" ? apps(elim, ...params, motive, x, ...minors) : apps(elim, ...params, motive, ...minors, x);
-      return { value: lamClose([...before, x], body) };
+      return { value: lamClose(ps, apps(body, ...gs)) };
     }
     if (kind === "nested_induction") {
       // One recursor over the family: the statement's motive for the type, and for each nested member the motive
@@ -1500,6 +1524,7 @@ export function emitter(base) {
       });
       return { value: lamClose([...before, x], apps(E.const(`${T.name}.rec`, [L.zero, ...T.us]), ...params, ...motives, ...minors, x)) };
     }
+    if (kind === "linear_arithmetic") return attempt(viaFinder, () => simplify(name, S, proof, deps, true));
     return viaFinder();
   }
   // A hypothesis `x = t`, x a parameter of a model's own type: the goal is proved with t for x, and carried back along
@@ -1528,71 +1553,171 @@ export function emitter(base) {
   // The kernel's own reductions, written out so the hypotheses can be found in the result: a model's definitions
   // unfolded, beta, a recursor at a constructor (iota), a projection of a constructor.
   const numParamsOf = (T) => { const d = lib.decls.get(T); let n = 0; for (let t = d?.type; t && t.k === "pi"; t = t.body) n++; return n; };
-  function reduce(t, fuel = { n: 20000 }) {
+  function reduce(t, fuel = { n: 20000 }, light = false) {
     if (--fuel.n < 0) fail("simplify: the reduction does not end");
     t = beta(t);
     if (t.k === "proj") {
-      const s = reduce(t.struct, fuel), [h, a] = spine(s), np = numParamsOf(t.typeName);
-      if (h.k === "const" && lib.ctorsOf(t.typeName)?.includes(h.name) && a.length > np + t.idx) return reduce(a[np + t.idx], fuel);
+      const s = reduce(t.struct, fuel, light), [h, a] = spine(s), np = numParamsOf(t.typeName);
+      if (h.k === "const" && lib.ctorsOf(t.typeName)?.includes(h.name) && a.length > np + t.idx) return reduce(a[np + t.idx], fuel, light);
       return E.proj(t.typeName, t.idx, s);
     }
     if (t.k === "app" || t.k === "const") {
       const [h, a] = spine(t);
       if (h.k === "const") {
-        if (/\.rec(_\d+)?$/.test(h.name)) { const r = familyIota(h, a, (x) => reduce(x, fuel)); if (r) return reduce(r, fuel); }
+        if (/\.rec(_\d+)?$/.test(h.name)) { const r = familyIota(h, a, (x) => reduce(x, fuel, light)); if (r) return reduce(r, fuel, light); }
+        // `if c = true`, c a Boolean the reduction decides: the branch it takes.
+        if (h.name === "ite" && a.length >= 5) {
+          const [eq, ea] = spine(a[1]);
+          if (eq.k === "const" && eq.name === "Eq" && ea.length === 3 && ea[0] === c0("Bool") && ea[2] === c0("Bool.true")) {
+            const b = reduce(ea[1], fuel, light);
+            if (b === c0("Bool.true") || b === c0("Bool.false")) return reduce(apps(a[b === c0("Bool.true") ? 3 : 4], ...a.slice(5)), fuel, light);
+          }
+        }
         if (h.name.endsWith(".rec")) {
           const T = h.name.slice(0, -4), ctors = lib.ctorsOf(T);
           if (ctors) {
             const np = numParamsOf(T), mi = np + 1, major = mi + ctors.length;
             if (a.length > major) {
-              const m = reduce(a[major], fuel), [ch, ca] = spine(m), i = ch.k === "const" ? ctors.indexOf(ch.name) : -1;
+              const m = reduce(a[major], fuel, light), [ch, ca] = spine(m), i = ch.k === "const" ? ctors.indexOf(ch.name) : -1;
               if (i >= 0) {
                 const cd = lib.decls.get(ch.name); let cty = substLevels(cd.type, new Map(cd.levelParams.map((p, j) => [p, h.us[j + 1] ?? L.zero])));
                 const fields = ca.slice(np), recs = [];
                 for (const p of ca.slice(0, np)) cty = instantiate(cty.body, p);
                 for (const f of fields) { const [fh] = spine(cty.type); if (fh.k === "const" && fh.name === T) recs.push(apps(h, ...a.slice(0, major), f)); cty = instantiate(cty.body, f); }
-                return reduce(apps(a[mi + i], ...fields, ...recs, ...a.slice(major + 1)), fuel);
+                return reduce(apps(a[mi + i], ...fields, ...recs, ...a.slice(major + 1)), fuel, light);
               }
             }
           }
         }
         const d = lib.decls.get(h.name);
         // A model's own definitions (and its casesOn), and the runtime's: unfolded. Anything else is left as it stands.
-        const own = d && d.value && (h.name.startsWith(lib.project ?? "\u0000") || h.name.startsWith("LexLeanRuntime.") || h.name.startsWith("LexLeanCollections."));
-        if (own) return reduce(apps(substLevels(d.value, new Map(d.levelParams.map((p, j) => [p, h.us[j]]))), ...a), fuel);
-        return apps(h, ...a.map((x) => reduce(x, fuel)));
+        // Light, the runtime's operations are left as they stand, where the finder knows them.
+        const own = d && d.value && (h.name.startsWith(lib.project ?? "\u0000") || (!light && (h.name.startsWith("LexLeanRuntime.") || h.name.startsWith("LexLeanCollections."))));
+        if (own) return reduce(apps(substLevels(d.value, new Map(d.levelParams.map((p, j) => [p, h.us[j]]))), ...a), fuel, light);
+        return apps(h, ...a.map((x) => reduce(x, fuel, light)));
       }
-      return apps(reduce(h, fuel), ...a.map((x) => reduce(x, fuel)));
+      return apps(reduce(h, fuel, light), ...a.map((x) => reduce(x, fuel, light)));
     }
     return t;
   }
   const replaceAll = (e, from, to) => map(e, (n) => (n === from ? to : null));
-  function simplify(S) {
-    const [fvs, body] = piOpen(S), [g, a] = spine(body);
-    if (!(g.k === "const" && g.name === "Eq" && a.length === 3)) fail("simplify: the goal is not an equation");
-    const eqs = fvs.map((h) => [h, spine(h.type)]).filter(([, [hg, ha]]) => hg.k === "const" && hg.name === "Eq" && ha.length === 3).map(([h, [, ha]]) => ({ h, T: ha[0], l: reduce(ha[1]), r: reduce(ha[2]), lRaw: ha[1], rRaw: ha[2] }));
-    let L0 = reduce(a[1]), R0 = reduce(a[2]);
-    // Each rewrite: the goal `L = R` from `L[l:=r] = R[l:=r]`, by Eq.mpr along congrArg of the goal as a function of l.
-    const steps = [];
-    for (let changed = true; changed && L0 !== R0; ) {
-      changed = false;
-      for (const q of eqs) {
-        let hit = false; map(E.app(L0, R0), (n) => { if (n === q.l) hit = true; return null; });
-        if (!hit) continue;
-        const z = E.fvar("z", q.T), G = (x, y) => apps(E.const("Eq", g.us), a[0], x, y);
-        steps.push({ q, motive: E.lam("z", q.T, abstract(G(replaceAll(L0, q.l, z), replaceAll(R0, q.l, z)), z)), before: G(L0, R0) });
-        L0 = replaceAll(L0, q.l, q.r); R0 = replaceAll(R0, q.l, q.r); changed = true;
+  // A first-order match of `p`, whose free variables `vars` are the pattern's, against `t`; extends `sub`.
+  function matches(p, t, vars, sub) {
+    if (vars.includes(p)) { if (sub.has(p)) return sub.get(p) === t; if (hasLoose(t)) return false; sub.set(p, t); return true; }
+    if (p === t) return true;
+    if (p.k !== t.k) return false;
+    switch (p.k) {
+      case "app": return matches(p.fn, t.fn, vars, sub) && matches(p.arg, t.arg, vars, sub);
+      case "lam": case "pi": return matches(p.type, t.type, vars, sub) && matches(p.body, t.body, vars, sub);
+      case "proj": return p.typeName === t.typeName && p.idx === t.idx && matches(p.struct, t.struct, vars, sub);
+      default: return false;
+    }
+  }
+  const hasLoose = (t) => { let f = false; map(t, (n, d) => { if (n.k === "bvar" && n.i >= d) f = true; return null; }); return f; };
+  // The subterms of t a rewrite may replace: t itself, and down its applications and projections, never under a binder.
+  function* sites(t) { yield t; if (t.k === "app") { yield* sites(t.fn); yield* sites(t.arg); } else if (t.k === "proj") yield* sites(t.struct); }
+  // simplify: the goal reduced, rewritten left to right with the equations it is given until none applies, then closed
+  // by reflexivity, by a hypothesis, or by a lemma it is given. The equations are the hypotheses, the induction
+  // hypothesis among them, each quantified one at whatever instance occurs, and the theorems `definitions` names.
+  // The definitions it names are the model's own, which the reduction unfolds already.
+  function simplify(name, S, proof, deps, light = false) {
+    const [fvs, body] = piOpen(S), red = (t) => reduce(t, undefined, light);
+    // A fact: `head : Π vars, P`, as `vars` and P with the variables free; an equation also by its reduced sides.
+    const facts = [];
+    const fact = (head, ty) => {
+      let t = ty; const vars = [];
+      while (t.k === "pi") { const v = E.fvar(t.name, t.type); vars.push(v); t = instantiate(t.body, v); }
+      const [g, a] = spine(t), f = { head, vars, P: t, Pr: red(t) };
+      if (g.k === "const" && g.name === "Eq" && a.length === 3) {
+        Object.assign(f, { eq: true, us: g.us, T: a[0], lRaw: a[1], rRaw: a[2], l: red(a[1]), r: red(a[2]) });
+        // A rule that rewrites everything, or nothing, is no rule.
+        if (vars.includes(f.l) || f.l === f.r || !vars.every((v) => { let o = false; map(f.l, (n) => { if (n === v) o = true; return null; }); return o; })) f.eq = false;
       }
+      facts.push(f);
+    };
+    for (const h of fvs) fact(h, h.type);
+    const parts = name.split(".");
+    for (const d of proof?.definitions ?? []) {
+      if (!d.module && fvs.some((h) => h.name === d.name)) continue;
+      const stmt = (n) => lib.decls.get(n)?.type ?? lib.decls.get("LexStmt." + n)?.value;
+      let target = d.module ? `${parts[0]}.${d.module}.${d.name}` : null;
+      if (!d.module) for (let k = parts.length - 1; k > 0; k--) { target = `${parts.slice(0, k).join(".")}.${d.name}`; if (lib.decls.has("LexStmt." + target)) break; }
+      if (!lib.decls.has("LexStmt." + target) || parts.slice(0, target.split(".").length).join(".") === target) continue; // a definition, or this theorem
+      fact(c0(target), stmt(target));
+      deps.add(target);
     }
-    if (L0 !== R0) fail("simplify: the sides differ after rewriting");
-    let proof = apps(E.const("Eq.refl", g.us), a[0], L0);
-    for (let i = steps.length - 1; i >= 0; i--) {
-      const { q, motive, before } = steps[i], after = beta(E.app(motive, q.r));
-      // The hypothesis states lRaw = rRaw; congrArg at those, which the kernel takes for l = r by reduction.
-      const along = apps(E.const("congrArg", [u1, u1]), q.T, E.sort(L.zero), q.lRaw, q.rRaw, motive, q.h);
-      proof = apps(E.const("Eq.mpr", [L.zero]), before, after, along, proof);
+    const rw = rewriteAll(red(body), facts);
+    let G = rw.G;
+    let proof0 = null;
+    const [g, a] = spine(G);
+    if (g.k === "const" && g.name === "Eq" && a.length === 3 && a[1] === a[2]) proof0 = apps(E.const("Eq.refl", g.us), a[0], a[1]);
+    for (const f of facts) {
+      if (proof0) break;
+      const sub = new Map();
+      if (matches(f.Pr, G, f.vars, sub) && f.vars.every((v) => sub.has(v))) proof0 = apps(f.head, ...f.vars.map((v) => sub.get(v)));
     }
-    return { value: lamClose(fvs, proof) };
+    if (!proof0 && !light) fail("simplify: the goal is left after rewriting");
+    if (!proof0) {
+      // What is left is the finder's, under the hypotheses it can read: a quantified one has done its work here.
+      const kept = fvs.filter((h) => h.type.k !== "pi");
+      proof0 = apps(partTheorem(`${name}.rest`, piClose(kept, G), null, deps), ...kept);
+    }
+    return { value: lamClose(fvs, rw.back(proof0)) };
+  }
+  // G rewritten left to right with the equations among `facts` until none applies; `back(p)` turns a proof of the
+  // result into one of G: each step by Eq.mpr along congrArg of the goal as a function of what it replaced. A fact
+  // with a `guard` is used only at an instance the guard accepts.
+  function rewriteAll(G, facts) {
+    const steps = [];
+    for (let n = 0; n < 256; n++) {
+      let hit = null;
+      for (const t of sites(G)) {
+        for (const f of facts) {
+          if (!f.eq) continue;
+          const sub = new Map();
+          if (matches(f.l, t, f.vars, sub) && (!f.guard || f.guard(sub))) { hit = { f, sub, l: t }; break; }
+        }
+        if (hit) break;
+      }
+      if (!hit) break;
+      const { f, sub, l } = hit, put = (e) => map(e, (x) => (sub.has(x) ? sub.get(x) : null)), r = put(f.r);
+      const z = E.fvar("z", put(f.T)), motive = E.lam("z", z.type, abstract(replaceAll(G, l, z), z));
+      const along = apps(E.const("congrArg", [sortLevelOf(infer(z.type)), u1]), z.type, E.sort(L.zero), put(f.lRaw), put(f.rRaw), motive, apps(f.head, ...f.vars.map((v) => sub.get(v))));
+      const before = G;
+      G = replaceAll(G, l, r);
+      steps.push({ along, before, after: G });
+    }
+    const back = (p) => steps.reduceRight((acc, { along, before, after }) => apps(E.const("Eq.mpr", [L.zero]), before, after, along, acc), p);
+    return { G, back };
+  }
+  // An equation of sums over Nat or Int that holds by regrouping and reordering alone: both sides rewritten to one
+  // form, nested to the right with the smaller term first, by the type's associativity and commutativity. These rest
+  // on no axiom, where an arithmetic certificate rests on Quot.sound and propext (#967). Null when it does not apply.
+  function sums(S) {
+    const [fvs, body] = piOpen(S), [g, a] = spine(body);
+    if (!(g.k === "const" && g.name === "Eq" && a.length === 3 && a[0].k === "const" && (a[0].name === "Nat" || a[0].name === "Int"))) return null;
+    const T = a[0].name, lemma = (n) => c0(`${T}.${n}`);
+    const isSum = (t) => { const [h, xs] = spine(t); return h.k === "const" && h.name === "HAdd.hAdd" && xs.length === 6 && xs[0] === a[0] && xs[1] === a[0] && xs[2] === a[0]; };
+    const terms = (t) => (isSum(t) ? [...terms(spine(t)[1][4]), ...terms(spine(t)[1][5])] : [t]);
+    const L0 = terms(a[1]), R0 = terms(a[2]);
+    if (L0.length < 2 || L0.length !== R0.length) return null;
+    const count = (xs) => xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map()), cl = count(L0), cr = count(R0);
+    if ([...cl].some(([x, n]) => cr.get(x) !== n)) return null;
+    const facts = [];
+    for (const n of ["add_assoc", "add_comm", "add_left_comm"]) {
+      const d = lib.decls.get(`${T}.${n}`);
+      if (!d) return null;
+      let t = d.type; const vars = [];
+      while (t.k === "pi") { const v = E.fvar(t.name, t.type); vars.push(v); t = instantiate(t.body, v); }
+      const [, ea] = spine(t);
+      facts.push({ head: lemma(n), vars, eq: true, us: [u1], T: ea[0], lRaw: ea[1], rRaw: ea[2], l: ea[1], r: ea[2] });
+    }
+    const before = (x, y) => !isSum(x) && !isSum(y) && y.uid < x.uid;
+    facts[1].guard = (sub) => before(sub.get(facts[1].vars[0]), sub.get(facts[1].vars[1]));
+    facts[2].guard = (sub) => before(sub.get(facts[2].vars[0]), sub.get(facts[2].vars[1]));
+    const rw = rewriteAll(body, facts), [, b] = spine(rw.G);
+    if (b[1] !== b[2]) return null;
+    return { value: lamClose(fvs, rw.back(apps(E.const("Eq.refl", [u1]), a[0], b[1]))) };
   }
   // A theorem LexLean states as `LexStmt.<name>`, proved by the shape its SemanticProof gives.
   function structured(name, proof) {
