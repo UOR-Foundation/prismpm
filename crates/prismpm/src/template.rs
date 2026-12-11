@@ -397,7 +397,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn project_inputs_are_independent_of_universal_policy_bytes() {
         let root = tempfile::tempdir().unwrap();
@@ -427,7 +426,10 @@ mod tests {
         let err = super::verify_project_inputs(path).unwrap_err();
         assert_eq!(err.code, "PP1101");
         assert!(err.message.contains("stale after native regeneration"));
-        assert_eq!(std::fs::read(path.join("CONFORMANCE.md")).unwrap(), original);
+        assert_eq!(
+            std::fs::read(path.join("CONFORMANCE.md")).unwrap().as_slice(),
+            original
+        );
 
         std::fs::write(path.join("Justfile"), b"model-write:\n    @true\n").unwrap();
         std::fs::write(
