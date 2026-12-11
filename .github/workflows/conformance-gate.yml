@@ -46,15 +46,7 @@ jobs:
             local tree=$1 file entry metadata path mode kind oid size text_size
             for file in AGENTS.md CLAUDE.md GOVERNANCE.md SECURITY.md ARCHITECTURE_INDEX.md docs/README.md VERIFICATION.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT; do
               entry=$(git ls-tree "$tree" -- "$file") || return 1
-              IFS=249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version: '24'
-      - name: Compare the change with the format rules
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-        run: node sdk/npm/conformance/bin/prism-conformance.mjs gate --base "$BASE" --head "$HEAD"
-\t' read -r metadata path <<< "$entry"
+              IFS=$'\t' read -r metadata path <<< "$entry"
               read -r mode kind oid <<< "$metadata"
               [[ "$path" = "$file" && "$kind" = blob && ( "$mode" = 100644 || "$mode" = 100755 ) ]] || { echo "Missing or invalid committed document: $file" >&2; return 1; }
               size=$(git cat-file -s "$oid") || return 1
