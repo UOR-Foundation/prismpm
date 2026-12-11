@@ -285,6 +285,28 @@ fn verify_native_regeneration(root: &Path) -> Result<(), PrismError> {
     Ok(())
 }
 
+// Product-side checks are independent of the historical universal policy byte binding.
+// The public legacy command still executes all checks in its original order.
+fn verify_project_inputs(root: &Path) -> Result<(), PrismError> {
+    verify_native_regeneration(root)?;
+    for (path, forbidden) in [
+        (".devcontainer/devcontainer.json", "\"features\""),
+        (".github/workflows/bootstrap.yml", "@v"),
+        (".github/workflows/bootstrap.yml", "@main"),
+        (".github/workflows/bootstrap.yml", "@master"),
+    ] {
+        let text = std::fs::read_to_string(root.join(path))
+            .map_err(|error| PrismError::new("PP1101", error.to_string()))?;
+        if text.contains(forbidden) {
+            return Err(PrismError::new(
+                "PP1101",
+                format!("{path} contains floating or copied bootstrap input {forbidden}"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Verify the universal template contract without changing the repository.
 pub fn check(root: &Path) -> Result<Value, PrismError> {
     let sdk = crate::sdk::execution_lock(root)?;
@@ -306,22 +328,7 @@ pub fn check(root: &Path) -> Result<Value, PrismError> {
         &sha(&contract_bytes),
         sdk.value()["sdk_image"].as_str().unwrap_or_default(),
     )?;
-    verify_native_regeneration(root)?;
-    for (path, forbidden) in [
-        (".devcontainer/devcontainer.json", "\"features\""),
-        (".github/workflows/bootstrap.yml", "@v"),
-        (".github/workflows/bootstrap.yml", "@main"),
-        (".github/workflows/bootstrap.yml", "@master"),
-    ] {
-        let text = std::fs::read_to_string(root.join(path))
-            .map_err(|error| PrismError::new("PP1101", error.to_string()))?;
-        if text.contains(forbidden) {
-            return Err(PrismError::new(
-                "PP1101",
-                format!("{path} contains floating or copied bootstrap input {forbidden}"),
-            ));
-        }
-    }
+    verify_project_inputs(root)?;
     Ok(json!({
         "contract_digest":sha(&contract_bytes),
         "schema":"uor/template-check-result/1",
@@ -388,6 +395,49 @@ mod tests {
             "template::tests::execution_boundary_rejects_wrong_native_inventory",
             |root| super::check(root).map(|_| ()),
         );
+    }
+
+
+    #[test]
+    fn project_inputs_are_independent_of_universal_policy_bytes() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        std::fs::create_dir_all(path.join(".devcontainer")).unwrap();
+        std::fs::create_dir_all(path.join(".github/workflows")).unwrap();
+        std::fs::write(path.join(".devcontainer/devcontainer.json"), b"{}").unwrap();
+        std::fs::write(
+            path.join(".github/workflows/bootstrap.yml"),
+            b"uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n",
+        )
+        .unwrap();
+        let original = b"# Conformance\n";
+        std::fs::write(path.join("CONFORMANCE.md"), original).unwrap();
+        std::fs::write(path.join("Justfile"), b"model-write:\n    @true\n").unwrap();
+        assert!(!path.join("template.lock").exists());
+        assert!(!path.join("template-contract.json").exists());
+        assert!(!path.join("AGENTS.md").exists());
+        assert!(!path.join("VERIFICATION.md").exists());
+        super::verify_project_inputs(path).unwrap();
+
+        std::fs::write(
+            path.join("Justfile"),
+            b"model-write:\n    @printf 'changed\\n' > CONFORMANCE.md\n",
+        )
+        .unwrap();
+        let err = super::verify_project_inputs(path).unwrap_err();
+        assert_eq!(err.code, "PP1101");
+        assert!(err.message.contains("stale after native regeneration"));
+        assert_eq!(std::fs::read(path.join("CONFORMANCE.md")).unwrap(), original);
+
+        std::fs::write(path.join("Justfile"), b"model-write:\n    @true\n").unwrap();
+        std::fs::write(
+            path.join(".github/workflows/bootstrap.yml"),
+            b"uses: actions/checkout@main\n",
+        )
+        .unwrap();
+        let err = super::verify_project_inputs(path).unwrap_err();
+        assert_eq!(err.code, "PP1101");
+        assert!(err.message.contains("floating or copied bootstrap input"));
     }
 
     #[test]
