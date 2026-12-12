@@ -1,0 +1,7 @@
+receipt 8605e1ada7c04eb9e738f4011179c67c512705d3b777696a693f58d8b507762d fail
+obligation vv-dk-3
+revision 38a2a56e314e733e4a84387cacf3140d3c37e0bf
+sandbox prism/1 @devcontainer 1000:1000 0022 tmp/prismpm-home tmp daemon
+peer runner
+workflow UOR-Foundation/prismpm/.github/workflows/prism-delegation.yml@refs/heads/main
+run 48918600398-1
