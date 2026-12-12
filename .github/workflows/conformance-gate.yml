@@ -32,6 +32,40 @@ jobs:
           # The merge base of the two commits has to be in the clone.
           fetch-depth: 0
           persist-credentials: false
+      - name: Check committed governance structure and rejection control
+        shell: bash
+        env:
+          GOVERNANCE_HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          export GIT_NO_REPLACE_OBJECTS=1
+          [[ "$GOVERNANCE_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          head=$(git rev-parse HEAD)
+          test "$head" = "$GOVERNANCE_HEAD"
+          check_docs() {
+            local tree=$1 file entry metadata path mode kind oid size text_size
+            for file in AGENTS.md CLAUDE.md GOVERNANCE.md SECURITY.md ARCHITECTURE_INDEX.md docs/README.md VERIFICATION.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT; do
+              entry=$(git ls-tree "$tree" -- "$file") || return 1
+              IFS=$'\t' read -r metadata path <<< "$entry"
+              read -r mode kind oid <<< "$metadata"
+              [[ "$path" = "$file" && "$kind" = blob && ( "$mode" = 100644 || "$mode" = 100755 ) ]] || { echo "Missing or invalid committed document: $file" >&2; return 1; }
+              size=$(git cat-file -s "$oid") || return 1
+              (( size > 0 )) || return 1
+              text_size=$(git cat-file blob "$oid" | LC_ALL=C tr -d '\000' | wc -c) || return 1
+              (( text_size == size )) || return 1
+              git cat-file blob "$oid" | iconv -f UTF-8 -t UTF-8 >/dev/null || return 1
+              git cat-file blob "$oid" | LC_ALL=C grep -a '[^[:space:]]' >/dev/null || return 1
+            done
+          }
+          check_docs "$head"
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          GIT_INDEX_FILE="$temp/index" git read-tree "$head"
+          GIT_INDEX_FILE="$temp/index" git update-index --force-remove GOVERNANCE.md
+          defect=$(GIT_INDEX_FILE="$temp/index" git write-tree)
+          if check_docs "$defect"; then echo "Governance deletion was not rejected" >&2; exit 1; fi
+          echo "Missing GOVERNANCE.md rejected"
+
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
