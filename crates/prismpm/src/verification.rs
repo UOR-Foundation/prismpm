@@ -670,9 +670,19 @@ pub(crate) fn validate_hologram_oracle_report(
     {
         return Err(invalid());
     }
+    // Every κ-label of one holo is on one axis: `sha256:` in a v5 (ADR-017),
+    // `blake3:` in a v6 (ADR-018). The report names the holo that was built.
+    let label = ["sha256:", "blake3:"]
+        .into_iter()
+        .find(|prefix| {
+            report["application_kappa"]
+                .as_str()
+                .is_some_and(|value| value.starts_with(prefix))
+        })
+        .ok_or_else(invalid)?;
     for (field, prefix) in [
-        ("application_kappa", "sha256:"),
-        ("archive_kappa", "sha256:"),
+        ("application_kappa", label),
+        ("archive_kappa", label),
         ("archive_fingerprint", ""),
     ] {
         if report[field] != identities[field] {
@@ -998,6 +1008,77 @@ mod portable_oracle_tests {
             let error = validate_portable_target_bounds(request, response).unwrap_err();
             assert_eq!(error.code, "PP5301");
             assert!(error.message.contains("transport limits"));
+        }
+    }
+
+    #[test]
+    fn oracle_report_names_a_holo_on_one_label_axis() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let document: crate::holo::model_document::ModelDocument = serde_json::from_slice(
+            &std::fs::read(root.join("tests/data/text-model-document.json")).unwrap(),
+        )
+        .unwrap();
+        let application = document.application.as_ref().unwrap();
+        let cases = [
+            "attachment-assets",
+            "modeled-vectors",
+            "input-validation-recovery",
+            "transport-failure-recovery",
+            "pre-init-privacy",
+            "delayed-init",
+            "intent-boundaries",
+            "text-response-bounds",
+            "text-safe-rendering",
+            "detached-session",
+        ]
+        .map(|name| json!({"name": name, "status": "passed", "attempts": 1}));
+        // The report of a holo whose application and archive labels are on these axes.
+        let subject = |application_axis: &str, archive_axis: &str| {
+            let identities = json!({
+                "application_kappa": format!("{application_axis}:{}", "a".repeat(64)),
+                "archive_fingerprint": "b".repeat(64),
+                "archive_kappa": format!("{archive_axis}:{}", "c".repeat(64)),
+            });
+            let report = json!({
+                "application_kappa": identities["application_kappa"],
+                "archive_fingerprint": identities["archive_fingerprint"],
+                "archive_kappa": identities["archive_kappa"],
+                "direct_vectors": 6,
+                "footer_verified": true,
+                "guest_allocation_boundary": "verified",
+                "intent_vectors": 5,
+                "portable_browser": {
+                    "browser_version": "157.0.8099.0",
+                    "cases": cases,
+                    "engine": "chromium",
+                    "playwright": "1.62.1",
+                    "profile": "utf8-text",
+                    "retries": 0,
+                    "schema": "prismpm/portable-browser-oracle/1",
+                    "skipped": 0,
+                    "status": "passed",
+                    "vector_indexes": [0, 2, 3],
+                },
+                "resident_vectors": 6,
+                "schema": "prismpm/hologram-oracle/2",
+                "view_attached": 1,
+                "view_detached": 1,
+            });
+            validate_hologram_oracle_report(&report, application, &identities)
+        };
+        // A holo v5 is named by `sha256:` labels, a holo v6 by `blake3:` labels.
+        subject("sha256", "sha256").expect("the report of a holo v5");
+        subject("blake3", "blake3").expect("the report of a holo v6");
+        // The report agrees with the build in each of these, so only the axes refuse it.
+        for (application_axis, archive_axis) in [
+            ("sha256", "blake3"),
+            ("blake3", "sha256"),
+            ("sha512", "sha512"),
+            ("blake3", "sha512"),
+        ] {
+            let error = subject(application_axis, archive_axis)
+                .expect_err("labels of two axes, or of an axis no holo uses");
+            assert_eq!(error.code, "PP5301", "{application_axis} {archive_axis}");
         }
     }
 }
