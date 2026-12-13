@@ -1600,6 +1600,10 @@ test('the existing interoperability binary owns both complete acceptances and on
     assert.equal(rust.split(`fn ${name}()`).length, 2);
     assert.equal(rust.split(`= ${name}();`).length, 2);
   }
+  // The only browser execution of a non-empty textarea-normalized vector list.
+  assert.equal(rust.split('fn text_carriage_return_vector_hologram_oracle_acceptance()').length, 2);
+  assert.equal(rust.split('\n    text_carriage_return_vector_hologram_oracle_acceptance();\n').length, 2);
+  assert.match(rust, /assert_eq!\(browser\["textarea_normalized_vector_indexes"\], json!\(\[6\]\)\);/);
   assert.equal(rust.split('scripts/portable-oracle-matrix.mjs').length, 2);
   assert.equal(rust.split('#[test]').length - 1, 3, 'source pin, report negatives and both-profile matrix owners remain unconditional');
   assert.equal(/#\[(?:ignore|cfg|cfg_attr)/.test(rust), false);

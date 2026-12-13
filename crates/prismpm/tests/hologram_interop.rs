@@ -6,6 +6,8 @@
 //! 3. Execution and acceptance of Text application against `prismpm/hologram-oracle/2`.
 //! 4. Non-vacuous failure probes for wrong-subject, wrong-edition, and tampered reports.
 //! 5. Isolated validation oracle status (not application authority).
+//! 6. Execution and acceptance of the Text application with one request containing CR,
+//!    which the browser driver sends as an exact invocation.
 
 use prismpm::controller::{BuildRequest, CheckRequest, Controller, VerifyRequest};
 use prismpm::holo::model_document::ModelDocument;
@@ -342,6 +344,152 @@ fn text_application_hologram_oracle_interoperability_acceptance() -> VerifiedSub
     }
 }
 
+/// The Text fixture with one more acceptance vector, the request `a\rb`. A
+/// textarea's API value turns CR into LF, so the rendered View cannot carry
+/// that request. The complete verification runs the pinned driver in the
+/// pinned browser, which must send the request as an exact invocation and name
+/// it in both exception lists. The fixture itself has no such request.
+fn text_carriage_return_vector_hologram_oracle_acceptance() {
+    let r = root();
+    let fixture = r.join("tests/fixtures/holo/ho-11-text-application/project");
+    let project = tempfile::tempdir().expect("temporary Text project");
+    // Build products of the fixture's own acceptance are hidden directories.
+    let visible = |entry: &walkdir::DirEntry| {
+        entry.depth() == 0 || !entry.file_name().to_string_lossy().starts_with('.')
+    };
+    for entry in walkdir::WalkDir::new(&fixture)
+        .into_iter()
+        .filter_entry(visible)
+    {
+        let entry = entry.expect("read Text fixture");
+        let target = project
+            .path()
+            .join(entry.path().strip_prefix(&fixture).unwrap());
+        if entry.file_type().is_dir() {
+            std::fs::create_dir_all(target).expect("create Text project directory");
+        } else {
+            assert!(entry.file_type().is_file());
+            std::fs::copy(entry.path(), target).expect("copy Text fixture file");
+        }
+    }
+
+    let request = b"a\rb".to_vec();
+    let response = [b"Accepted: ".as_slice(), request.as_slice()].concat();
+    let hex = |bytes: &[u8]| {
+        bytes
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let end = "(nil Foundation.View.Text.V1.Model::AcceptanceVector)";
+    let path = project.path().join("src/TextRequest.lex.tex");
+    let source = std::fs::read_to_string(&path).expect("read Text source");
+    assert_eq!(
+        source.matches(end).count(),
+        1,
+        "the acceptance vector list ends exactly once"
+    );
+    let vector = format!(
+        "(cons (record Foundation.View.Text.V1.Model::AcceptanceVector {{request := 0x{}, response := 0x{}}}) {end})",
+        hex(&request),
+        hex(&response)
+    );
+    std::fs::write(&path, source.replace(end, &vector)).expect("write Text source");
+
+    let controller = Controller::load(project.path()).expect("load CR Text controller");
+    controller
+        .check(CheckRequest { config_path: None })
+        .expect("check CR Text");
+    let build = controller
+        .build(BuildRequest { config_path: None })
+        .expect("build CR Text");
+    let verify = controller
+        .verify(VerifyRequest { config_path: None })
+        .expect("verify CR Text");
+
+    let artifacts = project.path().join(".prism/build").join(&build.build_id);
+    let manifest: Value = serde_json::from_slice(
+        &std::fs::read(
+            project
+                .path()
+                .join(".prism/verified")
+                .join(&verify.attestation_id)
+                .join("manifest.json"),
+        )
+        .expect("read CR Text verification manifest"),
+    )
+    .expect("parse CR Text verification manifest");
+    let oracle_proc = manifest["processes"]
+        .as_array()
+        .expect("manifest processes array")
+        .iter()
+        .find(|p| p["tool"] == "hologram-oracle")
+        .expect("hologram-oracle process record in CR Text manifest");
+    assert_eq!(oracle_proc["exit_code"], 0);
+    let report: Value = serde_json::from_str(
+        oracle_proc["stdout"]
+            .as_str()
+            .expect("hologram-oracle stdout string")
+            .trim(),
+    )
+    .expect("parse CR Text hologram-oracle report");
+
+    // The built model carries the request bytes at the index the browser names.
+    let model: Value = serde_json::from_slice(
+        &std::fs::read(artifacts.join("model.prism.json")).expect("read CR Text model"),
+    )
+    .expect("parse CR Text model");
+    let vectors = model["application"]["acceptance_vectors"]
+        .as_array()
+        .expect("acceptance vectors array");
+    assert_eq!(vectors.len(), 7);
+    assert_eq!(
+        vectors[6],
+        json!({"request": request, "response": response})
+    );
+
+    assert_eq!(report["schema"], "prismpm/hologram-oracle/2");
+    assert_eq!(report["footer_verified"], true);
+    assert_eq!(report["guest_allocation_boundary"], "verified");
+    assert_eq!(report["view_attached"], 1);
+    assert_eq!(report["view_detached"], 1);
+    assert_eq!(report["direct_vectors"], 7);
+    assert_eq!(report["resident_vectors"], 7);
+    assert_eq!(report["intent_vectors"], 6);
+
+    let browser = &report["portable_browser"];
+    assert_eq!(browser["schema"], "prismpm/portable-browser-oracle/1");
+    assert_eq!(browser["engine"], "chromium");
+    assert_eq!(browser["profile"], "utf8-text");
+    assert_eq!(browser["status"], "passed");
+    assert_eq!(browser["skipped"], 0);
+    assert_eq!(browser["retries"], 0);
+    assert_eq!(browser["vector_indexes"], json!([0, 2, 3]));
+    assert_eq!(browser["direct_vector_indexes"], json!([6]));
+    assert_eq!(browser["textarea_normalized_vector_indexes"], json!([6]));
+
+    let cases = browser["cases"].as_array().expect("browser cases array");
+    assert_eq!(cases.len(), 11);
+    for case in cases {
+        assert_eq!(case["status"], "passed");
+        assert_eq!(case["attempts"], 1);
+    }
+    assert_eq!(cases[2]["name"], "text-textarea-normalized-vectors");
+
+    let model_doc: ModelDocument = serde_json::from_value(model).expect("CR Text model document");
+    let identities: Value = serde_json::from_slice(
+        &std::fs::read(artifacts.join("application/holo-identities.json"))
+            .expect("read CR Text identities"),
+    )
+    .expect("parse CR Text identities");
+    validate_hologram_oracle_report(
+        &report,
+        model_doc.application.as_ref().unwrap(),
+        &identities,
+    )
+    .expect("CR Text report must validate cleanly");
+}
+
 #[test]
 fn test_portable_view_profiles_and_owned_failure_matrix() {
     let _serial_guard = HOLOGRAM_ORACLE_SERIAL_MUTEX.lock().unwrap();
@@ -349,6 +497,7 @@ fn test_portable_view_profiles_and_owned_failure_matrix() {
     // alive until the single fresh matrix compiler owner has finished.
     let calculator = calculator_hologram_oracle_interoperability_acceptance();
     let text = text_application_hologram_oracle_interoperability_acceptance();
+    text_carriage_return_vector_hologram_oracle_acceptance();
     let status = std::process::Command::new("timeout")
         .args(["--signal=TERM", "--kill-after=15s", "1800s", "node"])
         .arg(root().join("scripts/portable-oracle-matrix.mjs"))
