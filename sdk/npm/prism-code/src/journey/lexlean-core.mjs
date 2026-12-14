@@ -4,10 +4,12 @@
  * the module it admitted and a folder's files, and build-core.mjs gives it what its ports returned.
  *
  * `files` is a Map of `/`-rooted paths to bytes, as the instance sees them (wasi-memory.mjs). The file system
- * the instance sees is read only, and only `check`, `snapshot` and `declare` are run.
+ * the instance sees is read only. `check`, `snapshot` and `declare` are run as one command each; `serve` (lexleanServe)
+ * keeps one instance and answers many requests on it.
  */
 import { PrismCodeError } from '../errors.mjs';
-import { runWasi } from './wasi-memory.mjs';
+import { openWasi, runWasi } from './wasi-memory.mjs';
+import { kappa } from '../blake3.mjs';
 import { rememberSource, sourceOf } from './module-source.mjs';
 
 const dec = new TextDecoder();
@@ -112,4 +114,99 @@ export async function lexleanDeclare(module, files, base) {
   // CLI misuse naming the command: this LexLean predates `declare` (a release before CL-29).
   if (r.exit === 2 && /unrecognized subcommand|invalid value 'declare'|unexpected argument/i.test(r.stderr)) return { ok: false, unsupported: true, ms: r.ms };
   return { ok: false, check: await lexleanCheck(module, files), ms: r.ms };
+}
+
+/** What `lexlean serve` is asked in (LexLean CL-30) and the two facets the editor asks for. */
+export const SERVE_REQUEST = 'lexlean/serve-request/1';
+export const COMMAND_RESULT = 'application/vnd.lexlean.command-result+json';
+export const PRODUCTION_PROJECTION = 'application/vnd.lexlean.production-projection+json';
+
+/**
+ * `lexlean serve`, kept: one instance of the module answering request after request (LexLean CL-30, CL-37), so a
+ * check or a projection costs a call, not a process. Resolves `{ ask, setFiles, pages }`.
+ *
+ * `ask({ media_types, params, timing })` sends one `lexlean/serve-request/1` over the files given last, each named
+ * by its BLAKE3 label (computed here from the bytes, so the compiler finds no mismatch), and resolves the answer as
+ * LexLean wrote it, parsed, with `ms` and `retried` beside it. `setFiles(files)` replaces the project the next request
+ * is asked of. An answer is a function of the request and the files alone (CL-30's history independence), which is
+ * what makes the rest sound:
+ *   - a request asked again on a new instance is the same request, so a trap is answered as lexleanRun answers it:
+ *     the instance is dropped, and the request is asked of a new one, on the same module, then on the admitted bytes
+ *     compiled again; the trap is thrown only after both are spent;
+ *   - the instance is never asked anything after a trap.
+ * A refusal is an answer (`refused`, or a facet's `refused`), not an error.
+ */
+export async function lexleanServe(module, files) {
+  let given = files;
+  let instance = null;
+  let current = replaced.get(module) ?? module;
+  let fresh = false;
+  let next = 0;
+  const labels = (map) => {
+    const named = {};
+    for (const [path, bytes] of map) named[path.replace(/^\/+/, '')] = kappa(typeof bytes === 'string' ? enc.encode(bytes) : bytes);
+    return named;
+  };
+  let named = labels(given);
+  const open = async () => (instance ??= await openWasi(current, { files: given, args: ['serve'] }));
+  return Object.freeze({
+    setFiles(files2) {
+      given = files2;
+      named = labels(given);
+      instance?.setFiles(given);
+    },
+    pages: () => instance?.pages() ?? 0,
+    async ask({ media_types, params = {}, timing = false }) {
+      const started = performance.now();
+      const id = String(++next);
+      const line = enc.encode(JSON.stringify({ spec: SERVE_REQUEST, files: named, media_types, params, id, ...(timing ? { timing: true } : {}) }) + '\n');
+      let retried = 0;
+      for (;;) {
+        try {
+          const r = (await open()).call(line);
+          const text = dec.decode(r.stdout).split('\n').find((l) => l.length > 0);
+          if (!text) throw new PrismCodeError('lexlean.wasm-failed', `lexlean serve gave no answer (exit ${r.exit}): ${dec.decode(r.stderr).slice(0, 400)}`);
+          const answer = JSON.parse(text);
+          if (answer.mismatches?.length) throw new PrismCodeError('lexlean.wasm-failed', `lexlean serve read ${answer.mismatches.map((m) => m.path).join(', ')} as other bytes than the ones named`);
+          return { ...answer, ms: Math.round(performance.now() - started), retried };
+        } catch (error) {
+          if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+          instance = null;
+          retried += 1;
+          const source = sourceOf(current);
+          if (!fresh && retried >= SAME_MODULE_TRIES && source) {
+            current = rememberSource(await WebAssembly.compile(source), source);
+            replaced.set(module, current);
+            fresh = true;
+            continue;
+          }
+          if (retried >= (fresh ? SAME_MODULE_TRIES + FRESH_MODULE_TRIES : SAME_MODULE_TRIES)) {
+            throw new PrismCodeError('lexlean.wasm-failed', `LexLean as WebAssembly trapped ${retried} times answering \`serve\` (${error.message}), so there is no answer.`);
+          }
+        }
+      }
+    },
+  });
+}
+
+/**
+ * The facet of `media_type` in a serve answer: `{ body, kappa, spec }` with the body parsed, or `{ refused }`.
+ * Throws when the answer has no such facet (the whole request was refused: `answer.refused` says why).
+ */
+export function serveFacet(answer, media_type) {
+  const facet = answer.facets?.find((f) => f.media_type === media_type);
+  if (!facet) throw new PrismCodeError('lexlean.wasm-failed', `lexlean serve answered no ${media_type}${answer.refused ? `: ${JSON.stringify(answer.refused).slice(0, 300)}` : ''}`);
+  if (facet.refused) return { refused: facet.refused };
+  return { body: JSON.parse(facet.body), kappa: facet.kappa, spec: facet.spec };
+}
+
+/**
+ * `lexlean production project` through `serve` (LexLean CL-29, CL-37): the packages a `lexlean/production-request/2`
+ * would publish, rendered and not certified (`certified: false`), with the model checked in the same call. Resolves
+ * `{ check, projection, ms, retried }`, `check` the command result and `projection` `{ body, kappa }` or `{ refused }`.
+ * `server` is a lexleanServe, kept by the caller so each save costs one call.
+ */
+export async function lexleanProject(server, request) {
+  const answer = await server.ask({ media_types: [COMMAND_RESULT, PRODUCTION_PROJECTION], params: { request } });
+  return { check: serveFacet(answer, COMMAND_RESULT), projection: serveFacet(answer, PRODUCTION_PROJECTION), elaborations: answer.elaborations, ms: answer.ms, retried: answer.retried };
 }
