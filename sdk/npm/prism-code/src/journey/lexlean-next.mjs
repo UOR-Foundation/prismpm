@@ -27,13 +27,13 @@ import { lockCandidate } from './relock.mjs';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const quoted = (value) => JSON.stringify(String(value));
-const refused = (message) => new PrismCodeError('lexlean.next-unresolved', message);
+const refused = (message) => new PrismCodeError('lock.unresolved', message);
 
 /**
  * The next compiler: UOR-Foundation/lexlean at the head of draft PR #728 on the 0.5 line, the executable for
  * wasm32-wasip1 without `production-data`, as the repository's release workflow builds it (twice, refused unless the
- * two agree). Built at 06ab45ea and again at 6d4ee997 to the same bytes. `url` is null until a copy is published; until
- * then `PRISM_LEXLEAN_NEXT_WASM` names the file.
+ * two agree). Built at 06ab45ea and again at 6d4ee997 to the same bytes. `url` is the pre-release asset
+ * UOR-Foundation/lexlean wasm-snapshot-6d4ee99; nothing here fetches it yet, so `PRISM_LEXLEAN_NEXT_WASM` names the file.
  */
 export const LEXLEAN_NEXT_WASM = Object.freeze({
   commit: '6d4ee997c14c7027e91295ae9063961de8f53323',
@@ -42,7 +42,7 @@ export const LEXLEAN_NEXT_WASM = Object.freeze({
   bytes: 20924728,
   encoding: 'gzip',
   encodedBytes: 4538746,
-  url: null,
+  url: 'https://github.com/UOR-Foundation/lexlean/releases/download/wasm-snapshot-6d4ee99/lexlean-6d4ee99.wasm.gz',
 });
 
 /**
@@ -88,7 +88,7 @@ const bytesOf = (content) => (typeof content === 'string' ? enc.encode(content) 
  * The project as the next compiler reads it: the same files, with `lexlean.toml` as `lexlean/project/2` and the lock
  * as `lexlean/lock/4`. `files` is the instance's view, a Map of `/`-rooted paths to bytes (lexlean-wasm.mjs,
  * `projectFiles`), with the project at `root`. A project already in the next forms is returned as it is. Throws
- * `lexlean.next-unresolved` when the view cannot be written here; the message says what stands in the way.
+ * `lock.unresolved` when the view cannot be written here; the message says what stands in the way.
  */
 export function nextView(files, { root = '/' } = {}) {
   const at = (path) => `${root}${path}`;

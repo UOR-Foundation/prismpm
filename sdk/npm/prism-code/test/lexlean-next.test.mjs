@@ -73,7 +73,7 @@ test('a project already in the next forms is shown as it is, and what cannot be 
   assert.equal(nextView(next), next);
   const base = template();
   const withConfig = (edit) => new Map([...base, ['/lexlean.toml', enc.encode(edit(text(base, '/lexlean.toml')))]]);
-  const refuses = (files, pattern) => assert.throws(() => nextView(files), (error) => error.code === 'lexlean.next-unresolved' && pattern.test(error.message));
+  const refuses = (files, pattern) => assert.throws(() => nextView(files), (error) => error.code === 'lock.unresolved' && pattern.test(error.message));
   refuses(new Map(), /no lexlean\.toml/);
   refuses(withConfig((t) => `${t}\n[[source_package]]\npackage = "std"\nversion = "1.0.0"\nkind = "path"\npath = "std"\n`), /source package/);
   refuses(withConfig((t) => `${t}\n[[artifact_source]]\nsha256 = "00"\npath = "a.bin"\n`), /artifact source/);
