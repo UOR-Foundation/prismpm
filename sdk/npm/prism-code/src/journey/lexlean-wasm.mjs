@@ -25,6 +25,7 @@ import { buildFetch } from './hosts.mjs';
 import { PINNED_OBJECTS_CID, fetchFromIpfs, pinnedObjectPath } from './ipfs.mjs';
 import { admittedLabel, decoded, keptFile, pinnedFile, receiveDecoded, writeAtomic } from './kappa-store.mjs';
 import { DECLARE_LIBRARY_PATH, lexleanCheck, lexleanDeclare, lexleanRun, lexleanSnapshot } from './lexlean-core.mjs';
+import { LEXLEAN_NEXT_WASM, lexleanNextServe } from './lexlean-next.mjs';
 
 /**
  * The pinned executable: LexLean at `commit`, built with
@@ -222,4 +223,18 @@ export { DECLARE_LIBRARY_PATH };
 export async function wasmDeclare(projectDir, base, options = {}) {
   const { module, files } = await here(projectDir, options);
   return lexleanDeclare(module, files, base);
+}
+
+/**
+ * `lexlean serve` of the next LexLean, kept, over the project in `projectDir` as it is on disk (lexlean-next.mjs):
+ * `{ ask, setFiles, pages, compiler }`. The next compiler is a second pin, LEXLEAN_NEXT_WASM, held to its own κ-label
+ * and kept beside the first; `PRISM_LEXLEAN_NEXT_WASM` names a file to use for it. The pinned compiler still judges
+ * every check, snapshot and build: this is the editor's fast check, and each answer names the compiler that gave it.
+ */
+export async function wasmNextServe(projectDir, { env = process.env, pin = LEXLEAN_NEXT_WASM } = {}) {
+  // The first pin's override names the first pin's file: the next compiler is never read from it.
+  const { PRISM_LEXLEAN_WASM: _first, ...rest } = env;
+  const next = { ...rest, ...(env.PRISM_LEXLEAN_NEXT_WASM ? { PRISM_LEXLEAN_WASM: env.PRISM_LEXLEAN_NEXT_WASM } : {}) };
+  const { module } = await lexleanModule({ env: next, pin });
+  return lexleanNextServe(module, projectFiles(projectDir), { pin });
 }

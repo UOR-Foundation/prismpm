@@ -1,0 +1,1 @@
+{ "kib": 14, "reason": "the next LexLean beside the pinned one, for serve alone: LEXLEAN_NEXT_WASM (a second pin, no bytes shipped), nextView (a project/1 and lock/2 project shown as project/2 and lock/4, refused when the lock on disk is stale), lexleanNextServe and wasmNextServe, whose answers name their compiler (about 13.2 KiB)" }
