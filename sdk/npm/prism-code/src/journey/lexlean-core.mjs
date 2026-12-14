@@ -125,7 +125,7 @@ export const PRODUCTION_PROJECTION = 'application/vnd.lexlean.production-project
  * `lexlean serve`, kept: one instance of the module answering request after request (LexLean CL-30, CL-37), so a
  * check or a projection costs a call, not a process. Resolves `{ ask, setFiles, pages }`.
  *
- * `ask({ media_types, params, timing })` sends one `lexlean/serve-request/1` over the files given last, each named
+ * `ask({ media_types, params, timing })` sends one `lexlean/serve-request/1` over the files given last when it is called, each named
  * by its BLAKE3 label (computed here from the bytes, so the compiler finds no mismatch), and resolves the answer as
  * LexLean wrote it, parsed, with `ms` and `retried` beside it. `setFiles(files)` replaces the project the next request
  * is asked of. An answer is a function of the request and the files alone (CL-30's history independence), which is
@@ -148,43 +148,65 @@ export async function lexleanServe(module, files) {
     return named;
   };
   let named = labels(given);
-  const open = async () => (instance ??= await openWasi(current, { files: given, args: ['serve'] }));
+  // What the instance holds: the files it was opened on or given last. A request is asked over the files and labels
+  // that were current when `ask` was called, and the instance is given those files before it is asked, so the labels
+  // a request names and the bytes the instance reads are always the same snapshot.
+  let held = null;
+  // One turn at a time: opening and asking are serialized, so two requests never open two instances, and a
+  // `setFiles` between two requests cannot land between one request's labels and its read.
+  let turn = Promise.resolve();
+  const open = async (files) => {
+    if (!instance) {
+      instance = await openWasi(current, { files, args: ['serve'] });
+      held = files;
+    } else if (held !== files) {
+      instance.setFiles(files);
+      held = files;
+    }
+    return instance;
+  };
+  const asked = async ({ media_types, params = {}, timing = false }, files, names) => {
+    const started = performance.now();
+    const id = String(++next);
+    const line = enc.encode(JSON.stringify({ spec: SERVE_REQUEST, files: names, media_types, params, id, ...(timing ? { timing: true } : {}) }) + '\n');
+    let retried = 0;
+    for (;;) {
+      try {
+        const r = (await open(files)).call(line);
+        const text = dec.decode(r.stdout).split('\n').find((l) => l.length > 0);
+        if (!text) throw new PrismCodeError('lexlean.wasm-failed', `lexlean serve gave no answer (exit ${r.exit}): ${dec.decode(r.stderr).slice(0, 400)}`);
+        const answer = JSON.parse(text);
+        if (answer.mismatches?.length) throw new PrismCodeError('lexlean.wasm-failed', `lexlean serve read ${answer.mismatches.map((m) => m.path).join(', ')} as other bytes than the ones named`);
+        return { ...answer, ms: Math.round(performance.now() - started), retried };
+      } catch (error) {
+        if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+        instance = null;
+        retried += 1;
+        const source = sourceOf(current);
+        if (!fresh && retried >= SAME_MODULE_TRIES && source) {
+          current = rememberSource(await WebAssembly.compile(source), source);
+          replaced.set(module, current);
+          fresh = true;
+          continue;
+        }
+        if (retried >= (fresh ? SAME_MODULE_TRIES + FRESH_MODULE_TRIES : SAME_MODULE_TRIES)) {
+          throw new PrismCodeError('lexlean.wasm-failed', `LexLean as WebAssembly trapped ${retried} times answering \`serve\` (${error.message}), so there is no answer.`);
+        }
+      }
+    }
+  };
   return Object.freeze({
     setFiles(files2) {
       given = files2;
       named = labels(given);
-      instance?.setFiles(given);
     },
     pages: () => instance?.pages() ?? 0,
-    async ask({ media_types, params = {}, timing = false }) {
-      const started = performance.now();
-      const id = String(++next);
-      const line = enc.encode(JSON.stringify({ spec: SERVE_REQUEST, files: named, media_types, params, id, ...(timing ? { timing: true } : {}) }) + '\n');
-      let retried = 0;
-      for (;;) {
-        try {
-          const r = (await open()).call(line);
-          const text = dec.decode(r.stdout).split('\n').find((l) => l.length > 0);
-          if (!text) throw new PrismCodeError('lexlean.wasm-failed', `lexlean serve gave no answer (exit ${r.exit}): ${dec.decode(r.stderr).slice(0, 400)}`);
-          const answer = JSON.parse(text);
-          if (answer.mismatches?.length) throw new PrismCodeError('lexlean.wasm-failed', `lexlean serve read ${answer.mismatches.map((m) => m.path).join(', ')} as other bytes than the ones named`);
-          return { ...answer, ms: Math.round(performance.now() - started), retried };
-        } catch (error) {
-          if (!(error instanceof WebAssembly.RuntimeError)) throw error;
-          instance = null;
-          retried += 1;
-          const source = sourceOf(current);
-          if (!fresh && retried >= SAME_MODULE_TRIES && source) {
-            current = rememberSource(await WebAssembly.compile(source), source);
-            replaced.set(module, current);
-            fresh = true;
-            continue;
-          }
-          if (retried >= (fresh ? SAME_MODULE_TRIES + FRESH_MODULE_TRIES : SAME_MODULE_TRIES)) {
-            throw new PrismCodeError('lexlean.wasm-failed', `LexLean as WebAssembly trapped ${retried} times answering \`serve\` (${error.message}), so there is no answer.`);
-          }
-        }
-      }
+    ask(request) {
+      const files = given;
+      const names = named;
+      const answer = turn.then(() => asked(request, files, names));
+      turn = answer.catch(() => {});
+      return answer;
     },
   });
 }

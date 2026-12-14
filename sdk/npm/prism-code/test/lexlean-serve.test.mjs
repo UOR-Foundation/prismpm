@@ -22,7 +22,7 @@ const QUIET = new Uint8Array([...head, 0x0a, 0x04, 0x01, 0x02, 0x00, 0x0b]);
  * line through fd_write: the request's id and files, which entry it came in by, and how many calls this instance has
  * answered. `traps` lists the instance numbers (from 1) whose first call traps, as WebKit's do at times.
  */
-async function planted(run, { traps = [] } = {}) {
+async function planted(run, { traps = [], reads = [] } = {}) {
   const real = WebAssembly.instantiate;
   let made = 0;
   WebAssembly.instantiate = async (module, imports) => {
@@ -46,8 +46,28 @@ async function planted(run, { traps = [] } = {}) {
       }
       const request = JSON.parse(input);
       answered += 1;
+      // What the instance reads of the project through the host, now: each file of `reads`, opened under the preopened
+      // root (descriptor 3) and read to its end.
+      const read = {};
+      for (const path of reads) {
+        const name = enc.encode(path.replace(/^\/+/, ''));
+        new Uint8Array(memory.buffer, 16384, name.length).set(name);
+        assert.equal(wasi.path_open(3, 0, 16384, name.length, 0, 0n, 0n, 0, 24), 0, `the host opens ${path}`);
+        const fd = view().getUint32(24, true);
+        let text = '';
+        for (;;) {
+          view().setUint32(0, 20480, true);
+          view().setUint32(4, 4096, true);
+          wasi.fd_read(fd, 0, 1, 16);
+          const n = view().getUint32(16, true);
+          if (n === 0) break;
+          text += dec.decode(new Uint8Array(memory.buffer, 20480, n));
+        }
+        wasi.fd_close(fd);
+        read[path] = text;
+      }
       const facets = request.media_types.map((media_type) => ({ media_type, spec: 'stand-in/1', body: JSON.stringify({ media_type, files: request.files, params: request.params }), kappa: 'blake3:' + '0'.repeat(64) }));
-      const line = enc.encode(JSON.stringify({ id: request.id, entry, answered, instance: number, elaborations: 1, facets }) + '\n');
+      const line = enc.encode(JSON.stringify({ id: request.id, entry, answered, instance: number, elaborations: 1, facets, read }) + '\n');
       new Uint8Array(memory.buffer, 8192, line.length).set(line);
       view().setUint32(0, 8192, true);
       view().setUint32(4, line.length, true);
@@ -97,6 +117,44 @@ test('lexleanServe names every file by its BLAKE3 label, follows setFiles, and a
   assert.equal(serveFacet(result.second, COMMAND_RESULT).body.files['src/Main.lex.tex'], kappa(enc.encode('% a model, edited\n')));
   assert.deepEqual(serveFacet(result.second, PRODUCTION_PROJECTION).body.params, { request: { spec: 'lexlean/production-request/2', roots: [] } });
   assert.deepEqual([result.first.entry, result.second.entry, result.second.retried], ['_start', '__main_void', 0]);
+});
+
+test('setFiles while the instance is still opening: each request reads the bytes its labels name', async () => {
+  const { result, made } = await planted(async () => {
+    const server = await lexleanServe(module, project);
+    // The first ask starts opening the instance; the files change before it is open; then a second ask.
+    const first = server.ask({ media_types: [COMMAND_RESULT] });
+    const edited = new Map(project);
+    edited.set('/src/Main.lex.tex', enc.encode('% a model, edited\n'));
+    server.setFiles(edited);
+    const second = server.ask({ media_types: [COMMAND_RESULT] });
+    return { first: await first, second: await second };
+  }, { reads: ['/src/Main.lex.tex'] });
+  assert.equal(made, 1);
+  for (const [answer, source] of [[result.first, '% a model\n'], [result.second, '% a model, edited\n']]) {
+    assert.equal(serveFacet(answer, COMMAND_RESULT).body.files['src/Main.lex.tex'], kappa(enc.encode(source)), 'the label the request names');
+    assert.equal(answer.read['/src/Main.lex.tex'], source, 'the bytes the instance read through the host');
+  }
+});
+
+test('two asks at once open one instance and are answered in order', async () => {
+  const { result, made } = await planted(async () => {
+    const server = await lexleanServe(module, project);
+    return Promise.all([server.ask({ media_types: [COMMAND_RESULT] }), server.ask({ media_types: [COMMAND_RESULT] }), server.ask({ media_types: [COMMAND_RESULT] })]);
+  });
+  assert.equal(made, 1, 'one instance, not one per pending ask');
+  assert.deepEqual(result.map((r) => [r.id, r.entry, r.answered, r.instance]), [['1', '_start', 1, 1], ['2', '__main_void', 2, 1], ['3', '__main_void', 3, 1]]);
+});
+
+test('a request that fails does not stop the ones after it', async () => {
+  const { result } = await planted(async () => {
+    const server = await lexleanServe(module, project);
+    const failed = server.ask({ media_types: null }).then(() => 'answered', () => 'refused');
+    const after = server.ask({ media_types: [COMMAND_RESULT] });
+    return { failed: await failed, after: await after };
+  });
+  assert.equal(result.failed, 'refused');
+  assert.equal(result.after.instance, 1);
 });
 
 test('a trap is not an answer: the request is asked of a new instance, and the next request goes to that one', async () => {
