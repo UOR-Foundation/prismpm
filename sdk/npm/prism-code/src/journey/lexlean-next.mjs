@@ -21,7 +21,7 @@
  */
 import { PrismCodeError } from '../errors.mjs';
 import { kappa } from '../blake3.mjs';
-import { lexleanRun, lexleanServe } from './lexlean-core.mjs';
+import { COMMAND_RESULT, PRODUCTION_PROJECTION, lexleanRun, lexleanServe, serveFacet } from './lexlean-core.mjs';
 import { lockCandidate } from './relock.mjs';
 
 const enc = new TextEncoder();
@@ -57,6 +57,13 @@ export const NEXT_SEMANTICS = Object.freeze({
     'lexlean.core@1.2.0': Object.freeze({ tree: 'blake3:1335378be2ecc63829a21de194b8bb413376cf89a6586c45f65740af5a38dcff', manifest: 'blake3:2849b32a5b173ab42d35386a7b3606db9d120c2ae64bec1ddbbf7c3b71089be5' }),
     'lexlean.std.bool@1.2.0': Object.freeze({ tree: 'blake3:7becccdde09615bd0fff4866cbaa12076ccc8b1c8417f7a3776ba42c238684e8', manifest: 'blake3:cd851a8327cd69875094fccf04164e5fbb4f5ce866667ea48a36fbd7dec66c2a' }),
     'lexlean.std.nat@1.2.0': Object.freeze({ tree: 'blake3:35eb218aadbdb0caf4fc8567e0052fc4c21cced95416a2df4c64bab9e87f7d0d', manifest: 'blake3:de03ecbd4fb28dc206fb07a6ce449ec8752ad18303939e9343d77e30a32d018d' }),
+  }),
+  // The production targets the next compiler registers, by the digest of each descriptor (`production targets`).
+  targets: Object.freeze({
+    'js-std': 'blake3:86b5bfcec234512fcd7745c5e28b04856c5b561c9ceb3db70cedc8f46906a8bb',
+    'rust-core': 'blake3:bb17205dee908bf6b8d9a4ebd77276f49fee6fe03224ae02d7b55aaca88dfa95',
+    'rust-std': 'blake3:5612cb444962378932ef301a5bd8a3c00da8df08d5ed28f95b8a7bbc9090afa0',
+    'ts-std': 'blake3:ad39339e526ec3c4421ca7a9b534f442e20015c7d5f7b9b4a572f084784fcc3f',
   }),
 });
 
@@ -159,6 +166,94 @@ export function nextView(files, { root = '/' } = {}) {
   return view;
 }
 
+/** The targets the pinned compiler registers; a root declares those in its model, as the pinned compiler reads it. */
+const PINNED_TARGETS = new Set(['rust-core', 'rust-std']);
+const EFFECTS = ['allocation', 'files', 'overflow', 'process', 'recursion'];
+
+/**
+ * A trial, until one compiler reads the model: production targets a root is declared for outside its model.
+ *
+ * The pinned compiler refuses a model that names a target it does not register (`LLT4001`), and the next compiler
+ * projects a root only for a target the model declares (`LLC0203`). So a target only the next compiler has, `js-std`,
+ * cannot be declared in a model the pinned compiler still builds. `withTargets` adds it to the view the next compiler
+ * reads, and to nothing else: the project on disk, and every check and build of the pinned compiler, are unchanged.
+ *
+ * `declarations` is a list of `{ root, targets, effects }`: `root` the root's full name (`<module_prefix>.<module>.
+ * <name>`), `targets` the targets to add, `effects` the effects to admit for a root whose model declares none. Only
+ * what the model cannot say is taken from here: the root must be `executable: true` in its model, a target the pinned
+ * compiler registers is declared in the model, and an effect list the model already states is kept as it is. Every
+ * answer of a server given declarations names them (`overlay`), so a caller sees that the model it was answered for is
+ * not byte for byte the model on disk. Throws `lock.unresolved` when a declaration cannot be applied.
+ */
+export function withTargets(files, declarations, { root = '/' } = {}) {
+  if (!declarations?.length) return files;
+  const at = (path) => `${root}${path}`;
+  const config = dec.decode(bytesOf(files.get(at('lexlean.toml')) ?? new Uint8Array())).replace(/\r\n/g, '\n');
+  const prefix = member(config, 'module_prefix');
+  const roots = [.../^source_roots = \[(.*)\]$/m.exec(config)?.[1].matchAll(/"([^"]+)"/g) ?? []].map((m) => m[1]);
+  const view = new Map(files);
+  for (const { root: name, targets = [], effects = null } of declarations) {
+    if (!prefix || !name?.startsWith(`${prefix}.`)) throw refused(`The root ${name} is not named in the project's module prefix ${prefix}.`);
+    const segments = name.slice(prefix.length + 1).split('.');
+    const short = segments.pop();
+    if (segments.length === 0) throw refused(`The root ${name} names no module.`);
+    for (const target of targets) {
+      if (!NEXT_SEMANTICS.targets[target]) throw refused(`The next LexLean registers no target ${target}.`);
+      if (PINNED_TARGETS.has(target)) throw refused(`The pinned LexLean registers ${target}: declare it on ${name} in the model.`);
+    }
+    for (const effect of effects ?? []) if (!EFFECTS.includes(effect)) throw refused(`${effect} is not an effect (${EFFECTS.join(', ')}).`);
+    const path = roots.map((source) => at(`${source}/${segments.join('/')}.lex.tex`)).find((candidate) => view.has(candidate));
+    if (!path) throw refused(`No source root holds the module ${segments.join('.')} of the root ${name}.`);
+    const text = dec.decode(bytesOf(view.get(path)));
+    const head = `definition{\n  name: ${short},\n`;
+    const start = text.indexOf(head);
+    if (start < 0 || text.indexOf(head, start + 1) >= 0) throw refused(`${path.slice(root.length)} does not hold exactly one definition ${short}.`);
+    const end = text.indexOf('\n}', start + head.length);
+    const block = text.slice(start, end);
+    if (!/^  executable: true,?$/m.test(block)) throw refused(`${name} is not \`executable: true\` in its model; mark it there, where the pinned LexLean reads it too.`);
+    const production = /^  production: \{effects: \[([^\]]*)\], targets: \[([^\]]*)\]\}(,?)$/m.exec(block);
+    const list = (items) => [...new Set(items)].sort().join(', ');
+    let next;
+    if (production) {
+      const held = production[2].split(',').map((s) => s.trim()).filter(Boolean);
+      next = block.replace(production[0], `  production: {effects: [${production[1]}], targets: [${list([...held, ...targets])}]}${production[3]}`);
+    } else {
+      if (!effects) throw refused(`${name} declares no production field in its model, so its effects are to be given with its targets.`);
+      next = `${block},\n  production: {effects: [${list(effects)}], targets: [${list(targets)}]}`;
+    }
+    view.set(path, enc.encode(text.slice(0, start) + next + text.slice(end)));
+  }
+  return view;
+}
+
+/**
+ * A `lexlean/production-request/2` for the next compiler: each of `roots` (`{ root, package, version, targets }`) for
+ * the targets named, by the next compiler's own descriptor digests.
+ */
+export function nextProductionRequest(roots) {
+  return {
+    roots: roots.map(({ root, package: name, version = '0.1.0', targets = ['js-std'] }) => ({
+      package: { name, version },
+      root,
+      targets: [...targets].sort().map((id) => {
+        if (!NEXT_SEMANTICS.targets[id]) throw refused(`The next LexLean registers no target ${id}.`);
+        return { digest: NEXT_SEMANTICS.targets[id], id };
+      }),
+    })),
+    spec: 'lexlean/production-request/2',
+  };
+}
+
+/**
+ * `lexlean production project` through the next compiler's kept instance: the model checked and the packages a
+ * request names rendered, in one elaboration, and certified by nothing (`certified: false`). Resolves `{ check,
+ * projection, compiler, overlay, ms }`, `check` and `projection` each `{ body, kappa }` or `{ refused }`.
+ */
+export async function lexleanNextProject(server, request) {
+  const answer = await server.ask({ media_types: [COMMAND_RESULT, PRODUCTION_PROJECTION], params: { request } });
+  return { check: serveFacet(answer, COMMAND_RESULT), projection: serveFacet(answer, PRODUCTION_PROJECTION), compiler: answer.compiler, overlay: answer.overlay, ms: answer.ms };
+}
+
 /** The view of `files`, kept only when the next compiler accepts its lock as the one it would have written. */
 async function acceptedView(module, files, options) {
   const view = nextView(files, options);
@@ -173,15 +268,17 @@ async function acceptedView(module, files, options) {
  * compiler }`, as lexleanServe gives them. `module` is the compiled next compiler and `pin` what it was admitted by
  * (LEXLEAN_NEXT_WASM unless a caller tries another build). `ask` resolves the answer with `compiler: { kappa, commit }`
  * beside it. `setFiles` is async here: the new files are shown through a view of their own, and a view the next
- * compiler does not accept leaves the instance on the files it had.
+ * compiler does not accept leaves the instance on the files it had. `targets` are declarations for `withTargets`,
+ * applied to every view; with any, each answer carries them as `overlay`.
  */
-export async function lexleanNextServe(module, files, { root = '/', pin = LEXLEAN_NEXT_WASM } = {}) {
+export async function lexleanNextServe(module, files, { root = '/', pin = LEXLEAN_NEXT_WASM, targets = [] } = {}) {
   const compiler = Object.freeze({ kappa: pin.kappa, commit: pin.commit });
+  const overlay = targets.length ? Object.freeze(targets.map((d) => Object.freeze({ ...d }))) : undefined;
   const lockOf = (map) => {
     const config = map.get(`${root}lexlean.toml`);
     return config ? `${kappa(bytesOf(config))} ${[...map].filter(([path]) => path.endsWith('.lock') || /\/(lexicon\.toml|entries\/[^/]+)$/.test(path) || !path.slice(root.length).includes('/')).map(([path, bytes]) => `${path}=${kappa(bytesOf(bytes))}`).join(' ')}` : '';
   };
-  let view = await acceptedView(module, files, { root });
+  let view = withTargets(await acceptedView(module, files, { root }), targets, { root });
   let locked = lockOf(files);
   const server = await lexleanServe(module, view);
   return Object.freeze({
@@ -191,12 +288,12 @@ export async function lexleanNextServe(module, files, { root = '/', pin = LEXLEA
       // A save of a source changes nothing a lock states, so the lock the compiler accepted still holds: only the
       // changed files are new. Anything a lock reads (the project file, a workspace file, a lexicon) is judged again.
       const same = lockOf(files2) === locked;
-      view = same ? nextView(files2, { root }) : await acceptedView(module, files2, { root });
+      view = withTargets(same ? nextView(files2, { root }) : await acceptedView(module, files2, { root }), targets, { root });
       locked = lockOf(files2);
       server.setFiles(view);
     },
     async ask(request) {
-      return { ...(await server.ask(request)), compiler };
+      return { ...(await server.ask(request)), compiler, ...(overlay ? { overlay } : {}) };
     },
   });
 }

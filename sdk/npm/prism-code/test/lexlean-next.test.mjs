@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { COMMAND_RESULT, lexleanCheck, serveFacet } from '../src/journey/lexlean-core.mjs';
-import { LEXLEAN_NEXT_WASM, NEXT_SEMANTICS, lexleanNextServe, nextView, treeKappa } from '../src/journey/lexlean-next.mjs';
+import { LEXLEAN_NEXT_WASM, NEXT_SEMANTICS, lexleanNextServe, nextProductionRequest, nextView, treeKappa, withTargets } from '../src/journey/lexlean-next.mjs';
 import { hasLexleanWasm, lexleanModule, projectFiles } from '../src/journey/lexlean-wasm.mjs';
 import { lockCandidate } from '../src/journey/relock.mjs';
 import { kappa } from '../src/blake3.mjs';
@@ -85,6 +85,77 @@ test('a project already in the next forms is shown as it is, and what cannot be 
   refuses(new Map([...base, ['/lean-toolchain', enc.encode('leanprover/lean4:v0.0.0\n')]]), /LLC0102/);
 });
 
+// A model with two executable roots, one that states its production field and one that does not.
+const MODEL = [
+  '\\begin{lexlean}{Main}',
+  '\\begin{semanticmodule}',
+  'definition{',
+  '  name: total,',
+  '  parameters: [a : Nat, b : Nat],',
+  '  result: Nat,',
+  '  body: (a + b),',
+  '  executable: true,',
+  '  production: {effects: [overflow], targets: [rust-std]}',
+  '}',
+  '',
+  'definition{',
+  '  name: twice,',
+  '  parameters: [a : Nat],',
+  '  result: Nat,',
+  '  body: (a + a),',
+  '  executable: true',
+  '}',
+  '',
+  'definition{',
+  '  name: helper,',
+  '  parameters: [a : Nat],',
+  '  result: Nat,',
+  '  body: a',
+  '}',
+  '\\end{semanticmodule}',
+  '\\end{lexlean}',
+  '',
+].join('\n');
+const modelProject = () => new Map([
+  ['/lexlean.toml', enc.encode('spec = "lexlean/project/2"\nlanguage = "1.2"\nmodule_prefix = "Demo"\nsource_roots = ["src"]\n')],
+  ['/src/Shapes/Main.lex.tex', enc.encode(MODEL)],
+]);
+
+test('withTargets adds a target only to the view: to a stated production field, or as a field with the effects given', () => {
+  const files = modelProject();
+  const view = withTargets(files, [
+    { root: 'Demo.Shapes.Main.total', targets: ['js-std'] },
+    { root: 'Demo.Shapes.Main.twice', targets: ['js-std', 'ts-std'], effects: ['overflow', 'allocation'] },
+  ]);
+  assert.equal(text(files, '/src/Shapes/Main.lex.tex'), MODEL, 'the files given are untouched');
+  const seen = text(view, '/src/Shapes/Main.lex.tex');
+  assert.ok(seen.includes('  executable: true,\n  production: {effects: [overflow], targets: [js-std, rust-std]}\n}'), 'merged and sorted, the effects as the model states them');
+  assert.ok(seen.includes('  executable: true,\n  production: {effects: [allocation, overflow], targets: [js-std, ts-std]}\n}'), 'a field of its own, sorted');
+  assert.equal(seen.replace(/,\n  production: \{effects: \[allocation, overflow\], targets: \[js-std, ts-std\]\}/, '').replace('targets: [js-std, rust-std]', 'targets: [rust-std]'), MODEL, 'nothing else changes');
+  assert.equal(withTargets(files, []), files);
+});
+
+test('withTargets takes from outside only what the model cannot say, and refuses the rest', () => {
+  const files = modelProject();
+  const refuses = (declaration, pattern) => assert.throws(() => withTargets(files, [declaration]), (error) => error.code === 'lock.unresolved' && pattern.test(error.message));
+  refuses({ root: 'Demo.Shapes.Main.helper', targets: ['js-std'], effects: [] }, /not `executable: true`/);
+  refuses({ root: 'Demo.Shapes.Main.total', targets: ['rust-std'] }, /declare it on .* in the model/);
+  refuses({ root: 'Demo.Shapes.Main.total', targets: ['c-std'] }, /registers no target c-std/);
+  refuses({ root: 'Demo.Shapes.Main.twice', targets: ['js-std'] }, /effects are to be given/);
+  refuses({ root: 'Demo.Shapes.Main.twice', targets: ['js-std'], effects: ['network'] }, /network is not an effect/);
+  refuses({ root: 'Demo.Shapes.Other.total', targets: ['js-std'] }, /No source root holds the module Shapes\.Other/);
+  refuses({ root: 'Demo.Shapes.Main.absent', targets: ['js-std'] }, /exactly one definition absent/);
+  refuses({ root: 'Other.Shapes.Main.total', targets: ['js-std'] }, /module prefix Demo/);
+});
+
+test('nextProductionRequest names each target by the next compiler\'s descriptor digest', () => {
+  assert.deepEqual(nextProductionRequest([{ root: 'Demo.Shapes.Main.total', package: 'shapes' }]), {
+    roots: [{ package: { name: 'shapes', version: '0.1.0' }, root: 'Demo.Shapes.Main.total', targets: [{ digest: NEXT_SEMANTICS.targets['js-std'], id: 'js-std' }] }],
+    spec: 'lexlean/production-request/2',
+  });
+  assert.throws(() => nextProductionRequest([{ root: 'r', package: 'p', targets: ['c-std'] }]), { code: 'lock.unresolved' });
+});
+
 const NEXT = process.env.PRISM_LEXLEAN_NEXT_WASM;
 
 test('the next compiler accepts the view, serves the template from one instance, and names itself', { skip: NEXT ? false : 'PRISM_LEXLEAN_NEXT_WASM names no file' }, async () => {
@@ -98,6 +169,34 @@ test('the next compiler accepts the view, serves the template from one instance,
   const second = await server.ask({ media_types: [COMMAND_RESULT] });
   assert.equal(serveFacet(second, COMMAND_RESULT).body.semantic_id, serveFacet(first, COMMAND_RESULT).body.semantic_id);
   assert.ok(server.pages() >= pages && pages > 0, 'one instance answered both');
+});
+
+/** The template with MODEL added to it as the module `Shapes.Main`, and its lock written again for that. */
+function templateWithModel() {
+  const files = projectFiles(TEMPLATE);
+  const config = text(files, '/lexlean.toml').replace('entrypoints = ["src/TextRequest.lex.tex"]', 'entrypoints = ["src/Shapes/Main.lex.tex", "src/TextRequest.lex.tex"]');
+  files.set('/lexlean.toml', enc.encode(config));
+  files.set('/src/Shapes/Main.lex.tex', enc.encode(MODEL.replace('\\begin{lexlean}{Main}', '\\begin{lexlean}{Shapes.Main}\n\\useglossary{lexlean.std.nat@1.2.0}\n\\useglossary{prism.arch@1.0.0}\n\\title{Text application model}')));
+  files.set('/lexlean.lock', enc.encode(lockCandidate(files).text));
+  return files;
+}
+
+test('the next compiler projects JavaScript for a root declared for js-std outside its model, and says so', { skip: NEXT ? false : 'PRISM_LEXLEAN_NEXT_WASM names no file' }, async () => {
+  const { lexleanNextProject } = await import('../src/journey/lexlean-next.mjs');
+  const next = await lexleanModule({ env: { ...process.env, PRISM_LEXLEAN_WASM: NEXT }, pin: LEXLEAN_NEXT_WASM });
+  const root = 'PrismTextRequest.Shapes.Main.total';
+  const request = nextProductionRequest([{ root, package: 'shapes' }]);
+  const without = await lexleanNextProject(await lexleanNextServe(next.module, templateWithModel()), request);
+  assert.equal(without.check.body.exit_code, 0, JSON.stringify(without.check.body.diagnostics));
+  assert.ok(without.projection.refused, 'the model alone does not declare js-std');
+  assert.equal(without.overlay, undefined);
+  const declared = [{ root, targets: ['js-std'] }];
+  const withIt = await lexleanNextProject(await lexleanNextServe(next.module, templateWithModel(), { targets: declared }), request);
+  assert.equal(withIt.check.body.exit_code, 0);
+  assert.equal(withIt.projection.body.certified, false);
+  assert.deepEqual(withIt.projection.body.files.map((f) => f.path), ['packages/js-std/shapes/lexlean-package.json', 'packages/js-std/shapes/package.json', 'packages/js-std/shapes/src/index.js']);
+  assert.deepEqual(withIt.overlay, declared, 'the answer names what was declared outside the model');
+  assert.deepEqual(withIt.compiler, { kappa: LEXLEAN_NEXT_WASM.kappa, commit: LEXLEAN_NEXT_WASM.commit });
 });
 
 test('agreement: the pinned compiler and the next give a model the same verdict and the same diagnostic codes', { skip: NEXT && hasLexleanWasm() ? false : 'needs both compilers on this machine' }, async () => {
