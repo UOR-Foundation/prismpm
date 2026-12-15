@@ -1,0 +1,7 @@
+receipt 78828492db26499788688a343551e7650d4b688b01f4b29248499bfbc8d1e919 fail
+obligation vv-sdk
+revision 049d91a8e4898ae610c5fe37e17f892c29ed01f3
+sandbox prism/1 ghcr.io/uor-foundation/prismpm-sdk-candidate@sha256:6fe8aba8e5094c549a3c7f7ba26e1ff43c60ab7098403fdb35a7aff1dac56cad 1000:1000 0022 tmp/prismpm-home tmp publish
+peer runner
+workflow UOR-Foundation/prismpm/.github/workflows/prism-delegation.yml@refs/heads/main
+run 49604242055-1
