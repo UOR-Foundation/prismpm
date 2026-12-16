@@ -1,0 +1,1 @@
+{ "kib": 9, "reason": "lexlean serve kept: openWasi (the WASI host kept for request after request) and lexleanServe, serveFacet, lexleanProject, so a check or a projection costs one call, not a process; opening and asking are serialized and each request is bound to one snapshot of files and labels (about 8.3 KiB)" }

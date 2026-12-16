@@ -127,6 +127,7 @@
   "src/journey/kernel/NOTICE.md",
   "src/journey/kernel/manifest.json",
   "src/journey/lexlean-core.mjs",
+  "src/journey/lexlean-next.mjs",
   "src/journey/lexlean-wasm.mjs",
   "src/journey/model-eval.mjs",
   "src/journey/model-files.mjs",
