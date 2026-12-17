@@ -2000,6 +2000,17 @@ try {
     say(`The model checks, in ${reply.ms} ms. Judging its guarantees…`);
     const taken = await lexlean.ask({ files: project, snapshot: true });
     if (mine !== latest) return;
+    if (typeof taken.snapshot !== 'string') {
+      // LexLean gave no snapshot, so there is nothing to judge: not a rule table, not a theorem, and nothing stands proved.
+      contractUnjudged();
+      markers.changeOne('prism-guarantees', resource, []);
+      state.proof = null;
+      matchLine.hidden = true;
+      say(`The model checks, in ${reply.ms} ms. Its guarantees are not judged: ${taken.error ?? 'LexLean gave no snapshot of it.'}`, 'bad');
+      state.markers = markers.read({}).length;
+      state.ready = true;
+      return;
+    }
     contractVectors(taken.snapshot);
     let table;
     try { table = ruleTable(JSON.parse(taken.snapshot)); } catch (e) {
@@ -2162,7 +2173,8 @@ try {
     const moved = { ...project };
     for (const [path, body] of changed) moved['/' + path] = body;
     const reply = await lexlean.ask({ files: moved });
-    const refused = reply.error ?? (reply.result?.success ? null : reply.result.diagnostics.map((d) => `${d.code}: ${d.message}`).join('; '));
+    if (reply.error) throw new Error('LexLean did not answer on the moved project: ' + reply.error);
+    const refused = reply.result?.success ? null : reply.result.diagnostics.map((d) => `${d.code}: ${d.message}`).join('; ');
     if (refused) throw new Error('LexLean does not accept the moved project: ' + refused);
     for (const [path, body] of changed) changeNow.write('/' + path, body);
     state.toolchain = { to, moved: [...changed.keys()].sort() };

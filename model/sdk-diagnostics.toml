@@ -787,6 +787,11 @@ capability = "DK-47"
 statement = "LexLean as WebAssembly gave no command result."
 
 [[error]]
+code = "lexlean.wasm-memory"
+capability = "DK-47"
+statement = "The device refused LexLean as WebAssembly the memory it needs, so there is no verdict on the model."
+
+[[error]]
 code = "lexlean.wasm-mismatch"
 capability = "DK-47"
 statement = "The bytes of LexLean as WebAssembly, kept, fetched or named by PRISM_LEXLEAN_WASM, are not the pinned ones."

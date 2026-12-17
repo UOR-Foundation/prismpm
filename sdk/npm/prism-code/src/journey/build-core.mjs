@@ -141,7 +141,7 @@ export async function buildFromFiles({ files, lexlean, evaluator, prove = null, 
     try {
       judged = await prove({ files: given, snapshot: taken.snapshot, lexlean });
     } catch (error) {
-      return { ok: false, stage: 'prove', code: error.code ?? 'kernel.unavailable', diagnostics, ...nothing, semanticId, ms: ms(), message: `Lean's kernel could not run (${error.message}). This says nothing about the app.` };
+      return { ok: false, stage: 'prove', code: error.code ?? 'kernel.unavailable', diagnostics, ...nothing, semanticId, ms: ms(), message: error.code === 'lexlean.wasm-memory' ? error.message : `Lean's kernel could not run (${error.message}). This says nothing about the app.` };
     }
     // A theorem that is not proved says where the model states it and what to try (proof-hints.mjs).
     theorems = withProofHints(judged.theorems ?? null, given);

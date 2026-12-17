@@ -7,7 +7,7 @@
  * the instance sees is read only, and only `check`, `snapshot` and `declare` are run.
  */
 import { PrismCodeError } from '../errors.mjs';
-import { runWasi } from './wasi-memory.mjs';
+import { WasiMemoryRefused, runWasi } from './wasi-memory.mjs';
 import { rememberSource, sourceOf } from './module-source.mjs';
 
 const dec = new TextDecoder();
@@ -32,6 +32,28 @@ const FRESH_MODULE_TRIES = 3;
  */
 const replaced = new WeakMap();
 
+/** The codes LexLean gives a file it could not read. In each such message the system's reason comes last, after the path. */
+const READ_CODES = ['LLS8001', 'LLC0101', 'LLC0102', 'LLC0108', 'LLR3001', 'LLR3007'];
+const NO_MEMORY = /: out of memory(?:; run `lexlean lock`)?$/;
+const READ_LINE = new RegExp(`^error\\[(?:${READ_CODES.join('|')})\\]: (.*)$`, 'gm');
+
+/**
+ * What a finished run says when LexLean could not read a file for want of memory, or null. It finishes then as if
+ * the model were at fault: a command result that names the file, or one line of text on stderr.
+ */
+function unreadForMemory(exit, stdout, stderr) {
+  if (exit === 0) return null;
+  const messages = [...stderr.matchAll(READ_LINE)].map((line) => line[1].trimEnd());
+  try {
+    for (const d of JSON.parse(dec.decode(stdout)).diagnostics ?? []) if (READ_CODES.includes(d.code)) messages.push(String(d.message));
+  } catch {
+    // No command result on stdout: stderr alone says what happened.
+  }
+  return messages.find((message) => NO_MEMORY.test(message)) ?? null;
+}
+
+const refusedMemory = (args, said) => new PrismCodeError('lexlean.wasm-memory', `LexLean was refused the memory it needs to run \`${args.join(' ')}\` (${said}), so there is no verdict on the model. Close other programs or tabs and try again.`);
+
 /**
  * Run `lexlean <args>`. Resolves `{ exit, stdout, stderr, ms, retried }`: stdout as bytes, stderr as text, and
  * how many runs trapped before this one answered.
@@ -40,7 +62,9 @@ const replaced = new WeakMap();
  * run is a new instance with new memory over the same read-only files, so running again is the same request and
  * cannot change what LexLean answers. A trapped run is run again on the same module, then on the same admitted
  * bytes compiled again (when toolchain.mjs admitted the module), and the trap is thrown only after both are spent.
- * Any other error is thrown at once.
+ * Refused memory is neither an answer nor a fault to try again here, where the same memory would be met:
+ * `lexlean.wasm-memory` is thrown at once, whether the engine refused it at the start, LexLean trapped for want of it,
+ * or LexLean finished saying it could not read a file. Any other error is thrown at once.
  */
 export async function lexleanRun(module, files, args) {
   const started = performance.now();
@@ -50,8 +74,12 @@ export async function lexleanRun(module, files, args) {
   for (;;) {
     try {
       const r = await runWasi(current, { files, args });
-      return { exit: r.exit, stdout: new Uint8Array(r.stdout), stderr: dec.decode(new Uint8Array(r.stderr)), ms: Math.round(performance.now() - started), retried };
+      const stderr = dec.decode(new Uint8Array(r.stderr));
+      const unread = unreadForMemory(r.exit, r.stdout, stderr);
+      if (unread) throw refusedMemory(args, unread);
+      return { exit: r.exit, stdout: new Uint8Array(r.stdout), stderr, ms: Math.round(performance.now() - started), retried };
     } catch (error) {
+      if (error instanceof WasiMemoryRefused) throw refusedMemory(args, error.message);
       if (!(error instanceof WebAssembly.RuntimeError)) throw error;
       retried += 1;
       const source = sourceOf(current);

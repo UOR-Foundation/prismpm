@@ -559,8 +559,16 @@ async function replay(kind, path, { policy = null, env = process.env, log = () =
     const { relexHere, reproveHere } = await import('./journey/reprove-here.mjs');
     const { proofRecordOf } = await import('./journey/proof-record.mjs');
     const carried = proofRecordOf(new Uint8Array(readFileSync(path)));
+    // Why LexLean did not finish on the sources, when it did not: the verdict keeps only the reason (vendor/verify.mjs).
+    let unfinished = null;
+    const readAgain = relexHere({ env, log });
+    const relex = async (holoBytes) => {
+      const read = await readAgain(holoBytes);
+      unfinished = read.code ?? null;
+      return read;
+    };
     try {
-      const verdict = await check(path, { ...(policy ? { policy } : {}), reprove: reproveHere({ env, log }), relex: relexHere({ env, log }) });
+      const verdict = await check(path, { ...(policy ? { policy } : {}), reprove: reproveHere({ env, log }), relex });
       summary.level = verdict.level;
       summary.reproved = verdict.reproved;
       summary.sources = verdict.sources ?? { present: false, matchesSnapshot: null, semantic_id: null, lexlean: null, reason: 'The holo carries no sources object.' };
@@ -568,7 +576,9 @@ async function replay(kind, path, { policy = null, env = process.env, log = () =
       if ((carried.statement || carried.snapshot) && verdict.reproved?.passed !== true) {
         diagnostics.push(diagnostic({ ...coded(new PrismCodeError('verify.reproved', verdict.reproved?.reason ?? 'The holo was not proved again.')), file: summary.artifact, remediation: 'Build the holo again from its model; never edit its bytes.' }));
       }
-      if (verdict.sources?.present && verdict.sources.matchesSnapshot === false) {
+      if (unfinished === 'lexlean.wasm-memory') {
+        diagnostics.push(diagnostic({ ...coded(new PrismCodeError('lexlean.wasm-memory', `The sources the holo carries were not read again: ${verdict.sources.reason}`)), file: summary.artifact, remediation: 'Close other programs and verify again. Nothing is said against the holo.' }));
+      } else if (verdict.sources?.present && verdict.sources.matchesSnapshot === false) {
         diagnostics.push(diagnostic({ ...coded(new PrismCodeError('verify.sources', verdict.sources.reason ?? "The sources the holo carries do not give its snapshot.")), file: summary.artifact, remediation: 'Build the holo again from its model; never edit its bytes.' }));
       }
       if (policy) {

@@ -226,7 +226,8 @@ export async function reprove(holoBytes, { kernel, proofs = null } = {}) {
  *
  * Resolves `{ matchesSnapshot, semantic_id, lexlean, reason }`. `matchesSnapshot` is true only when the holo
  * verifies, carries its sources and its snapshot, and LexLean, reading those sources and nothing else, writes the
- * snapshot's exact bytes. `semantic_id` is the one LexLean gave now. It does not throw for a holo it cannot judge.
+ * snapshot's exact bytes. `semantic_id` is the one LexLean gave now. When LexLean did not finish, `code` says why:
+ * with `lexlean.wasm-memory` the sources were not judged, and nothing is said against the holo. It does not throw for a holo it cannot judge.
  */
 export async function relex(holoBytes, { lexlean } = {}) {
   let label = null;
@@ -245,7 +246,7 @@ export async function relex(holoBytes, { lexlean } = {}) {
     label = typeof bound?.kappa === 'string' && LABEL.test(bound.kappa) ? bound.kappa : null;
     taken = await lexleanSnapshot(bound.module, files);
   } catch (error) {
-    return refused(`LexLean did not finish on the sources: ${error?.message ?? error}.`);
+    return { ...refused(`LexLean did not finish on the sources: ${error?.message ?? error}.`), ...(typeof error?.code === 'string' ? { code: error.code } : {}) };
   }
   if (!taken.ok) {
     const first = (taken.check?.diagnostics ?? []).find((d) => d.severity !== 'warning');

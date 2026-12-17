@@ -1077,6 +1077,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `lean-prover.library-unofficial` |  | `LP-05` | An Init file's BLAKE3 label differs from the official Lean release. |
 | `lean-prover.manifest-unpinned` |  | `LP-02` | The manifest's BLAKE3 label is not the one prism-code pins. |
 | `lexlean.wasm-failed` |  | `DK-47` | LexLean as WebAssembly gave no command result. |
+| `lexlean.wasm-memory` |  | `DK-47` | The device refused LexLean as WebAssembly the memory it needs, so there is no verdict on the model. |
 | `lexlean.wasm-mismatch` |  | `DK-47` | The bytes of LexLean as WebAssembly, kept, fetched or named by PRISM_LEXLEAN_WASM, are not the pinned ones. |
 | `lexlean.wasm-unavailable` |  | `DK-47` | LexLean as WebAssembly is not on this machine and no public copy is pinned to fetch it from. |
 | `load.fetch` |  | `DK-41` | The URL a holo was loaded from answered with an HTTP error. |

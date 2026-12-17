@@ -160,6 +160,29 @@ test('a built holo verifies alone: the kernel proves its snapshot again and LexL
   assert.equal(s.vectors.replayed, s.vectors.total);
 });
 
+test('verify on a device that refuses LexLean memory gives no verdict on the sources, and does not say to build again', { skip: noToolchain, timeout: 600000 }, async () => {
+  const { bytes, built } = await app();
+  const real = WebAssembly.instantiate;
+  let refusals = 0;
+  // LexLean's instance alone: Lean's kernel has imports of its own beside WASI.
+  WebAssembly.instantiate = async (module, imports) => {
+    if (imports?.wasi_snapshot_preview1 && Object.keys(imports).length === 1) { refusals += 1; throw new RangeError('Out of memory'); }
+    return real(module, imports);
+  };
+  try {
+    const read = await relex(bytes, { lexlean: await lexleanModule({}) });
+    assert.deepEqual([read.matchesSnapshot, read.code], [false, 'lexlean.wasm-memory']);
+    const { code, report } = await modelVerify(built.holo);
+    assert.equal(code, 1, 'not verified is not a success');
+    assert.equal(report.summary.reproved.passed, true, 'the kernel still ran');
+    assert.deepEqual(report.diagnostics.map((d) => d.code), ['lexlean.wasm-memory']);
+    assert.doesNotMatch(JSON.stringify(report.diagnostics), /Build the holo again/);
+    assert.equal(refusals, 2);
+  } finally {
+    WebAssembly.instantiate = real;
+  }
+});
+
 test('a holo built without its sources says they are absent, which fails only a policy that requires them', { skip: noToolchain, timeout: 600000 }, async () => {
   const { bytes, built } = await builtApp({ sources: false });
   assert.deepEqual(built.carries, { snapshot: true, sources: false, proof: true });
