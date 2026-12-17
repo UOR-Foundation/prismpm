@@ -25,6 +25,9 @@ export function protocol() {
   const isRect = (r) => r !== null && typeof r === 'object' && ['x', 'y', 'w', 'h'].every((k) => isNum(r[k]));
   const isPath = (v) => isText(v, 1024) && /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))[^\\:*?"<>|\u0000-\u001f]+$/.test(v);
   const isStyles = (s) => s !== null && typeof s === 'object' && Object.keys(s).length <= 16 && Object.entries(s).every(([k, v]) => isText(k, 40) && isText(v, 200));
+  const isWord = (v) => v === null || (isText(v, 64) && /^[a-z0-9][a-z0-9-]*$/.test(v));
+  // The attributes an on-screen edit sets: the class list and a component's variants, never data-slot (source.mjs).
+  const isAttribute = (v) => isText(v, 40) && /^(?:class|data-[a-z][a-z-]{0,30}|aria-orientation)$/.test(v) && v !== 'data-slot';
 
   /** The fields of each message, by direction. Every message also has `type` and `prism: 'edit/1'`. */
   const SHAPES = {
@@ -42,6 +45,11 @@ export function protocol() {
         drawn: (v) => v === 'page' || v === 'script',
         rect: isRect,
         styles: isStyles,
+        slot: isWord,
+        slotIndex: (v) => isInt(v, -1, MAX_ITEMS),
+        variant: isWord,
+        size: isWord,
+        classes: (v) => isText(v, 2048),
       },
       deselect: {},
       text: { index: (v) => isInt(v, 0, MAX_ITEMS), text: (v) => isText(v) },
@@ -53,6 +61,7 @@ export function protocol() {
       text: { index: (v) => isInt(v, 0, MAX_ITEMS), text: (v) => isText(v) },
       reload: { path: isPath },
       select: { index: (v) => isInt(v, 0, MAX_ITEMS) },
+      attr: { index: (v) => isInt(v, 0, MAX_ITEMS), name: isAttribute, value: (v) => v === null || (isText(v, 2048) && !/[\u0000-\u001f]/.test(v)) },
     },
   };
 
