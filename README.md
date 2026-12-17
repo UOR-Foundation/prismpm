@@ -254,3 +254,12 @@ integrity against the release's own evidence, not deployment acceptance.
 - [STABILITY.md](STABILITY.md) — Stability tiers and pre-1.0 versioning policy
 - [RELEASES.md](RELEASES.md) — How releases are cut, what each may contain, and support windows
 - [SECURITY.md](SECURITY.md) — How to report a vulnerability, and how to verify a release
+
+## Repositories folded in
+
+These repositories now live in folders here, with their history, as part of the organization consolidation in
+[UOR-Foundation/RHA-temp#3](https://github.com/UOR-Foundation/RHA-temp/issues/3).
+
+| Folder | Came from | Source commit | Notes |
+| --- | --- | --- | --- |
+| [`devrel/`](devrel/) | [UOR-Foundation/prism-devrel](https://github.com/UOR-Foundation/prism-devrel) | `edfe0f7db53b` | Learning material for PrismPM models. Its own CI and site are not ported yet. |
