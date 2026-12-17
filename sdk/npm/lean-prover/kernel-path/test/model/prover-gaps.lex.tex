@@ -1,0 +1,88 @@
+\begin{lexlean}{Gaps}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\title{addition}
+\begin{semanticmodule}
+definition{
+  name: wrap16,
+  parameters: [values : (List Nat)],
+  result: (List Nat),
+  body: (match values | List.nil => (nil Nat) | List.cons v rest => (cons v (wrap16 rest))),
+  recursive_argument: values
+}
+
+theorem{
+  name: every_list_comes_back,
+  parameters: [values : (List Nat)],
+  statement: ((wrap16 values) = values),
+  proof: induction{branches: [
+    {proof: simplify{definitions: [wrap16]}, binders: [], constructor: nil},
+    {proof: simplify{definitions: [hypothesis, wrap16]}, binders: [v, rest, hypothesis], constructor: cons}],
+    generalizing: [], scrutinee: values},
+  axioms: [propext]
+}
+
+theorem{
+  name: add_regroup,
+  parameters: [a : Nat, b : Nat, c : Nat],
+  statement: (((a + b) + c) = (a + (b + c))),
+  proof: linear_arithmetic{},
+  axioms: [propext]
+}
+
+definition{
+  name: sumAcc,
+  parameters: [xs : (List Nat), acc : Nat],
+  result: Nat,
+  body: (match xs | List.nil => acc | List.cons x rest => (sumAcc rest (acc + x))),
+  recursive_argument: xs
+}
+
+definition{
+  name: total,
+  parameters: [xs : (List Nat)],
+  result: Nat,
+  body: (match xs | List.nil => 0 | List.cons x rest => (x + (total rest))),
+  recursive_argument: xs
+}
+
+theorem{
+  name: accumulator_is_the_total,
+  parameters: [xs : (List Nat), acc : Nat],
+  statement: ((sumAcc xs acc) = (acc + (total xs))),
+  proof: induction{branches: [
+    {proof: linear_arithmetic{definitions: [sumAcc, total]}, binders: [], constructor: nil},
+    {proof: simplify{definitions: [add_regroup, hypothesis, sumAcc, total]}, binders: [x, rest, hypothesis], constructor: cons}],
+    generalizing: [acc], scrutinee: xs},
+  axioms: [Quot.sound, propext]
+}
+
+theorem{
+  name: the_total_bounds_the_start,
+  parameters: [xs : (List Nat), acc : Nat],
+  statement: (acc <= (sumAcc xs acc)),
+  proof: simplify{definitions: [accumulator_is_the_total]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{name: wrap32, parameters: [x : Nat], result: Nat, body: (prim remainder x 4294967296 0 : Nat)}
+
+definition{name: nibbleWeight, parameters: [n : Nat], result: Nat, body: (wrap32 (n + 4294967288))}
+
+theorem{
+  name: nibble_at_least_eight_is_minus_eight,
+  parameters: [n : Nat],
+  statement: (((8 <= n) /\ (n < 16)) -> (((nibbleWeight n) + 8) = n)),
+  proof: linear_arithmetic{definitions: [nibbleWeight, wrap32]},
+  axioms: [Quot.sound, propext]
+}
+
+theorem{
+  name: nibble_below_eight_is_negative,
+  parameters: [n : Nat],
+  statement: ((n < 8) -> (((nibbleWeight n) + 8) = (n + 4294967296))),
+  proof: linear_arithmetic{definitions: [nibbleWeight, wrap32]},
+  axioms: [Quot.sound, propext]
+}
+\end{semanticmodule}
+\end{lexlean}

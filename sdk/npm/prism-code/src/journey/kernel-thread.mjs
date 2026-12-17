@@ -63,14 +63,16 @@ if (!isMainThread && workerData?.control) {
     const factory = (await import(pathToFileURL(loader).href)).default;
     let k = await openKernel({ factory, wasm, baseText, image, labels, keepImage: keep ? (bytes) => parentPort.postMessage({ image: bytes }) : null });
     // The kernel over its library, as it stood before any check: a check that traps leaves the instance where the
-    // trap stopped it (its stack pointer among it), so the next check runs on a kernel opened again from this.
+    // trap stopped it (its stack pointer among it), and a check the kernel refuses leaves it unfit to judge again
+    // (every later check is refused with "'unreachable' code was reached", #964), so after either the next check
+    // runs on a kernel opened again from this.
     const held = k.memory();
     let opening = null;
     parentPort.on('message', async ({ text }) => {
       if (opening) await opening;
       let r;
       try { r = k.check(text); } catch (error) { r = { exit: 3, axioms: {}, output: `trap: ${error?.message ?? error}` }; }
-      if (r.exit === 3 || /^trap: |INTERNAL PANIC/m.test(r.output)) {
+      if (r.exit !== 0 || /^trap: |INTERNAL PANIC/m.test(r.output)) {
         opening = openKernel({ factory, wasm, baseText, image: held, labels }).then((fresh) => { k = fresh; opening = null; });
         await opening;
       }

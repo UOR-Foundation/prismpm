@@ -38,8 +38,8 @@
    "encoding": "gzip"
   },
   "src/emit.mjs": {
-   "kappa": "blake3:d4b779b86e7f1f010d80e64b4e2639bdd1bfaeb47948915b97c76e9a74cc0533",
-   "bytes": 115836
+   "kappa": "blake3:2e1fc877da35c302055e4f3f64b6ea8f4a706b5dee5ba6ee098e947724407181",
+   "bytes": 124642
   },
   "src/store.mjs": {
    "kappa": "blake3:f0ac5293141ef20523abeeb37197a2de21d4d2e33486be715cad02f5f4586115",

@@ -11,7 +11,7 @@
 import { kappa } from '../blake3.mjs';
 import { emitter, loadLibrary } from '../vendor/kernel-path/emit.mjs';
 import { lower } from '../vendor/kernel-path/lower.mjs';
-import { COVERED } from '../vendor/kernel-path/plan.mjs';
+import { covers, proofOf, seek, withDeps } from '../vendor/kernel-path/plan.mjs';
 import { bindLines, inadmissible, numbering, proofsBundle, proofsKey, readBundle } from './proof-cache.mjs';
 import { judgeDeclarations } from '../vendor/kernel-path/declarations.mjs';
 import { lexleanDeclare } from './lexlean-core.mjs';
@@ -112,7 +112,9 @@ export async function openKernel({ factory, wasm, baseText, image = null, keepIm
     now.set(loaded);
     if (now.length > loaded.length) now.fill(0, loaded.length);
   };
-  return { library: loadLibrary(baseText), baseText, check: (text) => run('check_suffix', text), memory: () => heap().slice(), reset, resettable, resumed, ...(labels ? { labels } : {}), ...(setAside ? { setAside } : {}) };
+  // A check the kernel refuses can leave it unfit to judge the next (#964): a resettable kernel is laid back after one.
+  const check = (text) => { const r = run('check_suffix', text); if (r.exit !== 0 && loaded) reset(); return r; };
+  return { library: loadLibrary(baseText), baseText, check, memory: () => heap().slice(), reset, resettable, resumed, ...(labels ? { labels } : {}), ...(setAside ? { setAside } : {}) };
 }
 
 /** A theorem's verdict from the axioms the kernel observed for its accepted proof: the same rule for both paths. */
@@ -181,8 +183,8 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
   while (groups.length) {
     let group = groups.shift();
     while (group.length) {
-      const file = p.file(group);
-      for (const [n, why] of file.missed) named(n).status = why;
+      const file = p.file(group, new Set(theorems.filter((t) => t.status).map((t) => t.name)));
+      for (const [n, why] of file.missed) if (named(n)) named(n).status = why;
       group = group.filter((n) => !file.missed.has(n));
       if (!group.length) break;
       const t0 = performance.now(), r = k.check(file.text), ms = Math.round((performance.now() - t0) / group.length);
@@ -232,18 +234,25 @@ export function planOnce(snapshot, library, { hash = null } = {}) {
   const lowered = lower(snapshot, em, { hash });
   const text = em.lines(), mark = em.checkpoint();
   const byName = new Map(lowered.theorems.map((th) => [th.name, th]));
-  const script = (th) => ({ name: th.name, ns: th.name.slice(0, th.name.lastIndexOf('.')), script: [{ kind: COVERED[th.proof] }], binders: [], raw: '', text: '' });
   const theorems = lowered.theorems.map((th) => ({
     name: th.name, key: th.key, proof: th.proof, declared: [...th.axioms].sort(),
-    status: COVERED[th.proof] ? null : `not proved: the proof kind ${th.proof} is not covered here yet`,
+    status: covers(em, th.proof) ? null : `not proved: the proof kind ${th.proof} is not covered here yet`,
   }));
+  // Which theorems a proof applies is known only once it is found: each is found once here, and again when written.
+  const sought = theorems.map((t) => ({ ...t }));
+  seek(em, sought, byName);
+  const depsOf = new Map(sought.map((t) => [t.name, t.deps ?? []]));
+  for (const t of theorems) if (!t.status && /^not proved: it applies /.test(sought.find((x) => x.name === t.name).status ?? '')) t.status = sought.find((x) => x.name === t.name).status;
   return {
     theorems, declarations: lowered.declared.length, text,
-    file(names) {
+    /** `refused`: theorems already not proved; a proof that applies one of them is not written. */
+    file(names, refused = new Set()) {
       const missed = new Map();
-      for (const n of names) {
+      for (const n of withDeps(names, (x) => depsOf.get(x))) {
+        const dep = (depsOf.get(n) ?? []).find((d) => refused.has(d) || missed.has(d));
+        if (dep) { missed.set(n, `not proved: it applies ${dep}, which is not proved here`); continue; }
         const before = em.checkpoint();
-        try { em.write(em.theorem(script(byName.get(n)))); } catch (e) { em.rollback(before); missed.set(n, `not proved: no proof found (${e.message})`); }
+        try { em.write(proofOf(em, byName.get(n))); } catch (e) { em.rollback(before); missed.set(n, `not proved: no proof found (${e.message})`); }
       }
       const lines = em.since(mark), proofs = lines.length ? `${lines.join('\n')}\n` : '';
       em.rollback(mark);
@@ -333,7 +342,7 @@ export async function proveDeclared(document, k) {
  * vendor/kernel-path's emit.mjs, lower.mjs and plan.mjs, in that order. Written here, since a page cannot read its
  * own modules' bytes; a test holds it to those files, so a change to them changes it.
  */
-export const LOWERING_LABEL = 'blake3:c4689e3c3c70221c5b155327c1e115ad25fbedefca4ea9129e7cd7b8a49e5037';
+export const LOWERING_LABEL = 'blake3:fedc40fdd9d18b8c16d7934241510064b394aac439bd3137a346aa092a07fa72';
 
 /** A theorem's verdict as the kernel-proof predicate names it (`https://uor.foundation/prism/kernel-proof/v1`). */
 const recordedStatus = (status) => (status.startsWith('proved') ? 'proved' : /is not covered here yet|no proof found/.test(status) ? 'unsupported' : 'refused');

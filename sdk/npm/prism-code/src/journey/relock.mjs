@@ -64,8 +64,11 @@ function lockedPackages(lock) {
  * The lock the project's files call for, as text. `files` is the project: a Map, pairs or an object of path to
  * bytes or text, paths relative to the folder that holds `lexlean.toml`. Throws `lock.unresolved` when the lock
  * cannot be written here; the message says what stands in the way.
+ *
+ * A project with no lock starts from `reference`, the text of a lock LexLean wrote (the template's): its heads, the
+ * workspace files it names that the project has, and its embedded packages, whose hashes are LexLean's own (#967).
  */
-export function lockCandidate(files) {
+export function lockCandidate(files, { reference = null } = {}) {
   const project = relative(files);
   const configBytes = project.get('lexlean.toml');
   if (!configBytes) throw unresolved('The project has no lexlean.toml.');
@@ -81,8 +84,8 @@ export function lockCandidate(files) {
   };
   const lockfile = config.lockfile ?? 'lexlean.lock';
   const held = project.get(lockfile);
-  if (!held) throw unresolved(`The project has no ${lockfile} to write again: a lock starts from the one the template ships, which holds LexLean's own hashes of its embedded packages.`);
-  const lock = text(held).replace(/\r\n/g, '\n');
+  if (!held && !reference) throw unresolved(`The project has no ${lockfile} to write again: a lock starts from the one the template ships, which holds LexLean's own hashes of its embedded packages.`);
+  const lock = held ? text(held).replace(/\r\n/g, '\n') : fromReference(String(reference).replace(/\r\n/g, '\n'), project);
   if (/^\[\[source_package\]\]$|^\[pdf\]$/m.test(lock) || config.source_package || config.pdf) throw unresolved('The project declares a source package or a PDF provider, which this command does not lock.');
   const head = {};
   for (const name of ['spec', 'language', 'compiler_semantics', 'lean_toolchain']) {
@@ -130,6 +133,16 @@ export function lockCandidate(files) {
     out.push('', '[[package]]', `id = ${quoted(row.id)}`, `version = ${quoted(row.version)}`, `kind = ${quoted(row.kind)}`, `source = ${quoted(row.source)}`, `revision = ${quoted(row.revision)}`, `tree_sha256 = ${quoted(row.tree)}`, `manifest_sha256 = ${quoted(row.manifest)}`, `imports = [${row.imports.map(quoted).join(', ')}]`);
   }
   return { lockfile, text: `${out.join('\n')}\n` };
+}
+
+/** A lock to start from: `reference`'s heads, the workspace files it names that `project` has, its embedded packages. */
+function fromReference(reference, project) {
+  const blocks = reference.split(/\n(?=\[\[)/);
+  const kept = blocks.slice(1).filter((b) => {
+    if (b.startsWith('[[workspace_file]]')) return project.has(/^path = "([^"\n]+)"$/m.exec(b)?.[1]);
+    return b.startsWith('[[package]]') && /^kind = "builtin"$/m.test(b);
+  });
+  return [blocks[0], ...kept].join('\n');
 }
 
 /** The value of a top-level `name = "value"` line of a lock or of `lexlean.toml`, or null. */
