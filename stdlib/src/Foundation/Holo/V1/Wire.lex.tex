@@ -3,6 +3,7 @@
 \useglossary{lexlean.std.nat@1.2.0}
 \useglossary{prism.arch@1.0.0}
 \importmodule{Foundation.Holo.V1.Format}
+\importmodule{Foundation.Holo.V1.Manifest}
 \title{Hologram wire encoding}
 \begin{semanticmodule}
 definition{
@@ -188,6 +189,125 @@ definition{
   parameters: [value : Bytes, index : Nat],
   result: (Option Bytes),
   body: (if ((validAppManifest value) && ((index <? 3) && true)) then (ctor Option.some [Bytes] (wireSlice value (57 + (prim multiply index 71 : Nat)) 71)) else (ctor Option.none [Bytes])),
+  axioms: [propext]
+}
+
+definition{
+  name: wireAppManifestIri,
+  parameters: [],
+  result: Bytes,
+  body: (prim append 0x 0x68747470733a2f2f686f6c6f6772616d2e666f756e646174696f6e2f7265616c697a6174696f6e2f6170702d6d616e6966657374 : Bytes),
+  axioms: []
+}
+
+definition{
+  name: wireAppManifestNoPrimary,
+  parameters: [],
+  result: Nat,
+  body: 4294967295,
+  axioms: []
+}
+
+definition{
+  name: wireLengthPrefixed,
+  parameters: [value : String],
+  result: Bytes,
+  body: (prim append (prim append 0x (wireEncodeLe32 (prim length (prim utf8_encode value : Bytes) : Nat)) : Bytes) (prim utf8_encode value : Bytes) : Bytes),
+  axioms: []
+}
+
+definition{
+  name: wireLengthPrefixable,
+  parameters: [value : String],
+  result: Bool,
+  body: ((prim length (prim utf8_encode value : Bytes) : Nat) <=? 4294967295),
+  axioms: []
+}
+
+definition{
+  name: wireLayerPayload,
+  parameters: [layer : Foundation.Holo.V1.Manifest::Layer],
+  result: Bytes,
+  body: (prim append (prim append (prim append 0x (wireEncodeOctet (Foundation.Holo.V1.Manifest::layerKindCode (project layer kind))) : Bytes) (wireLengthPrefixed (project layer entry)) : Bytes) (wireLengthPrefixed (project layer auxiliary)) : Bytes),
+  axioms: []
+}
+
+definition{
+  name: wireLayersPayload,
+  parameters: [layers : (List Foundation.Holo.V1.Manifest::Layer)],
+  result: Bytes,
+  body: (match layers | List.nil => 0x | List.cons head tail => (prim append (wireLayerPayload head) (wireLayersPayload tail) : Bytes)),
+  axioms: [],
+  recursive_argument: layers
+}
+
+definition{
+  name: wireLayerReferences,
+  parameters: [layers : (List Foundation.Holo.V1.Manifest::Layer)],
+  result: Bytes,
+  body: (match layers | List.nil => 0x | List.cons head tail => (prim append (project head contentKappa) (wireLayerReferences tail) : Bytes)),
+  axioms: [],
+  recursive_argument: layers
+}
+
+definition{
+  name: wireLayersValid,
+  parameters: [layers : (List Foundation.Holo.V1.Manifest::Layer)],
+  result: Bool,
+  body: (match layers | List.nil => true | List.cons head tail => ((wireKappaLabelValid (project head contentKappa)) && ((wireLengthPrefixable (project head entry)) && ((wireLengthPrefixable (project head auxiliary)) && ((wireLayersValid tail) && true))))),
+  axioms: [propext],
+  recursive_argument: layers
+}
+
+definition{
+  name: wireLayerCount,
+  parameters: [layers : (List Foundation.Holo.V1.Manifest::Layer)],
+  result: Nat,
+  body: (match layers | List.nil => 0 | List.cons head tail => (1 + (wireLayerCount tail))),
+  axioms: [],
+  recursive_argument: layers
+}
+
+definition{
+  name: wireChildReferences,
+  parameters: [children : (List Foundation.Holo.V1.Manifest::Child)],
+  result: Bytes,
+  body: (match children | List.nil => 0x | List.cons head tail => (prim append (prim append (project head applicationKappa) (project head capabilitiesKappa) : Bytes) (wireChildReferences tail) : Bytes)),
+  axioms: [],
+  recursive_argument: children
+}
+
+definition{
+  name: wireChildrenValid,
+  parameters: [children : (List Foundation.Holo.V1.Manifest::Child)],
+  result: Bool,
+  body: (match children | List.nil => true | List.cons head tail => ((wireKappaLabelValid (project head applicationKappa)) && ((wireKappaLabelValid (project head capabilitiesKappa)) && ((wireChildrenValid tail) && true)))),
+  axioms: [propext],
+  recursive_argument: children
+}
+
+definition{
+  name: wireChildCount,
+  parameters: [children : (List Foundation.Holo.V1.Manifest::Child)],
+  result: Nat,
+  body: (match children | List.nil => 0 | List.cons head tail => (1 + (wireChildCount tail))),
+  axioms: [],
+  recursive_argument: children
+}
+
+definition{
+  name: wireAppManifestPayload,
+  parameters: [primary : Nat, layers : (List Foundation.Holo.V1.Manifest::Layer), children : (List Foundation.Holo.V1.Manifest::Child)],
+  result: Bytes,
+  body: (prim append (prim append (prim append (prim append 0x (wireEncodeLe32 primary) : Bytes) (wireEncodeLe32 (wireLayerCount layers)) : Bytes) (wireLayersPayload layers) : Bytes) (wireEncodeLe32 (wireChildCount children)) : Bytes),
+  axioms: []
+}
+
+definition{
+  name: appManifestOf,
+  parameters: [primary : Nat, requires : Bytes, layers : (List Foundation.Holo.V1.Manifest::Layer), children : (List Foundation.Holo.V1.Manifest::Child)],
+  result: (Option Bytes),
+  body: (if ((primary <=? (wireAppManifestNoPrimary)) && ((wireKappaLabelValid requires) && ((wireLayersValid layers) && ((wireChildrenValid children) && (((1 + ((wireLayerCount layers) + (prim multiply 2 (wireChildCount children) : Nat))) <=? 4294967295) && (((prim length (wireAppManifestPayload primary layers children) : Nat) <=? 4294967295) && true)))))) then (ctor Option.some [Bytes] (prim append (prim append (prim append (prim append (prim append (prim append (prim append (prim append 0x (wireAppManifestIri) : Bytes) 0x00 : Bytes) (wireEncodeLe32 (1 + ((wireLayerCount layers) + (prim multiply 2 (wireChildCount children) : Nat)))) : Bytes) requires : Bytes) (wireLayerReferences layers) : Bytes) (wireChildReferences children) : Bytes) (wireEncodeLe32 (prim length (wireAppManifestPayload primary layers children) : Nat)) : Bytes) (wireAppManifestPayload primary layers children) : Bytes)) else (ctor Option.none [Bytes])),
   axioms: [propext]
 }
 
