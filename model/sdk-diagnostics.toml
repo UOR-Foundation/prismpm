@@ -722,6 +722,11 @@ capability = "OC-11"
 statement = "The inspect selector is malformed; it is a dotted path such as sections[0].digest.sha256."
 
 [[error]]
+code = "kernel.unavailable"
+capability = "DK-41"
+statement = "Lean's kernel, or the files it needs, could not be had or run on this machine, so there is no verdict on the model or the holo."
+
+[[error]]
 code = "lean-prover.axiom-policy"
 capability = "LP-01"
 statement = "A declaration's observed axioms differ from its declared policy."
@@ -785,6 +790,11 @@ statement = "The manifest's BLAKE3 label is not the one prism-code pins."
 code = "lexlean.wasm-failed"
 capability = "DK-47"
 statement = "LexLean as WebAssembly gave no command result."
+
+[[error]]
+code = "lexlean.wasm-memory"
+capability = "DK-47"
+statement = "The device refused LexLean as WebAssembly the memory it needs, so there is no verdict on the model."
 
 [[error]]
 code = "lexlean.wasm-mismatch"

@@ -28,23 +28,25 @@ import { DECLARE_LIBRARY_PATH, lexleanCheck, lexleanDeclare, lexleanRun, lexlean
 
 /**
  * The pinned executable: LexLean at `commit`, built with
- * `cargo build --locked --release --target wasm32-wasip1 -p lexlean --bin lexlean --no-default-features`.
+ * `cargo build --locked --release --target wasm32-wasip1 -p lexlean --bin lexlean --no-default-features`, linked to start
+ * with 256 MiB of memory (wasm/NOTICE.md has the whole recipe).
  * `kappa`, `sha256` and `bytes` are the uncompressed module's; `url` serves it gzipped, or is null while no public copy exists.
  */
 export const LEXLEAN_WASM = Object.freeze({
-  // UOR-Foundation/lexlean commit 9ba600d0 (draft PR #566: 0.4.3 with `lexlean snapshot`, CL-26). Two builds from clean
-  // target directories gave these same bytes.
+  // UOR-Foundation/lexlean commit 9ba600d0 (draft PR #566: 0.4.3 with `lexlean snapshot`, CL-26). Its memory starts at
+  // 4,096 pages, not 1,377, because WebKit at times compiles memory growth wrongly: a check that needs less never grows
+  // it. A larger one still does. Tested in WebKit on Linux, not proved, and not tested on an iPhone. A device that
+  // refuses the memory gives lexlean.wasm-memory (lexlean-core.mjs).
   commit: '9ba600d071b2bfa6ca990fd38d92a4c47fa9d39c',
   // The identity: the UOR κ-label of the module, BLAKE3. SHA-256 is a secondary digest, bound to it, never a key.
-  kappa: 'blake3:4f302c18e02a46b0d015c57bd389a0754b301ec876aa7a637f786c4562274ecb',
-  sha256: 'f76fa2aacdc96a0a977395b9889b0eb659942d0fbfe7af4d0aac62c18b25d6d5',
+  kappa: 'blake3:96290baea346f309cc243dd1f65a90d5504929a83b307077a6423973ca6b288a',
+  sha256: '8f5b213ee36dd90d74191512ffd6d8e5194b27e5fcef30414ac989798c87b1e5',
   bytes: 19133367,
-  // Served and kept gzipped: 4.1 MB on disk in place of 19.1 MB. The label is that of the decoded module.
+  // Served and kept gzipped: 4.2 MB on disk in place of 19.1 MB. The label is that of the decoded module.
   encoding: 'gzip',
-  encodedBytes: 4140342,
-  // Built from the pre-release asset the user approved (UOR-Foundation/lexlean wasm-snapshot-9ba600d), served from IPFS
-  // in the pinned objects (journey/ipfs.mjs), which the Foundation's site serves, and admitted when it decodes to `kappa`. A page fetches this URL itself.
-  url: 'https://uor.foundation/prism/objects/4f/302c18e02a46b0d015c57bd389a0754b301ec876aa7a637f786c4562274ecb',
+  encodedBytes: 4153217,
+  // Served from IPFS in the pinned objects (journey/ipfs.mjs) and admitted when it decodes to `kappa`. A page asks this URL itself.
+  url: 'https://uor.foundation/prism/objects/96/290baea346f309cc243dd1f65a90d5504929a83b307077a6423973ca6b288a',
 });
 
 

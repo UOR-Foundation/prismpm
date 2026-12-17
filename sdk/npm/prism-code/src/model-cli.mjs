@@ -18,6 +18,8 @@
  *
  *   { ok, command, durationMs, summary, diagnostics: [{ code, severity, file, line, column, message, remediation }] }
  *
+ * `checked: false`, with a `reason`, is added when no verdict was reached and nothing else failed (journey/proof-hints.mjs, notChecked).
+ *
  * Exit codes: 0 the gate passed; 1 a theorem is not proved, a vector fails or a digest does not match; 2 the
  * manifest fails its checks or the model does not check (it does not parse, link or elaborate). A contract
  * violation is exit 1.
@@ -30,7 +32,7 @@ import { PrismCodeError, PrismError } from './errors.mjs';
 import { lexleanProjectDir } from './tiers.mjs';
 import { checkContract, checkRefusals, checkTheorems, contractRoot, isContract2, lexiconEntries, writeConformance } from './contract.mjs';
 import { pageDigest, readSession, sourceDigest, sourceFiles, writeSession } from './journey/project.mjs';
-import { proofRemedy, theoremPlace } from './journey/proof-hints.mjs';
+import { notChecked, proofRemedy, theoremPlace } from './journey/proof-hints.mjs';
 
 export const REPORT_SCHEMA = 'prism/report/1';
 export const EXIT = Object.freeze({ OK: 0, FAILED: 1, REFUSED: 2 });
@@ -108,7 +110,13 @@ async function openProject(path, explicit) {
   return { root, dir, manifest, diagnostics, refused };
 }
 
-const report = (command, started, ok, summary, diagnostics) => ({ schema: REPORT_SCHEMA, ok, command, durationMs: Date.now() - started, summary, diagnostics });
+/** `{ checked: false, reason }` when every error of the report is that no verdict was reached; a failure beside it is the report's answer. */
+const unread = (diagnostics) => {
+  const errors = diagnostics.filter((d) => d.severity === 'error');
+  const why = errors.map((d) => notChecked(d.code, d.message));
+  return why.length > 0 && why.every((w) => w.checked === false) ? why[0] : {};
+};
+const report = (command, started, ok, summary, diagnostics) => ({ schema: REPORT_SCHEMA, ok, ...(ok ? {} : unread(diagnostics)), command, durationMs: Date.now() - started, summary, diagnostics });
 const answer = (command, started, code, summary, diagnostics) => ({ code, report: report(command, started, code === EXIT.OK, summary, diagnostics) });
 
 /** The acceptance vectors the model states, `[{ request, response }]` as bytes, from its semantic snapshot; none when it states no text application. */
@@ -173,27 +181,40 @@ async function gate(project, session, { env, log, engine, write = false, reused 
   summary.theoremsDeclared = judged.length;
   summary.theoremsVerified = proved.ok ? judged.length : judged.filter((t) => String(t.status).startsWith('proved')).length;
   // R3 (template/2): every theorem a build ID names is stated by the model and proved, in this same check.
+  const last = proved.ok ? [] : stepDiagnostics(proved, new PrismCodeError('proof.rejected', ''), project.dir);
+  let vectorsUnread = false;
   if (contract.applies) {
-    const named = checkTheorems(root, new Map(judged.filter((t) => t.qualified).map((t) => [t.qualified, t])));
+    // With no theorem judged and no verdict reached, nothing is known of the theorems the rows name.
+    const unjudged = !proved.ok && judged.length === 0 && notChecked(proved.code, '').checked === false;
+    const named = unjudged ? { diagnostics: [] } : checkTheorems(root, new Map(judged.filter((t) => t.qualified).map((t) => [t.qualified, t])));
     for (const d of named.diagnostics) diagnostics.push(contractDiagnostic(d));
     summary.contractViolations += named.diagnostics.length;
     // R5 (template/2): every registered failure is the response of an acceptance vector the model states. build
     // replays every one of them, and refuses a build whose app answers one otherwise.
     // Only contract 2 registers failures; a template/1 workspace takes no second snapshot.
-    const stated = isContract2(root) || existsSync(join(root, 'model', 'brief.toml')) ? (reused ? await vectorsOf(reused.snapshot) : await statedVectors(project.dir, env)) : [];
-    const refused = isContract2(root) ? checkRefusals(root, stated) : { diagnostics: [] };
+    let stated = [];
+    try {
+      if (isContract2(root) || existsSync(join(root, 'model', 'brief.toml'))) stated = reused ? await vectorsOf(reused.snapshot) : await statedVectors(project.dir, env);
+    } catch (error) {
+      // The vectors were not read, so nothing is said of the rows that need them; every other rule is still judged.
+      if (error.code !== 'lexlean.wasm-memory') throw error;
+      vectorsUnread = true;
+      if (!last.some((d) => d.code === error.code)) last.push(diagnostic({ ...coded(error), remediation: 'Close other programs and run the same command again.' }));
+    }
+    const refused = isContract2(root) && !vectorsUnread ? checkRefusals(root, stated) : { diagnostics: [] };
     for (const d of refused.diagnostics) diagnostics.push(contractDiagnostic(d));
     summary.contractViolations += refused.diagnostics.length;
     // The brief (brief.mjs), when the workspace keeps one: every limit tested on both sides, no fact of the model held
     // by the page, every defect plantable. Its refusals fail the gate as a contract violation does.
     const { readBrief, checkBrief } = await import('./brief.mjs');
     const read = readBrief(root);
-    const briefed = read.brief ? checkBrief(root, read.brief, { requests: stated.map((v) => new TextDecoder().decode(v.request)), viewDir: join(project.dir, 'view') }) : [];
+    const judgedBrief = read.brief ? checkBrief(root, read.brief, { requests: stated.map((v) => new TextDecoder().decode(v.request)), viewDir: join(project.dir, 'view') }) : [];
+    const briefed = vectorsUnread ? judgedBrief.filter((d) => d.code !== 'brief.limit-untested') : judgedBrief;
     for (const d of [...read.diagnostics, ...briefed]) diagnostics.push(contractDiagnostic({ ...d, file: d.file }));
     summary.briefViolations = read.diagnostics.length + briefed.length;
     summary.contractViolations += summary.briefViolations;
   }
-  if (!proved.ok) return { code: EXIT.FAILED, summary, root, diagnostics: [...diagnostics, ...stepDiagnostics(proved, new PrismCodeError('proof.rejected', ''), project.dir)] };
+  if (!proved.ok || vectorsUnread) return { code: EXIT.FAILED, summary, root, diagnostics: [...diagnostics, ...last] };
   if (summary.contractViolations > 0 || summary.designViolations > 0) return { code: EXIT.FAILED, summary, root, diagnostics };
   return { code: null, summary, root, diagnostics };
 }
@@ -559,21 +580,48 @@ async function replay(kind, path, { policy = null, env = process.env, log = () =
     const { relexHere, reproveHere } = await import('./journey/reprove-here.mjs');
     const { proofRecordOf } = await import('./journey/proof-record.mjs');
     const carried = proofRecordOf(new Uint8Array(readFileSync(path)));
+    // Why LexLean did not finish on the sources, when it did not: the verdict keeps only the reason (vendor/verify.mjs).
+    let unfinished = null;
+    const readAgain = relexHere({ env, log });
+    // And why Lean's kernel did not open, when it did not.
+    let unopened = null;
+    const judgeAgain = reproveHere({ env, log });
+    const reprove = async (holoBytes) => {
+      const judged = await judgeAgain(holoBytes);
+      unopened = judged.code ?? null;
+      return judged;
+    };
+    const relex = async (holoBytes) => {
+      const read = await readAgain(holoBytes);
+      unfinished = read.code ?? null;
+      return read;
+    };
     try {
-      const verdict = await check(path, { ...(policy ? { policy } : {}), reprove: reproveHere({ env, log }), relex: relexHere({ env, log }) });
+      const verdict = await check(path, { ...(policy ? { policy } : {}), reprove, relex });
       summary.level = verdict.level;
       summary.reproved = verdict.reproved;
       summary.sources = verdict.sources ?? { present: false, matchesSnapshot: null, semantic_id: null, lexlean: null, reason: 'The holo carries no sources object.' };
+      // Sources LexLean could not read are not read again; nothing says they do not give the snapshot.
+      if (unfinished === 'lexlean.wasm-memory') summary.sources = { ...summary.sources, matchesSnapshot: null };
       // A record the holo carries and the kernel does not bear out is a failure; a holo with none only says so.
-      if ((carried.statement || carried.snapshot) && verdict.reproved?.passed !== true) {
+      if (unopened === 'kernel.unavailable') {
+        diagnostics.push(diagnostic({ ...coded(new PrismCodeError('kernel.unavailable', verdict.reproved?.reason ?? "Lean's kernel could not be opened.")), file: summary.artifact, remediation: 'Verify again once the kernel can be had. Nothing is said against the holo.' }));
+      } else if ((carried.statement || carried.snapshot) && verdict.reproved?.passed !== true) {
         diagnostics.push(diagnostic({ ...coded(new PrismCodeError('verify.reproved', verdict.reproved?.reason ?? 'The holo was not proved again.')), file: summary.artifact, remediation: 'Build the holo again from its model; never edit its bytes.' }));
       }
-      if (verdict.sources?.present && verdict.sources.matchesSnapshot === false) {
+      if (unfinished === 'lexlean.wasm-memory') {
+        diagnostics.push(diagnostic({ ...coded(new PrismCodeError('lexlean.wasm-memory', `The sources the holo carries were not read again: ${verdict.sources.reason}`)), file: summary.artifact, remediation: 'Close other programs and verify again. Nothing is said against the holo.' }));
+      } else if (verdict.sources?.present && verdict.sources.matchesSnapshot === false) {
         diagnostics.push(diagnostic({ ...coded(new PrismCodeError('verify.sources', verdict.sources.reason ?? "The sources the holo carries do not give its snapshot.")), file: summary.artifact, remediation: 'Build the holo again from its model; never edit its bytes.' }));
       }
       if (policy) {
         summary.policy = verdict.policy?.name ?? null;
-        if (!verdict.passed) for (const r of verdict.reasons.filter((x) => x.check?.startsWith('policy'))) diagnostics.push(diagnostic({ code: r.check, message: r.message, file: summary.artifact }));
+        // A policy that refuses is always said. Its own reasons withhold no level; a refusal that rests on the evidence gives the evidence's.
+        if (!verdict.passed) {
+          const own = verdict.reasons.filter((r) => r.withholds === null);
+          const why = own.length ? own : verdict.reasons.length ? verdict.reasons : [{ check: undefined, message: 'The holo does not meet the policy.' }];
+          for (const r of why) diagnostics.push(diagnostic({ code: r.check, message: r.message, file: summary.artifact }));
+        }
       }
     } catch (error) {
       if (!(error instanceof PrismError)) throw error;
@@ -616,7 +664,7 @@ export async function modelVerify(target, { project: explicit = null, policy = n
 
 /** The report as a person reads it. */
 export function formatReport(r) {
-  const lines = [`${r.ok ? 'ok      ' : 'failed  '} ${r.command}, in ${r.durationMs} ms`];
+  const lines = [`${r.ok ? 'ok      ' : r.checked === false ? 'not checked' : 'failed  '} ${r.command}, in ${r.durationMs} ms`];
   const s = r.summary;
   if (s.lockfile) lines.push(`  lock       ${s.lockfile}: ${s.written ? 'written again, and checked by LexLean' : s.current ? 'current, as LexLean checks it' : 'not current'}; ${s.packages} package${s.packages === 1 ? '' : 's'}`);
   if (s.modulesChecked !== undefined) lines.push(`  model      ${s.modulesChecked} module${s.modulesChecked === 1 ? '' : 's'}; ${s.theoremsVerified} of ${s.theoremsDeclared} theorems proved by Lean's kernel${s.reused ? ', in the earlier build named below' : ' in this process'}`);
@@ -627,7 +675,7 @@ export function formatReport(r) {
   if (s.holospace) lines.push(...(s.holospace.run ? [`  holospace  ${s.holospace.run}: builds when the model changed, then opens the app in its own holospace on this machine`, `             or open ${s.holospace.link}`] : [`  holospace  open ${s.holospace.link}`]), `             and choose ${s.holospace.choose}: the app runs there, in its own holospace, in your browser`);
   if (s.identitiesVerified !== undefined) lines.push(`  identities ${s.identitiesVerified ? 'verified' : 'NOT verified'}${s.level ? `; assurance level ${s.level}` : ''}`);
   if (s.reproved) lines.push(`  reproved   ${s.reproved.passed ? `Lean's kernel accepted a proof of all ${s.reproved.theorems.length} theorems again, from the holo alone` : `NOT proved again: ${s.reproved.reason}`}`);
-  if (s.sources) lines.push(`  sources    ${!s.sources.present ? 'not carried' : s.sources.matchesSnapshot === true ? "LexLean, on the sources the holo carries, writes its snapshot" : s.sources.matchesSnapshot === null ? 'carried, not read again' : `do NOT give the snapshot: ${s.sources.reason}`}`);
+  if (s.sources) lines.push(`  sources    ${!s.sources.present ? 'not carried' : s.sources.matchesSnapshot === true ? "LexLean, on the sources the holo carries, writes its snapshot" : s.sources.matchesSnapshot === null ? `carried, not read again${s.sources.reason ? `: ${s.sources.reason}` : ''}` : `do NOT give the snapshot: ${s.sources.reason}`}`);
   if (s.reused?.build) lines.push(`  reused     every input is the one an earlier build read (${s.reused.build}), and its holo is unchanged: nothing ran again`);
   if (s.reused?.model) lines.push(`  reused     the model is the one an earlier build judged (${s.reused.model}): not checked or proved again${r.command === 'build' ? '; the holo was written with the new page' : ''}`);
   for (const a of s.answers ?? []) {

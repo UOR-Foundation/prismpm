@@ -133,6 +133,16 @@ async function guarantees(project, mine) {
   const cell = (tr, i) => tr.children[i];
   const taken = await snapshotOf(project);
   if (mine !== latest) return;
+  if (typeof taken.snapshot !== 'string') {
+    // LexLean gave no snapshot, so nothing is judged: not a rule table, not a guarantee.
+    $('guaranteesSection').hidden = false;
+    $('guarantees').replaceChildren();
+    $('proofStatus').textContent = 'The guarantees are not judged: ' + (taken.error ?? 'LexLean gave no snapshot of the model.');
+    $('appMatch').hidden = true;
+    state.app = null;
+    state.proof = null;
+    return;
+  }
   let table;
   try { table = ruleTable(JSON.parse(taken.snapshot)); } catch (e) {
     $('guaranteesSection').hidden = false;
@@ -217,6 +227,7 @@ async function run() {
   if (reply.error) {
     state.last = { error: reply.error };
     $('status').textContent = 'LexLean did not answer: ' + reply.error;
+    $('status').dataset.state = 'bad';
   } else {
     const result = reply.result;
     const own = (d) => (d.primary?.path ?? '').replace(/^\//, '') === listing.entry;
@@ -239,7 +250,7 @@ async function run() {
   }
   gutter(marks);
   // A model that does not check has no meaning to prove anything about.
-  if (!state.last?.success) { $('guaranteesSection').hidden = true; state.proof = null; $('appMatch').hidden = true; }
+  if (!state.last?.success) { $('guaranteesSection').hidden = true; state.proof = null; $('appMatch').hidden = true; state.app = null; state.proving = false; }
   else { state.proving = true; await guarantees({ ...files, [entry]: $('source').value }, mine); if (mine === latest) state.proving = false; }
   state.ready = true;
 }

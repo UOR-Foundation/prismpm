@@ -34,6 +34,8 @@ export interface ReprovedResult {
   library: string | null;
   /** Null when it passed; otherwise the first thing that failed. */
   reason: string | null;
+  /** `kernel.unavailable` when the kernel did not open, whatever kept it from opening: nothing was judged, and nothing is said against the holo. */
+  code?: string;
 }
 
 /** What reading the sources again answers: it fills the `sources` member of a verdict. */
@@ -45,6 +47,8 @@ export interface RelexResult {
   /** The `blake3:` label of the LexLean that ran. */
   lexlean: string | null;
   reason: string | null;
+  /** Why LexLean did not finish, when it did not. With `lexlean.wasm-memory` the sources were not judged, and nothing is said against the holo. */
+  code?: string;
 }
 
 /** Lean's kernel, opened, as `openKernel` resolves it; `labels` names its module and its library. */

@@ -16,7 +16,7 @@ import { cidKey, fileAt, readCar, webSha256 } from './car.mjs';
  * The directory of every file prism-code pins by label (`wasm/pinned/`): `<hex 0..2>/<hex 2..>` of each label. Added
  * with `ipfs add -r --cid-version 1 --raw-leaves --hash=blake3`, so the CID, and every block under it, is named by BLAKE3.
  */
-export const PINNED_OBJECTS_CID = 'bafyb4ia2hkj6ku6a5tzwpxi3spuibxrg6otoe7fjkwff3zefc5af2ntqr4';
+export const PINNED_OBJECTS_CID = 'bafyb4iaid2ig666sg2eqrvrej2drnwekoul7s2iafejdl2dso6sjx2zife';
 
 /**
  * The gateways asked when PRISM_IPFS_GATEWAYS names none: this machine's kubo, then public ones that answer a program:
@@ -70,7 +70,7 @@ export function ipfsUrls(cid, path = '', env = process.env) {
 /** The path of a pinned file under PINNED_OBJECTS_CID, by its label. */
 export const pinnedObjectPath = (label) => `${label.slice(7, 9)}/${label.slice(9)}`;
 
-/** Where a page reads a pinned file itself (it holds the bytes to the label too): the Foundation's site, which serves the pinned objects from IPFS. */
+/** Where a page reads a pinned file itself (it holds the bytes to the label too): its place on the Foundation's site, for the site to serve from IPFS. */
 export const pinnedObjectUrl = (label) => `https://uor.foundation/prism/objects/${pinnedObjectPath(label)}`;
 
 /**

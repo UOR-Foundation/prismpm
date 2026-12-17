@@ -10,11 +10,16 @@ read from here, from the machine's store or from the network. The labels are in 
 
 | File | Label | What it is |
 | --- | --- | --- |
-| `4f/302c18…74ecb` | `blake3:4f302c18e02a46b0d015c57bd389a0754b301ec876aa7a637f786c4562274ecb` | The `lexlean` executable for `wasm32-wasip1`, gzipped: 19,133,367 bytes decoded. |
+| `96/290bae…b288a` | `blake3:96290baea346f309cc243dd1f65a90d5504929a83b307077a6423973ca6b288a` | The `lexlean` executable for `wasm32-wasip1`, gzipped: 19,133,367 bytes decoded. |
 
 Built from [UOR-Foundation/LexLean](https://github.com/UOR-Foundation/LexLean) at commit
 `9ba600d071b2bfa6ca990fd38d92a4c47fa9d39c` with
-`cargo build --locked --release --target wasm32-wasip1 -p lexlean --bin lexlean --no-default-features`.
+`cargo build --locked --release --target wasm32-wasip1 -p lexlean --bin lexlean --no-default-features`, with rustc 1.97.1
+on x86_64 Linux and `rust-lld` given one more argument, `--initial-memory=268435456`: the memory starts at 256 MiB
+(4,096 pages) in place of 1,377 pages. The linker is a script named `wasm-ld` that runs `rust-lld "$@" --initial-memory=268435456`,
+named by `CARGO_TARGET_WASM32_WASIP1_LINKER`. The module records the path of the Cargo folder it was built with, so the
+same bytes need `CARGO_HOME` at the path the module names. Without the argument the same recipe gives the file pinned
+up to prism-code 0.11.14, `blake3:4f302c18e02a46b0d015c57bd389a0754b301ec876aa7a637f786c4562274ecb`.
 
 Licence: LexLean is the UOR Foundation's, `MIT OR Apache-2.0`.
 

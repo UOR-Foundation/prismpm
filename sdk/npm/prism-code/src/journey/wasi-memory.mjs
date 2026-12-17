@@ -27,6 +27,14 @@ export class WasiExit extends Error {
   }
 }
 
+/** The engine did not give the instance the memory it asked for, at its start or later, so the program gave no answer. */
+export class WasiMemoryRefused extends Error {}
+
+/** Whether what `WebAssembly.instantiate` threw is a refusal of memory: a RangeError in Chromium and WebKit, a plain text in Firefox. */
+const refusedAtStart = (error) => /\bout of memory\b/i.test(String(error?.message ?? error));
+/** What a Rust program writes to stderr before it traps because an allocation failed. */
+const ALLOCATION_FAILED = /memory allocation of \d+ bytes failed/;
+
 /** The tree of a map of `path -> bytes`: each node `{ ino, dir, children | bytes }`. */
 function treeOf(files) {
   let ino = 1n;
@@ -49,7 +57,8 @@ function treeOf(files) {
  * Run a WASI command module. `files` maps `/`-rooted paths to bytes; `args`
  * are the arguments after the program name. Resolves `{ exit, stdout, stderr }`
  * with stdout and stderr as bytes. `module` is a compiled `WebAssembly.Module`,
- * which a caller keeps to run it again without compiling it again.
+ * which a caller keeps to run it again without compiling it again. Throws `WasiMemoryRefused` when the engine refuses
+ * the instance memory: a trap alone does not say so, the program's own last words do.
  */
 export async function runWasi(module, { files, args = [], env = {}, program = 'lexlean' }) {
   const root = treeOf(files);
@@ -243,15 +252,14 @@ export async function runWasi(module, { files, args = [], env = {}, program = 'l
     path_unlink_file: () => E.ROFS,
   };
 
-  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi });
-  memory = instance.exports.memory;
-  let exit = 0;
+  let instance;
   try {
-    instance.exports._start();
+    instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi });
   } catch (error) {
-    if (!(error instanceof WasiExit)) throw error;
-    exit = error.code;
+    if (refusedAtStart(error)) throw new WasiMemoryRefused(String(error?.message ?? error));
+    throw error;
   }
+  memory = instance.exports.memory;
   const join = (chunks) => {
     const all = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
     let at = 0;
@@ -261,5 +269,16 @@ export async function runWasi(module, { files, args = [], env = {}, program = 'l
     }
     return all;
   };
+  let exit = 0;
+  try {
+    instance.exports._start();
+  } catch (error) {
+    if (!(error instanceof WasiExit)) {
+      const said = error instanceof WebAssembly.RuntimeError ? ALLOCATION_FAILED.exec(dec.decode(join(out[2]))) : null;
+      if (said) throw new WasiMemoryRefused(said[0]);
+      throw error;
+    }
+    exit = error.code;
+  }
   return { exit, stdout: join(out[1]), stderr: join(out[2]) };
 }

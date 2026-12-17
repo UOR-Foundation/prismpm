@@ -121,12 +121,17 @@ async function proveModel(dir, session, { log, frontend, snapshot, gaps, kernel,
   const mp = await import('./model-prove.mjs');
   if (!snapshot) {
     let declared = null;
+    let k = kernel;
     try {
-      let k = kernel;
       if (!k) {
         await mp.ensureModelKernel({ env, log });
         k = await mp.openModelKernel({ env });
       }
+    } catch (error) {
+      // Whatever kept the kernel from opening, it judged nothing.
+      return { ok: false, where: 'kernel', code: 'kernel.unavailable', message: `Lean's kernel could not run in this process (${error.message}). This says nothing about the app.` };
+    }
+    try {
       const d = await wasmDeclare(dir, k.baseText, { env });
       if (d.ok) declared = { k, document: d.document, ms: d.ms };
       else if (!d.unsupported) {
@@ -243,7 +248,8 @@ async function proveRuleApp(dir, session, { log, where, snapshot, gaps, kernel, 
   }
   const seconds = Math.round((Date.now() - started) / 100) / 10;
   const guarantees = table.guarantees.map((g, i) => ({ guarantee: describe(g, i), status: result.judged[i].status }));
-  if (!verdict.ok) return { ok: false, where: 'kernel', code: 'kernel.unavailable', guarantees, message: `The verdict guest gave no verdict (${verdict.code}). This says nothing about the app.` };
+  // A guarantee the kernel refused is the answer, whatever became of the verdict guest after it.
+  if (!verdict.ok && !refused) return { ok: false, where: 'kernel', code: 'kernel.unavailable', guarantees, message: `The verdict guest gave no verdict (${verdict.code}). This says nothing about the app.` };
   if (refused || verdict.verdict !== 'proved') return { ok: false, where: 'kernel', guarantees, message: refused ? `Lean's kernel did not accept ${refused} guarantee${refused === 1 ? '' : 's'}, and no request the conditions tell apart breaks ${refused === 1 ? 'it' : 'them'}. This route cannot yet settle every true guarantee; that is not a verdict on the app.` : `Lean's kernel accepted every guarantee, and the verdict guest answered ${verdict.verdict}: a pinned address, the statement or the axioms are not the declared ones. Nothing is recorded.` };
   result.evidence.verdict = verdict.verdict;
   session.status.kernelChecked = { source: sourceDigest(dir), semanticId: table.semanticId, at: new Date().toISOString(), seconds, ...result.evidence };
