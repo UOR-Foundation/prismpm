@@ -9,9 +9,11 @@
 //   3. Everything after is on the port: { id, call, args } answered { id, ok, value } or { id, ok: false, error },
 //      and { event: "writable", value } when the store's lock moves, and { event: "changed", value: [paths] } when the
 //      holospace wrote files into the workspace from elsewhere (a local project's disk, under &dev).
+//      `app.screen` (connect) and `screen` on { event: "running" } are true when the app runs a machine whose screen
+//      the holospace draws beside the editor: that screen is the app's preview, so the editor does not draw one.
 //
 // `hostOverPort` builds an object in the shape the same-origin `holospaceHost` has, so the rest of the IDE is unchanged:
-// space.{ id, address, workspace, storage }, app.{ address, name, from, holo }, project ("new" when the holospace connected with app: null), limits, store, replace, run, files, view.
+// space.{ id, address, workspace, storage }, app.{ address, name, from, holo, screen }, project ("new" when the holospace connected with app: null), limits, store, replace, run, files, view.
 // What the holospace no longer hands over as code is done here: the workbench's file system provider is built from
 // the workspace calls (workbenchProvider), and a View is rendered here (host-view.mjs).
 import { serveIntents, viewDocument, viewFiles } from './host-view.mjs';
@@ -365,7 +367,7 @@ export function hostOverPort(port, connect, { digest = null, scope = null } = {}
     space,
     // The app's bytes as the holospace verified them, from the connect message: the model a holo carries is opened from
     // them (model-editor.js, holoModel). Anything that is not bytes is no holo.
-    app: Object.freeze({ address: connect?.app?.address ?? null, name: connect?.app?.name ?? null, from: connect?.app?.from ?? null, holo: ArrayBuffer.isView(connect?.app?.holo) ? bytesOf(connect.app.holo) : null }),
+    app: Object.freeze({ address: connect?.app?.address ?? null, name: connect?.app?.name ?? null, from: connect?.app?.from ?? null, holo: ArrayBuffer.isView(connect?.app?.holo) ? bytesOf(connect.app.holo) : null, screen: connect?.app?.screen === true }),
     // A new project: the holospace said `app: null`, so there is no app to take a model from, and the IDE opens on the
     // workspace as it is (model-editor.js, openEmpty). An app with nothing known of it is not this.
     project: connect?.app === null ? 'new' : null,
