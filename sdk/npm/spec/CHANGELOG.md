@@ -2,7 +2,6 @@
 
 ## [0.1.1](https://github.com/UOR-Foundation/prismpm/compare/prism-code-spec-v0.1.0...prism-code-spec-v0.1.1) (2026-12-17)
 
-
 ### Features Added
 
 * **holo:** a holo v6 is read, verified, signed, pushed and pulled (ADR-018) ([ce0b6fd](https://github.com/UOR-Foundation/prismpm/commit/ce0b6fdf4d039fd3d8e60a020cc3a222ad7d22b8))
@@ -13,6 +12,9 @@
 * **spec:** the reproved and sources claims, the kernel-proof predicate, and v6's optional snapshot and sources ([38c9b15](https://github.com/UOR-Foundation/prismpm/commit/38c9b15ab95e0c125cecf197595935c7d73644ef))
 * **verify:** read and verify a holo v6, sealed and labelled by BLAKE3 (ADR-018) ([78872eb](https://github.com/UOR-Foundation/prismpm/commit/78872eb5a60fa46d39a681cd754a70b3f3f1b065))
 
+### Breaking Changes
+
+None.
 
 ### Bugs Fixed
 
