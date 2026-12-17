@@ -209,6 +209,8 @@ jobs:
         run: node ide/tools/kappa-store-test.mjs
       - name: What a holospace answers is said as it answered it
         run: node ide/tools/host-words-test.mjs
+      - name: Framed, the workbench takes Chromium's keyboard-lock refusal; at top level lock is left as it is
+        run: node ide/tools/framed-keyboard-test.mjs
       - name: Across an origin the IDE reaches its holospace only by holospace-ide/1 calls, each the message the contract names
         run: node ide/tools/host-channel-test.mjs
       - name: The Holospace Agent is admitted by its labels, and holospace.call is answered for its extension host alone

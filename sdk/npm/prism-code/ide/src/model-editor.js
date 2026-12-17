@@ -67,6 +67,7 @@ import { LEXLEAN, registerLexLean, tokenTypes } from './lexlean-language.js';
 import { limitsSaid, replaceSaid, stoppedSaid } from './host-words.mjs';
 import { channelAsked, connectHost, sayDrawn } from './host-channel.mjs';
 import { useWebviewHost } from './webview-host.mjs';
+import { takeFramedLockRefusal } from './framed-keyboard.mjs';
 import { prismTerminal } from './model-terminal.js';
 import { ITerminalService } from '@codingame/monaco-vscode-terminal-service-override';
 
@@ -1330,6 +1331,8 @@ try {
   if (agent) await agent.register();
   // Webviews (the Holospace Agent panel) run on the webview host's own origin when one is named (webview-host.mjs).
   useWebviewHost();
+  // Framed, as a holospace opens it, a refused keyboard lock is taken here (framed-keyboard.mjs).
+  takeFramedLockRefusal(window, navigator);
 
   await initialize({
     ...getExtensionsOverride({ enableWorkerExtensionHost: true }), ...getFilesOverride(), ...getConfigurationOverride(),
