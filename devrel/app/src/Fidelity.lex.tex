@@ -1,0 +1,193 @@
+\begin{lexlean}{Fidelity}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\useglossary{prism.arch@1.0.0}
+\importmodule{Foundation.Measurement.V1.Model}
+\importmodule{Foundation.Qual}
+\importmodule{Measures}
+\importmodule{Quality}
+\title{Fidelity of the model}
+\begin{semanticmodule}
+definition{
+  name: informationNeed,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::InformationNeed,
+  body: (record Foundation.Measurement.V1.Model::InformationNeed {index := 0, name := "Fidelity of the model", text := "How much of what the model claims is derived from its sources, verified by a theorem and measured, and how much is still open."})
+}
+
+definition{
+  name: conceptOpenQuestions,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::MeasurableConcept,
+  body: (record Foundation.Measurement.V1.Model::MeasurableConcept {index := 0, informationNeedIndex := 0, name := "Open questions per property"})
+}
+
+definition{
+  name: entityRecord,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::Entity,
+  body: (record Foundation.Measurement.V1.Model::Entity {index := 0, name := "record of the model"})
+}
+
+definition{
+  name: criteriaNoneOpen,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DecisionCriteria,
+  body: (record Foundation.Measurement.V1.Model::DecisionCriteria {index := 0, direction := (ctor Foundation.Measurement.V1.Model::Direction.atMost), bound := 0, basis := "closed: every question the model raises is answered, and the register never reopens one"})
+}
+
+definition{
+  name: attributeDerived,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::Attribute,
+  body: (record Foundation.Measurement.V1.Model::Attribute {index := 0, entityIndex := 0, name := "derived"})
+}
+
+definition{
+  name: attributeMeant,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::Attribute,
+  body: (record Foundation.Measurement.V1.Model::Attribute {index := 1, entityIndex := 0, name := "meant"})
+}
+
+definition{
+  name: attributeMeasured,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::Attribute,
+  body: (record Foundation.Measurement.V1.Model::Attribute {index := 2, entityIndex := 0, name := "measured"})
+}
+
+definition{
+  name: baseMeasureDerivedOpen,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::BaseMeasure,
+  body: (record Foundation.Measurement.V1.Model::BaseMeasure {index := 0, attributeIndex := 0, name := "open derived questions", method := "count the residue rows on the derived axis: records no W3C PROV-O derivation from a source span names", scale := (ctor Foundation.Measurement.V1.Model::Scale.ratio), unit := "question"})
+}
+
+definition{
+  name: baseMeasureMeantOpen,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::BaseMeasure,
+  body: (record Foundation.Measurement.V1.Model::BaseMeasure {index := 1, attributeIndex := 1, name := "open meant questions", method := "count the residue rows on the meant axis: records no theorem states anything about (ISO/IEC/IEEE 29148)", scale := (ctor Foundation.Measurement.V1.Model::Scale.ratio), unit := "question"})
+}
+
+definition{
+  name: baseMeasureMeasuredOpen,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::BaseMeasure,
+  body: (record Foundation.Measurement.V1.Model::BaseMeasure {index := 2, attributeIndex := 2, name := "open measured questions", method := "count the residue rows on the measured axis: quality measures with no ISO/IEC/IEEE 15939 measurement result", scale := (ctor Foundation.Measurement.V1.Model::Scale.ratio), unit := "question"})
+}
+
+definition{
+  name: derivedMeasureDerivedOpen,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DerivedMeasure,
+  body: (record Foundation.Measurement.V1.Model::DerivedMeasure {index := 0, name := "open derived questions", function := "identity of the base measure", baseMeasureIndices := (cons 0 (nil Nat))})
+}
+
+definition{
+  name: derivedMeasureMeantOpen,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DerivedMeasure,
+  body: (record Foundation.Measurement.V1.Model::DerivedMeasure {index := 1, name := "open meant questions", function := "identity of the base measure", baseMeasureIndices := (cons 1 (nil Nat))})
+}
+
+definition{
+  name: derivedMeasureMeasuredOpen,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DerivedMeasure,
+  body: (record Foundation.Measurement.V1.Model::DerivedMeasure {index := 2, name := "open measured questions", function := "identity of the base measure", baseMeasureIndices := (cons 2 (nil Nat))})
+}
+
+definition{
+  name: derivedMeasureMeasureUncoveredRecords,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DerivedMeasure,
+  body: (record Foundation.Measurement.V1.Model::DerivedMeasure {index := 3, name := "Quality::measureUncoveredRecords", function := "Measures::uncoveredRecords", baseMeasureIndices := (nil Nat)})
+}
+
+definition{
+  name: derivedMeasureMeasureUndeclaredReferences,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DerivedMeasure,
+  body: (record Foundation.Measurement.V1.Model::DerivedMeasure {index := 4, name := "Quality::measureUndeclaredReferences", function := "Measures::undeclaredReferences", baseMeasureIndices := (nil Nat)})
+}
+
+definition{
+  name: derivedMeasureMeasureJourneysPerStakeholder,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DerivedMeasure,
+  body: (record Foundation.Measurement.V1.Model::DerivedMeasure {index := 5, name := "Quality::measureJourneysPerStakeholder", function := "Measures::journeysPerStakeholder", baseMeasureIndices := (nil Nat)})
+}
+
+definition{
+  name: criteriaMeasureUncoveredRecords,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DecisionCriteria,
+  body: (record Foundation.Measurement.V1.Model::DecisionCriteria {index := 1, direction := (ctor Foundation.Measurement.V1.Model::Direction.atMost), bound := (project (Quality::measureUncoveredRecords) threshold), basis := "the threshold of Quality::measureUncoveredRecords"})
+}
+
+definition{
+  name: criteriaMeasureUndeclaredReferences,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DecisionCriteria,
+  body: (record Foundation.Measurement.V1.Model::DecisionCriteria {index := 2, direction := (ctor Foundation.Measurement.V1.Model::Direction.atMost), bound := (project (Quality::measureUndeclaredReferences) threshold), basis := "the threshold of Quality::measureUndeclaredReferences"})
+}
+
+definition{
+  name: criteriaMeasureJourneysPerStakeholder,
+  parameters: [],
+  result: Foundation.Measurement.V1.Model::DecisionCriteria,
+  body: (record Foundation.Measurement.V1.Model::DecisionCriteria {index := 3, direction := (ctor Foundation.Measurement.V1.Model::Direction.atLeast), bound := (project (Quality::measureJourneysPerStakeholder) threshold), basis := "the threshold of Quality::measureJourneysPerStakeholder"})
+}
+
+definition{
+  name: indicators,
+  parameters: [],
+  result: (List Foundation.Measurement.V1.Model::Indicator),
+  body: (cons (record Foundation.Measurement.V1.Model::Indicator {index := 0, name := "Fidelity::indicatorDerived", conceptIndex := 0, derivedMeasureIndex := 0, analysisModel := "excess of the open count over the criteria's bound", criteriaIndex := 0}) (cons (record Foundation.Measurement.V1.Model::Indicator {index := 1, name := "Fidelity::indicatorMeant", conceptIndex := 0, derivedMeasureIndex := 1, analysisModel := "excess of the open count over the criteria's bound", criteriaIndex := 0}) (cons (record Foundation.Measurement.V1.Model::Indicator {index := 2, name := "Fidelity::indicatorMeasured", conceptIndex := 0, derivedMeasureIndex := 2, analysisModel := "excess of the open count over the criteria's bound", criteriaIndex := 0}) (cons (record Foundation.Measurement.V1.Model::Indicator {index := 3, name := "Quality::measureUncoveredRecords", conceptIndex := 0, derivedMeasureIndex := 3, analysisModel := "excess of the measured value over the threshold", criteriaIndex := 1}) (cons (record Foundation.Measurement.V1.Model::Indicator {index := 4, name := "Quality::measureUndeclaredReferences", conceptIndex := 0, derivedMeasureIndex := 4, analysisModel := "excess of the measured value over the threshold", criteriaIndex := 2}) (cons (record Foundation.Measurement.V1.Model::Indicator {index := 5, name := "Quality::measureJourneysPerStakeholder", conceptIndex := 0, derivedMeasureIndex := 5, analysisModel := "excess of the measured value over the threshold", criteriaIndex := 3}) (nil Foundation.Measurement.V1.Model::Indicator)))))))
+}
+
+definition{
+  name: results,
+  parameters: [],
+  result: (List Foundation.Measurement.V1.Model::MeasurementResult),
+  body: (cons (record Foundation.Measurement.V1.Model::MeasurementResult {indicatorIndex := 0, value := 8671, source := "fidelity.toml", kappa := "c998b51f2fa7160c504d1324d9f152ed342c6fcea666e3ccb6aff9ae2d69707b"}) (cons (record Foundation.Measurement.V1.Model::MeasurementResult {indicatorIndex := 1, value := 8667, source := "fidelity.toml", kappa := "c998b51f2fa7160c504d1324d9f152ed342c6fcea666e3ccb6aff9ae2d69707b"}) (cons (record Foundation.Measurement.V1.Model::MeasurementResult {indicatorIndex := 2, value := 3, source := "fidelity.toml", kappa := "c998b51f2fa7160c504d1324d9f152ed342c6fcea666e3ccb6aff9ae2d69707b"}) (cons (record Foundation.Measurement.V1.Model::MeasurementResult {indicatorIndex := 3, value := (Measures::uncoveredRecords), source := "app/src/Measures.lex.tex", kappa := "d774c25816c97f58305fd921213673b9176bcdb893130b4bcb5e8faf12eca46d"}) (cons (record Foundation.Measurement.V1.Model::MeasurementResult {indicatorIndex := 4, value := (Measures::undeclaredReferences), source := "app/src/Measures.lex.tex", kappa := "d774c25816c97f58305fd921213673b9176bcdb893130b4bcb5e8faf12eca46d"}) (cons (record Foundation.Measurement.V1.Model::MeasurementResult {indicatorIndex := 5, value := (Measures::journeysPerStakeholder), source := "app/src/Measures.lex.tex", kappa := "d774c25816c97f58305fd921213673b9176bcdb893130b4bcb5e8faf12eca46d"}) (nil Foundation.Measurement.V1.Model::MeasurementResult)))))))
+}
+
+theorem{
+  name: indicatorsKnown,
+  parameters: [],
+  statement: ((Foundation.Measurement.V1.Model::indicatorsKnown 1 6 4 (indicators)) = true),
+  proof: decide{}
+}
+
+theorem{
+  name: measureUncoveredRecordsHolds,
+  parameters: [],
+  statement: ((Foundation.Measurement.V1.Model::satisfies (criteriaMeasureUncoveredRecords) (Measures::uncoveredRecords)) = true),
+  proof: decide{}
+}
+
+theorem{
+  name: measureUndeclaredReferencesHolds,
+  parameters: [],
+  statement: ((Foundation.Measurement.V1.Model::satisfies (criteriaMeasureUndeclaredReferences) (Measures::undeclaredReferences)) = true),
+  proof: decide{}
+}
+
+theorem{
+  name: measureJourneysPerStakeholderHolds,
+  parameters: [],
+  statement: ((Foundation.Measurement.V1.Model::satisfies (criteriaMeasureJourneysPerStakeholder) (Measures::journeysPerStakeholder)) = true),
+  proof: decide{}
+}
+
+theorem{
+  name: everyIndicatorMeasured,
+  parameters: [],
+  statement: ((Foundation.Measurement.V1.Model::everyIndicatorMeasured (indicators) (results)) = true),
+  proof: decide{}
+}
+\end{semanticmodule}
+\end{lexlean}

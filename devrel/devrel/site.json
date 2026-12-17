@@ -1,0 +1,150 @@
+{
+  "spec": "prism-devrel/site/1",
+  "about": "The information architecture and brand of every documentation page. devrel/shell.mjs reads it to wrap the pages that crates/devrel (learn/) and builder/site.mjs (start/, examples/) write, and to write the docs hub, llms.txt and sitemap.xml. Pages carry their own Diátaxis type and journey stage; this file only names the allowed values, their order and their authorities.",
+  "name": "Prism-DevRel",
+  "brand": {
+    "primary": "Prism",
+    "secondary": "DevRel",
+    "authority": {
+      "repository": "https://github.com/UOR-Foundation/website",
+      "commit": "037d44c60d0579e8e09e4219992bd330559ae8e1",
+      "files": [
+        "src/index.css",
+        "src/site/copy.ts",
+        "src/site/links.ts",
+        "src/site/SiteHeader.tsx",
+        "src/docs/Docs.tsx"
+      ]
+    }
+  },
+  "hub": {
+    "path": "docs/",
+    "eyebrow": "Prism practice",
+    "title": "Build complete Prism apps",
+    "lead": "This is where the UOR Foundation works out how to build a complete Prism app, and refines the way it is done. New to Prism? Start at uor.foundation, the Foundation's home for Prism and the Foundry portal.",
+    "body": "Every practice here is shown on real projects and checked before it goes live. Start with a tutorial, follow a how-to guide for the task in front of you, and look up details in the reference. Copy an example, or study a whole project in a case study. What works here goes back upstream to uor.foundation and Foundry, so the whole ecosystem builds on it.",
+    "guides": "The readers this site is written for, one for each stakeholder of the model. Each page names the guide it was written for.",
+    "start": "Start building",
+    "ways": "Ways to start building",
+    "waysLead": "Pick the one closest to what you have: an idea, existing code, or an app like yours.",
+    "collections": "Examples and case studies",
+    "newcomer": "New to Prism? Start at uor.foundation"
+  },
+  "app": {
+    "about": "The app page at the root, as a newcomer meets it: what the site is (app.json tagline), the ways on (app.json links, drawn by the frame under the description), and a verified app to try. devrel/shell.mjs checks the links are these and land on pages.",
+    "links": [
+      {
+        "label": "Start building",
+        "path": "start/"
+      },
+      {
+        "label": "Examples",
+        "path": "examples/"
+      },
+      {
+        "label": "Case studies",
+        "path": "case-studies/"
+      },
+      {
+        "label": "Docs",
+        "path": "docs/"
+      }
+    ]
+  },
+  "links": {
+    "foundation": "https://uor.foundation/",
+    "prismDocs": "https://uor.foundation/docs/",
+    "github": "https://github.com/UOR-Foundation",
+    "discord": "https://discord.gg/U7EAUXFTVF",
+    "source": "https://github.com/afflom/prism-devrel"
+  },
+  "diataxis": {
+    "authority": "Daniele Procida, Diátaxis, https://diataxis.fr",
+    "types": [
+      {
+        "id": "tutorial",
+        "tab": "Tutorials",
+        "label": "tutorial",
+        "orientation": "learning-oriented",
+        "what": "Lessons that take you by the hand through building something, so you gain skill and confidence.",
+        "href": "https://diataxis.fr/tutorials/"
+      },
+      {
+        "id": "howToGuide",
+        "tab": "How-to guides",
+        "label": "how-to guide",
+        "orientation": "goal-oriented",
+        "what": "Directions that take you through the steps of a real task you already want to do.",
+        "href": "https://diataxis.fr/how-to-guides/"
+      },
+      {
+        "id": "reference",
+        "tab": "Reference",
+        "label": "reference",
+        "orientation": "information-oriented",
+        "what": "Technical descriptions of the machinery and how to operate it, to consult while you work.",
+        "href": "https://diataxis.fr/reference/"
+      },
+      {
+        "id": "explanation",
+        "tab": "Explanation",
+        "label": "explanation",
+        "orientation": "understanding-oriented",
+        "what": "Discussion that gives context and reasons, so you understand why Prism is the way it is.",
+        "href": "https://diataxis.fr/explanation/"
+      }
+    ]
+  },
+  "journey": {
+    "authority": "Caroline Lewko and James Parton, Developer Relations: How to Build and Grow a Successful Developer Program, Apress, 2021, the developer journey",
+    "stages": [
+      {
+        "id": "discover",
+        "label": "Discover",
+        "question": "What is Prism, and is it for me?"
+      },
+      {
+        "id": "evaluate",
+        "label": "Evaluate",
+        "question": "Does Prism solve my problem, and can I trust what it claims?"
+      },
+      {
+        "id": "learn",
+        "label": "Learn",
+        "question": "How do I build my first working app?"
+      },
+      {
+        "id": "build",
+        "label": "Build",
+        "question": "How do I make my app do what I need?"
+      },
+      {
+        "id": "scale",
+        "label": "Scale",
+        "question": "How do I ship, maintain and grow what I built?"
+      }
+    ]
+  },
+  "collections": {
+    "about": "Beside the four Diátaxis types, two collections of worked material: example apps and case studies. A page joins a collection by <meta name=\"collection\">, and is listed in that collection's tab instead of its Diátaxis type's tab, grouped by <meta name=\"collection-group\">; it keeps its Diátaxis type and journey stage as labels. The collection's landing page is <path>index.html.",
+    "authority": "Caroline Lewko and James Parton, Developer Relations (Apress, 2021): sample applications serve the Build stage and customer case studies the Evaluate stage of the developer journey",
+    "items": [
+      {
+        "id": "examples",
+        "tab": "Examples",
+        "path": "examples/",
+        "label": "example",
+        "what": "Small apps, each built from one prompt and verified, grouped by the pattern they follow. Copy one and change it.",
+        "group": "pattern"
+      },
+      {
+        "id": "case-studies",
+        "tab": "Case studies",
+        "path": "case-studies/",
+        "label": "case study",
+        "what": "Whole Prism projects, read record by record at a pinned commit, from their users to their proofs. Each one updates as its project grows.",
+        "group": "project"
+      }
+    ]
+  }
+}
