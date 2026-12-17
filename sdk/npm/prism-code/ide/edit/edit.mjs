@@ -139,6 +139,7 @@ async function guarantees(project, mine) {
     $('guarantees').replaceChildren();
     $('proofStatus').textContent = 'The guarantees are not judged: ' + (taken.error ?? 'LexLean gave no snapshot of the model.');
     $('appMatch').hidden = true;
+    state.app = null;
     state.proof = null;
     return;
   }
@@ -249,7 +250,7 @@ async function run() {
   }
   gutter(marks);
   // A model that does not check has no meaning to prove anything about.
-  if (!state.last?.success) { $('guaranteesSection').hidden = true; state.proof = null; $('appMatch').hidden = true; state.proving = false; }
+  if (!state.last?.success) { $('guaranteesSection').hidden = true; state.proof = null; $('appMatch').hidden = true; state.app = null; state.proving = false; }
   else { state.proving = true; await guarantees({ ...files, [entry]: $('source').value }, mine); if (mine === latest) state.proving = false; }
   state.ready = true;
 }

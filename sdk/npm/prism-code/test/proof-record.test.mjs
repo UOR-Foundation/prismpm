@@ -182,6 +182,9 @@ test('verify on a device that refuses LexLean memory gives no verdict on the sou
     assert.deepEqual([report.ok, report.checked, typeof report.reason, report.summary.sources.matchesSnapshot], [false, false, 'string', null]);
     const shown = formatReport(report);
     assert.match(shown, /^not checked verify/);
+    // A policy the holo does not meet is said, and is then the answer, not "not checked".
+    const held = (await modelVerify(built.holo, { policy: { minimum: 'P0', world: { contract: 'other:world@1' } } })).report;
+    assert.ok(!('checked' in held) && held.diagnostics.some((d) => d.code === 'world.hash'), JSON.stringify(held));
     assert.doesNotMatch(shown, /do NOT give/);
   } finally {
     WebAssembly.instantiate = real;
@@ -190,8 +193,10 @@ test('verify on a device that refuses LexLean memory gives no verdict on the sou
 
 test('a kernel that cannot be opened is no finding on the holo', { skip: noToolchain, timeout: 600000 }, async () => {
   const { bytes } = await app();
-  const down = await reprove(bytes, { kernel: async () => { throw Object.assign(new Error('not here'), { code: 'kernel.unavailable' }); } });
-  assert.deepEqual([down.passed, down.code, down.theorems], [false, 'kernel.unavailable', []]);
+  for (const code of ['kernel.unavailable', 'ERR_WORKER_OUT_OF_MEMORY', undefined]) {
+    const down = await reprove(bytes, { kernel: async () => { throw Object.assign(new Error('not here'), { code }); } });
+    assert.deepEqual([down.passed, down.code, down.theorems], [false, 'kernel.unavailable', []]);
+  }
   // What an opened kernel does with the holo's own bytes is still held against it.
   const broken = await reprove(bytes, { kernel: {} });
   assert.deepEqual([broken.passed, broken.code], [false, undefined]);

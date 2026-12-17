@@ -195,7 +195,7 @@ export async function reprove(holoBytes, { kernel, proofs = null } = {}) {
   try {
     judge = typeof kernel === 'function' ? await kernel() : kernel;
   } catch (error) {
-    return { ...refused(`Lean's kernel could not be opened: ${error?.message ?? error}.`, more), code: error?.code ?? 'kernel.unavailable' };
+    return { ...refused(`Lean's kernel could not be opened: ${error?.message ?? error}.`, more), code: 'kernel.unavailable' };
   }
   let record;
   try {

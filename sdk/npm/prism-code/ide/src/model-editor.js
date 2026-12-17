@@ -1776,7 +1776,7 @@ try {
   };
   markBuilt = (label) => { builtModel = label; };
   liveShow = async (reply) => {
-    try { await liveDone(reply); } catch (error) { took.textContent = 'Not built: ' + String(error?.message ?? error); took.hidden = false; }
+    try { if (reply) await liveDone(reply); else took.hidden = true; } catch (error) { took.textContent = 'Not built: ' + String(error?.message ?? error); took.hidden = false; }
     if (liveAgain) { liveAgain = false; liveBuild(); }
   };
   liveBox.addEventListener('change', () => {
@@ -1812,7 +1812,8 @@ try {
   }
   async function finishBuild(reply, { live = false } = {}) {
     // Only a build that reached an answer is not made again for the same model.
-    builtModel = reply.built && reply.built.checked !== false ? reply.model ?? null : null;
+    const answered = reply.built && reply.built.checked !== false && !/^lexlean\.wasm-/.test(reply.built.code ?? '');
+    builtModel = answered ? reply.model ?? null : null;
     const built = reply.built;
     if (!built) {
       state.built = { ok: false, error: reply.error ?? 'no answer' };
@@ -2051,9 +2052,10 @@ try {
         say(`The model checks, in ${reply.ms} ms. Lean's kernel is judging its theorems in this tab` + (state.modelKernel?.ready ? '…' : '; the kernel is opened once, which takes some seconds…'));
         liveReply = appIsThis ? null : await liveJudge?.(project) ?? null;
         judgedByBuild = Array.isArray(liveReply?.built?.theorems);
-        // A build that judged no theorem, or whose files were edited meanwhile, is said now: no later step would say it.
-        if (liveReply && (!judgedByBuild || mine !== latest)) await liveShow(liveReply);
-        if (mine !== latest) return;
+        // A build whose files were edited meanwhile is not shown, and one that judged no theorem is said now: no later
+        // step would take its "Building" line away.
+        if (mine !== latest) { if (liveReply) await liveShow(null); return; }
+        if (liveReply && !judgedByBuild) await liveShow(liveReply);
         const refused = refusedForMemory(liveReply); // the same worker is not asked again: it would meet the same memory
         put = refused ? { error: refused } : judgedByBuild ? { result: { theorems: liveReply.built.theorems, via: 'the build', message: liveReply.built.message }, ms: null } : await theorems().ask({ files: project });
         const all = put.result?.theorems;
@@ -2068,7 +2070,7 @@ try {
         // The kernel could not be opened or did not answer: nothing is called proved, and the page says why.
         forget({ read: true });
         state.proof = { table: false, error: put.error ?? 'no answer' };
-        say(`The model checks, in ${reply.ms} ms. Its theorems are not proved here: ${refusedForMemory(liveReply) ?? `Lean's kernel could not judge them (${state.proof.error})`}.`, 'bad');
+        say(`The model checks, in ${reply.ms} ms. Its theorems are not proved here: ${refusedForMemory(liveReply) ?? refusedForMemory(put) ?? `Lean's kernel could not judge them (${state.proof.error})`}.`, 'bad');
         state.markers = markers.read({}).length;
         state.ready = true;
         return;

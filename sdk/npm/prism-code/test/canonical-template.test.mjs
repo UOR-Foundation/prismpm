@@ -237,4 +237,18 @@ test('when no verdict was reached, check says so and calls no named theorem unst
   assert.ok(!('checked' in both), JSON.stringify(both.diagnostics));
   assert.ok(both.diagnostics.some((d) => d.code === 'kernel.unavailable') && both.diagnostics.some((d) => d.code.startsWith('contract.')));
   assert.match(formatReport(both), /^failed/);
+  // Vectors that could not be read hide no rule that needs none: the register still differs from CONFORMANCE.md.
+  const real = WebAssembly.instantiate;
+  WebAssembly.instantiate = async () => { throw new RangeError('Out of memory'); };
+  try {
+    const theorems = [...readFileSync(join(dir, 'model', 'ids.toml'), 'utf8').matchAll(/theorems = \[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((n) => ({ theorem: n[1], qualified: n[1], status: 'proved', axioms: [] })));
+    const unread = (await modelCheck(dir, { engine: ran({ ok: true, theorems }) })).report;
+    assert.ok(!('checked' in unread));
+    assert.ok(unread.diagnostics.some((d) => d.code === 'lexlean.wasm-memory') && unread.diagnostics.some((d) => d.code.startsWith('contract.')));
+    writeFileSync(join(dir, 'CONFORMANCE.md'), conformanceDocument(dir));
+    const alone = (await modelCheck(dir, { engine: ran({ ok: true, theorems }) })).report;
+    assert.deepEqual([alone.ok, alone.checked, alone.diagnostics.map((d) => d.code)], [false, false, ['lexlean.wasm-memory']]);
+  } finally {
+    WebAssembly.instantiate = real;
+  }
 });

@@ -182,6 +182,7 @@ async function gate(project, session, { env, log, engine, write = false, reused 
   summary.theoremsVerified = proved.ok ? judged.length : judged.filter((t) => String(t.status).startsWith('proved')).length;
   // R3 (template/2): every theorem a build ID names is stated by the model and proved, in this same check.
   const last = proved.ok ? [] : stepDiagnostics(proved, new PrismCodeError('proof.rejected', ''), project.dir);
+  let vectorsUnread = false;
   if (contract.applies) {
     // With no theorem judged and no verdict reached, nothing is known of the theorems the rows name.
     const unjudged = !proved.ok && judged.length === 0 && notChecked(proved.code, '').checked === false;
@@ -195,24 +196,25 @@ async function gate(project, session, { env, log, engine, write = false, reused 
     try {
       if (isContract2(root) || existsSync(join(root, 'model', 'brief.toml'))) stated = reused ? await vectorsOf(reused.snapshot) : await statedVectors(project.dir, env);
     } catch (error) {
-      // The vectors were not read, so nothing is said of the rows that need them; what was found before stands.
+      // The vectors were not read, so nothing is said of the rows that need them; every other rule is still judged.
       if (error.code !== 'lexlean.wasm-memory') throw error;
-      const again = last.some((d) => d.code === error.code) ? [] : [diagnostic({ ...coded(error), remediation: 'Close other programs and run the same command again.' })];
-      return { code: EXIT.FAILED, summary, root, diagnostics: [...diagnostics, ...last, ...again] };
+      vectorsUnread = true;
+      if (!last.some((d) => d.code === error.code)) last.push(diagnostic({ ...coded(error), remediation: 'Close other programs and run the same command again.' }));
     }
-    const refused = isContract2(root) ? checkRefusals(root, stated) : { diagnostics: [] };
+    const refused = isContract2(root) && !vectorsUnread ? checkRefusals(root, stated) : { diagnostics: [] };
     for (const d of refused.diagnostics) diagnostics.push(contractDiagnostic(d));
     summary.contractViolations += refused.diagnostics.length;
     // The brief (brief.mjs), when the workspace keeps one: every limit tested on both sides, no fact of the model held
     // by the page, every defect plantable. Its refusals fail the gate as a contract violation does.
     const { readBrief, checkBrief } = await import('./brief.mjs');
     const read = readBrief(root);
-    const briefed = read.brief ? checkBrief(root, read.brief, { requests: stated.map((v) => new TextDecoder().decode(v.request)), viewDir: join(project.dir, 'view') }) : [];
+    const judgedBrief = read.brief ? checkBrief(root, read.brief, { requests: stated.map((v) => new TextDecoder().decode(v.request)), viewDir: join(project.dir, 'view') }) : [];
+    const briefed = vectorsUnread ? judgedBrief.filter((d) => d.code !== 'brief.limit-untested') : judgedBrief;
     for (const d of [...read.diagnostics, ...briefed]) diagnostics.push(contractDiagnostic({ ...d, file: d.file }));
     summary.briefViolations = read.diagnostics.length + briefed.length;
     summary.contractViolations += summary.briefViolations;
   }
-  if (!proved.ok) return { code: EXIT.FAILED, summary, root, diagnostics: [...diagnostics, ...last] };
+  if (!proved.ok || vectorsUnread) return { code: EXIT.FAILED, summary, root, diagnostics: [...diagnostics, ...last] };
   if (summary.contractViolations > 0 || summary.designViolations > 0) return { code: EXIT.FAILED, summary, root, diagnostics };
   return { code: null, summary, root, diagnostics };
 }
@@ -614,7 +616,12 @@ async function replay(kind, path, { policy = null, env = process.env, log = () =
       }
       if (policy) {
         summary.policy = verdict.policy?.name ?? null;
-        if (!verdict.passed) for (const r of verdict.reasons.filter((x) => x.check?.startsWith('policy'))) diagnostics.push(diagnostic({ code: r.check, message: r.message, file: summary.artifact }));
+        // A policy that refuses is always said. Its own reasons withhold no level; a refusal that rests on the evidence gives the evidence's.
+        if (!verdict.passed) {
+          const own = verdict.reasons.filter((r) => r.withholds === null);
+          const why = own.length ? own : verdict.reasons.length ? verdict.reasons : [{ check: undefined, message: 'The holo does not meet the policy.' }];
+          for (const r of why) diagnostics.push(diagnostic({ code: r.check, message: r.message, file: summary.artifact }));
+        }
       }
     } catch (error) {
       if (!(error instanceof PrismError)) throw error;
