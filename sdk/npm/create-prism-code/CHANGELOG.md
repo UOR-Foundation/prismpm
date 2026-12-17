@@ -2,21 +2,18 @@
 
 ## [0.2.0](https://github.com/UOR-Foundation/prismpm/compare/create-prism-code-v0.1.0...create-prism-code-v0.2.0) (2026-12-17)
 
-
-### ⚠ BREAKING CHANGES
-
-* **prism-code:** every app starts from the canonical template, and check holds it to contract 2
-
 ### Features Added
 
 * **prism-code:** every app starts from the canonical template, and check holds it to contract 2 ([8e47c2e](https://github.com/UOR-Foundation/prismpm/commit/8e47c2e351255b3c410fe81b8c4cae3b9862c1d2))
 
+### Breaking Changes
+
+* **prism-code:** every app starts from the canonical template, and check holds it to contract 2
 
 ### Bugs Fixed
 
 * keep the canonical template's bytes on every checkout; create-prism-code's test reads app/ ([0c11fe1](https://github.com/UOR-Foundation/prismpm/commit/0c11fe1478ed5b936fe337b16fad336827fd60af))
 * **prism-code:** CI follows the standalone build ([4a5d09e](https://github.com/UOR-Foundation/prismpm/commit/4a5d09e8369bad3f1abc31b2e4ab89e4ade486af))
-
 
 ### Other Changes
 
