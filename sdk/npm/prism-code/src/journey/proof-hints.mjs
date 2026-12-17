@@ -38,3 +38,11 @@ export function withProofHints(theorems, files) {
   if (!Array.isArray(theorems)) return theorems;
   return theorems.map((t) => (String(t.status).startsWith('proved') ? t : { ...t, place: theoremPlace(files, t.qualified ?? t.theorem), remedy: proofRemedy(String(t.status)) }));
 }
+
+/**
+ * Codes that say no verdict was reached, so nothing is said of the model: LexLean was refused its memory, or Lean's
+ * kernel could not run.
+ */
+const NOT_CHECKED = new Set(['lexlean.wasm-memory', 'kernel.unavailable']);
+/** `{ checked: false, reason }` for such a code, and nothing for any other: a result without `checked` claims nothing by it. */
+export const notChecked = (code, reason) => (NOT_CHECKED.has(code) ? { checked: false, reason: String(reason) } : {});

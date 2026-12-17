@@ -18,7 +18,7 @@
  *
  *   { ok, command, durationMs, summary, diagnostics: [{ code, severity, file, line, column, message, remediation }] }
  *
- * `checked: false`, with a `reason`, is added when no verdict was reached and nothing else failed (errors.mjs, notChecked).
+ * `checked: false`, with a `reason`, is added when no verdict was reached and nothing else failed (journey/proof-hints.mjs, notChecked).
  *
  * Exit codes: 0 the gate passed; 1 a theorem is not proved, a vector fails or a digest does not match; 2 the
  * manifest fails its checks or the model does not check (it does not parse, link or elaborate). A contract
@@ -28,11 +28,11 @@ import { holospaceOf } from './holospace-link.mjs';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { holoWeight, weightLine } from './journey/weight.mjs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { PrismCodeError, PrismError, notChecked } from './errors.mjs';
+import { PrismCodeError, PrismError } from './errors.mjs';
 import { lexleanProjectDir } from './tiers.mjs';
 import { checkContract, checkRefusals, checkTheorems, contractRoot, isContract2, lexiconEntries, writeConformance } from './contract.mjs';
 import { pageDigest, readSession, sourceDigest, sourceFiles, writeSession } from './journey/project.mjs';
-import { proofRemedy, theoremPlace } from './journey/proof-hints.mjs';
+import { notChecked, proofRemedy, theoremPlace } from './journey/proof-hints.mjs';
 
 export const REPORT_SCHEMA = 'prism/report/1';
 export const EXIT = Object.freeze({ OK: 0, FAILED: 1, REFUSED: 2 });

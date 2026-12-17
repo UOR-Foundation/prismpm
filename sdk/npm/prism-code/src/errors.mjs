@@ -52,14 +52,6 @@ export class PrismError extends Error {
 PrismError.code = 'prism_error';
 
 /**
- * Codes that say no verdict was reached, so nothing is said of the model: LexLean was refused its memory, or Lean's
- * kernel could not run.
- */
-const NOT_CHECKED = new Set(['lexlean.wasm-memory', 'kernel.unavailable']);
-/** `{ checked: false, reason }` for such a code, and nothing for any other: a result without `checked` claims nothing by it. */
-export const notChecked = (code, reason) => (NOT_CHECKED.has(code) ? { checked: false, reason: String(reason) } : {});
-
-/**
  * One error type for load, dispatch and archive failures. `code` names the
  * check that failed (`archive.magic`, `core.exports`, `closure.provenance`, ...).
  */

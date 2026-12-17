@@ -10,12 +10,12 @@
  * differently in Node and in a page; a build given no prover says so in its result and in its message, and
  * never reports a theorem as proved.
  */
-import { PrismCodeError, notChecked } from '../errors.mjs';
+import { PrismCodeError } from '../errors.mjs';
 import { loadArchive } from '../index.mjs';
 import { NO_SERVER_BUILD } from './frontend.mjs';
 import { lexleanCheck, lexleanSnapshot } from './lexlean-core.mjs';
 import { buildHolo } from './model-holo.mjs';
-import { withProofHints } from './proof-hints.mjs';
+import { notChecked, withProofHints } from './proof-hints.mjs';
 
 /** A Lean warning, such as an unused simp argument: reported, never a reason a step failed. */
 export const isWarning = (d) => d.severity === 'warning' || /^Lean rejected `[^`]+` \(warning\):/.test(d.message);
