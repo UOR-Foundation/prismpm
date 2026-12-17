@@ -1589,7 +1589,8 @@ test('portable oracle owns the complete two-profile and two-trigger boundary inv
   const common = ['attachment-assets', 'modeled-vectors', 'input-validation-recovery',
     'transport-failure-recovery', 'pre-init-privacy', 'delayed-init', 'intent-boundaries'];
   assert.deepEqual(matrix.profiles[0].journeys, [...common, 'detached-session']);
-  assert.deepEqual(matrix.profiles[1].journeys, [...common, 'text-response-bounds', 'text-safe-rendering', 'detached-session']);
+  assert.deepEqual(matrix.profiles[1].journeys, [...common.slice(0, 2), 'text-textarea-normalized-vectors', ...common.slice(2),
+    'text-response-bounds', 'text-safe-rendering', 'detached-session']);
 });
 
 test('the existing interoperability binary owns both complete acceptances and one fresh matrix', () => {
@@ -1599,6 +1600,10 @@ test('the existing interoperability binary owns both complete acceptances and on
     assert.equal(rust.split(`fn ${name}()`).length, 2);
     assert.equal(rust.split(`= ${name}();`).length, 2);
   }
+  // The only browser execution of a non-empty textarea-normalized vector list.
+  assert.equal(rust.split('fn text_carriage_return_vector_hologram_oracle_acceptance()').length, 2);
+  assert.equal(rust.split('\n    text_carriage_return_vector_hologram_oracle_acceptance();\n').length, 2);
+  assert.match(rust, /assert_eq!\(browser\["textarea_normalized_vector_indexes"\], json!\(\[6\]\)\);/);
   assert.equal(rust.split('scripts/portable-oracle-matrix.mjs').length, 2);
   assert.equal(rust.split('#[test]').length - 1, 3, 'source pin, report negatives and both-profile matrix owners remain unconditional');
   assert.equal(/#\[(?:ignore|cfg|cfg_attr)/.test(rust), false);
