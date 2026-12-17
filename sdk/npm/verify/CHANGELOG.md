@@ -2,7 +2,6 @@
 
 ## [0.1.1](https://github.com/UOR-Foundation/prismpm/compare/prism-code-verify-v0.1.0...prism-code-verify-v0.1.1) (2026-12-17)
 
-
 ### Features Added
 
 * **holo:** a holo v6 is read, verified, signed, pushed and pulled (ADR-018) ([ce0b6fd](https://github.com/UOR-Foundation/prismpm/commit/ce0b6fdf4d039fd3d8e60a020cc3a222ad7d22b8))
@@ -14,13 +13,15 @@
 * **prismpm:** Rust reads, verifies and upgrades to a holo v6; v6 in the live OCI run (ADR-018) ([ee71335](https://github.com/UOR-Foundation/prismpm/commit/ee7133541db34739f1398992660c091018d7438f))
 * **verify:** read and verify a holo v6, sealed and labelled by BLAKE3 (ADR-018) ([78872eb](https://github.com/UOR-Foundation/prismpm/commit/78872eb5a60fa46d39a681cd754a70b3f3f1b065))
 
+### Breaking Changes
+
+None.
 
 ### Bugs Fixed
 
 * **holo:** a holo v6 keeps its basis, the SDK image's OCI digest ([009ab07](https://github.com/UOR-Foundation/prismpm/commit/009ab07e7a86ecff21520f857036e00c60d9c095))
 * **holo:** the sources set includes the Lake workspace; sources are checked apart from the provenance ([bafbdb2](https://github.com/UOR-Foundation/prismpm/commit/bafbdb26066b01df26117f833d169b359dbacae1))
 * **verify:** a holo whose statements are all unsigned is judged without them, by the verifier itself ([c0a4409](https://github.com/UOR-Foundation/prismpm/commit/c0a44096fd2513fea2e7ede4ef2ccc6b896b4505))
-
 
 ### Other Changes
 
