@@ -10,7 +10,7 @@
  * differently in Node and in a page; a build given no prover says so in its result and in its message, and
  * never reports a theorem as proved.
  */
-import { PrismCodeError } from '../errors.mjs';
+import { PrismCodeError, notChecked } from '../errors.mjs';
 import { loadArchive } from '../index.mjs';
 import { NO_SERVER_BUILD } from './frontend.mjs';
 import { lexleanCheck, lexleanSnapshot } from './lexlean-core.mjs';
@@ -108,7 +108,8 @@ export function placed(d) {
  * `stage` is the last step reached. `diagnostics` are LexLean's, warnings among them, each as `placed` gives it.
  * `semanticId` is the model's, once LexLean has checked it. `proved` is true only when a prover was given and
  * accepted every theorem. `holo` is `{ bytes, label, name, semanticId, carries }`, `carries` saying whether it holds
- * its snapshot, its sources and its proof record.
+ * its snapshot, its sources and its proof record. When no verdict was reached, since LexLean was refused its memory or
+ * Lean's kernel could not run, `checked` is false and `reason` says why; they are absent otherwise.
  */
 export async function buildFromFiles({ files, lexlean, evaluator, prove = null, sources = true, log = () => {}, onStage = () => {}, make = makeHolo }) {
   const started = performance.now();
@@ -124,7 +125,7 @@ export async function buildFromFiles({ files, lexlean, evaluator, prove = null, 
     taken = await lexleanSnapshot(lexlean, given);
     if (!taken.ok) return { ok: false, stage: 'check', diagnostics: (taken.check.diagnostics ?? []).map(placed), ...nothing, ms: ms(), message: 'LexLean refused the model, so it has no semantic snapshot.' };
   } catch (error) {
-    return { ok: false, stage: 'check', code: error.code ?? null, diagnostics: [], ...nothing, ms: ms(), message: error.message };
+    return { ok: false, stage: 'check', code: error.code ?? null, diagnostics: [], ...nothing, ms: ms(), message: error.message, ...notChecked(error.code, error.message) };
   }
   const diagnostics = (check.diagnostics ?? []).map(placed);
   const semanticId = `sha256:${taken.snapshot.semantic_id}`;
@@ -141,7 +142,9 @@ export async function buildFromFiles({ files, lexlean, evaluator, prove = null, 
     try {
       judged = await prove({ files: given, snapshot: taken.snapshot, lexlean });
     } catch (error) {
-      return { ok: false, stage: 'prove', code: error.code ?? 'kernel.unavailable', diagnostics, ...nothing, semanticId, ms: ms(), message: error.code === 'lexlean.wasm-memory' ? error.message : `Lean's kernel could not run (${error.message}). This says nothing about the app.` };
+      const code = error.code ?? 'kernel.unavailable';
+      const message = code === 'lexlean.wasm-memory' ? error.message : `Lean's kernel could not run (${error.message}). This says nothing about the app.`;
+      return { ok: false, stage: 'prove', code, diagnostics, ...nothing, semanticId, ms: ms(), message, ...notChecked(code, message) };
     }
     // A theorem that is not proved says where the model states it and what to try (proof-hints.mjs).
     theorems = withProofHints(judged.theorems ?? null, given);

@@ -34,6 +34,8 @@ export interface ReprovedResult {
   library: string | null;
   /** Null when it passed; otherwise the first thing that failed. */
   reason: string | null;
+  /** Why the kernel did not open, when it did not. With `kernel.unavailable` nothing was judged, and nothing is said against the holo. */
+  code?: string;
 }
 
 /** What reading the sources again answers: it fills the `sources` member of a verdict. */

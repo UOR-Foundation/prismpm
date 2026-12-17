@@ -25,7 +25,7 @@ import { readSession, startApp } from '../src/journey/project.mjs';
 import { KERNEL_PROOF_PREDICATE_TYPE, proofRecordOf, relex, reprove, withProofRecord } from '../src/journey/proof-record.mjs';
 import { LOWERING_LABEL, kernelRecord } from '../src/journey/prove-core.mjs';
 import { relexHere, reproveHere } from '../src/journey/reprove-here.mjs';
-import { modelVerify } from '../src/model-cli.mjs';
+import { formatReport, modelVerify } from '../src/model-cli.mjs';
 
 const src = fileURLToPath(new URL('../src/', import.meta.url));
 const noToolchain = !hasLexleanWasm({}) && 'LexLean as WebAssembly is not on this machine';
@@ -178,9 +178,23 @@ test('verify on a device that refuses LexLean memory gives no verdict on the sou
     assert.deepEqual(report.diagnostics.map((d) => d.code), ['lexlean.wasm-memory']);
     assert.doesNotMatch(JSON.stringify(report.diagnostics), /Build the holo again/);
     assert.equal(refusals, 2);
+    // Every caller has one place to tell a failure from no verdict, and no line says the sources are wrong.
+    assert.deepEqual([report.ok, report.checked, typeof report.reason, report.summary.sources.matchesSnapshot], [false, false, 'string', null]);
+    const shown = formatReport(report);
+    assert.match(shown, /^not checked verify/);
+    assert.doesNotMatch(shown, /do NOT give/);
   } finally {
     WebAssembly.instantiate = real;
   }
+});
+
+test('a kernel that cannot be opened is no finding on the holo', { skip: noToolchain, timeout: 600000 }, async () => {
+  const { bytes } = await app();
+  const down = await reprove(bytes, { kernel: async () => { throw Object.assign(new Error('not here'), { code: 'kernel.unavailable' }); } });
+  assert.deepEqual([down.passed, down.code, down.theorems], [false, 'kernel.unavailable', []]);
+  // What an opened kernel does with the holo's own bytes is still held against it.
+  const broken = await reprove(bytes, { kernel: {} });
+  assert.deepEqual([broken.passed, broken.code], [false, undefined]);
 });
 
 test('a holo built without its sources says they are absent, which fails only a policy that requires them', { skip: noToolchain, timeout: 600000 }, async () => {

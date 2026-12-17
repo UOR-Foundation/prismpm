@@ -1064,6 +1064,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `init.template` |  | `DK-41` | init was asked for a template it does not have, or the template already holds a generated file. |
 | `inspect.kind` |  | `OC-11` | inspect was given a directory or a closure, which has no section table; it reads a .holo archive. |
 | `inspect.selector` |  | `OC-11` | The inspect selector is malformed; it is a dotted path such as sections[0].digest.sha256. |
+| `kernel.unavailable` |  | `DK-41` | Lean's kernel, or the files it needs, could not be had or run on this machine, so there is no verdict on the model or the holo. |
 | `lean-prover.axiom-policy` |  | `LP-01` | A declaration's observed axioms differ from its declared policy. |
 | `lean-prover.blob-kappa` |  | `LP-02` | A blob decodes to bytes whose BLAKE3 label is not its manifest label. |
 | `lean-prover.blob-missing` |  | `LP-02` | A blob is not in the store and could not be fetched. |

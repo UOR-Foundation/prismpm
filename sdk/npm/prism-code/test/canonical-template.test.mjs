@@ -11,6 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kappa } from '../src/blake3.mjs';
+import { hasLexleanWasm } from '../src/journey/lexlean-wasm.mjs';
+import { formatReport, modelCheck } from '../src/model-cli.mjs';
 import { appNames, canonicalTemplate, nameApp, writeTemplate } from '../src/journey/template.mjs';
 import { runInit } from '../src/init-cli.mjs';
 import { checkContract, checkRefusals, checkTheorems, conformanceDocument } from '../src/contract.mjs';
@@ -214,4 +216,25 @@ test('a template/1 register keeps contract 1: a test named for each ID, and noth
   assert.ok(codes(r).includes('contract.untested'), 'no test is named for APP-01');
   for (const code of ['contract.policy-drift', 'contract.rejects-scenario', 'contract.negative']) assert.ok(!codes(r).includes(code), code);
   assert.deepEqual(codes(checkTheorems(dir, new Map())), [], 'checkTheorems asks nothing of contract 1');
+});
+
+test('when no verdict was reached, check says so and calls no named theorem unstated; a failure beside it stays the answer', { skip: !hasLexleanWasm({}) && 'LexLean as WebAssembly is not on this machine', timeout: 600000 }, async () => {
+  const dir = written();
+  const ran = (proved) => ({ check: async () => ({ ok: true }), prove: async () => proved });
+  const none = (code) => ({ ok: false, where: 'kernel', code, message: 'no verdict' });
+  for (const code of ['lexlean.wasm-memory', 'kernel.unavailable']) {
+    const { code: exit, report } = await modelCheck(dir, { engine: ran(none(code)) });
+    assert.deepEqual([exit, report.ok, report.checked, report.reason], [1, false, false, 'no verdict'], JSON.stringify(report.diagnostics));
+    assert.deepEqual(report.diagnostics.map((d) => d.code), [code]);
+    assert.match(formatReport(report), /^not checked check/);
+  }
+  // An answer that judged nothing for any other reason still fails the rows, and is no "not checked".
+  const other = (await modelCheck(dir, { engine: ran(none('proof.rejected')) })).report;
+  assert.ok(!('checked' in other) && other.diagnostics.some((d) => d.code === 'contract.theorem-unstated'));
+  // A contract the workspace breaks on its own is said, and is the answer.
+  edit(dir, 'CONFORMANCE.md', (text) => `${text}\naltered\n`);
+  const both = (await modelCheck(dir, { engine: ran(none('kernel.unavailable')) })).report;
+  assert.ok(!('checked' in both), JSON.stringify(both.diagnostics));
+  assert.ok(both.diagnostics.some((d) => d.code === 'kernel.unavailable') && both.diagnostics.some((d) => d.code.startsWith('contract.')));
+  assert.match(formatReport(both), /^failed/);
 });

@@ -1772,7 +1772,7 @@ try {
   liveJudge = async (project) => {
     if (!liveBox.checked || state.live.building) return null;
     state.live.building = true;
-    try { return await buildAsk(project); } catch { return null; } finally { state.live.building = false; }
+    try { return await buildAsk(project); } catch (error) { buildButton.disabled = false; return { error: String(error?.message ?? error) }; } finally { state.live.building = false; }
   };
   markBuilt = (label) => { builtModel = label; };
   liveShow = async (reply) => {
@@ -1811,7 +1811,8 @@ try {
     return { ...reply, model };
   }
   async function finishBuild(reply, { live = false } = {}) {
-    builtModel = reply.model ?? null;
+    // Only a build that reached an answer is not made again for the same model.
+    builtModel = reply.built && reply.built.checked !== false ? reply.model ?? null : null;
     const built = reply.built;
     if (!built) {
       state.built = { ok: false, error: reply.error ?? 'no answer' };
@@ -1970,10 +1971,11 @@ try {
     if (checkAgain) { checkAgain = false; queueMicrotask(run); }
     if (mine !== latest) return;
     state.checks++;
-    const forget = (unread = false) => forgetVerdict({ state, contractUnjudged, proofChanged, clearMarks: (path, owner) => markers.changeOne(owner, uriOf(path), []), hideMatch: () => { matchLine.hidden = true; } }, Object.keys(project), { unread });
+    const forget = (how = {}) => forgetVerdict({ state, contractUnjudged, proofChanged, clearMarks: (path, owner) => markers.changeOne(owner, uriOf(path), []), hideMatch: () => { matchLine.hidden = true; } }, Object.keys(project), how);
     if (reply.error) {
       // LexLean said nothing of these files, so nothing said of the ones before them stands.
-      forget(true);
+      forget({ unread: true });
+      offerMove(null);
       state.last = { error: reply.error };
       say('LexLean did not answer: ' + reply.error, 'bad');
       state.markers = markers.read({}).length;
@@ -2049,6 +2051,9 @@ try {
         say(`The model checks, in ${reply.ms} ms. Lean's kernel is judging its theorems in this tab` + (state.modelKernel?.ready ? '…' : '; the kernel is opened once, which takes some seconds…'));
         liveReply = appIsThis ? null : await liveJudge?.(project) ?? null;
         judgedByBuild = Array.isArray(liveReply?.built?.theorems);
+        // A build that judged no theorem, or whose files were edited meanwhile, is said now: no later step would say it.
+        if (liveReply && (!judgedByBuild || mine !== latest)) await liveShow(liveReply);
+        if (mine !== latest) return;
         const refused = refusedForMemory(liveReply); // the same worker is not asked again: it would meet the same memory
         put = refused ? { error: refused } : judgedByBuild ? { result: { theorems: liveReply.built.theorems, via: 'the build', message: liveReply.built.message }, ms: null } : await theorems().ask({ files: project });
         const all = put.result?.theorems;
@@ -2061,12 +2066,9 @@ try {
       contractTheorems(proving?.theorems ?? null, project);
       if (!proving) {
         // The kernel could not be opened or did not answer: nothing is called proved, and the page says why.
-        forget();
-        // A build that was refused is said to be not built, so its line does not stay at "Building".
-        if (refusedForMemory(liveReply)) await liveShow(liveReply);
-        if (mine !== latest) return;
+        forget({ read: true });
         state.proof = { table: false, error: put.error ?? 'no answer' };
-        say(`The model checks, in ${reply.ms} ms. Its theorems are not proved here: Lean's kernel could not judge them (${state.proof.error}).`, 'bad');
+        say(`The model checks, in ${reply.ms} ms. Its theorems are not proved here: ${refusedForMemory(liveReply) ?? `Lean's kernel could not judge them (${state.proof.error})`}.`, 'bad');
         state.markers = markers.read({}).length;
         state.ready = true;
         return;

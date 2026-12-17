@@ -190,9 +190,16 @@ export async function reprove(holoBytes, { kernel, proofs = null } = {}) {
   if (built.semantic_id !== semanticId) return refused(`The model document is of the model ${built.semantic_id}, and the snapshot is of ${semanticId}.`, more);
   if (built.snapshot_id !== undefined && built.snapshot_id !== sha256HexSync(snapshotBytes)) return refused('The model document names another snapshot than the one the holo carries.', more);
 
+  // A kernel that does not open is no finding on the holo, and says so by its code; what it does with the holo's bytes is.
+  let judge;
+  try {
+    judge = typeof kernel === 'function' ? await kernel() : kernel;
+  } catch (error) {
+    return { ...refused(`Lean's kernel could not be opened: ${error?.message ?? error}.`, more), code: error?.code ?? 'kernel.unavailable' };
+  }
   let record;
   try {
-    record = await kernelRecord(snapshot, typeof kernel === 'function' ? await kernel() : kernel, { proofs });
+    record = await kernelRecord(snapshot, judge, { proofs });
   } catch (error) {
     return refused(`Lean's kernel did not finish: ${error?.message ?? error}.`, more);
   }

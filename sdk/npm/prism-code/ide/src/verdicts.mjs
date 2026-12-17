@@ -5,16 +5,17 @@
  * Nothing stands proved. `page` is the workbench's own: its `state`, `clearMarks(path, owner)`, the contract's
  * `contractUnjudged`, `hideMatch` for the line that compares the model with the running app, and `proofChanged`, which
  * draws the status bar and the theorems' lenses again. `unread` is true when LexLean gave no diagnostics either, so
- * the ones it gave for earlier files go too.
+ * the ones it gave for earlier files go too. `read` is true when LexLean read the model and only its theorems are not
+ * judged: what the contract holds of its vectors, and how it compares with the running app, then stand.
  */
-export function forgetVerdict(page, paths, { unread = false } = {}) {
-  page.contractUnjudged();
+export function forgetVerdict(page, paths, { unread = false, read = false } = {}) {
+  if (!read) page.contractUnjudged();
   for (const path of paths) {
     page.clearMarks(path, 'prism-guarantees');
     if (unread) page.clearMarks(path, 'lexlean');
   }
   page.state.proof = null;
-  page.hideMatch();
+  if (!read) page.hideMatch();
   page.proofChanged();
 }
 

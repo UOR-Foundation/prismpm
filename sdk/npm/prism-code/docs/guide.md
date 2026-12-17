@@ -688,7 +688,12 @@ Each verb takes `--json` and prints one report, `prism/report/1`:
 }
 ```
 
-Exit codes: 0 the gate passed; 1 a theorem is not proved, the contract is
+When no verdict was reached, because LexLean was refused its memory or Lean's
+kernel could not run, and nothing else failed, the report also holds
+`"checked": false` and a `reason`. `ok` is still false. A report without
+`checked` claims nothing by it.
+
+Exit codes: 0 the gate passed; 1 a theorem is not proved, no verdict was reached, the contract is
 violated, a vector fails, nothing is built or the build is stale; 2 the
 manifest or the model does not check.
 

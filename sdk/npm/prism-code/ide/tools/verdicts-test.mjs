@@ -26,6 +26,11 @@ const refused = proved();
 forgetVerdict(refused, ['/a', '/b']);
 assert.deepEqual([refused.state.proof, refused.drawn, [...refused.marks.keys()]], [null, null, ['/a lexlean']]);
 
+// LexLean read the model and the kernel did not judge it: the proof goes, and what does not rest on it stays.
+const unproved = proved();
+forgetVerdict(unproved, ['/a', '/b'], { read: true });
+assert.deepEqual([unproved.state.proof, unproved.drawn, unproved.contract, unproved.match, [...unproved.marks.keys()]], [null, null, 'judged', 'the app is this model', ['/a lexlean']]);
+
 const said = 'LexLean was refused the memory it needs to run `snapshot --all`';
 assert.equal(refusedForMemory({ id: 1, error: said, code: 'lexlean.wasm-memory' }), said);
 assert.equal(refusedForMemory({ id: 1, built: { ok: false, stage: 'prove', code: 'lexlean.wasm-memory', message: said, theorems: null } }), said);

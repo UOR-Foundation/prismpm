@@ -180,7 +180,8 @@ test('a prover is asked before anything is built, and a refused model gives its 
   assert.match(missed.remedy, /Nat parameters/);
   assert.deepEqual(Object.keys(held), ['theorem', 'status'], 'a proved theorem is returned as it was');
   const down = await buildFromFiles({ files, lexlean: await lexlean(), evaluator: evaluator(), prove: async () => { throw new Error('no kernel'); } });
-  assert.deepEqual([down.ok, down.stage, down.holo, down.code], [false, 'prove', null, 'kernel.unavailable']);
+  assert.deepEqual([down.ok, down.stage, down.holo, down.code, down.checked, down.reason], [false, 'prove', null, 'kernel.unavailable', false, down.message]);
+  assert.ok(!('checked' in no) && !('checked' in proved), 'an answer claims nothing of being checked');
   // Planted: the model's source is no longer a model. LexLean refuses it, with a line to go to.
   const broken = new Map(files);
   const source = [...broken.keys()].find((path) => path.endsWith('.lex.tex'));

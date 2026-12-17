@@ -142,6 +142,7 @@ test('a build whose prover is refused memory does not blame the kernel', async (
   assert.equal(answer.stage, 'prove');
   assert.equal(answer.code, 'lexlean.wasm-memory');
   assert.doesNotMatch(answer.message, /kernel could not run/);
+  assert.deepEqual([answer.ok, answer.checked, answer.reason], [false, false, answer.message]);
 });
 
 test('the pinned LexLean starts with 256 MiB, so a check that needs less never grows its memory', async () => {
