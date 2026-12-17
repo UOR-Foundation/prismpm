@@ -45,7 +45,7 @@ export const LEXLEAN_WASM = Object.freeze({
   // Served and kept gzipped: 4.2 MB on disk in place of 19.1 MB. The label is that of the decoded module.
   encoding: 'gzip',
   encodedBytes: 4153217,
-  // Served from IPFS in the pinned objects (journey/ipfs.mjs), which the Foundation's site serves, and admitted when it decodes to `kappa`. A page fetches this URL itself.
+  // Served from IPFS in the pinned objects (journey/ipfs.mjs) and admitted when it decodes to `kappa`. A page asks this URL itself.
   url: 'https://uor.foundation/prism/objects/96/290baea346f309cc243dd1f65a90d5504929a83b307077a6423973ca6b288a',
 });
 

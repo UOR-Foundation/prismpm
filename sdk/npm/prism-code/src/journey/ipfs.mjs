@@ -70,7 +70,7 @@ export function ipfsUrls(cid, path = '', env = process.env) {
 /** The path of a pinned file under PINNED_OBJECTS_CID, by its label. */
 export const pinnedObjectPath = (label) => `${label.slice(7, 9)}/${label.slice(9)}`;
 
-/** Where a page reads a pinned file itself (it holds the bytes to the label too): the Foundation's site, which serves the pinned objects from IPFS. */
+/** Where a page reads a pinned file itself (it holds the bytes to the label too): its place on the Foundation's site, for the site to serve from IPFS. */
 export const pinnedObjectUrl = (label) => `https://uor.foundation/prism/objects/${pinnedObjectPath(label)}`;
 
 /**
