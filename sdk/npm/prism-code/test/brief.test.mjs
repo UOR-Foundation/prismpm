@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { saidOf } from '../src/brief-cli.mjs';
 import { checkBrief, holdsLiteral, readBrief, renderBrief } from '../src/brief.mjs';
 
 function workspace(t, brief, files = {}) {
@@ -102,4 +103,10 @@ test('the brief page marks each guarantee proved, stated or open, and each defec
   assert.match(text, /a split pays 18 \| caught by contract\.theorem-unproved RT-01/);
   assert.match(text, /a bet after close \| \*\*missed\*\*/);
   assert.match(renderBrief({ ids, proved: null }), /\| RT-01 \| stated, not checked yet \|/);
+});
+
+test('a check that met no memory is no finding on the model, so it catches no planted defect', () => {
+  const found = [{ code: 'LLT4001', message: 'x' }, { code: 'contract.row', id: 'RT-01', message: 'x' }, { code: 'brief.schema', message: 'x' }];
+  assert.deepEqual([...saidOf(found)], ['LLT4001', 'contract.row RT-01']);
+  assert.throws(() => saidOf([...found, { code: 'lexlean.wasm-memory', message: 'no verdict' }]), { code: 'lexlean.wasm-memory', message: 'no verdict' });
 });

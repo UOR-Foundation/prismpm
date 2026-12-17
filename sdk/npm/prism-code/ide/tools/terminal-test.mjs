@@ -817,5 +817,15 @@ await test('build says what was proved and what was tested, and verify what was 
   assert.match((await bad.build({})).text, /cannot build/);
 });
 
+await test('a check that met no memory says nothing of the model: not that it does not check, not that it is no rule table', async () => {
+  const error = 'LexLean was refused the memory it needs, so there is no verdict on the model.';
+  const rules = { ruleTable: () => { throw new Error('unused'); }, tableWords: () => ({}), judgeTable, OPS: [] };
+  const refused = createPrograms({ rules, check: async () => ({ error }), snapshotOf: async () => ({ error }) });
+  for (const word of ['check', 'snapshot', 'prove', 'audit']) assert.deepEqual(await refused[word]({}), { text: 'LexLean did not answer: ' + error, keep: false }, word);
+  // A model LexLean does refuse is still said to be refused.
+  const bad = createPrograms({ rules, snapshotOf: async () => ({ snapshot: null }) });
+  for (const word of ['snapshot', 'prove', 'audit']) assert.match((await bad[word]({})).text, /^The model does not check/, word);
+});
+
 console.log(`${passed} tests passed` + (failed ? `, ${failed} FAILED` : ''));
 if (failed) process.exit(1);

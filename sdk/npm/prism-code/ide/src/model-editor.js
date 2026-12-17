@@ -66,6 +66,7 @@ import editorWorkerUrl from '@codingame/monaco-vscode-api/workers/editor.worker?
 import { LEXLEAN, registerLexLean, tokenTypes } from './lexlean-language.js';
 import { limitsSaid, replaceSaid, stoppedSaid } from './host-words.mjs';
 import { channelAsked, connectHost, sayDrawn } from './host-channel.mjs';
+import { forgetVerdict, refusedForMemory } from './verdicts.mjs';
 import { useWebviewHost } from './webview-host.mjs';
 import { prismTerminal } from './model-terminal.js';
 import { ITerminalService } from '@codingame/monaco-vscode-terminal-service-override';
@@ -1969,7 +1970,16 @@ try {
     if (checkAgain) { checkAgain = false; queueMicrotask(run); }
     if (mine !== latest) return;
     state.checks++;
-    if (reply.error) { state.last = { error: reply.error }; say('LexLean did not answer: ' + reply.error, 'bad'); state.ready = true; return; }
+    const forget = (unread = false) => forgetVerdict({ state, contractUnjudged, proofChanged, clearMarks: (path, owner) => markers.changeOne(owner, uriOf(path), []), hideMatch: () => { matchLine.hidden = true; } }, Object.keys(project), { unread });
+    if (reply.error) {
+      // LexLean said nothing of these files, so nothing said of the ones before them stands.
+      forget(true);
+      state.last = { error: reply.error };
+      say('LexLean did not answer: ' + reply.error, 'bad');
+      state.markers = markers.read({}).length;
+      state.ready = true;
+      return;
+    }
     const result = reply.result;
     // Each diagnostic is marked in the file it is about; a file with none has its marks cleared.
     const fileOf = (d) => rooted(d.primary?.path ?? '');
@@ -1984,11 +1994,8 @@ try {
     showHidden(placed.map((d) => fileOf(d).slice(1))).catch(() => {});
     offerMove(result.success ? null : toolchainAskedFor(result.diagnostics));
     if (!result.success) {
-      contractUnjudged();
       // A model that does not check has no meaning to prove anything about.
-      markers.changeOne('prism-guarantees', resource, []);
-      state.proof = null;
-      matchLine.hidden = true;
+      forget();
       // A problem with no place in a file of the model is named in the strip, since no editor can show it.
       const elsewhere = result.diagnostics.find((d) => !placed.includes(d));
       say(`${result.diagnostics.length} problem${result.diagnostics.length === 1 ? '' : 's'} from LexLean, in ${reply.ms} ms, listed under Problems. Guarantees are not judged until the model checks.`
@@ -2002,10 +2009,7 @@ try {
     if (mine !== latest) return;
     if (typeof taken.snapshot !== 'string') {
       // LexLean gave no snapshot, so there is nothing to judge: not a rule table, not a theorem, and nothing stands proved.
-      contractUnjudged();
-      markers.changeOne('prism-guarantees', resource, []);
-      state.proof = null;
-      matchLine.hidden = true;
+      forget();
       say(`The model checks, in ${reply.ms} ms. Its guarantees are not judged: ${taken.error ?? 'LexLean gave no snapshot of it.'}`, 'bad');
       state.markers = markers.read({}).length;
       state.ready = true;
@@ -2045,7 +2049,8 @@ try {
         say(`The model checks, in ${reply.ms} ms. Lean's kernel is judging its theorems in this tab` + (state.modelKernel?.ready ? '…' : '; the kernel is opened once, which takes some seconds…'));
         liveReply = appIsThis ? null : await liveJudge?.(project) ?? null;
         judgedByBuild = Array.isArray(liveReply?.built?.theorems);
-        put = judgedByBuild ? { result: { theorems: liveReply.built.theorems, via: 'the build', message: liveReply.built.message }, ms: null } : await theorems().ask({ files: project });
+        const refused = refusedForMemory(liveReply); // the same worker is not asked again: it would meet the same memory
+        put = refused ? { error: refused } : judgedByBuild ? { result: { theorems: liveReply.built.theorems, via: 'the build', message: liveReply.built.message }, ms: null } : await theorems().ask({ files: project });
         const all = put.result?.theorems;
         if (verdictName && Array.isArray(all) && all.length > 0 && all.every((t) => t.status === 'proved')) ideKept.put('verdict-' + verdictName, { result: { theorems: all, via: put.result.via, message: put.result.message } });
       }
@@ -2056,8 +2061,12 @@ try {
       contractTheorems(proving?.theorems ?? null, project);
       if (!proving) {
         // The kernel could not be opened or did not answer: nothing is called proved, and the page says why.
+        forget();
+        // A build that was refused is said to be not built, so its line does not stay at "Building".
+        if (refusedForMemory(liveReply)) await liveShow(liveReply);
+        if (mine !== latest) return;
         state.proof = { table: false, error: put.error ?? 'no answer' };
-        say(`The model checks, in ${reply.ms} ms. Its theorems are not proved here: Lean's kernel could not judge them (${state.proof.error}).`, 'ok');
+        say(`The model checks, in ${reply.ms} ms. Its theorems are not proved here: Lean's kernel could not judge them (${state.proof.error}).`, 'bad');
         state.markers = markers.read({}).length;
         state.ready = true;
         return;

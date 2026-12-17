@@ -9,6 +9,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lexleanCheck, lexleanDeclare, lexleanRun, lexleanSnapshot } from '../src/journey/lexlean-core.mjs';
 import { buildFromFiles } from '../src/journey/build-core.mjs';
+import { lexleanWasmFile } from '../src/journey/lexlean-wasm.mjs';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 
 const enc = new TextEncoder();
 const EMPTY = await WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
@@ -139,4 +142,11 @@ test('a build whose prover is refused memory does not blame the kernel', async (
   assert.equal(answer.stage, 'prove');
   assert.equal(answer.code, 'lexlean.wasm-memory');
   assert.doesNotMatch(answer.message, /kernel could not run/);
+});
+
+test('the pinned LexLean starts with 256 MiB, so a check that needs less never grows its memory', async () => {
+  const file = readFileSync(lexleanWasmFile({ env: {} }));
+  const bytes = file[0] === 0x1f ? gunzipSync(file) : file;
+  const instance = await WebAssembly.instantiate(await WebAssembly.compile(bytes), { wasi_snapshot_preview1: new Proxy({}, { get: () => () => 0 }) });
+  assert.equal(instance.exports.memory.buffer.byteLength, 256 * 1024 * 1024);
 });

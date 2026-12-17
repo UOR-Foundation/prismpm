@@ -29,7 +29,7 @@
 //               { id, build: true, files }
 // Messages out: { ready: true, ms, openMs, resumed, remembered, setAside? } once, or { failed: 'why', reason: 'mismatch' | 'absent' };
 //               { id, result: { ok, theorems: [{ theorem, name, status, detail, axioms, remembered, ms }], via, message, judged, remembered }, ms }
-//               or { id, error }. `status` is `proved`, `not proved` or `not settled`.
+//               or { id, error, code }. `status` is `proved`, `not proved` or `not settled`.
 //               For a build: { stage: 'check' | 'prove' | 'build', of: id } as each begins, then
 //               { id, built: <the result of buildFromFiles, its theorems as above>, ms }, the holo's bytes transferred.
 
@@ -145,6 +145,6 @@ onmessage = async ({ data }) => {
     // the same a build gives, so the editor marks the same line whether it judged or built.
     postMessage({ id: data.id, result: { ok: result.ok, theorems: withProofHints(result.theorems, files), via: result.via, message: result.message, judged: result.judged ?? null, remembered: result.remembered ?? null }, ms: Math.round(performance.now() - started) });
   } catch (e) {
-    postMessage({ id: data.id, error: String(e?.message ?? e) });
+    postMessage({ id: data.id, error: String(e?.message ?? e), code: e?.code ?? null });
   }
 };

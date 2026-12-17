@@ -40,7 +40,7 @@ The rule-table reader read a snapshot LexLean itself exported for the first time
 
 ## Pin
 
-prism-code pins the module by its UOR κ-label, `blake3:4f302c18e02a46b0d015c57bd389a0754b301ec876aa7a637f786c4562274ecb`. That is lexlean commit `9ba600d0`, the tree of #566. Its SHA-256 `f76fa2aa…` is kept only as a secondary digest. Two release builds from clean target directories gave the same bytes.
+In this phase prism-code pinned the module by its UOR κ-label, `blake3:4f302c18e02a46b0d015c57bd389a0754b301ec876aa7a637f786c4562274ecb`; the module pinned now is in [wasm/NOTICE.md](../../../sdk/npm/prism-code/wasm/NOTICE.md). That is lexlean commit `9ba600d0`, the tree of #566. Its SHA-256 `f76fa2aa…` is kept only as a secondary digest. Two release builds from clean target directories gave the same bytes.
 
 BLAKE3 in prism-code's JavaScript takes 744 ms on the 19 MB module, against 11 ms for Node's SHA-256. So the module is verified once per process, and again whenever its size or change time moves. A BLAKE3 compiled to WebAssembly, the next phase's `uor-addr`, removes that cost.
 

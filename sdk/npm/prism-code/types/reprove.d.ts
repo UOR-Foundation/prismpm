@@ -45,6 +45,8 @@ export interface RelexResult {
   /** The `blake3:` label of the LexLean that ran. */
   lexlean: string | null;
   reason: string | null;
+  /** Why LexLean did not finish, when it did not. With `lexlean.wasm-memory` the sources were not judged, and nothing is said against the holo. */
+  code?: string;
 }
 
 /** Lean's kernel, opened, as `openKernel` resolves it; `labels` names its module and its library. */

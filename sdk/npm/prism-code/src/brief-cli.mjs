@@ -76,6 +76,16 @@ export async function modelBrief(path, { print = false } = {}) {
   return { code: read.diagnostics.length ? 1 : 0, report: { schema: 'prism/report/1', ok: !read.diagnostics.length, command: 'brief', durationMs: Date.now() - started, summary, diagnostics: read.diagnostics } };
 }
 
+/**
+ * What a check says of the model: its diagnostics by name, the brief's own left out. A check that met no memory says
+ * nothing of the model, so it is thrown: counted, it would be a defect caught by a full machine.
+ */
+export function saidOf(diagnostics) {
+  const unread = diagnostics.find((x) => x.code === 'lexlean.wasm-memory');
+  if (unread) throw new PrismCodeError(unread.code, unread.message);
+  return new Set(diagnostics.filter((x) => !String(x.code).startsWith('brief.')).map((x) => (x.id ? `${x.code} ${x.id}` : x.code)));
+}
+
 /** `defects`: plant each defect in a copy, judge it there, and keep what caught each. */
 export async function modelDefects(path, { log = () => {} } = {}) {
   const started = Date.now();
@@ -85,12 +95,11 @@ export async function modelDefects(path, { log = () => {} } = {}) {
   const { modelCheck, modelEval } = await import('./model-cli.mjs');
   // What the unchanged model says, so a defect is caught only by what it changes: the brief's own findings and a
   // diagnostic already there are no catch.
-  const named = (x) => (x.id ? `${x.code} ${x.id}` : x.code);
   const judged = async (at) => {
     const checked = await modelCheck(at, {});
     const evaluated = await modelEval(at, { vectors: true });
     return {
-      said: new Set(checked.report.diagnostics.filter((x) => !String(x.code).startsWith('brief.')).map(named)),
+      said: saidOf(checked.report.diagnostics),
       differ: new Set(evaluated.report.diagnostics.filter((x) => x.code === 'eval.vector').map((x) => x.message)),
       faults: evaluated.code,
     };
