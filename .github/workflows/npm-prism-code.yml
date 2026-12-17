@@ -179,6 +179,36 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           test "refs/tags/prism-code-v${version}" = "${{ github.ref }}"
 
+  # The oldest Node the package's engines field admits, and the next LTS. Sandboxes
+  # and CI images often ship one of these, and `npx prism-code init` then `check`
+  # and `build` must work there. 18.20.0 is the floor: the first 18 with JSON
+  # import attributes (src/image-store.mjs).
+  oldest-node:
+    name: init, check, build, verify on node ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['18.20.0', '20']
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: ${{ matrix.node }}
+      - name: The fresh app checks, builds and verifies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli="$PWD/bin/prism-code.mjs"
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          node "$cli" init
+          node "$cli" check --json
+          node "$cli" build --json
+          node "$cli" verify --json
+
   # Keyless attest and verify-attestation against the public Sigstore instance
   # (#272). The job's own GitHub Actions OIDC token is the identity: Fulcio
   # certifies this workflow, Rekor v2 and the timestamp authority witness the
@@ -244,7 +274,7 @@ jobs:
 
   publish:
     name: publish to npm
-    needs: test
+    needs: [test, oldest-node]
     if: startsWith(github.ref, 'refs/tags/prism-code-v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15

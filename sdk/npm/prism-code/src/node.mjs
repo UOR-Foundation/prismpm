@@ -4,6 +4,7 @@
  * (hologram-live `hologram-view-surface`: `application.invoke`, at most 16
  * outputs).
  */
+import './node-globals.mjs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
