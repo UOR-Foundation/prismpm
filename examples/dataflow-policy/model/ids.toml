@@ -1,0 +1,355 @@
+# model/ids.toml --- the conformance ID register.
+#
+# Every ID this repository claims, in one place, so that nothing is referenced
+# without being defined. `CONFORMANCE.md` is generated from this file. A test
+# whose name ends in an ID not listed here fails `check-model`, and an ID listed
+# here with no scenario and no test fails it too (CM-02).
+#
+# `level` is the honesty level (R2):
+#   some-true  a fact reproduced from an authority; not established here
+#   build      constructed here and validated against its oracle
+#   open       measured and reported, never asserted
+#
+# Every row here has a scenario in `features/suites/` and a test whose name ends
+# in the ID, lowercased with underscores (R3, CM-02). There is no "pending"
+# state: a capability that is not built does not get a row, and every row in this
+# file is built.
+#
+# The register holds the command-line claims (suite `cli`), registered with
+# the SDK's text command-line feature (PrismPM#204): the program is generated
+# from the model, and these rows are what the repository asserts about it. The
+# suites `script`, `admission`, `compliance` and `boundary` hold the claims
+# about what the model's parser, admission gate, compliance check and request
+# bounds do, each tested by running that generated program.
+
+spec = "template/1"
+
+[[id]]
+id = "CL-01"
+level = "build"
+suite = "cli"
+statement = "dataflow-policy check FILE, check - and check with the request on standard input print the same bytes for every acceptance vector within the request maximum, and those bytes equal the vector's modeled response."
+
+[[id]]
+id = "CL-02"
+level = "build"
+suite = "cli"
+statement = "The exit status of dataflow-policy check is the model's code for the outcome the report begins with: 0 for status accepted, 1 for status rejected and 2 for status error."
+
+[[id]]
+id = "CL-03"
+level = "build"
+suite = "cli"
+statement = "A request longer than the request maximum is refused before dispatch: standard output stays empty, standard error names InputLimit and the exit status is the code of the error outcome."
+
+[[id]]
+id = "CL-04"
+level = "build"
+suite = "cli"
+statement = "No Rust source in the repository implements dispatch, request parsing or report formatting; the command line is generated from the model."
+
+[[id]]
+id = "CL-05"
+level = "build"
+suite = "cli"
+statement = "--help prints the model's purpose, statement reference, report format, status texts, recovery text for every error and finding code, example names and exit-code table, and exits 0."
+
+[[id]]
+id = "CL-06"
+level = "build"
+suite = "cli"
+statement = "--version prints the model's cargoName and cargoVersion on one line, dataflow-policy 0.1.0, and exits 0."
+
+[[id]]
+id = "CL-07"
+level = "build"
+suite = "cli"
+statement = "examples lists the model's example names, examples NAME prints that script unchanged, and piping each script to check gives the report and exit status of the acceptance vector it is drawn from."
+
+[[id]]
+id = "CL-08"
+level = "build"
+suite = "cli"
+statement = "Every guidance string, example and code explanation in the workbench model also appears in the --help or examples output."
+
+[[id]]
+id = "CL-09"
+level = "build"
+suite = "cli"
+statement = "An unknown flag is refused with the UnknownFlag diagnostic on standard error, the model's usage code and empty standard output."
+
+[[id]]
+id = "CL-10"
+level = "build"
+suite = "cli"
+statement = "A second operand is refused with the ExtraArgument diagnostic on standard error, the model's usage code and empty standard output."
+
+[[id]]
+id = "CL-11"
+level = "build"
+suite = "cli"
+statement = "Running without a command is refused with the MissingCommand diagnostic on standard error, the model's usage code and empty standard output."
+
+[[id]]
+id = "CL-12"
+level = "build"
+suite = "cli"
+statement = "An unknown command is refused with the UnknownCommand diagnostic on standard error, the model's usage code and empty standard output."
+
+[[id]]
+id = "CL-13"
+level = "build"
+suite = "cli"
+statement = "An example name the model does not declare is refused with the UnknownExample diagnostic on standard error, the model's usage code and empty standard output."
+
+[[id]]
+id = "CL-14"
+level = "build"
+suite = "cli"
+statement = "A request path that does not exist is refused with the InputMissing diagnostic on standard error, the model's I/O code and empty standard output."
+
+[[id]]
+id = "CL-15"
+level = "build"
+suite = "cli"
+statement = "A request path that cannot be opened, here a symbolic link, is refused with the InputOpen diagnostic on standard error, the model's I/O code and empty standard output."
+
+[[id]]
+id = "CL-16"
+level = "build"
+suite = "cli"
+statement = "A request path that is not a regular file is refused with the InputType diagnostic on standard error, the model's I/O code and empty standard output."
+
+[[id]]
+id = "CL-17"
+level = "build"
+suite = "cli"
+statement = "A request that fails while it is being read is refused with the InputRead diagnostic on standard error, the model's I/O code and empty standard output."
+
+[[id]]
+id = "CL-18"
+level = "build"
+suite = "cli"
+statement = "A report that cannot be written to standard output is refused with the OutputWrite diagnostic on standard error and the model's I/O code."
+
+[[id]]
+id = "PA-01"
+level = "build"
+suite = "parity"
+statement = "For every acceptance vector, the response bytes that prismpm verify holds the Core-Wasm entry and the browser view to equal what the generated command line prints, and a vector the command line refuses before or instead of dispatch is compared by that refusal; verification evidence that attests the program under test must exist, and a changed command-line output fails the comparison."
+
+[[id]]
+id = "SC-01"
+level = "build"
+suite = "script"
+statement = "Interaction.parseNodeFields reads node NAME KIND MEMORY for each of the kinds input, operator, encrypt and output, and the generated program accepts a script of such a statement and prints it back as its canonical form."
+
+[[id]]
+id = "SC-02"
+level = "build"
+suite = "script"
+statement = "Interaction.parseEdgeFields reads edge SOURCE TARGET, and the generated program accepts a script that connects two declared nodes and prints the edge in its canonical form."
+
+[[id]]
+id = "SC-03"
+level = "build"
+suite = "script"
+statement = "Interaction.parsePiiFields reads pii NAME, and the generated program accepts the mark on an input node, prints it in its canonical form and reports no finding while the encrypt-pii policy is absent."
+
+[[id]]
+id = "SC-04"
+level = "build"
+suite = "script"
+statement = "Interaction.parsePolicyFields reads policy memory LIMIT, and the generated program accepts it, prints it first among the statements of the canonical form and does not count a node at the limit as over it."
+
+[[id]]
+id = "SC-05"
+level = "build"
+suite = "script"
+statement = "Interaction.parsePolicyFields reads policy encrypt-pii with no operand, and the generated program accepts it and prints it in its canonical form."
+
+[[id]]
+id = "SC-06"
+level = "build"
+suite = "script"
+statement = "A line whose command is not node, edge, pii or policy, or whose policy is not memory or encrypt-pii, is refused with line N unknown-command, where N counts blank lines (acceptance vector 14)."
+
+[[id]]
+id = "SC-07"
+level = "build"
+suite = "script"
+statement = "A statement with too few or too many operands, including a line of more than five fields, is refused with line N wrong-arity (acceptance vector 15)."
+
+[[id]]
+id = "SC-08"
+level = "build"
+suite = "script"
+statement = "A line with an empty field, from a doubled, leading or trailing space, is refused with line N empty-field before its command is read (acceptance vector 8)."
+
+[[id]]
+id = "SC-09"
+level = "build"
+suite = "script"
+statement = "A node whose kind is not input, operator, encrypt or output is refused with line N unknown-kind, ahead of the memory being read (acceptance vector 7)."
+
+[[id]]
+id = "SC-10"
+level = "build"
+suite = "script"
+statement = "A node memory or memory limit that is not an unsigned 64-bit decimal is refused with line N invalid-number (acceptance vectors 16 and 17)."
+
+[[id]]
+id = "AD-01"
+level = "build"
+suite = "admission"
+statement = "A node whose name is already declared is refused with line N duplicate-node, whatever its kind (acceptance vector 6); Interaction.addNodeAdmission with Core.gateAdmitsExactly says it is admitted exactly when admitNode admits it."
+
+[[id]]
+id = "AD-02"
+level = "build"
+suite = "admission"
+statement = "An edge with an undeclared endpoint or a pii mark on an undeclared node is refused with line N unknown-node, and existence is checked before the self-edge rule (acceptance vector 5); Interaction.addEdgeAdmission and Interaction.markPiiAdmission with Core.gateAdmitsExactly back both cases."
+
+[[id]]
+id = "AD-03"
+level = "build"
+suite = "admission"
+statement = "An edge from a node to itself is refused with line N self-edge, ahead of the rules about node kinds (acceptance vector 18); Interaction.addEdgeAdmission with Core.gateAdmitsExactly backs it."
+
+[[id]]
+id = "AD-04"
+level = "build"
+suite = "admission"
+statement = "An edge declared twice is refused with line N duplicate-edge, while the reverse edge is a different edge (acceptance vector 19); Interaction.addEdgeAdmission with Core.gateAdmitsExactly backs it."
+
+[[id]]
+id = "AD-05"
+level = "build"
+suite = "admission"
+statement = "An edge whose source is an output node is refused with line N output-source, whatever the target kind (acceptance vector 20); Interaction.addEdgeAdmission with Core.gateAdmitsExactly backs it."
+
+[[id]]
+id = "AD-06"
+level = "build"
+suite = "admission"
+statement = "An edge whose target is an input node is refused with line N input-target (acceptance vector 21); Interaction.addEdgeAdmission with Core.gateAdmitsExactly backs it."
+
+[[id]]
+id = "AD-07"
+level = "build"
+suite = "admission"
+statement = "A pii mark on a node that is not an input is refused with line N not-an-input (acceptance vector 22); Interaction.markPiiAdmission with Core.gateAdmitsExactly backs it."
+
+[[id]]
+id = "AD-08"
+level = "build"
+suite = "admission"
+statement = "An input marked as PII twice is refused with line N duplicate-pii (acceptance vector 23); Interaction.markPiiAdmission with Core.gateAdmitsExactly backs it."
+
+[[id]]
+id = "AD-09"
+level = "build"
+suite = "admission"
+statement = "A second policy memory or a second policy encrypt-pii is refused with line N duplicate-policy, even with the same value or with the other policy between (acceptance vectors 24 and 25); Interaction.requireMemoryAdmission and Interaction.requirePiiEncryptionAdmission with Core.gateAdmitsExactly back it."
+
+[[id]]
+id = "AD-10"
+level = "build"
+suite = "admission"
+statement = "The canonical form is the header, the policies with memory before encrypt-pii, the nodes sorted by name, the PII names sorted and the edges sorted by source then target, with names compared by bytes, so the shuffled script with a blank line (acceptance vector 2) and the sorted script (acceptance vector 3) give the same bytes."
+
+[[id]]
+id = "CP-01"
+level = "build"
+suite = "compliance"
+statement = "A node whose memory exceeds the policy memory limit is reported as finding memory NODE USED exceeds LIMIT and a node at the limit is not (acceptance vector 4); Compliance.oversizedPipelineDetected proves an oversized pipeline is not compliant."
+
+[[id]]
+id = "CP-02"
+level = "build"
+suite = "compliance"
+statement = "PII that reaches an output node without passing an encrypt node is reported as finding plaintext-pii NODE, and a project where PII reaches two outputs, one through encrypt and one not, reports exactly one such finding (acceptance vector 30); Compliance.bypassedPipelineDetected proves a bypass is detected and Compliance.encryptedPipelineCompliant proves the encrypted pipeline is compliant."
+
+[[id]]
+id = "CP-03"
+level = "build"
+suite = "compliance"
+statement = "Findings are printed with every memory finding before every plaintext-pii finding, and each kind in order of node name bytes, whatever the order of the statements (acceptance vector 4); Compliance.findings builds the list and Compliance.sortFindings orders it."
+
+[[id]]
+id = "CP-04"
+level = "build"
+suite = "compliance"
+statement = "A project is accepted only if it has no finding, a project with a finding is rejected, and a run that fails on a line is an error and never accepted; Engine.certifyRequiresCompliance, Engine.completedRunAcceptedOnlyIfCompliant and Engine.failedRunNeverAccepted prove it."
+
+[[id]]
+id = "CP-05"
+level = "build"
+suite = "compliance"
+statement = "A policy that the script does not declare produces no finding: no memory policy means no memory finding and no encrypt-pii policy means no plaintext-pii finding, so the project is accepted; Engine.certifyRequiresCompliance says an empty list of findings is accepted."
+
+[[id]]
+id = "BD-01"
+level = "build"
+suite = "boundary"
+statement = "An empty request is refused with request empty (acceptance vector 11)."
+
+[[id]]
+id = "BD-02"
+level = "build"
+suite = "boundary"
+statement = "A request of exactly 4097 bytes is refused as request too-large (acceptance vector 13): the command line refuses it before dispatch with InputLimit, and the verification evidence holds the Core-Wasm entry and the browser view to the modeled report."
+
+[[id]]
+id = "BD-03"
+level = "build"
+suite = "boundary"
+statement = "A request that is not valid UTF-8 is refused with request invalid-utf8, wherever the invalid byte is (acceptance vector 10)."
+
+[[id]]
+id = "BD-04"
+level = "build"
+suite = "boundary"
+statement = "A request cannot exceed the 4097-line limit of request too-many-lines within the 4096-byte request maximum, because N bytes hold at most N newlines and N + 1 lines, so no acceptance vector produces it: the request of 4096 newlines has 4097 lines and is still split, and one byte more is refused as too large."
+
+[[id]]
+id = "BD-05"
+level = "build"
+suite = "boundary"
+statement = "A request whose first line is not the script header is refused with line 1 missing-header, including a changed version, a trailing space, a different case and a blank first line (acceptance vector 9)."
+
+[[id]]
+id = "BD-06"
+level = "build"
+suite = "boundary"
+statement = "A response cannot exceed the 16384-byte limit of response too-large from a request within the 4096-byte maximum, so no acceptance vector produces it: the densest request found, PII from one input to the most outputs over a memory limit of zero, gives a response under the limit."
+
+[[id]]
+id = "BD-07"
+level = "build"
+suite = "boundary"
+statement = "A request of exactly 4096 bytes is accepted, and so is one byte fewer (acceptance vector 12)."
+
+[[id]]
+id = "QB-01"
+level = "build"
+suite = "budget"
+statement = "The Core-Wasm guest prismpm build publishes is no larger than the byte threshold of measureGuestSize in the quality model, and a guest one byte over that threshold is refused; the measured size is reported beside the budget and is not itself a claim."
+
+[[id]]
+id = "QB-02"
+level = "build"
+suite = "budget"
+statement = "The six-file browser closure prismpm build publishes is no larger in total than the byte threshold of measureClosureSize in the quality model; the measured size is reported beside the budget and is not itself a claim."
+
+[[id]]
+id = "QB-03"
+level = "build"
+suite = "budget"
+statement = "The median of 11 runs of dataflow-policy check on the largest request the page dispatches through its form, process start included and each run giving the modeled response, is within the millisecond threshold of measureCliLatency in the quality model; the measured time is reported beside the budget and is not itself a claim."
+
+[[id]]
+id = "QB-04"
+level = "build"
+suite = "budget"
+statement = "The browser dispatch-to-render time of the largest request the page dispatches through its form, as the median over the repetitions prismpm verify records in application-acceptance.json, is within the millisecond threshold of measureBrowserLatency in the quality model, and a time one millisecond over that threshold is refused; the measured time is reported beside the budget and is not itself a claim."
