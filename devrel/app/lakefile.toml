@@ -1,0 +1,6 @@
+name = "PrismDevRel"
+version = "0.1.0"
+defaultTargets = ["PrismDevRel"]
+
+[[lean_lib]]
+name = "PrismDevRel"

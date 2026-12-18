@@ -264,3 +264,4 @@ These repositories now live in folders here, with their history, as part of the 
 | --- | --- | --- | --- |
 | [`examples/calculator-example/`](examples/calculator-example/) | [UOR-Foundation/calculator-example](https://github.com/UOR-Foundation/calculator-example) | `3c2f3a00633a` | Reference app. Its own CI and Pages site are not ported yet; the SDK lock fix lands here. |
 | [`examples/dataflow-policy/`](examples/dataflow-policy/) | [UOR-Foundation/prism-code](https://github.com/UOR-Foundation/prism-code) | `467b887500a8` | The dataflow-policy example app. Its own CI and Pages site are not ported yet. |
+| [`devrel/`](devrel/) | [UOR-Foundation/prism-devrel](https://github.com/UOR-Foundation/prism-devrel) | `edfe0f7db53b` | Learning material for PrismPM models. Its own CI and site are not ported yet. |
