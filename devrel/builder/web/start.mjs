@@ -5,7 +5,7 @@ import { buildApp, claimLines } from '../build.mjs';
 import { zip } from '../zip.mjs';
 
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 let built = null;
 

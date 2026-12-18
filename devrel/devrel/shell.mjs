@@ -98,7 +98,7 @@ function load(site) {
     const body = p.html.match(/<body[^>]*>([\s\S]*)<\/body>/)?.[1] ?? refuse(`${p.rel}: no <body>`);
     const main = body.match(/<main id="main"[^>]*>([\s\S]*)<\/main>/)?.[1] ?? refuse(`${p.rel}: no <main id="main">`);
     const after = body.slice(body.lastIndexOf('</main>') + 7);
-    const scripts = [...after.matchAll(/<script[\s\S]*?<\/script>/g)].map((m) => m[0]);
+    const scripts = [...after.matchAll(/<script[\s\S]*?<\/script>/gi)].map((m) => m[0]);
     const provenance = after.match(/<footer class="foot">([\s\S]*?)<\/footer>/)?.[1]?.replace(/^<p>|<\/p>$/g, '') ?? '';
     const title = text(main.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? refuse(`${p.rel}: no <h1>`));
     const summary = unesc(meta(p.head, 'description') ?? refuse(`${p.rel}: no <meta name="description">`));
@@ -377,7 +377,7 @@ function checkLinks(site, pages) {
   for (const rel of pages) {
     const html = readFileSync(join(site, rel), 'utf8');
     // Inline scripts and templates build their own links at run time.
-    const markup = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<template[\s\S]*?<\/template>/g, '');
+    const markup = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<template[\s\S]*?<\/template>/gi, '');
     for (const m of markup.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
       const raw = unesc(m[1]);
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw) || raw === '') continue;
