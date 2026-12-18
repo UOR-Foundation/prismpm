@@ -1,7 +1,7 @@
 receipt 420a838b35d67705be31febdb472480d8703a0a75c58fb19176a48511f6a7a97 pass
 obligation factory-model
-revision af25c5b93b733ebbaede9a9519cbaed3875fee08
+revision 4b48751ebd5c86cf39e2cbbde36b86699c15b1e2
 sandbox prism/1 ghcr.io/uor-foundation/prismpm-sdk-candidate@sha256:6fe8aba8e5094c549a3c7f7ba26e1ff43c60ab7098403fdb35a7aff1dac56cad 1000:1000 0022 tmp/prismpm-home tmp pinned
 peer runner
-workflow UOR-Foundation/prismpm/.github/workflows/prism-delegation.yml@refs/pull/806/merge
-run 45071758359-1
+workflow UOR-Foundation/prismpm/.github/workflows/prism-delegation.yml@refs/pull/979/merge
+run 50377565478-3
