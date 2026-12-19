@@ -334,3 +334,39 @@ test("a statement LexLean declared that no longer type-checks refuses the model;
   assert.match(r.refusal, /refused LexLean's declarations/);
   assert.equal(r.theorems.length, 0);
 });
+
+test("text turned into its UTF-8 bytes is put to Lean's kernel: true bytes are proved, a wrong last byte is not", { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  // utf8_encode over "hello", "hé" (2-byte é) and "a😀" (4-byte emoji), each stated equal to its bytes. Before, lowering
+  // refused the whole model ("primitive utf8_encode over string is not covered yet"). The kernel computes the bytes:
+  // LexLeanRuntime.utf8Encode is Lean's String.toByteArray.
+  const env = { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() };
+  const r = await modelProve(snapshot('utf8'), { kernel: await openModelKernel({ env }), fetch: noFetch });
+  assert.equal(r.refusal ?? null, null);
+  const status = Object.fromEntries(r.theorems.map((t) => [t.name.split('.').pop(), t.status]));
+  for (const n of ['ascii_bytes', 'accent_bytes', 'emoji_bytes']) assert.match(status[n], /^proved/, `${n}: ${status[n]}`);
+  // The false twin: the emoji's last byte changed, 0x80 to 0x81, in the statement the kernel is asked to prove.
+  const twin = snapshot('utf8');
+  const sites = [twin.modules[0].semantic.declarations, twin.modules[0].linked_ir.semantic.declarations, twin.modules[0].declarations.map((d) => d.linked_ir)];
+  for (const list of sites) for (const d of list) if (d?.name === 'emoji_bytes') d.statement.right.hex = '61f09f9881';
+  const w = await modelProve(twin, { kernel: await openModelKernel({ env }), fetch: noFetch });
+  const wrong = w.theorems.find((t) => t.name.endsWith('.emoji_bytes'));
+  assert.doesNotMatch(wrong.status, /^proved/, wrong.status);
+  assert.match(w.theorems.find((t) => t.name.endsWith('.ascii_bytes')).status, /^proved/);
+});
+
+test("--theorem-ms names the theorem the kernel is slow on and proves the rest; the thread is opened again after", { skip: !here && 'no lean-prover package beside this one', timeout: 180000 }, async () => {
+  // CRC-32 over 400 bytes by decide takes the kernel seconds; with each theorem bounded by 300 ms its group's wait
+  // runs out, the group is halved until that theorem stands alone, and it alone is not proved, by name.
+  const kernel = await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } });
+  const env = { PRISM_THEOREM_MS: '300', PRISM_KAPPA_DIR: storeDir() };
+  const r = await modelProve(withCrcTheorems(snapshot('png-crc'), [400]), { kernel, env, fetch: noFetch, proofs: null });
+  assert.equal(r.refusal ?? null, null);
+  const status = Object.fromEntries(r.theorems.map((t) => [t.name.split('.').pop(), t.status]));
+  assert.match(status.crc_of_400_bytes, /passed 300 ms/, status.crc_of_400_bytes);
+  // Which others pass 300 ms depends on the machine; what holds on any: every one not proved names the bound it passed.
+  for (const [n, s] of Object.entries(status)) assert.match(s, /^proved|passed 300 ms/, `${n}: ${s}`);
+  for (const t of r.theorems) assert.equal(typeof t.searchMs, 'number', t.name);
+  // The kernel thread stopped on the slow theorem is opened again: a later check is judged.
+  const again = await modelProve(snapshot('png-crc'), { kernel, env: { PRISM_KAPPA_DIR: storeDir() }, fetch: noFetch, proofs: null });
+  assert.equal(again.ok, true, JSON.stringify(again.theorems.map((t) => t.status)));
+});

@@ -253,6 +253,13 @@ test('usage errors exit 64', () => {
   assert.match(run(['check', fixture, '--frobnicate']).err, /check has no option --frobnicate/);
   assert.equal(run(['check', fixture, '--policy']).code, 64);
   assert.match(run(['--help']).out, /prism-code check <app\.holo> \[--policy <file>\] \[--json\]/);
+  // --theorem-ms takes a whole number of milliseconds, read after the flag: "--theorem-ms 5000" is no usage error.
+  const project = mkdtempSync(join(tmpdir(), 'theorem-ms-'));
+  assert.equal(run(['check', project, '--theorem-ms', 'soon']).code, 64);
+  assert.match(run(['check', project, '--theorem-ms', 'soon']).err, /--theorem-ms takes a whole number of milliseconds/);
+  const given = run(['check', project, '--theorem-ms', '5000']);
+  assert.notEqual(given.code, 64, given.err);
+  assert.doesNotMatch(given.err + given.out, /--theorem-ms takes/);
 });
 
 test('the text form names the human title of each reason, and the limits from P2 up', () => {

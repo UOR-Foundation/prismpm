@@ -1,0 +1,4 @@
+{
+  "kib": 4,
+  "reason": "Text to its UTF-8 bytes in the kernel path's lowering (vendor/kernel-path/lower.mjs); --theorem-ms for check and build, which bounds each theorem's proof search and the kernel's wait, names the theorem that passes it and stops and reopens the kernel's thread (bin, model-cli.mjs, journey/prove-core.mjs, model-prove.mjs, kernel-thread.mjs); a reference refusal in build's guest comparison named by the vector and change it came from (journey/model-guest.mjs): about 3.4 KiB."
+}

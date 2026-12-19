@@ -19,38 +19,51 @@ const ANSWER_BYTES = 64 * 1024 * 1024;
 /**
  * Open the kernel on its own thread. `loader` is the path of the kernel's admitted loader module, `wasm` and
  * `baseText` its bytes and library, `image` and `keepImage` as `openKernel` takes them. Resolves what `openKernel`
- * does, without `reset` and `memory`: `{ library, baseText, check, resettable: false, resumed, labels?, setAside?, close }`.
+ * does, without `reset` and `memory`: `{ library, baseText, check, restart, resettable: false, resumed, labels?, setAside?, close }`.
+ * `check(text, ms)` stops the thread when the kernel passes `ms` and answers a trap with `timedOut`; `restart` opens it again.
  */
 export async function openKernelThread({ loader, wasm, baseText, image = null, keepImage = null, labels = null, stackSizeMb = KERNEL_STACK_MB }) {
   const control = new Int32Array(new SharedArrayBuffer(8));
   const answer = new Uint8Array(new SharedArrayBuffer(ANSWER_BYTES));
-  const worker = new Worker(new URL(import.meta.url), {
-    workerData: { loader, wasm, baseText, image, labels, control, answer, keep: !!keepImage },
-    resourceLimits: { stackSizeMb },
-    // The thread runs this module, never the parent's entry flags (`--input-type` with `-e` refuses a module file).
-    execArgv: [],
-  });
-  const opened = await new Promise((resolve, reject) => {
-    worker.on('message', (m) => {
-      if (m.image && keepImage) keepImage(m.image);
-      else if (m.ready) resolve(m);
-      else if (m.error) reject(new Error(m.error));
+  const start = async (keep) => {
+    const w = new Worker(new URL(import.meta.url), {
+      workerData: { loader, wasm, baseText, image, labels, control, answer, keep: !!keep },
+      resourceLimits: { stackSizeMb },
+      // The thread runs this module, never the parent's entry flags (`--input-type` with `-e` refuses a module file).
+      execArgv: [],
     });
-    worker.once('error', reject);
-  });
-  worker.unref();
-  const check = (text) => {
+    const ready = await new Promise((resolve, reject) => {
+      w.on('message', (m) => {
+        if (m.image && keep) keep(m.image);
+        else if (m.ready) resolve(m);
+        else if (m.error) reject(new Error(m.error));
+      });
+      w.once('error', reject);
+    });
+    w.unref();
+    return { w, ready };
+  };
+  let { w: worker, ready: opened } = await start(keepImage);
+  // `ms` bounds the wait: past it the thread is stopped, its answer is a trap naming the bound, and `restart` opens
+  // the kernel again before the next check (--theorem-ms).
+  const check = (text, ms = Infinity) => {
+    if (!worker) return { exit: 3, axioms: {}, output: 'trap: the kernel\'s thread was stopped' };
     Atomics.store(control, 0, 0);
     worker.postMessage({ text });
-    Atomics.wait(control, 0, 0);
+    if (Atomics.wait(control, 0, 0, ms) === 'timed-out') {
+      worker.terminate();
+      worker = null;
+      return { exit: 3, axioms: {}, output: `trap: Lean's kernel passed ${ms} ms`, timedOut: true };
+    }
     const length = control[1];
     if (length < 0) return { exit: 3, axioms: {}, output: 'the kernel\'s answer does not fit the thread\'s answer buffer' };
     return JSON.parse(new TextDecoder().decode(answer.slice(0, length)));
   };
+  const restart = async () => { if (!worker) worker = (await start(null)).w; };
   return {
-    library: loadLibrary(baseText), baseText, check, resettable: false, resumed: opened.resumed,
+    library: loadLibrary(baseText), baseText, check, restart, resettable: false, resumed: opened.resumed,
     ...(labels ? { labels } : {}), ...(opened.setAside ? { setAside: opened.setAside } : {}),
-    close: () => worker.terminate(),
+    close: () => worker?.terminate(),
   };
 }
 
