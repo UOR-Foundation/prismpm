@@ -222,6 +222,8 @@ export function lower(snap, em, { hash = null } = {}) {
         const onSem = typeOf(here, ctx, t.arguments[0]), on = onSem.kind, inst = (prims[t.operation] ?? {})[on];
         // A fixed-width value read as the natural number of its bits: `UInt8.toNat x`, as LexLean's backend spells it.
         if (t.operation === "to_nat" && ["uint8", "uint32", "uint64"].includes(on)) return E.app(c0(prim[on] + ".toNat"), go(t.arguments[0]));
+        // Text to its UTF-8 bytes: LexLeanRuntime.utf8Encode is `value.toUTF8`, Lean's String.toByteArray.
+        if (t.operation === "utf8_encode" && on === "string") return E.app(c0("String.toByteArray"), go(t.arguments[0]));
         if (!inst) fail(`primitive ${t.operation} over ${on} is not covered yet`);
         return apps(c0("LexLeanRuntime." + (inst.lean ?? t.operation)), ...inst(on === "list" ? type(here, onSem.element) : undefined), ...t.arguments.map(go));
       }

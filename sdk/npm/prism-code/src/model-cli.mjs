@@ -180,6 +180,8 @@ async function gate(project, session, { env, log, engine, write = false, reused 
   const judged = proved.theorems ?? proved.guarantees ?? [];
   summary.theoremsDeclared = judged.length;
   summary.theoremsVerified = proved.ok ? judged.length : judged.filter((t) => String(t.status).startsWith('proved')).length;
+  // --theorem-ms: each theorem's search and judging time, the slowest first.
+  if (env.PRISM_THEOREM_MS) summary.theoremTimes = judged.map((t) => ({ name: t.name, searchMs: t.searchMs ?? null, kernelMs: t.ms ?? null, status: t.status })).sort((a, b) => (b.searchMs ?? 0) + (b.kernelMs ?? 0) - (a.searchMs ?? 0) - (a.kernelMs ?? 0));
   // R3 (template/2): every theorem a build ID names is stated by the model and proved, in this same check.
   const last = proved.ok ? [] : stepDiagnostics(proved, new PrismCodeError('proof.rejected', ''), project.dir);
   let vectorsUnread = false;

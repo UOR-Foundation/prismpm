@@ -210,7 +210,8 @@ export async function modelProve(snapshot, { env = process.env, fetch = globalTh
     await ensureModelKernel({ env, fetch, log });
     k = await openModelKernel({ env });
   }
-  const result = await proveSnapshot(snapshot, k, { known: knownVerdicts({ env }), keep: (known) => keepVerdicts(env, known), proofs });
+  const theoremMs = env.PRISM_THEOREM_MS ? Number(env.PRISM_THEOREM_MS) : null;
+  const result = await proveSnapshot(snapshot, k, { known: knownVerdicts({ env }), keep: (known) => keepVerdicts(env, known), proofs, theoremMs, log });
   return { ...result, asked: proofs?.asked ?? 0 };
 }
 

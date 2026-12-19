@@ -31,7 +31,7 @@
  *   prism-code generate <app.holo> --out <dir>        write bindings and a typed client from the world
  *   prism-code publish-model <app.holo> --project <dir> --out <dir>
  *                                                     write the holo's model beside its page, with a record of both
- *   prism-code check [<dir>] [--project <dir>] [--json]
+ *   prism-code check [<dir>] [--project <dir>] [--json] [--theorem-ms <n>]
  *                                                     check the model and prove every theorem, in this process
  *   prism-code check <app.holo> [--policy <file>] [--json]
  *                                                     judge the holo against a policy and print its verdict
@@ -201,12 +201,14 @@ Usage:
                                                     --toolchain moves the project to the Lean toolchain of the template this
                                                     package carries: lexlean.toml, lean-toolchain and the lock, written only
                                                     when LexLean accepts them
-  prism-code check [<dir>] [--project <dir>] [--json]
+  prism-code check [<dir>] [--project <dir>] [--json] [--theorem-ms <n>]
                                                     check the project: prism.toml, then LexLean as WebAssembly checks
                                                     the model, then Lean's kernel, as WebAssembly, proves every theorem.
                                                     All in this process; writes nothing. Exit 0 passed, 1 a theorem is not
                                                     proved or the template contract is broken, 2 the manifest or the model
-                                                    does not check
+                                                    does not check. --theorem-ms <n> bounds each theorem's proof search
+                                                    and its judging by n ms, names one that passes it, and reports each
+                                                    theorem's times with --json
   prism-code eval [<request>...] [--project <dir>] [--vectors] [--as-vector] [--json]
                                                     what the model on disk answers each request, before anything is
                                                     built: LexLean as WebAssembly reads the model and its own program
@@ -326,6 +328,7 @@ function usage(message) {
 // Options that take a value. `--subject` also repeats, and collects into an array.
 const VALUE_OPTIONS = [
   'timeout',
+  'theorem-ms',
   'port',
   'host',
   'model',
@@ -1061,7 +1064,7 @@ async function commandProviders(positional, options) {
   return 0;
 }
 
-const MODEL_OPTIONS = { lock: ['project', 'check', 'toolchain', 'json'], check: ['project', 'json'], build: ['project', 'out', 'json', 'check', 'no-sources'], verify: ['project', 'policy', 'json'] };
+const MODEL_OPTIONS = { lock: ['project', 'check', 'toolchain', 'json'], check: ['project', 'json', 'theorem-ms'], build: ['project', 'out', 'json', 'check', 'no-sources', 'theorem-ms'], verify: ['project', 'policy', 'json'] };
 
 /**
  * The model verbs (src/model-cli.mjs): check, build and verify, each in this process. LexLean as WebAssembly checks the
@@ -1077,7 +1080,11 @@ async function commandModel(verb, positional, options) {
   if (bad) return usage(`--${bad} takes a value`);
   if (positional.length > 1) return usage(`${verb} takes at most one ${verb === 'verify' ? 'holo or project directory' : 'project directory'}`);
   const model = await import('../src/model-cli.mjs');
-  const shared = { project: options.project ?? null, log: options.json ? () => {} : (line) => process.stderr.write(`${line}\n`) };
+  // --theorem-ms <n>: each theorem's proof search and kernel judging bounded by n ms; one past it is named and not proved.
+  const ms = options['theorem-ms'];
+  if (ms !== undefined && !/^[1-9][0-9]*$/.test(String(ms))) return usage('--theorem-ms takes a whole number of milliseconds');
+  const env = ms === undefined ? process.env : { ...process.env, PRISM_THEOREM_MS: String(ms) };
+  const shared = { project: options.project ?? null, env, log: options.json ? () => {} : (line) => process.stderr.write(`${line}\n`) };
   let result;
   if (verb === 'lock') result = await model.modelLock(positional[0], { project: shared.project, check: options.check === true, toolchain: options.toolchain === true });
   else if (verb === 'check' || (verb === 'build' && options.check)) result = await model.modelCheck(positional[0], shared);

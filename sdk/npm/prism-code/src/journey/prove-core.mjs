@@ -141,7 +141,7 @@ const trapped = (r) => r.exit === 3 || /^trap: |INTERNAL PANIC/m.test(r.output);
  * kernel refuses one theorem's proof, that theorem is set aside as not proved and the rest are judged again, so one
  * false theorem never hides the others.
  */
-export async function proveSnapshot(snapshot, k, { known = new Map(), keep = null, proofs = null } = {}) {
+export async function proveSnapshot(snapshot, k, { known = new Map(), keep = null, proofs = null, theoremMs = null, log = () => {} } = {}) {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   let p;
@@ -173,6 +173,19 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
       todo = [];
     } else setAside = checked.ok ? `under the proofs kept for this model, ${short.length} theorems would rest on axioms they do not declare` : checked.reason;
   }
+  // --theorem-ms: each theorem's proof is found on its own, named before its search starts so a stall names itself,
+  // and timed; one whose search passed the bound is not proved, and the kernel's wait is bounded the same way below.
+  if (theoremMs) {
+    for (const n of todo) {
+      log(`finding the proof of ${n}`);
+      const t0 = performance.now();
+      p.file([n]);
+      const t = named(n);
+      t.searchMs = Math.round(performance.now() - t0);
+      if (t.searchMs > theoremMs) t.status = `not proved: the proof search passed ${theoremMs} ms (${t.searchMs} ms)`;
+    }
+    todo = todo.filter((n) => !named(n).status);
+  }
   const asked = todo.length;
   // The theorems are judged together; a refusal that names its theorem sets that one aside and the rest are judged
   // again. A refusal that names none (the kernel trapped: its stack or its memory ran out) is no verdict on the
@@ -185,7 +198,8 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
       for (const [n, why] of file.missed) named(n).status = why;
       group = group.filter((n) => !file.missed.has(n));
       if (!group.length) break;
-      const t0 = performance.now(), r = k.check(file.text), ms = Math.round((performance.now() - t0) / group.length);
+      const t0 = performance.now(), r = k.check(file.text, theoremMs ? theoremMs * group.length : undefined), ms = Math.round((performance.now() - t0) / group.length);
+      if (r.timedOut) await k.restart();
       if (r.exit === 0) {
         for (const n of group) { const t = named(n); t.axioms = r.axioms[n] ?? null; t.ms = ms; if (t.axioms) known.set(t.key, { axioms: t.axioms, ms }); }
         // A proof of every theorem the prover covers was found in this run and accepted: the model's whole bundle, kept by its key.
@@ -333,7 +347,7 @@ export async function proveDeclared(document, k) {
  * vendor/kernel-path's emit.mjs, lower.mjs and plan.mjs, in that order. Written here, since a page cannot read its
  * own modules' bytes; a test holds it to those files, so a change to them changes it.
  */
-export const LOWERING_LABEL = 'blake3:c4689e3c3c70221c5b155327c1e115ad25fbedefca4ea9129e7cd7b8a49e5037';
+export const LOWERING_LABEL = 'blake3:9f73200f3c0bdec5c7919af2cdada8b695ff94011d674827fe000de58fa49aba';
 
 /** A theorem's verdict as the kernel-proof predicate names it (`https://uor.foundation/prism/kernel-proof/v1`). */
 const recordedStatus = (status) => (status.startsWith('proved') ? 'proved' : /is not covered here yet|no proof found/.test(status) ? 'unsupported' : 'refused');
