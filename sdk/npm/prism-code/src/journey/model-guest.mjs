@@ -22,8 +22,8 @@ import { kappa } from '../blake3.mjs';
  */
 export const EVALUATOR_GUEST = Object.freeze({
   file: 'guest/evaluator.wasm',
-  kappa: 'blake3:24e68c12ec72d73bc9b99f38e73a93e8ec35d6a56796897b23129239bd4e0e44',
-  bytes: 27916,
+  kappa: 'blake3:26bbb0d42ffe68ce661b692186f338d6c88cf4e44de443ee46db4509e162ecdb',
+  bytes: 31476,
   rustc: '1.97.1',
 });
 
@@ -35,11 +35,11 @@ export function admitEvaluator(bytes, pin = EVALUATOR_GUEST) {
 }
 
 export const PROGRAM_MAGIC = 0x31564550; // "PEV1", as the evaluator reads it
-const KIND = Object.freeze({ var: 0, num: 1, bytes: 2, string: 3, bool: 4, unit: 5, constructor: 6, record: 7, project: 8, call: 9, if: 10, let: 11, match: 12, and: 13, or: 14, not: 15, add: 16, beq: 17, ble: 18, blt: 19, primitive: 20, first: 21, second: 22 });
+const KIND = Object.freeze({ var: 0, num: 1, bytes: 2, string: 3, bool: 4, unit: 5, constructor: 6, record: 7, project: 8, call: 9, if: 10, let: 11, match: 12, and: 13, or: 14, not: 15, add: 16, beq: 17, ble: 18, blt: 19, primitive: 20, first: 21, second: 22, lambda: 23 });
 const TAG = Object.freeze({ 'Option.none': 0, 'Option.some': 1, 'List.nil': 2, 'List.cons': 3, 'Nat.zero': 4, 'Nat.succ': 5, 'Bool.false': 6, 'Bool.true': 7, 'Ordering.lt': 8, 'Ordering.eq': 9, 'Ordering.gt': 10, 'Prod.mk': 11 });
 const FIRST_OWN_TAG = 32;
 /** The primitives the evaluator guest runs, and the result types its arithmetic is exact at. */
-export const GUEST_PRIMITIVES = Object.freeze({ subtract: 0, multiply: 1, quotient: 2, remainder: 3, to_nat: 4, to_int: 5, equal: 6, append: 7, length: 8, index: 9, slice: 10, compare_bytes: 11, negate: 12, checked_add: 13, checked_subtract: 14, checked_multiply: 15, checked_negate: 16, checked_quotient: 17, checked_convert: 18, bit_and: 19, bit_or: 20, bit_xor: 21, bit_not: 22, shift_left: 23, shift_right: 24, utf8_encode: 25, utf8_decode: 26, sha256: 27, sha512: 28 });
+export const GUEST_PRIMITIVES = Object.freeze({ subtract: 0, multiply: 1, quotient: 2, remainder: 3, to_nat: 4, to_int: 5, equal: 6, append: 7, length: 8, index: 9, slice: 10, compare_bytes: 11, negate: 12, checked_add: 13, checked_subtract: 14, checked_multiply: 15, checked_negate: 16, checked_quotient: 17, checked_convert: 18, bit_and: 19, bit_or: 20, bit_xor: 21, bit_not: 22, shift_left: 23, shift_right: 24, utf8_encode: 25, utf8_decode: 26, sha256: 27, sha512: 28, iterate: 29 });
 /** The result types the guest computes at, as the program names them. */
 const RESULT = Object.freeze({ nat: 0, int: 1, uint8: 2, uint16: 3, uint32: 4, uint64: 5, int8: 6, int16: 7, int32: 8, int64: 9 });
 const FIXED_ONLY = new Set(['checked_add', 'checked_subtract', 'checked_multiply', 'checked_negate', 'checked_quotient', 'checked_convert', 'bit_and', 'bit_or', 'bit_xor', 'bit_not', 'shift_left', 'shift_right']);
@@ -123,9 +123,12 @@ export function encodeProgram(snapshot, { jets = JETS } = {}) {
   const order = [program.entry];
   const indexOf = new Map([[program.entry, 0]]);
   const uncovered = new Set();
+  // Each small function the definitions hold is a function of its own, after them: its parameter, then what it captures.
+  let lambdaCount = 0;
   const visit = (t, here) => {
     if (Array.isArray(t)) { for (const x of t) visit(x, here); return; }
     if (t === null || typeof t !== 'object') return;
+    if (t.kind === 'lambda') lambdaCount += 1;
     if (t.kind === 'call') {
       const name = resolve(here, t.function);
       if (jetted(name) !== undefined) { for (const a of t.arguments) visit(a, here); return; }
@@ -141,7 +144,7 @@ export function encodeProgram(snapshot, { jets = JETS } = {}) {
   if (uncovered.size) refuse('guest.uncovered', `the model uses ${[...uncovered].sort().join(', ')}, which the evaluator guest does not run yet`);
 
   const HEADER = 8;
-  const auxBase = HEADER + 3 * order.length;
+  const auxBase = HEADER + 3 * (order.length + lambdaCount);
   const aux = [];
   const nodes = [];
   const pool = [];
@@ -168,9 +171,9 @@ export function encodeProgram(snapshot, { jets = JETS } = {}) {
     return emit(KIND.num, keep(Array.from({ length: 16 }, (_, i) => Number((raw >> BigInt(8 * i)) & 0xffn))));
   };
 
-  const functions = order.map((name) => {
-    const { d, module: here } = declared.get(name);
-    let slots = d.parameters.length;
+  const lambdas = [];
+  const compileFunction = (name, here, names, root) => {
+    let slots = names.length;
     const compile = (t, env) => {
       const go = (x) => compile(x, env);
       switch (t.kind) {
@@ -209,22 +212,37 @@ export function encodeProgram(snapshot, { jets = JETS } = {}) {
           return emit(KIND.match, scrutinee, list(branches.flatMap((b, i) => [b.tag, b.body, b.taken.length, slotLists[i]])), branches.length);
         }
         case 'primitive': { const parts = t.arguments.map(go); return emit(KIND.primitive, GUEST_PRIMITIVES[t.operation] | (RESULT[resultKind(t)] << 16), list(parts), parts.length); }
+        case 'lambda': {
+          const captured = t.captures.map((c) => (env.has(c) ? env.get(c) : refuse('guest.program', `${name} captures ${c}, which it does not bind`)));
+          const fn = order.length + lambdas.length;
+          lambdas.push({ t, here, name });
+          return emit(KIND.lambda, fn, list(captured), captured.length);
+        }
         default: return refuse('guest.uncovered', `term ${t.kind} is not run by the evaluator guest`);
       }
     };
-    const body = compile(d.body, new Map(d.parameters.map((p, i) => [p.name, i])));
-    return [d.parameters.length, slots, body];
+    const body = compile(root, new Map(names.map((p, i) => [p, i])));
+    return [names.length, slots, body];
+  };
+  const functions = order.map((name) => {
+    const { d, module: here } = declared.get(name);
+    return compileFunction(name, here, d.parameters.map((p) => p.name), d.body);
   });
+  for (let i = 0; i < lambdas.length; i += 1) {
+    const { t, here, name } = lambdas[i];
+    functions.push(compileFunction(`a small function in ${name}`, here, [t.parameters[0].name, ...t.captures], t.body));
+  }
+  if (functions.length !== order.length + lambdaCount) refuse('guest.program', 'the small functions written are not the ones counted');
 
   const nodesAt = auxBase + aux.length;
   const poolAt = 4 * (nodesAt + 4 * nodes.length);
   const total = poolAt + pool.length;
-  const words = [PROGRAM_MAGIC, order.length, 0, HEADER, nodesAt, auxBase, poolAt, total, ...functions.flat(), ...aux, ...nodes.flat()];
+  const words = [PROGRAM_MAGIC, functions.length, 0, HEADER, nodesAt, auxBase, poolAt, total, ...functions.flat(), ...aux, ...nodes.flat()];
   const bytes = new Uint8Array(total);
   const view = new DataView(bytes.buffer);
   words.forEach((w, i) => view.setUint32(4 * i, w >>> 0, true));
   bytes.set(pool, poolAt);
-  return { bytes, functions: order.length, nodes: nodes.length };
+  return { bytes, functions: functions.length, nodes: nodes.length };
 }
 
 // ---- The linker: a WebAssembly module's sections, read and written as bytes.

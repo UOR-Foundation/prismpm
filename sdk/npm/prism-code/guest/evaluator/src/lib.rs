@@ -128,6 +128,8 @@ enum V {
     Str(Rc<Vec<u8>>),
     Ctor(u32, Rc<Vec<V>>),
     Rec(Rc<Vec<(u32, V)>>),
+    /// A small function: its function's index, and the values it captured.
+    Fun(u32, Rc<Vec<V>>),
 }
 
 const NONE: u32 = 0;
@@ -219,6 +221,9 @@ const BLT: u32 = 19;
 const PRIM: u32 = 20;
 const FIRST: u32 = 21;
 const SECOND: u32 = 22;
+const LAMBDA: u32 = 23;
+/// `iterate step count state`: run by the machine, not by `primitive`.
+const ITERATE: u32 = 29;
 
 struct Node {
     kind: u32,
@@ -639,11 +644,34 @@ fn branch(n: &Node, value: &V, env: &Env) -> u32 {
     trap()
 }
 
+/// A small function applied to one argument: its body, in a scope of its parameter and then what it captured.
+fn enter(fun: &V, argument: V) -> (u32, Env) {
+    let (index, captured) = match fun {
+        V::Fun(index, captured) => (*index, captured),
+        _ => trap(),
+    };
+    let f = word(H_FUNCS) as usize + 3 * index as usize;
+    let env = scope(word(f + 1));
+    {
+        let mut slots = env.borrow_mut();
+        if slots.len() < 1 + captured.len() {
+            trap();
+        }
+        slots[0] = argument;
+        for (i, v) in captured.iter().enumerate() {
+            slots[1 + i] = v.clone();
+        }
+    }
+    (word(f + 2), env)
+}
+
 enum Frame {
     /// A strict node part-way through its parts.
     Parts { index: u32, env: Env, values: Vec<V> },
     /// A node that decides what runs after its first part.
     After { index: u32, env: Env },
+    /// An iterate part-way through: its step, and the steps still to run after the one running.
+    Iterate { step: V, left: i128 },
 }
 
 /// The machine: a loop over an explicit stack, as the reference evaluator's is, so a model's recursion depth is
@@ -670,6 +698,10 @@ fn run(start: u32, start_env: Env) -> V {
                 STR => value = V::Str(Rc::new(pool(n.x, n.y))),
                 BOOL => value = V::Bool(n.x != 0),
                 UNIT => value = V::Unit,
+                LAMBDA => {
+                    let scope_of = env.borrow();
+                    value = V::Fun(n.x, Rc::new((0..n.z).map(|i| scope_of[word((n.y + i) as usize) as usize].clone()).collect()));
+                }
                 IF | LET | MATCH | AND | OR => {
                     stack.push(Frame::After { index, env: env.clone() });
                     index = match n.kind {
@@ -727,8 +759,31 @@ fn run(start: u32, start_env: Env) -> V {
                     index = word(f + 2);
                     value = V::Unit;
                     down = true;
+                } else if n.kind == PRIM && (n.x & 0xffff) == ITERATE {
+                    let mut given = values.into_iter();
+                    let (step, count, state) = match (given.next(), given.next(), given.next()) {
+                        (Some(step), Some(count), Some(state)) => (step, num(&count), state),
+                        _ => trap(),
+                    };
+                    if count <= 0 {
+                        value = state;
+                    } else {
+                        (index, env) = enter(&step, state);
+                        stack.push(Frame::Iterate { step, left: count - 1 });
+                        value = V::Unit;
+                        down = true;
+                    }
                 } else {
                     value = finish(&n, values);
+                }
+            }
+            Frame::Iterate { step, left } => {
+                // `value` is the state after one more step.
+                if left > 0 {
+                    (index, env) = enter(&step, value);
+                    stack.push(Frame::Iterate { step, left: left - 1 });
+                    value = V::Unit;
+                    down = true;
                 }
             }
             Frame::After { index: at, env: scope_of } => {

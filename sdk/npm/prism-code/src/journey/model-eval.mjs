@@ -208,10 +208,13 @@ export const PRIMITIVES = Object.freeze({
   utf8_decode: (a) => { try { return some(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(a[0])); } catch { return none; } },
   sha256: (a) => sha256(a[0]),
   sha512: (a) => sha512(a[0]),
+  // `iterate step count state` (LexLeanCollections.iterate): step applied count times. The machine runs it, so
+  // a loop of any length takes no host stack and each step counts; this entry only names it as covered.
+  iterate: () => refuse('eval.machine', 'iterate is run by the machine, not as a value'),
 });
 
 /** The term kinds this evaluator runs. A proposition (`eq`, `le`, `forall`, ...) states, it does not compute. */
-export const TERMS = Object.freeze(['var', 'nat', 'integer', 'string', 'bytes', 'bool', 'unit', 'nil', 'cons', 'record', 'constructor', 'project', 'call', 'if', 'match', 'add', 'beq', 'ble', 'blt', 'and', 'or', 'not', 'let', 'pair', 'first', 'second', 'primitive']);
+export const TERMS = Object.freeze(['var', 'nat', 'integer', 'string', 'bytes', 'bool', 'unit', 'nil', 'cons', 'record', 'constructor', 'project', 'call', 'if', 'match', 'add', 'beq', 'ble', 'blt', 'and', 'or', 'not', 'let', 'pair', 'first', 'second', 'primitive', 'lambda']);
 const BUILTIN = /^(List|Nat|Option|Bool|Ordering|Result)\./;
 const CHILDREN = ['arguments', 'fields', 'branches'];
 const SINGLE = ['head', 'tail', 'value', 'condition', 'then_value', 'else_value', 'scrutinee', 'left', 'right', 'body'];
@@ -288,6 +291,9 @@ export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = ST
     return refuse('eval.match', `no branch of a match in ${here} takes the value`);
   };
 
+  // A small function applied to one argument: its body, in the scope of what it captured and its parameter.
+  const enter = (fn, argument) => [fn.lambda.body, new Map(fn.env).set(fn.lambda.parameters[0].name, argument), fn.here];
+
   let steps = 0;
   function run(term, environment, module) {
     const stack = [];
@@ -305,6 +311,8 @@ export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = ST
           case 'bool': value = t.value; break;
           case 'unit': value = null; break;
           case 'nil': value = NIL; break;
+          // A small function: its body, with the values of the names it captures. Iterate is what applies it.
+          case 'lambda': value = { lambda: t, env: new Map(t.captures.map((name) => [name, env.get(name)])), here }; break;
           case 'and': case 'or': stack.push({ t, env, here }); t = t.left; down = true; break;
           case 'if': stack.push({ t, env, here }); t = t.condition; down = true; break;
           case 'let': stack.push({ t, env, here }); t = t.value; down = true; break;
@@ -322,6 +330,13 @@ export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = ST
       }
       if (stack.length === 0) return value;
       const frame = stack[stack.length - 1];
+      if (frame.step) {
+        // An iterate part-way through: `value` is the state after one more step.
+        if (frame.left === 0n) { stack.pop(); continue; }
+        frame.left -= 1n;
+        [t, env, here] = enter(frame.step, value); down = true;
+        continue;
+      }
       if (frame.parts) {
         frame.values.push(value);
         if (frame.values.length < frame.parts.length) { t = frame.parts[frame.values.length]; env = frame.env; here = frame.here; down = true; continue; }
@@ -330,6 +345,13 @@ export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = ST
           // A call runs the definition's body in its own scope; nothing of the caller's is kept on the stack.
           const target = declared.get(resolve(frame.here, frame.t.function));
           t = target.d.body; env = new Map(target.d.parameters.map((p, i) => [p.name, frame.values[i]])); here = target.module; down = true;
+          continue;
+        }
+        if (frame.t.kind === 'primitive' && frame.t.operation === 'iterate') {
+          const [step, count, state] = frame.values;
+          if (count === 0n) { value = state; continue; }
+          stack.push({ step, left: count - 1n });
+          [t, env, here] = enter(step, state); down = true;
           continue;
         }
         value = finish(frame.t, frame.values, frame.here);
@@ -356,6 +378,7 @@ export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = ST
       if (t === null || typeof t !== 'object') return;
       if (typeof t.kind === 'string' && 'kind' in t) {
         if (t.kind === 'primitive') { if (!primitives[t.operation]) found.add(`primitive ${t.operation}`); } else if (!TERMS.includes(t.kind)) found.add(`term ${t.kind}`);
+        if (t.kind === 'lambda' && t.parameters.length !== 1) found.add(`term lambda of ${t.parameters.length} parameters`);
         if (t.kind === 'call') visit(resolve(here, t.function));
       }
       for (const key of CHILDREN) if (t[key]) walk(t[key], here);
