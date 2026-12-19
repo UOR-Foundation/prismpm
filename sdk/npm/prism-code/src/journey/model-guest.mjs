@@ -312,19 +312,22 @@ export function linkGuest(evaluator, program) {
 }
 
 /** Requests made from the app's own vectors: each one, each cut short, each with a byte changed, and each with a byte more. */
-export function requestsFrom(vectors, { each = 16 } = {}) {
+export const requestsFrom = (vectors, options) => requestsMade(vectors, options).map((x) => x.request);
+
+/** `requestsFrom`'s requests, each with how it was made from its vector: `{ request, made }`. */
+function requestsMade(vectors, { each = 16 } = {}) {
   const out = [];
-  for (const v of vectors) {
-    const r = v.request;
-    out.push(r);
+  vectors.forEach((v, n) => {
+    const r = v.request, add = (request, how) => out.push({ request, made: `vector ${n + 1}${how}` });
+    add(r, '');
     const step = Math.max(1, Math.floor(r.length / each));
     for (let i = 0; i < r.length; i += step) {
-      out.push(r.slice(0, i));
-      const changed = r.slice(); changed[i] ^= 0x01; out.push(changed);
-      const other = r.slice(); other[i] = 0x20; out.push(other);
+      add(r.slice(0, i), `, cut to ${i} bytes`);
+      const changed = r.slice(); changed[i] ^= 0x01; add(changed, `, byte ${i} flipped`);
+      const other = r.slice(); other[i] = 0x20; add(other, `, byte ${i} set to a space`);
     }
-    const longer = new Uint8Array(r.length + 1); longer.set(r); longer[r.length] = 0x30; out.push(longer);
-  }
+    const longer = new Uint8Array(r.length + 1); longer.set(r); longer[r.length] = 0x30; add(longer, ', a byte added');
+  });
   return out;
 }
 
@@ -336,10 +339,12 @@ export function requestsFrom(vectors, { each = 16 } = {}) {
 export async function guestAgrees(snapshot, run, { requests = null } = {}) {
   const program = modelProgram(snapshot);
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-  const asked = requests ?? requestsFrom(program.application.acceptanceVectors);
+  const asked = requests ? requests.map((request, n) => ({ request, made: `request ${n + 1}` })) : requestsMade(program.application.acceptanceVectors);
   const differ = [];
-  for (const request of asked) {
-    const expected = program.dispatch(request);
+  for (const { request, made } of asked) {
+    let expected;
+    // A request the reference evaluator refuses (eval.steps past its step limit) is named, never left unnamed.
+    try { expected = program.dispatch(request); } catch (error) { error.message = `${made}: ${error.message}`; throw error; }
     let got;
     try {
       got = await run(request);
