@@ -131,5 +131,39 @@ theorem{name: example_aNodeWithBlock262144IsWellFormed, parameters: [], statemen
 theorem{name: example_aParentOf2048OverTwoChildrenOf1000IsRefused, parameters: [], statement: ((Kinds::sizeSumOk 2048 2000) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
 
 theorem{name: example_aParentOf2000OverTwoChildrenOf1000Walks, parameters: [], statement: ((Kinds::sizeSumOk 2000 2000) = true), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+definition{
+  name: breaksHoloOrRecord,
+  parameters: [w : Nat, a : Nat, b : Nat],
+  result: Bool,
+  body: (((Kinds::holoHeaderOf w a b) =? 1) && ((Kinds::recordMagicOf w) =? 1))
+}
+
+theorem{
+  name: noHeaderIsBothAHoloAndARecord,
+  parameters: [w : Nat, a : Nat, b : Nat],
+  statement: ((breaksHoloOrRecord w a b) = false),
+  proof: linear_arithmetic{definitions: [Kinds::holoHeaderOf, Kinds::magicHolo, Kinds::magicKrec, Kinds::magicUorc, Kinds::recordMagicOf, breaksHoloOrRecord]},
+  axioms: [Quot.sound, propext]
+}
+
+theorem{name: example_aHoloV4HeaderIsAHolo, parameters: [], statement: ((Kinds::kindOfBytes 1213156431 4 0) = 1), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aHoloV5HeaderIsAHolo, parameters: [], statement: ((Kinds::kindOfBytes 1431261763 2 1) = 1), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aHoloV6HeaderIsAHolo, parameters: [], statement: ((Kinds::kindOfBytes 1431261763 2 2) = 1), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aUorcOfAnUnknownProfileIsBytesOnly, parameters: [], statement: ((Kinds::kindOfBytes 1431261763 2 3) = 0), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aUorcOfAnotherFormatIsBytesOnly, parameters: [], statement: ((Kinds::kindOfBytes 1431261763 1 2) = 0), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aKrecVerdictHeaderIsAVerdict, parameters: [], statement: ((Kinds::kindOfBytes 1263682883 1 5) = 6), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aWrongRecordMagicIsBytesOnly, parameters: [], statement: ((Kinds::kindOfBytes 1263682884 1 5) = 0), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_oneByteOffUorcIsBytesOnly, parameters: [], statement: ((Kinds::kindOfBytes 1431261764 2 2) = 0), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aNodeWith65536ChildrenIsRefused, parameters: [], statement: ((Kinds::wellFormed 2 2097206 65536 0 0 0 0) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aNodeWith65535ChildrenIsWellFormed, parameters: [], statement: ((Kinds::wellFormed 2 2097174 65535 0 0 0 0) = true), proof: reflexivity{}, axioms: [Quot.sound, propext]}
 \end{semanticmodule}
 \end{lexlean}

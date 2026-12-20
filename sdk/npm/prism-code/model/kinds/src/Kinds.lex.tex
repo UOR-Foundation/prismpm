@@ -52,6 +52,33 @@ definition{
   body: (if (holoHeader =? 1) then (kindHolo) else (if (not (magic =? 1)) then (kindBytesOnly) else (if (not (version =? (recordVersion))) then (kindRefused) else (if ((1 <=? kindByte) && (kindByte <=? 5)) then (kindByte + 1) else (kindRefused)))))
 }
 
+definition{name: magicHolo, parameters: [], result: Nat, body: 1213156431}
+
+definition{name: magicUorc, parameters: [], result: Nat, body: 1431261763}
+
+definition{name: magicKrec, parameters: [], result: Nat, body: 1263682883}
+
+definition{
+  name: holoHeaderOf,
+  parameters: [word : Nat, byte4 : Nat, byte5 : Nat],
+  result: Nat,
+  body: (if (word =? (magicHolo)) then 1 else (if ((word =? (magicUorc)) && ((byte4 =? 2) && ((byte5 =? 1) || (byte5 =? 2)))) then 1 else 0))
+}
+
+definition{
+  name: recordMagicOf,
+  parameters: [word : Nat],
+  result: Nat,
+  body: (if (word =? (magicKrec)) then 1 else 0)
+}
+
+definition{
+  name: kindOfBytes,
+  parameters: [word : Nat, byte4 : Nat, byte5 : Nat],
+  result: Nat,
+  body: (kindOf (holoHeaderOf word byte4 byte5) (recordMagicOf word) byte4 byte5)
+}
+
 definition{
   name: countAt,
   parameters: [kind : Nat],
@@ -95,7 +122,7 @@ definition{
   name: wellFormed,
   parameters: [kind : Nat, length : Nat, count : Nat, signatureLength : Nat, verdictByte : Nat, scheme : Nat, blockSize : Nat],
   result: Bool,
-  body: (((((length =? (expectedLength kind count signatureLength)) && ((not ((kind =? (kindStep)) || (kind =? (kindKey)))) || (count <=? (fromMaximum)))) && ((not (kind =? (kindVerdict))) || (verdictByte <=? 1))) && ((not (kind =? (kindStep))) || (signatureFormOk scheme signatureLength))) && ((not (kind =? (kindNode))) || (blockSizeOk blockSize)))
+  body: (((((length =? (expectedLength kind count signatureLength)) && ((not (((kind =? (kindStep)) || (kind =? (kindKey))) || (kind =? (kindNode)))) || (count <=? (fromMaximum)))) && ((not (kind =? (kindVerdict))) || (verdictByte <=? 1))) && ((not (kind =? (kindStep))) || (signatureFormOk scheme signatureLength))) && ((not (kind =? (kindNode))) || (blockSizeOk blockSize)))
 }
 
 definition{name: outcomeRefusedHash, parameters: [], result: Nat, body: 1}
