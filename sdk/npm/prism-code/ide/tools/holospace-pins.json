@@ -1,9 +1,9 @@
 {
  "schema": "prism-ide/holospace-pins/1",
  "note": "The Holospace library the workbench opens and runs a built holo with, and keeps a workspace in. Each file is published beside the page only when its bytes derive to the BLAKE3 label here; nothing of it is fetched from Holospace's site at run time. They are fetched from the release of the commit named, an address whose bytes do not change when Holospace publishes again; a release holds the files flat, under the last part of each path. The labels are those of that release's library.json (schema holospace/library/1), each file fetched and derived again before it was pinned. A newer library is taken by a pull request that changes this file.",
- "from": "https://github.com/Hologram-Technologies/holospace-shell/releases/download/library-348aac4e5c77017257f0349b51421035e5de071c/",
+ "from": "https://github.com/Hologram-Technologies/holospace-shell/releases/download/library-b826455af35044f20d2fba773b2214fd9437af60/",
  "repository": "https://github.com/Hologram-Technologies/holospace-shell",
- "commit": "348aac4e5c77017257f0349b51421035e5de071c",
+ "commit": "b826455af35044f20d2fba773b2214fd9437af60",
  "entry": "holospace.bundle.mjs",
  "storage": {
   "opfs": "holospace-store",
@@ -12,28 +12,33 @@
  "files": [
   {
    "path": "holospace.bundle.mjs",
-   "kappa": "blake3:bdc5ec184040e8dd3dc09abbad1b1aeb4606afa1189216f209f8bdf9d75be8c3",
-   "bytes": 869511
+   "kappa": "blake3:e7959ef6fdf45e6df0ffe0e654082553b8729864ff66e56bc8af64d528014372",
+   "bytes": 1093685
   },
   {
    "path": "store-worker.bundle.mjs",
-   "kappa": "blake3:ebf2e8c7f191cfa1c5a03b1c5aa416971b8d8907f71935dfd3181e16126c0ad7",
-   "bytes": 9322
+   "kappa": "blake3:26cc0d86389c5bb59da468eded8acf051ecc34921bf1eb51592328f9660708db",
+   "bytes": 75087
   },
   {
    "path": "session-worker.bundle.mjs",
-   "kappa": "blake3:ab7adc24e0732abfc730872801ae2e13207f5881ce9fc2d7f1f5773bb9c2ff67",
-   "bytes": 585632
+   "kappa": "blake3:26eeaa716ac438c84d5757dffde235130ee931c08e31376ef5568d66f2d9692b",
+   "bytes": 644417
   },
   {
    "path": "kernels/kernel.json",
-   "kappa": "blake3:800a5ee36343fc35e96649138e549ab28672c2deb98bad4130ee1d582e01f8f9",
-   "bytes": 387
+   "kappa": "blake3:257e78ee554d108c9eaba2a4fc59690c4d496c59ec2877c5b641381a3580d9be",
+   "bytes": 998
   },
   {
    "path": "kernels/holospace-kernel.holo",
-   "kappa": "blake3:4852752961dbf141aa0e142b0efc5c15c83f2f504f5a3adb15e85c55a0d00ef2",
-   "bytes": 35782
+   "kappa": "blake3:442102f00373a55a8df6456851255c495cd388af4b73a47356e364ab7742c1bf",
+   "bytes": 1757849
+  },
+  {
+   "path": "kernels/holospace-work-kernel.holo",
+   "kappa": "blake3:ab9e76986f6579c6f8bd371d2a7aaee8d5d591ef172bb0acd258ef6c6163b66f",
+   "bytes": 1971781
   }
  ]
 }
