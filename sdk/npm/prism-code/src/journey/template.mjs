@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { PrismCodeError } from '../errors.mjs';
 import { kappa } from '../blake3.mjs';
 import { sha256HexSync } from '../sha256.mjs';
+import { SHIPPED_LEXICON } from './relock.mjs';
 
 const BUNDLE = fileURLToPath(new URL('../../templates/canonical/', import.meta.url));
 export const BUNDLE_SCHEMA = 'prism/template-bundle/1';
@@ -95,6 +96,17 @@ export function templateToolchain({ bundle = BUNDLE } = {}) {
     return new TextDecoder().decode(b);
   };
   return { lock: read('lexlean.lock'), toolchain: read('lean-toolchain').trim() };
+}
+
+/** The lexicon the template carries, as `withShippedLexicon` (relock.mjs) takes it: paths inside its folder to bytes, each admitted by its label. */
+export function shippedLexicon({ bundle = BUNDLE } = {}) {
+  const folder = `${APP_FOLDER}/language/${SHIPPED_LEXICON}/`;
+  const files = Object.entries(canonicalTemplate({ bundle }).files).filter(([path]) => path.startsWith(folder));
+  return new Map(files.map(([path, label]) => {
+    const b = new Uint8Array(readFileSync(join(bundle, 'objects', label.replace(/^blake3:/, ''))));
+    if (kappa(b) !== label) altered(`the template's ${path} is not the bytes its label ${label} names`);
+    return [path.slice(folder.length), b];
+  }));
 }
 const altered = (message) => { throw new PrismCodeError('template.altered', message); };
 

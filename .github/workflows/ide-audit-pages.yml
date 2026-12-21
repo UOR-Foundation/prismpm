@@ -37,7 +37,6 @@ on:
       - sdk/npm/prism-code/ide/tools/holospace-pins.json
       - sdk/npm/prism-code/ide/tools/holospace-agent-pins.json
       - sdk/npm/prism-code/ide/offline/**
-      - sdk/npm/prism-code/ide/tools/edit-project.mjs
       - sdk/npm/prism-code/ide/tools/terminal-site.mjs
       - sdk/npm/prism-code/model/ide-terminal-*/**
       - sdk/npm/prism-code/model/ide-audit/**

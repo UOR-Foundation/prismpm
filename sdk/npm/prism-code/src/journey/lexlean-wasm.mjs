@@ -24,6 +24,8 @@ import { PrismCodeError } from '../errors.mjs';
 import { buildFetch } from './hosts.mjs';
 import { PINNED_OBJECTS_CID, fetchFromIpfs, pinnedObjectPath } from './ipfs.mjs';
 import { admittedLabel, decoded, keptFile, pinnedFile, receiveDecoded, writeAtomic } from './kappa-store.mjs';
+import { withShippedLexicon } from './relock.mjs';
+import { shippedLexicon } from './template.mjs';
 import { DECLARE_LIBRARY_PATH, lexleanCheck, lexleanDeclare, lexleanRun, lexleanSnapshot } from './lexlean-core.mjs';
 
 /**
@@ -141,7 +143,7 @@ export async function ensureLexleanWasm({ env = process.env, pin = null, fetch =
 /** Folders a check never reads: build outputs, caches and version control. */
 const SKIPPED = new Set(['.lexlean', '.lake', '.prism', '.git', 'target', 'node_modules']);
 
-/** The project's files as the instance sees them: `/`-rooted paths to bytes. */
+/** The project's files as the instance sees them: `/`-rooted paths to bytes, the shipped lexicon among them when only the lock names it. */
 export function projectFiles(projectDir) {
   const files = new Map();
   const visit = (dir, rel) => {
@@ -152,7 +154,7 @@ export function projectFiles(projectDir) {
     }
   };
   visit(resolve(projectDir), '');
-  return files;
+  return withShippedLexicon(files, shippedLexicon);
 }
 
 const compiled = new Map();
