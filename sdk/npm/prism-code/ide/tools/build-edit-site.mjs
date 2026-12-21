@@ -40,7 +40,7 @@ import { MODEL_KERNEL_FILES, ensureModelKernel } from '../../src/journey/model-p
 import { EVALUATOR_GUEST } from '../../src/journey/model-guest.mjs';
 import { spawnSync } from 'node:child_process';
 import { canonicalTemplate } from '../../src/journey/template.mjs';
-import { projectListing } from './edit-project.mjs';
+import { modelFiles } from '../../src/journey/model-files.mjs';
 import { kappa } from '../../src/blake3.mjs';
 import { terminalTables, vendorFiles } from './terminal-site.mjs';
 
@@ -128,8 +128,9 @@ mkdirSync(join(site, 'vendor', 'xterm'), { recursive: true });
 for (const [name, bytes] of vendorFiles()) writeFileSync(join(site, 'vendor', 'xterm', name), bytes);
 writeFileSync(join(site, 'terminal', 'tables.json'), JSON.stringify(await terminalTables()) + '\n');
 
-const listing = projectListing(project);
-for (const path of listing.files) cpSync(join(project, path), join(site, 'project', path));
+const model = modelFiles(project, { skip: ['tools'] });
+const listing = { files: [...model.files.keys()], entry: model.entry };
+for (const [path, bytes] of model.files) { mkdirSync(dirname(join(site, 'project', path)), { recursive: true }); writeFileSync(join(site, 'project', path), bytes); }
 writeFileSync(join(site, 'project.json'), JSON.stringify(listing) + '\n');
 
 // The one template every Prism app starts from, made here into an app by the package's own two commands, as a

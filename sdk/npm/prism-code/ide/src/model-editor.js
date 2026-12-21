@@ -260,11 +260,29 @@ async function readFolder() {
   }
   return read;
 }
+/**
+ * The model in a folder's files, by the package's rules (folder-model.mjs, relock.mjs). The shipped lexicon is taken
+ * from the template this page carries (edit/app/model/), and fetched only for a project that leaves it out.
+ */
+async function modelOf(read) {
+  const [{ folderModel }, rules] = await Promise.all([import(/* @vite-ignore */ EDIT + 'folder-model.mjs'), import(/* @vite-ignore */ EDIT + 'prism-code/journey/relock.mjs')]);
+  let missing = false;
+  const model = folderModel(read, rules, () => { missing = true; return new Map(); });
+  if (!missing) return model;
+  const folder = `language/${rules.SHIPPED_LEXICON}/`;
+  const { files: paths } = await json(EDIT + 'app/model/project.json');
+  const copy = new Map(await Promise.all(paths.filter((path) => path.startsWith(folder)).map(async (path) => {
+    const response = await fresh(EDIT + 'app/model/' + path);
+    if (!response.ok) throw new Error(`this page carries no ${path} (${response.status})`);
+    return [path.slice(folder.length), new Uint8Array(await response.arrayBuffer())];
+  })));
+  return folderModel(read, rules, () => copy);
+}
 async function openFolder() {
-  const [{ folderModel, sameFiles }, { kappa }] = await Promise.all([import(/* @vite-ignore */ EDIT + 'folder-model.mjs'), import(/* @vite-ignore */ EDIT + 'prism-code/blake3.mjs')]);
+  const [{ sameFiles }, { kappa }] = await Promise.all([import(/* @vite-ignore */ EDIT + 'folder-model.mjs'), import(/* @vite-ignore */ EDIT + 'prism-code/blake3.mjs')]);
   const read = await readFolder();
   if (read.size === 0) return null;
-  const model = folderModel(read);
+  const model = await modelOf(read);
   if (model.marker === null) throw Object.assign(new Error(`this folder has no ${PROJECT_MARKER}. Run npx prism-code@latest init in it, which writes one with the project's ID and changes nothing else, then open the folder again`), { code: 'project.id' });
   const h = await openLibrary();
   if (typeof h.project !== 'function') throw new Error("the Holospace library this site pins gives a project no holospace of its own yet");
@@ -345,8 +363,7 @@ async function workspaceProject() {
     const root = roots.includes(kept?.root) ? kept.root : roots[0];
     const inside = new Map();
     for (const path of there) if (path.startsWith(root + '/')) inside.set(path.slice(root.length + 1), await workspace.readFile('/' + path));
-    const { folderModel } = await import(/* @vite-ignore */ EDIT + 'folder-model.mjs');
-    const model = folderModel(inside);
+    const model = await modelOf(inside);
     const decoder = new TextDecoder('utf-8', { fatal: true });
     const files = {};
     for (const [path, bytes] of model.files) files['/' + path] = decoder.decode(bytes);

@@ -6,11 +6,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kappa } from '../src/blake3.mjs';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureLexleanWasm, hasLexleanWasm, lexleanWasmFile, projectFiles, wasmCheck, wasmSnapshot } from '../src/journey/lexlean-wasm.mjs';
+import { modelFiles } from '../src/journey/model-files.mjs';
+import { withShippedLexicon } from '../src/journey/relock.mjs';
+import { shippedLexicon, writeTemplate } from '../src/journey/template.mjs';
+import { lexiconEntries } from '../src/contract.mjs';
 import { frontendWhere, proverWhere } from '../src/journey/frontend.mjs';
 import { runWasi } from '../src/journey/wasi-memory.mjs';
 import { ruleTable, tableWords } from '../src/journey/rule-table.mjs';
@@ -81,6 +85,49 @@ test('the project the instance sees holds its sources and none of its build outp
     writeFileSync(file, path);
   }
   assert.deepEqual([...projectFiles(dir).keys()].sort(), ['/lexlean.toml', '/src/App.lex.tex']);
+});
+
+/** The template's app twice, as written and without its folder of the shipped lexicon. */
+const withAndWithout = () => {
+  const [whole, without] = [scratch(), scratch()].map((dir) => (writeTemplate(dir), join(dir, 'app')));
+  rmSync(join(without, 'language', 'prism.arch'), { recursive: true });
+  return { whole, without };
+};
+const sorted = (files) => [...files].map(([path, bytes]) => [path, kappa(new Uint8Array(bytes))]).sort(([a], [b]) => (a < b ? -1 : 1));
+
+test('a project whose lock pins the shipped lexicon and has no folder of it reads the same, file for file, as one with it', () => {
+  const { whole, without } = withAndWithout();
+  assert.deepEqual(sorted(projectFiles(without)), sorted(projectFiles(whole)));
+  assert.deepEqual(sorted(modelFiles(without).files), sorted(modelFiles(whole).files), 'and it is published the same');
+  assert.ok(lexiconEntries(whole) > 0);
+  assert.equal(lexiconEntries(without), lexiconEntries(whole));
+});
+
+test('planted defects: a shipped copy the lock does not pin, a folder with a file missing and a lock that names no such lexicon are left as they are', () => {
+  const { whole } = withAndWithout();
+  const files = projectFiles(whole);
+  const folder = '/language/prism.arch/';
+  const bare = new Map([...files].filter(([path]) => !path.startsWith(folder)));
+  const other = shippedLexicon();
+  other.set('lexicon.toml', new Uint8Array([...other.get('lexicon.toml'), 10]));
+  assert.equal(withShippedLexicon(bare, () => other), bare, 'one byte more is another lexicon');
+  const partial = new Map(files);
+  partial.delete(`${folder}lexicon.toml`);
+  const never = () => assert.fail('the shipped copy is not asked for');
+  assert.equal(withShippedLexicon(partial, never), partial);
+  assert.equal(withShippedLexicon(files, never), files);
+  const unnamed = new Map(bare);
+  unnamed.set('/lexlean.lock', new TextEncoder().encode(new TextDecoder().decode(bare.get('/lexlean.lock')).replace('id = "prism.arch"', 'id = "other.arch"')));
+  assert.equal(withShippedLexicon(unnamed, never), unnamed);
+});
+
+test('LexLean gives the same snapshot, byte for byte, with the folder of the shipped lexicon and without it', { skip: !hasLexleanWasm({}) && 'LexLean as WebAssembly is not on this machine', timeout: 300000 }, async () => {
+  const { whole, without } = withAndWithout();
+  const [a, b] = [await wasmSnapshot(whole), await wasmSnapshot(without)];
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true, JSON.stringify(b.diagnostics));
+  assert.ok(a.snapshot.semantic_id);
+  assert.deepEqual(b, { ...a, ms: b.ms });
 });
 
 const REAL = process.env.PRISM_LEXLEAN_WASM && existsSync(process.env.PRISM_LEXLEAN_WASM) ? process.env.PRISM_LEXLEAN_WASM : null;
