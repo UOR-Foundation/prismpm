@@ -4,9 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, {describe} from 'node:test';
 import { validateConfig, validateEnvironment, validateEvidence } from './sdk-candidate.mjs';
-import { BUILD_VARIANT_OMITTED, compilerRevision, encodeInventory, omitBuildVariantArtifacts, validateAuthorityMetadata } from '../sdk/inventory-metadata.mjs';
+import { BUILD_VARIANT_OMITTED, lexleanVersion, validateLexleanInventory, compilerRevision, encodeInventory, omitBuildVariantArtifacts, validateAuthorityMetadata } from '../sdk/inventory-metadata.mjs';
 import './sdk-candidate-sbom.test.mjs';
 import { workspaceVersion } from './workspace-version.mjs';
 
@@ -68,7 +68,7 @@ test('SDK inventory compiler metadata follows the exact authoritative register, 
     assert.throws(() => compilerRevision(invalid));
   }
   const generator = readFileSync(new URL('../sdk/generate-inventory.mjs', import.meta.url), 'utf8');
-  assert.ok(generator.includes("compilerRevision(await readFile(dependencies, 'utf8'))"));
+  assert.ok(generator.includes("compilerRevision(register)"));
   assert.ok(generator.includes('validateAuthorityMetadata(artifacts, revision)'));
   assert.ok(generator.includes("version: id === 'lean4-prod' ? revision : version"));
   assert.ok(generator.includes("['conformance-corpus', 'test-corpus', 'prismpm/ids/1'"));
@@ -257,4 +257,34 @@ test('build variant never omits what application builds need', () => {
     'conformance-corpus', 'playwright-headless-shell', 'spdx-validator']) {
     assert(!BUILD_VARIANT_OMITTED.includes(id), id);
   }
+});
+
+describe('LexLean SDK inventory', () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+  const source = read('model/dependencies.toml');
+  const version = read('vendor/lexlean/Cargo.toml').match(/^version = "([^"]+)"$/m)[1];
+  const row = {id: 'lexlean', kind: 'binary', version};
+
+  test('SDK inventory follows the vendored LexLean authority', () => {
+    assert.equal(lexleanVersion(source), version);
+    const generator = read('sdk/generate-inventory.mjs');
+    assert.ok(generator.includes("['lexlean', 'binary', lexleanVersion(register), '/usr/local/bin/lexlean']"));
+    assert.ok(generator.includes('validateLexleanInventory(artifacts, register)'));
+    validateLexleanInventory([row], source);
+  });
+
+  test('stale, missing, duplicate, malformed and non-vendored LexLean identities fail', () => {
+    for (const rows of [[], [row, row], [{...row, kind: 'schema'}], [{...row, version: '0.4.0'}]]) {
+      assert.throws(() => validateLexleanInventory(rows, source));
+    }
+    const start = source.indexOf('id = "lexlean"');
+    const mutate = (from, to) => source.slice(0, start) + source.slice(start).replace(from, to);
+    for (const invalid of [mutate('lexlean', 'absent'), mutate(version, 'latest'), mutate('vendored', 'remote'),
+      mutate(/revision = ".*"/, 'revision = "short"'), source + '\n[[dependency]]\nid = "lexlean"']) {
+      assert.throws(() => lexleanVersion(invalid));
+    }
+    const future = mutate(version, '9.8.7');
+    assert.equal(lexleanVersion(future), '9.8.7');
+    assert.throws(() => validateLexleanInventory([row], future));
+  });
 });

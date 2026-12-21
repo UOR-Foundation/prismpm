@@ -1,0 +1,160 @@
+\begin{lexlean}{Model}
+\useglossary{lexlean.std.nat@1.2.0}
+\importmodule{Core}
+\importmodule{Network}
+\title{Natural number}
+\begin{semanticmodule}
+definition{
+  name: pixel,
+  parameters: [b : Bytes, i : Nat],
+  result: Int,
+  body: (match (prim index b i : (Option UInt8))
+    | Option.none => (0 : Int)
+    | Option.some p => (match (prim parse_decimal (prim format_decimal p : String) : (Option Int))
+      | Option.none => (0 : Int)
+      | Option.some v => v)),
+  axioms: [Classical.choice, Quot.sound, propext],
+  executable: true
+}
+
+definition{
+  name: indices28,
+  parameters: [],
+  result: (List Nat),
+  body: (cons 0 (cons 1 (cons 2 (cons 3 (cons 4 (cons 5 (cons 6 (cons 7 (cons 8 (cons 9 (cons 10 (cons 11 (cons 12 (cons 13 (cons 14 (cons 15 (cons 16 (cons 17 (cons 18 (cons 19 (cons 20 (cons 21 (cons 22 (cons 23 (cons 24 (cons 25 (cons 26 (cons 27 (nil Nat))))))))))))))))))))))))))))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: pixelRow,
+  parameters: [b : Bytes, r : Nat],
+  result: (List Int),
+  body: (Core::reverse (prim list_fold (fun [b, r] (acc : (List Int)) (c : Nat) => (cons (pixel b ((prim multiply r 28 : Nat) + c)) acc)) (nil Int) (indices28) : (List Int))),
+  axioms: [Classical.choice, Quot.sound, propext],
+  executable: true
+}
+
+definition{
+  name: rowsOf,
+  parameters: [b : Bytes],
+  result: (List (List Int)),
+  body: (Core::reverseRows (prim list_fold (fun [b] (acc : (List (List Int))) (r : Nat) => (cons (pixelRow b r) acc)) (nil (List Int)) (indices28) : (List (List Int)))),
+  axioms: [Classical.choice, Quot.sound, propext],
+  executable: true
+}
+
+definition{
+  name: IsImage,
+  parameters: [b : Bytes],
+  result: Prop,
+  body: ((prim length b : Nat) = 784),
+  axioms: []
+}
+
+definition{
+  name: isImageCheck,
+  parameters: [b : Bytes],
+  result: Bool,
+  body: ((prim length b : Nat) =? 784),
+  axioms: [],
+  executable: true
+}
+
+theorem{
+  name: is_image_check_sound,
+  parameters: [b : Bytes],
+  statement: (((isImageCheck b) = true) -> (IsImage b)),
+  proof: linear_arithmetic{definitions: [IsImage, isImageCheck]},
+  axioms: [propext]
+}
+
+definition{
+  name: IsDigit,
+  parameters: [b : Bytes, y : Nat],
+  result: Prop,
+  body: (y <= 9),
+  axioms: []
+}
+
+definition{
+  name: isDigitCheck,
+  parameters: [b : Bytes, y : Nat],
+  result: Bool,
+  body: (y <=? 9),
+  axioms: [],
+  executable: true
+}
+
+theorem{
+  name: is_digit_check_sound,
+  parameters: [b : Bytes, y : Nat],
+  statement: (((isDigitCheck b y) = true) -> (IsDigit b y)),
+  proof: linear_arithmetic{definitions: [IsDigit, isDigitCheck]},
+  axioms: [propext]
+}
+
+contract{
+  name: ImageClassifier,
+  axioms: [propext],
+  input: {name: b, type: Bytes},
+  output: {name: y, type: Nat},
+  postcondition: IsDigit,
+  precondition: IsImage,
+  validators: [
+    {predicate: postcondition, sound: is_digit_check_sound, validator: isDigitCheck},
+    {predicate: precondition, sound: is_image_check_sound, validator: isImageCheck}
+  ]
+}
+
+realization{
+  name: MnistNet,
+  axioms: [Classical.choice, Quot.sound, propext],
+  descriptor: deterministic{
+    body: (prim subtract 9 (prim subtract 9 (Network::classifyRows (rowsOf b)) : Nat) : Nat)
+  },
+  executable: true,
+  input: {name: b, type: Bytes},
+  output: Nat
+}
+
+theorem{
+  name: mnist_net_digit,
+  parameters: [b : Bytes],
+  statement: ((IsImage b) -> (IsDigit b (MnistNet b))),
+  proof: linear_arithmetic{definitions: [IsDigit, MnistNet]},
+  axioms: [Classical.choice, Quot.sound, propext]
+}
+
+evidence{
+  name: MnistEvidence,
+  axioms: [Classical.choice, Quot.sound, propext],
+  claims: [satisfies_contract{theorem: mnist_net_digit}],
+  contract: {member: ImageClassifier},
+  realization: {member: MnistNet}
+}
+
+model{
+  name: MnistModel,
+  axioms: [Classical.choice, Quot.sound, propext],
+  contract: {member: ImageClassifier},
+  evidence: [{member: MnistEvidence}],
+  realization: {member: MnistNet}
+}
+
+definition{
+  name: classify,
+  parameters: [b : Bytes],
+  result: (Result Nat ContractViolation),
+  body: checked_apply{
+    arguments: [b],
+    checks: [precondition],
+    model: MnistModel,
+    type_arguments: []
+  },
+  axioms: [Classical.choice, Quot.sound, propext],
+  executable: true,
+  production: {effects: [allocation, overflow], targets: [rust-std]}
+}
+\end{semanticmodule}
+\end{lexlean}
