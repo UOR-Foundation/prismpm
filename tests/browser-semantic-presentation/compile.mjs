@@ -39,7 +39,7 @@ export function frozenInputs() {
     'model/dependencies.toml', 'rust-toolchain.toml', 'lean-toolchain', 'LICENSE-MIT', 'LICENSE-APACHE',
     'sdk/oracles/package.json', 'sdk/oracles/package-lock.json',
     'model/browser-semantic-presentation-oracles.json', 'model/browser-semantic-presentation-diagnostics.json',
-    'scripts/browser-api-sdk-check.mjs', 'sdk/account-genesis-artifact.mjs', 'scripts/owning-node-reporter.mjs', 'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs',
+    'scripts/browser-api-sdk-check.mjs', 'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs', 'scripts/owning-node-reporter.mjs', 'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs',
     'scripts/sdk-command-owner.mjs', 'scripts/sdk-command-owner.py',
     'vendor/lean4-prod/lean.tar', 'vendor/lean4-prod/rust/MANIFEST.sha256', 'vendor/lexlean/MANIFEST.sha256',
   ]);

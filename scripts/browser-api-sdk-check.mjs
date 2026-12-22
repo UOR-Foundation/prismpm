@@ -34,7 +34,7 @@ export const sourceRoots=Object.freeze([
  'scripts/sdk-qualification-trust.mjs',
  'scripts/semantic-source.mjs','crates/conformance/src/bin/prismpm-semantic-source.rs',
  'scripts/fetch-oracle-cargo.sh','sdk/generate-inventory.mjs',
- 'sdk/account-genesis-artifact.mjs','sdk/generate-account-genesis.mjs',
+ 'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs','sdk/generate-account-genesis.mjs',
 ]);
 // These installed host primitives include private prerequisites, not a public
 // browser application runtime. DK-26/27 are pure kernels, not host modules.

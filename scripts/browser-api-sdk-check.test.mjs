@@ -122,7 +122,7 @@ test('installed source roots cover every actual frozen private prerequisite comp
   const {frozenInputs}=await import(new URL('../'+path,import.meta.url));
   const inputs=frozenInputs();
   if(Object.hasOwn(inputs,'scripts/browser-api-sdk-check.mjs'))
-   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs'])
+   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs','sdk/npm/prism-code/src/blake3.mjs'])
     assert(Object.hasOwn(inputs,dependency),'frozen browser helper dependency: '+path+' '+dependency);
   for(const input of Object.keys(inputs))
    assert.ok(sourceRoots.some(root=>input===root||input.startsWith(root+'/')),'unbound actual private prerequisite input '+input);
@@ -257,6 +257,7 @@ function stageGate(root,helper) {
  put(root,'scripts/browser-api-sdk-check.mjs',helper);
  for(const name of ['browser-api-sdk-check.test.mjs','owning-node-reporter.mjs','sdk-command-owner.mjs','sdk-command-owner.py'])
   put(root,'scripts/'+name,readFileSync(new URL('./'+name,import.meta.url)));
+ put(root,'sdk/npm/prism-code/src/blake3.mjs',sdkSource('sdk/npm/prism-code/src/blake3.mjs'));
  put(root,'sdk/account-genesis-artifact.mjs',sdkSource('sdk/account-genesis-artifact.mjs'));
  return join(root,'scripts/browser-api-sdk-check.test.mjs');
 }

@@ -45,7 +45,7 @@ export function frozenInputs() {
     'tests/browser-view/local-module-inputs.test.mjs',
     'tests/browser-view/compiler-artifact-mutations.test.mjs', 'tests/browser-view/generated-package.test.mjs',
     'sdk/browser/account-genesis.mjs', 'sdk/browser/account-genesis-binding.mjs', 'sdk/browser/account-genesis.wasm',
-    'sdk/account-genesis-artifact.mjs', 'sdk/generate-account-genesis.mjs',
+    'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs', 'sdk/generate-account-genesis.mjs',
     'stdlib/src/Foundation/Browser/Application/V1/AccountGenesis.md',
     'stdlib/src/Foundation/Browser/Application/V1/AccountGenesis.cddl',
     'tests/browser-p256/oracles/PKV.rsp.base64',

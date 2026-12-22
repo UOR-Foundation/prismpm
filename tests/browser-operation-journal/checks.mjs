@@ -67,7 +67,7 @@ export function sourceClosure() {
   const shared = ['sdk/browser/operation-journal.mjs', 'sdk/browser/effects.mjs', 'sdk/browser/credential-custody.mjs',
     'sdk/browser/effects-wire.mjs', 'sdk/browser/effects-module.mjs', 'sdk/browser/identity.mjs', 'sdk/browser/store.mjs',
     'sdk/browser/operation-journal.test.mjs', 'sdk/browser/browser-test-server.mjs',
-    'sdk/oracles/package.json', 'sdk/oracles/package-lock.json',
+    'sdk/npm/prism-code/src/blake3.mjs', 'sdk/oracles/package.json', 'sdk/oracles/package-lock.json',
     'tests/browser-view/compile.mjs', 'tests/browser-view/driver-cache.mjs', 'tests/browser-view/prerequisites.mjs',
     'tests/browser-view/compiler-artifact.mjs', 'tests/browser-view/compiler-owner-checks.mjs', 'tests/browser-view/compiler-owner.mjs',
     'tests/browser-view/verification-products.mjs', 'tests/browser-view/lexicon-inputs.mjs',

@@ -57,7 +57,7 @@ export function frozenInputs() {
     'tests/browser-presentation/provenance.mjs',
     'model/ids.toml','SPEC.md','features/suites/sdk.feature','scripts/browser-api-sdk-check.mjs',
     'scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py',
-    'sdk/account-genesis-artifact.mjs','scripts/owning-node-reporter.mjs', 'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs','sdk/stdlib-sources.tar',
+    'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs','scripts/owning-node-reporter.mjs', 'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs','sdk/stdlib-sources.tar',
     'crates/conformance/src/cases/mod.rs','crates/conformance/tests/conformance.rs',
     'tests/browser-presentation/corpus.mjs','tests/browser-presentation/maximum-fixtures.mjs',
     'tests/browser-workspace/src/main.rs','tests/browser-journal/driver/src/main.rs',
