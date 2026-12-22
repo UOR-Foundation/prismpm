@@ -52,7 +52,9 @@ fn run(command: &str, input: &str) -> Result<String, String> {
 
 fn main() -> ExitCode {
     let Some(command) = std::env::args().nth(1) else {
-        eprintln!("usage: prismpm-semantic-source read|write|to-notation|runtime-audit|kappa < input");
+        eprintln!(
+            "usage: prismpm-semantic-source read|write|to-notation|runtime-audit|kappa < input"
+        );
         return ExitCode::from(2);
     };
     let mut input = String::new();
