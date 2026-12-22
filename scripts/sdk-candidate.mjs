@@ -63,6 +63,14 @@ export function validateModelCheck(model) {
   for (const field of ['semantic_id', 'snapshot_id']) assert.match(model[field], compiler);
 }
 
+// The shadowed-tool refusal is one prismpm/error-result/1 document and nothing
+// else. Construction-integrity reads it the same way, so recording refuses here
+// what the handoff would refuse later.
+export function validateTamper(tamper) {
+  assert.equal(tamper?.schema, 'prismpm/error-result/1');
+  assert.equal(tamper.diagnostic?.code, 'PP5401');
+}
+
 export function validateEvidence(evidence, architecture, revision, digest, inventoryBytes, standardsBytes, authorityBytes) {
   assert.deepEqual(evidence, {
     source_revision: revision, platform: `linux/${architecture}`, manifest_digest: digest,
@@ -111,6 +119,7 @@ function main([command, ...args]) {
       assert.equal(args.length, 4);
       assert.equal(json(`${directory}/cli.json`).schema, 'prismpm/completion-result/1');
       validateModelCheck(json(`${directory}/model-check.json`));
+      validateTamper(json(`${directory}/tamper.json`));
       const inventory = json(`${directory}/inventory.json`);
       assert.equal(inventory.schema, 'prismpm/sdk-inventory/1');
       assert.ok(inventory.commands.length > 0 && inventory.artifacts.length > 0);

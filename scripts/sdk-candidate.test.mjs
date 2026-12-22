@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, {describe} from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { validateConfig, validateEnvironment, validateEvidence, validateModelCheck } from './sdk-candidate.mjs';
+import { validateConfig, validateEnvironment, validateEvidence, validateModelCheck, validateTamper } from './sdk-candidate.mjs';
 import { BUILD_VARIANT_OMITTED, lexleanVersion, validateLexleanInventory, compilerRevision, encodeInventory, omitBuildVariantArtifacts, validateAuthorityMetadata } from '../sdk/inventory-metadata.mjs';
 import './sdk-candidate-sbom.test.mjs';
 import { workspaceVersion } from './workspace-version.mjs';
@@ -22,6 +22,8 @@ const standardsFixture = () => {
     lock_digest: digest(standards), path: 'standards.lock', authorities: 1, oracles: 1, unchanged: true})}\n`);
   return {standards, inventory, authority};
 };
+// As `prismpm --json completion bash` refuses a shadowed SDK tool: one line.
+const tamperEvidence = () => `${JSON.stringify({schema: 'prismpm/error-result/1', diagnostic: {code: 'PP5401'}})}\n`;
 const config = () => ({architecture: 'amd64', os: 'linux', rootfs: {type: 'layers', diff_ids: []},
   config: {Labels: {'org.opencontainers.image.revision': revision,
     'org.opencontainers.image.source': 'https://github.com/UOR-Foundation/prismpm',
@@ -142,6 +144,7 @@ test('candidate publication requires a successful exact shipped standards-lock r
     writeFileSync(join(directory, 'cli.json'), JSON.stringify({schema: 'prismpm/completion-result/1'}));
     writeFileSync(join(directory, 'model-check.json'), JSON.stringify({schema: 'prismpm/check-result/1',
       model_id: 'c'.repeat(64), semantic_id: 'd'.repeat(64), snapshot_id: 'e'.repeat(64)}));
+    writeFileSync(join(directory, 'tamper.json'), tamperEvidence());
     const invoke = command => execFileSync(process.execPath, [
       new URL('./sdk-candidate.mjs', import.meta.url).pathname, command, directory, 'amd64', revision, subject], {stdio: 'pipe'});
     // Missing evidence must prevent both initial recording and publication.
@@ -237,6 +240,7 @@ test('candidate recording accepts LexLean 0.4.4 kappa model-check identities and
     writeFileSync(join(directory, 'standards.lock'), standards);
     writeFileSync(join(directory, 'authority-result.json'), authority);
     writeFileSync(join(directory, 'cli.json'), JSON.stringify({schema: 'prismpm/completion-result/1'}));
+    writeFileSync(join(directory, 'tamper.json'), tamperEvidence());
     const helper = fileURLToPath(new URL('./sdk-candidate.mjs', import.meta.url));
     const record = model => {
       rmSync(join(directory, 'candidate.json'), {force: true});
@@ -253,6 +257,53 @@ test('candidate recording accepts LexLean 0.4.4 kappa model-check identities and
       assert.throws(() => readFileSync(join(directory, 'candidate.json')), {code: 'ENOENT'}, name);
     }
   } finally { rmSync(directory, {recursive: true, force: true}); }
+});
+
+test('candidate recording takes the shadowed-tool refusal as one error result and nothing after it', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'prismpm-candidate-tamper-'));
+  try {
+    const {inventory, standards, authority} = standardsFixture();
+    const subject = `sha256:${'b'.repeat(64)}`;
+    writeFileSync(join(directory, 'inventory.json'), inventory);
+    writeFileSync(join(directory, 'standards.lock'), standards);
+    writeFileSync(join(directory, 'authority-result.json'), authority);
+    writeFileSync(join(directory, 'cli.json'), JSON.stringify({schema: 'prismpm/completion-result/1'}));
+    writeFileSync(join(directory, 'model-check.json'), `${JSON.stringify(kappaModelCheck())}\n`);
+    const helper = fileURLToPath(new URL('./sdk-candidate.mjs', import.meta.url));
+    const record = tamper => {
+      rmSync(join(directory, 'candidate.json'), {force: true});
+      rmSync(join(directory, 'tamper.json'), {force: true});
+      if (tamper !== undefined) writeFileSync(join(directory, 'tamper.json'), tamper);
+      execFileSync(process.execPath, [helper, 'record', directory, 'amd64', revision, subject], {stdio: 'pipe'});
+    };
+    record(tamperEvidence());
+    // What run 51154929652 found in the artifact: the owned-session retirement
+    // record of the smoke container, appended from the host's stderr.
+    const retirement = `${JSON.stringify({schema: 'prismpm/ci-owned-retirement/1', kind: 'container', id: 'f'.repeat(64),
+      name: 'prismpm-sdk-1-2-3-smoke-7', exit_code: 4, oom_killed: false, exec_ids: null, absent: true})}\n`;
+    for (const [name, tamper] of [
+      ['retirement record appended', tamperEvidence() + retirement],
+      ['retirement record first', retirement + tamperEvidence()],
+      ['retirement record alone', retirement],
+      ['another diagnostic', `${JSON.stringify({schema: 'prismpm/error-result/1', diagnostic: {code: 'PP0001'}})}\n`],
+      ['a successful completion', `${JSON.stringify({schema: 'prismpm/completion-result/1'})}\n`],
+      ['empty', ''],
+      ['missing', undefined],
+    ]) {
+      assert.throws(() => record(tamper), name);
+      assert.throws(() => readFileSync(join(directory, 'candidate.json')), {code: 'ENOENT'}, name);
+    }
+    assert.throws(() => validateTamper(undefined));
+    assert.throws(() => validateTamper({schema: 'prismpm/error-result/1'}));
+  } finally { rmSync(directory, {recursive: true, force: true}); }
+});
+
+test('the smoke writes evidence from the SDK container alone, never from the host error stream', () => {
+  const script = readFileSync(new URL('./sdk-candidate.sh', import.meta.url), 'utf8');
+  const captures = [...script.matchAll(/> "\$evidence\/([a-z.-]+)"([^\n;]*)/g)];
+  assert.deepEqual(captures.map(match => match[1]).sort(),
+    ['authority-result.json', 'cli.json', 'inventory.json', 'model-check.json', 'standards.lock', 'tamper.json']);
+  for (const [, name, rest] of captures) assert.doesNotMatch(rest, /2>/, name);
 });
 
 test('real ORAS inspection accepts exact OCI bytes and rejects blob tampering', () => {

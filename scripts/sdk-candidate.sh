@@ -120,12 +120,14 @@ case "${1:-}" in
       chmod -R u+w /tmp/Calculator
       prismpm --json --project /tmp/Calculator check
     ' > "$evidence/model-check.json"
-    # Fail closed on a PATH tool inserted ahead of the SDK inventory.
+    # Fail closed on a PATH tool inserted ahead of the SDK inventory. The error
+    # result is joined to stdout inside the container: the host's stderr also
+    # carries the owned-session retirement record, which is not evidence.
     if sdk sh -ec '
       mkdir /tmp/shadow
       cp /usr/bin/true /tmp/shadow/lean
-      PATH="/tmp/shadow:$PATH" prismpm --json completion bash
-    ' > "$evidence/tamper.json" 2>&1; then
+      PATH="/tmp/shadow:$PATH" prismpm --json completion bash 2>&1
+    ' > "$evidence/tamper.json"; then
       echo 'candidate accepted a shadowed SDK tool' >&2
       exit 1
     fi
