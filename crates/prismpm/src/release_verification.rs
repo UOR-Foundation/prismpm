@@ -953,7 +953,7 @@ fn selected_application_snapshot(
             true,
         )?;
         ensure(
-            map["spec"] == "lexlean/source-map/1"
+            map["spec"] == "lexlean/source-map/2"
                 && map["source_id"] == p.source_id
                 && map["semantic_id"] == p.semantic_id
                 && map["module"] == name,
