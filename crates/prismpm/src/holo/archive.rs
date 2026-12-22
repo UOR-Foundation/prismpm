@@ -268,8 +268,11 @@ fn revision_is_valid(value: &str) -> bool {
 }
 
 // Legacy archives use bare SHA-256 throughout. A v6 projection can also
-// carry a complete LexLean 0.4.4 identity tuple. Artifact digests stay bare.
-fn compiler_ids_valid(ids: [&str; 4], format: v5::Format) -> bool {
+// carry a complete LexLean 0.4.4 identity tuple. The standard library's
+// semantic identity is LexLean's too, so it belongs to the tuple: a record has
+// one representation, and a mixed one is refused. PrismPM's own identities
+// and artifact digests stay bare SHA-256.
+fn compiler_ids_valid(ids: [&str; 5], format: v5::Format) -> bool {
     ids.iter().all(|id| digest_is_valid(id))
         || (matches!(format, v5::Format::V6)
             && ids.iter().all(|id| lexlean::Kappa::parse(id).is_ok()))
@@ -277,7 +280,6 @@ fn compiler_ids_valid(ids: [&str; 4], format: v5::Format) -> bool {
 
 fn validate_provenance(value: &ArchiveProvenance, format: v5::Format) -> Result<(), PrismError> {
     let digests = [
-        &value.stdlib_semantics_id,
         &value.prism_stdlib_crate_sha256,
         &value.lexlean_package_sha256,
         &value.target_profile_id,
@@ -294,6 +296,7 @@ fn validate_provenance(value: &ArchiveProvenance, format: v5::Format) -> Result<
             &value.semantic_id,
             &value.compiler_semantics_id,
             &value.snapshot_id,
+            &value.stdlib_semantics_id,
         ],
         format,
     ) || digests.into_iter().any(|digest| !digest_is_valid(digest))
@@ -1657,7 +1660,6 @@ fn parse_application_v5(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismE
         };
         let digest_fields = [
             &provenance.model_id,
-            &provenance.stdlib_semantics_id,
             &provenance.prism_stdlib_crate_sha256,
             &provenance.lexlean_package_sha256,
             &provenance.target_profile_id,
@@ -1682,6 +1684,7 @@ fn parse_application_v5(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismE
                     &provenance.semantic_id,
                     &provenance.compiler_semantics_id,
                     &provenance.snapshot_id,
+                    &provenance.stdlib_semantics_id,
                 ],
                 format,
             )

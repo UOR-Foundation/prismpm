@@ -118,8 +118,7 @@
       "type": "string"
     },
     "stdlib_semantics_id": {
-      "type": "string",
-      "pattern": "^[0-9a-f]{64}$"
+      "type": "string"
     },
     "target_profile_id": {
       "type": "string",
@@ -221,6 +220,10 @@
         "snapshot_id": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "stdlib_semantics_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         }
       }
     },
@@ -239,6 +242,10 @@
           "pattern": "^blake3:[0-9a-f]{64}$"
         },
         "snapshot_id": {
+          "type": "string",
+          "pattern": "^blake3:[0-9a-f]{64}$"
+        },
+        "stdlib_semantics_id": {
           "type": "string",
           "pattern": "^blake3:[0-9a-f]{64}$"
         }

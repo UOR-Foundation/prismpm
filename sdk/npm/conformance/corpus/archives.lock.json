@@ -29,6 +29,7 @@
   "reference-v5": "579982050f4ae916d5d97f6d87d22f6a6228dd92ed1535529ad7b84416ba7581",
   "reference-v6": "f85d66deda95a92a86442a5dbaebd4f0aec504584584b23ea809da07fcf933d3",
   "reference-v6-carried": "4ce8c58c06da59647ac4a10cdcb1566cccaadeecbd26224b8eb357d4ccf0134b",
+  "reference-v6-lexlean-labels": "1b3ee9f0cc22f5afaa91125481b7bec7dcc0b4ba3ca3e16aff93fde34ea6b81d",
   "reference-v6-outside-sources": "da9fd349e8d615044c5ebfa5da9cdc45c0d48409a31651631c01e1276d66ebc3",
   "reference-v6-seal-broken": "eac5279c782fd95d742c425f1e1e16801b8102486572c7b66cb45198344fc97d",
   "reference-v6-wrong-snapshot": "b5f5084e64bd5dc76a081a2a87c9c40c7623b43da0dbabeeca03cc7e56fb8aaf",

@@ -777,6 +777,7 @@ fn v6_accepts_only_complete_compiler_identity_tuples() {
         &mut p.semantic_id,
         &mut p.compiler_semantics_id,
         &mut p.snapshot_id,
+        &mut p.stdlib_semantics_id,
     ] {
         *id = format!("blake3:{id}");
     }
@@ -786,6 +787,34 @@ fn v6_accepts_only_complete_compiler_identity_tuples() {
     let mut bad = input.clone();
     bad.provenance.snapshot_id = "a".repeat(64);
     assert!(compose_application_as(v5::Format::V6, &bad).is_err());
+    // The standard library's semantic identity is LexLean's: it follows the
+    // tuple's representation in both directions, and PrismPM's own digests
+    // never take a label.
+    let mut bare_stdlib = input.clone();
+    bare_stdlib.provenance.stdlib_semantics_id = "0".repeat(64);
+    assert_eq!(
+        compose_application_as(v5::Format::V6, &bare_stdlib)
+            .unwrap_err()
+            .code,
+        "PP3015"
+    );
+    let mut labelled_stdlib = application_input();
+    labelled_stdlib.provenance.stdlib_semantics_id = format!("blake3:{}", "0".repeat(64));
+    assert_eq!(
+        compose_application_as(v5::Format::V6, &labelled_stdlib)
+            .unwrap_err()
+            .code,
+        "PP3015"
+    );
+    let mut labelled_digest = input.clone();
+    labelled_digest.provenance.prism_stdlib_crate_sha256 = format!("blake3:{}", "0".repeat(64));
+    assert_eq!(
+        compose_application_as(v5::Format::V6, &labelled_digest)
+            .unwrap_err()
+            .code,
+        "PP3015"
+    );
+    compose_application_as(v5::Format::V6, &application_input()).unwrap();
     input.provenance.source_id = format!("blake3:{}", "A".repeat(64));
     assert!(compose_application_as(v5::Format::V6, &input).is_err());
 }
