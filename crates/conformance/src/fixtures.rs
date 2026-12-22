@@ -367,8 +367,8 @@ pub fn check(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             let lock = temp_dir.path().join("lexlean.lock");
             let mut text = std::fs::read_to_string(&lock)?;
             let position = text
-                .find("sha256 = \"")
-                .map(|position| position + "sha256 = \"".len())
+                .find("kappa = \"blake3:")
+                .map(|position| position + "kappa = \"blake3:".len())
                 .ok_or("fixture lock has no checksum")?;
             let replacement = if text.as_bytes()[position] == b'0' {
                 "1"
@@ -683,7 +683,7 @@ mod tests {
         let lock = copy.path().join("project/lexlean.lock");
         let text = std::fs::read_to_string(&lock).unwrap();
         let mut document: toml::Value = toml::from_str(&text).unwrap();
-        document["compiler_semantics"] = toml::Value::String("0".repeat(64));
+        document["compiler_semantics"] = toml::Value::String(format!("blake3:{}", "0".repeat(64)));
         std::fs::write(lock, toml::to_string(&document).unwrap()).unwrap();
         assert!(
             super::check(copy.path()).is_err(),

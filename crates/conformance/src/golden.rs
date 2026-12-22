@@ -1,7 +1,5 @@
 //! Reviewed-golden comparison; never an acceptance attestation.
 
-use lexlean::artifact::content_id as lex_ids;
-use lexlean::artifact::snapshot::snapshot_spec;
 use prismpm::holo::canonical::{content_id, decode_value, encode_value};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -41,8 +39,29 @@ fn text(value: &Value) -> Result<&str, String> {
 
 fn digest(value: &Value) -> Result<&str, String> {
     let value = text(value)?;
-    lex_ids::Sha256Digest::from_hex(value)?;
+    ensure(
+        value.len() == 64
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        "golden digest must be 64 lowercase hex digits",
+    )?;
     Ok(value)
+}
+
+// Golden comparison /1 binds the original LexLean 0.4.3 framing and
+// attestation schemas (vendored at 2cc88a14407a). Using the installed
+// compiler's current recipe here would reinterpret reviewed evidence.
+fn reviewed_attestation_id(body: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let label = b"attestation-body";
+    let mut hash = Sha256::new();
+    hash.update(b"lexlean-attestation-v1\0");
+    hash.update(16_u32.to_be_bytes());
+    hash.update(label);
+    hash.update((body.len() as u64).to_be_bytes());
+    hash.update(body);
+    format!("{:x}", hash.finalize())
 }
 
 fn canonical(bytes: &[u8], framed: bool) -> Result<Value, String> {
@@ -358,22 +377,22 @@ fn validate(files: &[(String, Vec<u8>)]) -> Result<(Value, Value, Value), String
     let snapshot: Value = serde_json::from_slice(file(&files, "build/lexlean/snapshot.json")?)
         .map_err(|error| format!("golden LexLean snapshot: {error}"))?;
     let language = text(&snapshot["language"])?;
-    // Each language owns its attestation schema: 1.2 is attestation-v2, the
-    // frozen 1.1 reviewed records keep version 1. Anything else is not emitted
-    // by the vendored LexLean and is rejected rather than guessed.
-    let (schema_text, spec) = match language {
+    // Frozen comparison records have one exact schema pair per language.
+    let (schema_text, snapshot_spec, spec) = match language {
         "1.1" => (
-            include_str!("../../../vendor/lexlean/schemas/attestation.schema.json"),
+            include_str!("golden/attestation.schema.json"),
+            "lexlean/semantic-snapshot/1",
             "lexlean/attestation/1",
         ),
         "1.2" => (
-            include_str!("../../../vendor/lexlean/schemas/attestation-v2.schema.json"),
+            include_str!("golden/attestation-v2.schema.json"),
+            "lexlean/semantic-snapshot/2",
             "lexlean/attestation/2",
         ),
         _ => return Err("golden LexLean language is unsupported".to_owned()),
     };
     ensure(
-        snapshot["spec"] == snapshot_spec(language) && lex["spec"] == spec,
+        snapshot["spec"] == snapshot_spec && lex["spec"] == spec,
         "golden LexLean snapshot or attestation schema differs from its language",
     )?;
     let schema: Value = serde_json::from_str(schema_text).map_err(|error| error.to_string())?;
@@ -387,11 +406,7 @@ fn validate(files: &[(String, Vec<u8>)]) -> Result<(Value, Value, Value), String
         .remove("attestation_id");
     let body = encoded(&body)?;
     ensure(
-        digest(&lex["attestation_id"])?
-            == lex_ids::attestation_id(
-                std::str::from_utf8(&body).map_err(|error| error.to_string())?,
-            )
-            .to_hex(),
+        digest(&lex["attestation_id"])? == reviewed_attestation_id(&body),
         "golden LexLean attestation identity differs",
     )?;
     ensure(
@@ -726,7 +741,6 @@ pub fn read_platform(root: &Path, platform: platform::Platform) -> Result<Golden
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lexlean::artifact::content_id::attestation_id;
     use prismpm::holo::canonical::content_id;
     use serde_json::Value;
 
@@ -769,10 +783,7 @@ mod tests {
         let lex_path = "verified/lexlean-attestation.json";
         let mut lex = value(files, lex_path);
         lex.as_object_mut().unwrap().remove("attestation_id");
-        lex["attestation_id"] = json!(attestation_id(
-            std::str::from_utf8(&encode_value(&lex).unwrap()).unwrap()
-        )
-        .to_hex());
+        lex["attestation_id"] = json!(reviewed_attestation_id(&encode_value(&lex).unwrap()));
         replace(files, lex_path, &lex, true);
         let lex_bytes = &files.iter().find(|(name, _)| name == lex_path).unwrap().1;
         let mut manifest = value(files, "verified/manifest.json");

@@ -964,7 +964,9 @@ fn generate_in(
             .map_err(|_| PrismError::new("PP4004", "LexLean Lean path is outside modules"))?;
         let bytes = std::fs::read(lex_root.join(path))
             .map_err(|error| PrismError::new("PP4002", format!("{path}: {error}")))?;
-        if row.get("sha256").and_then(Value::as_str) != Some(sha256(&bytes).as_str()) {
+        if row["kappa"] != lexlean::Kappa::of(&bytes).label()
+            || row["byte_length"].as_u64() != Some(bytes.len() as u64)
+        {
             return Err(PrismError::new(
                 "PP4001",
                 format!("generated Lean changed: {path}"),

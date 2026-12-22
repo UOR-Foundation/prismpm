@@ -137,3 +137,48 @@ fn data_form_language_1_2_is_refused_with_the_lexlean_diagnostic_unchanged() {
     );
     assert!(cause.labels.is_empty() && cause.notes.is_empty() && cause.help.is_empty());
 }
+
+#[test]
+fn compiler_and_facet_identities_use_one_format_per_projection() {
+    use serde_json::{json, Value};
+
+    for version in [1, 2, 4, 5, 6, 7, 8, 9] {
+        let suffix = if version == 1 {
+            String::new()
+        } else {
+            format!("-v{version}")
+        };
+        let path = root().join(format!("schemas/model-document{suffix}.schema.json"));
+        let schema: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let validator = jsonschema::validator_for(&json!({
+            "$defs": schema["$defs"], "$ref": "#/$defs/provenance"
+        }))
+        .unwrap();
+        let legacy = "a".repeat(64);
+        let tagged = format!("blake3:{}", "b".repeat(64));
+        for (id, other) in [(&legacy, &tagged), (&tagged, &legacy)] {
+            let valid = json!({
+                "source_id": id, "semantic_id": id, "snapshot_id": id,
+                "compiler_semantics_id": id, "emitter_semantics_id": legacy,
+                "facet_packages": [{"package":"prism.arch","version":"1.0.0","content_id":id}]
+            });
+            validator.validate(&valid).unwrap();
+            for path in [
+                "/source_id",
+                "/semantic_id",
+                "/snapshot_id",
+                "/compiler_semantics_id",
+                "/facet_packages/0/content_id",
+                "/emitter_semantics_id",
+            ] {
+                let mut mixed = valid.clone();
+                *mixed.pointer_mut(path).unwrap() = if path == "/emitter_semantics_id" {
+                    json!(tagged)
+                } else {
+                    json!(other)
+                };
+                assert!(!validator.is_valid(&mixed), "v{version} accepted {path}");
+            }
+        }
+    }
+}

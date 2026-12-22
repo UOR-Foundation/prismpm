@@ -82,10 +82,7 @@ pub fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
         ));
     }
     let provenance = &doc.provenance;
-    let tagged = matches!(
-        doc.schema.as_str(),
-        "prismpm/model-document/3" | "prismpm/model-document/9" | "prismpm/model-document/10"
-    ) && provenance.source_id.starts_with("blake3:");
+    let tagged = provenance.source_id.starts_with("blake3:");
     for (value, field) in [
         (&provenance.source_id, "source_id"),
         (&provenance.semantic_id, "semantic_id"),

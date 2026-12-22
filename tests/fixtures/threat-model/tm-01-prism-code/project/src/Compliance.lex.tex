@@ -64,18 +64,36 @@ definition{
 
 definition{
   name: spreads,
-  parameters: [edge : Core::Edge, project : Core::Project, labelled : (List String), reached : (List String)],
+  parameters: [
+    edge : Core::Edge,
+    project : Core::Project,
+    labelled : (List String),
+    reached : (List String)
+  ],
   result: Bool,
-  body: ((Core::listsName labelled (project edge source)) && ((carries var{name: project} (project edge source)) && (not (Core::listsName reached (project edge target)))))
+  body: ((Core::listsName labelled (project edge source)) && ((carries var{
+    name: project
+  } (project edge source)) && (not (Core::listsName reached (project edge target)))))
 }
 
 definition{
   name: spread,
-  parameters: [edges : (List Core::Edge), project : Core::Project, labelled : (List String), reached : (List String)],
+  parameters: [
+    edges : (List Core::Edge),
+    project : Core::Project,
+    labelled : (List String),
+    reached : (List String)
+  ],
   result: Core::NameList,
   body: (match edges
     | List.nil => (record Core::NameList {items := reached})
-    | List.cons head rest => (if (spreads head var{name: project} labelled reached) then (spread rest var{name: project} labelled (cons (project head target) reached)) else (spread rest var{name: project} labelled reached))),
+    | List.cons head rest => (if (spreads head var{
+      name: project
+    } labelled reached) then (spread rest var{
+      name: project
+    } labelled (cons (project head target) reached)) else (spread rest var{
+      name: project
+    } labelled reached))),
   recursive_argument: edges
 }
 
@@ -85,7 +103,11 @@ definition{
   result: Core::NameList,
   body: (match rounds
     | List.nil => (record Core::NameList {items := labelled})
-    | List.cons round rest => (propagate rest var{name: project} (project (spread (project var{name: project} edges) var{name: project} labelled labelled) items))),
+    | List.cons round rest => (propagate rest var{
+      name: project
+    } (project (spread (project var{
+      name: project
+    } edges) var{name: project} labelled labelled) items))),
   recursive_argument: rounds
 }
 
@@ -93,7 +115,9 @@ definition{
   name: labelledNodes,
   parameters: [project : Core::Project],
   result: Core::NameList,
-  body: (propagate (project var{name: project} nodes) var{name: project} (project var{name: project} pii))
+  body: (propagate (project var{
+    name: project
+  } nodes) var{name: project} (project var{name: project} pii))
 }
 
 definition{
@@ -117,14 +141,22 @@ definition{
   name: piiPolicyFindings,
   parameters: [project : Core::Project],
   result: FindingList,
-  body: (if (project (project var{name: project} policies) piiEncryption) then (piiFindings (project var{name: project} nodes) (project (labelledNodes var{name: project}) items)) else (record FindingList {items := (nil Finding)}))
+  body: (if (project (project var{
+    name: project
+  } policies) piiEncryption) then (piiFindings (project var{
+    name: project
+  } nodes) (project (labelledNodes var{
+    name: project
+  }) items)) else (record FindingList {items := (nil Finding)}))
 }
 
 definition{
   name: findings,
   parameters: [project : Core::Project],
   result: FindingList,
-  body: (record FindingList {items := (prim append (project (memoryPolicyFindings var{name: project}) items) (project (piiPolicyFindings var{name: project}) items) : (List Finding))}),
+  body: (record FindingList {items := (prim append (project (memoryPolicyFindings var{
+    name: project
+  }) items) (project (piiPolicyFindings var{name: project}) items) : (List Finding))}),
   axioms: [Quot.sound, propext]
 }
 

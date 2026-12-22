@@ -225,12 +225,26 @@ inductive{
   name: UmlMessageKind,
   type_parameters: [],
   parameters: [],
-  constructors: [{name: synchronous, fields: []}, {name: asynchronous, fields: []}, {name: reply, fields: []}]
+  constructors: [
+    {name: synchronous, fields: []},
+    {name: asynchronous, fields: []},
+    {name: reply, fields: []}
+  ]
 }
 
-structure{name: SystemProcess, type_parameters: [], parameters: [], fields: [{name: owner, type: String}]}
+structure{
+  name: SystemProcess,
+  type_parameters: [],
+  parameters: [],
+  fields: [{name: owner, type: String}]
+}
 
-structure{name: SystemState, type_parameters: [], parameters: [], fields: [{name: owner, type: String}]}
+structure{
+  name: SystemState,
+  type_parameters: [],
+  parameters: [],
+  fields: [{name: owner, type: String}]
+}
 
 structure{
   name: DesignView,
@@ -247,7 +261,11 @@ structure{
   name: OpmThing,
   type_parameters: [],
   parameters: [],
-  fields: [{name: view, type: String}, {name: kind, type: OpmThingKind}, {name: subject, type: String}]
+  fields: [
+    {name: view, type: String},
+    {name: kind, type: OpmThingKind},
+    {name: subject, type: String}
+  ]
 }
 
 structure{

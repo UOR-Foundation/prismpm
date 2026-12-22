@@ -952,13 +952,12 @@ impl Controller {
             })?;
         let lex_build_id = lex
             .build_id
-            .ok_or_else(|| PrismError::new("PP9001", "LexLean build omitted its identity"))?
-            .to_string();
+            .ok_or_else(|| PrismError::new("PP9001", "LexLean build omitted its identity"))?;
         let output_root = prepared.config.output_root(&self.root)?;
         let lex_root = prepared
             .lexlean_build_root
             .join("build")
-            .join(&lex_build_id);
+            .join(lex_build_id.hex());
         let lex_manifest_path = lex_root.join("manifest.json");
         let lex_manifest_bytes = std::fs::read(&lex_manifest_path).map_err(|error| {
             PrismError::new(
@@ -1040,11 +1039,11 @@ impl Controller {
             let application_build_id = application_build
                 .as_ref()
                 .and_then(|result| result.build_id)
-                .map_or_else(|| lex_build_id.clone(), |id| id.to_string());
+                .unwrap_or(lex_build_id);
             let application_lex_root = prepared
                 .lexlean_build_root
                 .join("build")
-                .join(&application_build_id);
+                .join(application_build_id.hex());
             let application_lex_manifest =
                 std::fs::read(application_lex_root.join("manifest.json")).map_err(|error| {
                     PrismError::new("PP4002", format!("application LexLean manifest: {error}"))
@@ -1215,7 +1214,7 @@ impl Controller {
             "emitter_semantics_id": prepared.model.provenance.emitter_semantics_id,
             "model_id": model_id,
             "system_id": prepared.system.as_ref().map(crate::contracts::CanonicalDocument::digest),
-            "lexlean_build_id": lex_build_id,
+            "lexlean_build_id": lex_build_id.to_string(),
             "lexlean_semantic_id": prepared.snapshot.semantic_id().to_string(),
             "lexlean_source_id": prepared.snapshot.source_id().to_string(),
             "schema": "prismpm/build-inputs/1"

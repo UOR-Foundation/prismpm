@@ -390,7 +390,7 @@ fn with_generated_core<T: crate::exporter::ProductEvidence>(
             ));
         }
         let bytes = regular_bytes(lex_root, path)?;
-        if output["sha256"].as_str() != Some(sha256(&bytes).as_str())
+        if output["kappa"] != lexlean::Kappa::of(&bytes).label()
             || output["byte_length"].as_u64() != Some(bytes.len() as u64)
         {
             return Err(PrismError::new(

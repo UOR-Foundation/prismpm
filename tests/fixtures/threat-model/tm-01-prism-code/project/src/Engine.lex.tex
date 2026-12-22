@@ -189,12 +189,16 @@ definition{
   body: match{
     branches: [
       {
-        body: (prim join (cons "status accepted" (cons (Core::canonicalText var{name: project}) (nil String))) "" : String),
+        body: (prim join (cons "status accepted" (cons (Core::canonicalText var{
+          name: project
+        }) (nil String))) "" : String),
         binders: [project],
         constructor: Outcome.Accepted
       },
       {
-        body: (prim join (cons "status rejected" (cons (Compliance::findingsText (project (Compliance::sortFindings found) items)) (cons (Core::canonicalText var{name: project}) (nil String)))) "" : String),
+        body: (prim join (cons "status rejected" (cons (Compliance::findingsText (project (Compliance::sortFindings found) items)) (cons (Core::canonicalText var{
+          name: project
+        }) (nil String)))) "" : String),
         binders: [project, found],
         constructor: Outcome.Rejected
       },

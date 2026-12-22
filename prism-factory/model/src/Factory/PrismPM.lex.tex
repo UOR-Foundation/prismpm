@@ -13,7 +13,14 @@ definition{
 
 definition{
   name: obligation,
-  parameters: [name : String, kind : Factory.Engine::Kind, environment : String, run : String, inputs : (List String), needs : (List String)],
+  parameters: [
+    name : String,
+    kind : Factory.Engine::Kind,
+    environment : String,
+    run : String,
+    inputs : (List String),
+    needs : (List String)
+  ],
   result: Factory.Engine::Obligation,
   body: (record Factory.Engine::Obligation {name := name, kind := kind, environment := environment, run := run, inputs := inputs, needs := needs}),
   executable: true
@@ -85,7 +92,11 @@ definition{
 
 definition{
   name: mapped,
-  parameters: [items : (List Factory.Engine::Obligation), table : (List (String * (List String))), known : (List String)],
+  parameters: [
+    items : (List Factory.Engine::Obligation),
+    table : (List (String * (List String))),
+    known : (List String)
+  ],
   result: Bool,
   body: (prim list_fold (fun [known, table] (sofar : Bool) (item : Factory.Engine::Obligation) => (sofar && (prim list_fold (fun [item, known] (found : Bool) (entry : (String * (List String))) => (found || ((prim equal (first entry) (project item name) : Bool) && ((Factory.Engine::subset (second entry) known) && (Factory.Engine::nonEmpty (second entry)))))) false table : Bool))) true items : Bool),
   executable: true
@@ -170,6 +181,7 @@ theorem{
   proof: decide{},
   axioms: []
 }
+
 theorem{
   name: a_cut_rests_only_on_the_model_the_vv_sdk_the_source_vv_and_the_build,
   parameters: [],
@@ -177,6 +189,5 @@ theorem{
   proof: decide{},
   axioms: []
 }
-
 \end{semanticmodule}
 \end{lexlean}
