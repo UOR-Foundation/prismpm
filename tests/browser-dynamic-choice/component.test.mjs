@@ -37,7 +37,7 @@ test('every planned defect changes one actual source module and no acceptance fi
   for (const kind of mutationNames) {
     const mutated = new Map(before); mutateSources(mutated, kind);
     assert.equal([...mutated].filter(([name, bytes]) => !bytes.equals(before.get(name))).length, 1, kind);
-    for (const bytes of mutated.values()) assert.equal(module(bytes).spec, 'lexlean/semantic-module/2');
+    for (const bytes of mutated.values()) assert.equal(module(bytes).spec, 'lexlean/semantic-module/3');
   }
   assert.throws(() => mutateSources(new Map(before), 'unknown'));
 });

@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {repository,sha} from "../../tests/browser-query/compile.mjs";
 export function corpus(){
  const source=readFileSync(join(repository,'stdlib/src/Foundation/Browser/V1/WorkspaceQueryCorpus.lex.tex'),'utf8');
- const data=readSemantic(source);assert.equal(data.spec,'lexlean/semantic-module/2');
+ const data=readSemantic(source);assert.equal(data.spec,'lexlean/semantic-module/3');
  const defs=new Map(data.declarations.map(d=>[d.name,d]));assert.equal(defs.size,data.declarations.length);
  const cache=new Map(),used=new Set();
  function expand(name,active=new Set()){
