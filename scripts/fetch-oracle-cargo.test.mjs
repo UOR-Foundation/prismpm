@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, statSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -245,12 +245,22 @@ test('MNIST runs offline as the SDK user before inventory and propagates each fa
   assert.ok(gate.indexOf(check) < gate.indexOf('node /opt/prismpm/generate-inventory.mjs'));
 
   const scratch = mkdtempSync(join(tmpdir(), 'mnist-sdk-gate-'));
-  t.after(() => rmSync(scratch, {recursive: true, force: true}));
+  t.after(() => {
+    spawnSync('chmod', ['-R', 'u+w', scratch]);
+    rmSync(scratch, {recursive: true, force: true});
+  });
   const temp = join(scratch, 'temp');
   mkdirSync(temp);
   mkdirSync(join(scratch, 'scripts'));
   mkdirSync(join(scratch, 'examples/mnist/.lexlean'), {recursive: true});
   mkdirSync(join(scratch, 'examples/mnist/target'));
+  // The installed conformance tree is read-only even for the SDK user.
+  const source = join(scratch, 'examples/mnist');
+  const nested = join(source, 'src');
+  mkdirSync(nested);
+  writeFileSync(join(nested, 'fixture'), 'immutable');
+  chmodSync(nested, 0o555);
+  chmodSync(source, 0o555);
   copyFileSync(join(root, check), join(scratch, check));
   const steps = ['lexlean lock --check', 'lexlean check --all',
     'lexlean production verify-artifact dist', 'cargo metadata --frozen --format-version 1'];
@@ -272,5 +282,6 @@ test('MNIST runs offline as the SDK user before inventory and propagates each fa
     assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), steps.slice(0, index + 1));
     assert.deepEqual(readdirSync(temp), []);
   }
-  assert.deepEqual(readdirSync(join(scratch, 'examples/mnist')).sort(), ['.lexlean', 'target']);
+  assert.deepEqual(readdirSync(join(scratch, 'examples/mnist')).sort(), ['.lexlean', 'src', 'target']);
+  for (const dir of [source, nested]) assert.equal(statSync(dir).mode & 0o777, 0o555);
 });
