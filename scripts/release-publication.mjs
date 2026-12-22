@@ -3,8 +3,9 @@
 //
 // Publication is release plumbing, not a build input, so it lives outside the
 // build plumbing of scripts/factory.mjs: a publication fix never invalidates
-// a build receipt. It only runs for real on the release tag (every branch run
-// is a rehearsal), so it reads GitHub exactly as the REST API answers:
+// a build receipt. It only runs for real on the release tag or on a `main`
+// dispatch with rehearsal=false and publish-crates=false (every other branch
+// run is a rehearsal), so it reads GitHub exactly as the REST API answers:
 // - a release still in draft is absent from `releases/tags/{tag}`, which serves
 //   published releases only; drafts are found in the release list;
 // - a missing tag is a 404 of `git/ref/tags/{tag}`; `commits/{tag}` answers 422

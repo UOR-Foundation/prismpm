@@ -11,7 +11,14 @@ A dispatch with `rehearsal=true`, the default, runs every check and publishes no
 release assets, discovery aliases, crates or native-archive provenance. It still pushes
 images by digest and signs them, because later checks read those exact images.
 
-A branch run is always a rehearsal and only the tag publishes. Every push to a
+Only the tag publishes crates and the accepted release, and a tag run is never a
+rehearsal. A branch run is a rehearsal, with one exception: a dispatch on `main`
+with `rehearsal=false` and `publish-crates=false` publishes the
+`sdk-oci-<source SHA>-<run ID>-<attempt>` verification prerelease described below
+for that exact commit. The `crates` and `release` jobs are then skipped, not
+passed: no version tag, discovery alias, Cargo receipt or release receipt is
+written, and the run grants no SDK acceptance. A release branch cannot do this,
+and no branch run can set `publish-crates=true`. Every push to a
 release branch forces the workspace version, `rehearsal=true` and
 `publish-crates=false`, independently of dispatch inputs. Merging release fixes
 therefore qualifies the exact merge commit without manual Actions dispatch.

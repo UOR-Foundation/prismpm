@@ -439,14 +439,23 @@ test('Cargo publication target selection binds the exact package and version arc
   }
 });
 
-test('a tag dispatch publishes, a branch dispatch rehearses, and foreign refs are refused', () => {
+test('a tag dispatch publishes, a branch dispatch rehearses or publishes only OCI/native verification assets on main, and foreign refs are refused', () => {
   assert.deepEqual(publicationPolicy(policy()), {version: '0.5.0', publishCrates: false, rehearsal: false});
   assert.equal(publicationPolicy({...policy(), publishCrates: true}).publishCrates, true);
   assert.deepEqual(publicationPolicy(rehearsal()), {version: '0.5.0', publishCrates: false, rehearsal: true});
   assert.equal(publicationPolicy({...rehearsal(), ref: 'refs/heads/release/v0.5'}).rehearsal, true);
   assert.throws(() => publicationPolicy({...rehearsal(), publishCrates: true}), /rehearsal cannot publish/);
-  assert.throws(() => publicationPolicy({...rehearsal(), rehearsal: false}), /only the tag publishes/);
-  assert.throws(() => publicationPolicy({...policy(), rehearsal: true}), /only the tag publishes/);
+  assert.throws(() => publicationPolicy({...policy(), rehearsal: true}), /a tag run is never a rehearsal/);
+  // The OCI/native verification publication: main, dispatched, not a rehearsal, never crates.
+  const verification = {...rehearsal(), rehearsal: false};
+  assert.deepEqual(publicationPolicy(verification), {version: '0.5.0', publishCrates: false, rehearsal: false});
+  assert.throws(() => publicationPolicy({...verification, publishCrates: true}), /only the tag publishes crates/);
+  assert.throws(() => publicationPolicy({...verification, ref: 'refs/heads/release/v0.5'}), /a release branch run is a rehearsal/);
+  assert.throws(() => publicationPolicy({...verification, ref: 'refs/heads/release/v0.5', publishCrates: true}),
+    /only the tag publishes crates/);
+  assert.throws(() => publicationPolicy({...verification, event: 'push', publishCrates: null, rehearsal: null}),
+    /main rehearses only by dispatch/);
+  assert.throws(() => publicationPolicy({...verification, ref: 'refs/heads/feature'}));
   assert.throws(() => publicationPolicy({...policy(), rehearsal: 'true'}));
   assert.throws(() => publicationPolicy({...policy(), rehearsal: null}));
   assert.throws(() => publicationPolicy({...policy(), event: 'push', publishCrates: null, rehearsal: true}));
