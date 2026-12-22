@@ -170,6 +170,7 @@ const SOURCES: &[&str] = &[
     "tests/browser-budget/runner.rs",
     "tests/hologram-oracle/src/main.rs",
     "tests/hologram-oracle/tests/browser_surface.rs",
+    "tests/hologram-oracle/tests/holo_formats.rs",
     "tests/holo-codec-oracle/tests/ancient_mint_freeze.rs",
 ];
 // The workspace integration target includes this authored module. Its name
