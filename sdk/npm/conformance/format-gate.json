@@ -82,6 +82,10 @@
     {
       "files": ["crates/prismpm/src/holo/archive.rs"],
       "reason": "ADR-019 step 1 adds a reader-side derivation, application_identity, that names an application by the κ of its AppManifest; no reader accepts or refuses a different holo and no writer emits a different byte. Its κ is not yet in any verdict or inspection a scenario can observe, so tests/data/holo-app-identity.json holds the Rust and JavaScript derivations to one κ per application instead. ADR-019 step 3 surfaces the κ in the verdict and adds the scenario check."
+    },
+    {
+      "files": ["crates/prismpm/src/holo/model_document.rs"],
+      "reason": "BinaryProgram adds package-only model-document/10 and uses the separate Binary generator; it is not emitted as a .holo application. Existing application model-document /1, /2, /5 and /6 schemas, the .holo writer, and npm format revisions/readers are unchanged. The new program field is omitted for existing applications, and relocated DTOs retain their serde shapes. Recomputed provenance/emitter identities use the existing encoding and do not change the .holo format."
     }
   ]
 }

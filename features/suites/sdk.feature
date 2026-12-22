@@ -384,3 +384,8 @@ Feature: sdk
     When the system and auth verbs are called as the CLI dispatcher calls them, with good and bad arguments
     Then system reports, replays and follows events, counts and prunes as prism.system does, and every bad argument is a usage error
     And login stores only a credential the registry accepts, a password on the command line is refused, and no secret appears in any output or error
+  @DK-36 @build
+  Scenario: Closed BinaryProgram packages preserve arbitrary bytes through native std, no_std, Core-Wasm and generated bounded raw file and stdio adapters, independently replayed without application or deployment claims.
+    Given a closed binary program with source-owned acceptance vectors
+    When independent generated packages and real transports execute every vector
+    Then byte mutation, omission, bound, root, ABI and artifact defects fail

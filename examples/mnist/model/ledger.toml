@@ -1,0 +1,31 @@
+# model/ledger.toml --- the honesty ledger for claims that are not conformance
+# IDs (R2).
+#
+# The conformance IDs and their levels live in `model/ids.toml`, which is the
+# register; duplicating them here would give a claim two sources, which is
+# exactly what R1 forbids. What remains is the two kinds of claim that have no
+# ID: the facts this repository *reproduces* from an authority, and the
+# quantities it *measures* and never asserts.
+#
+# The meta-gate proves the suite never asserts an `open` claim as established,
+# and `CM-03` proves every `some-true` row cites an authority that exists.
+
+spec = "template/1"
+
+[[claim]]
+id = "AUTH-01"
+level = "some-true"
+statement = "MNIST-12 reaches 1.1% top-1 error on the MNIST test set, as the ONNX Model Zoo README reports."
+authority = "ONNX-MNIST-12-INT8"
+
+[[claim]]
+id = "OPEN-02"
+level = "open"
+statement = "Measured on one 2-vCPU container, the certified package of Mnist.Model.classify took 8.7 ms per image over the 10,000 test images (bytes in, checked digit out), against 66 us for onnxruntime on the same int8 graph; the list-graph root took 28.7 ms before LexLean #87 and 7.7 ms after it; see docs/evidence/head-to-head.md."
+sample_size = 10000
+
+[[claim]]
+id = "OPEN-03"
+level = "open"
+statement = "Measured on the certified crate with five mechanical rewrites of its rendering only (field projection, buffer lists, borrowed projections, fold as a loop, initial capacity), the same graph ran at 4.8 ms per image with identical predictions and the same 39,944 steps; the first three landed in LexLean as #87 (closing #81) and give the 7.7 ms of OPEN-02, the rest are LexLean #84; see docs/evidence/rendering.md."
+sample_size = 2000

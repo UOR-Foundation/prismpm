@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { access, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { compilerRevision, encodeInventory, exporterArtifactBindings, omitBuildVariantArtifacts, validateAuthorityMetadata, validateImageInputMetadata } from './inventory-metadata.mjs';
+import { lexleanVersion, validateLexleanInventory, compilerRevision, encodeInventory, exporterArtifactBindings, omitBuildVariantArtifacts, validateAuthorityMetadata, validateImageInputMetadata } from './inventory-metadata.mjs';
 import { readSmall, snapshotFile } from './exporter-seed.mjs';
 
 const output = process.argv[2];
@@ -58,6 +58,10 @@ async function treeDigest(root) {
   return `sha256:${digest.digest('hex')}`;
 }
 
+const dependencies = process.env.PRISMPM_ARTIFACT_INVENTORY
+  ? '/opt/prismpm/share/conformance-root/model/dependencies.toml' : 'model/dependencies.toml';
+const register = await readFile(dependencies, 'utf8');
+const revision = compilerRevision(register);
 const definitions = [
   ['sdk-exporter-seed-producer', 'schema', '1', '/opt/prismpm/exporter-seed.mjs'],
   ['sdk-platform-lock', 'schema', '2', '/opt/prismpm/platform-lock.mjs'],
@@ -101,7 +105,7 @@ const definitions = [
   ['lean', 'binary', '4.32.2', '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2/bin/lean'],
   ['lean4-prod', 'crate', null, 'vendor/lean4-prod/crates/prod-codegen-0.1.0.crate'],
   ['leanchecker', 'binary', '4.32.2', '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2/bin/leanchecker'],
-  ['lexlean', 'binary', '0.4.0', '/usr/local/bin/lexlean'],
+  ['lexlean', 'binary', lexleanVersion(register), '/usr/local/bin/lexlean'],
   ['oci-distribution-1.1.1-corpus', 'test-corpus', 'a139cc423184af6078077b9b7ee336eddbd03f8f', 'standards/oracles/oci-distribution-1.1.1', 'tree'],
   ['oci-distribution-conformance', 'oracle', '1.1.1@a139cc42', '/usr/local/bin/oci-distribution-conformance'],
   ['oci-image-1.1.1-corpus', 'test-corpus', '147f9c13cedb47a0c4d9a11a222961073d585877', 'standards/oracles/oci-image-1.1.1', 'tree'],
@@ -158,9 +162,6 @@ if (variant === 'build' && !process.env.PRISMPM_ARTIFACT_INVENTORY) {
 }
 
 let artifacts;
-const dependencies = process.env.PRISMPM_ARTIFACT_INVENTORY
-  ? '/opt/prismpm/share/conformance-root/model/dependencies.toml' : 'model/dependencies.toml';
-const revision = compilerRevision(await readFile(dependencies, 'utf8'));
 if (process.env.PRISMPM_ARTIFACT_INVENTORY) {
   const inventory = JSON.parse(await readFile(process.env.PRISMPM_ARTIFACT_INVENTORY, 'utf8'));
   if (!Array.isArray(inventory.artifacts)) throw new Error('artifact inventory is malformed');
@@ -193,6 +194,7 @@ if (process.env.PRISMPM_ARTIFACT_INVENTORY) {
   artifacts.sort((left, right) => Buffer.from(left.id).compare(Buffer.from(right.id)));
 }
 validateAuthorityMetadata(artifacts, revision);
+validateLexleanInventory(artifacts, register);
 validateImageInputMetadata(artifacts, inputPolicy, inputManifest, sha(inputManifestBytes), sha(inputPolicyBytes));
 const value = process.env.PRISMPM_ARTIFACTS_ONLY === '1'
   ? { artifacts, schema: 'prismpm/sdk-artifact-inventory/1' }
