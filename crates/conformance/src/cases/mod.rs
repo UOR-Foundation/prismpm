@@ -3720,7 +3720,8 @@ fn verify_portable_view_report(root: &Path) {
     for (pointer, value) in [
         ("/schema", serde_json::json!("prismpm/hologram-oracle/1")),
         ("/application_kappa", serde_json::json!("sha256:abc")),
-        // A well-formed BLAKE3 identity is a v4 identity; a v5 holo is named by SHA-256.
+        // The same digits on the other axis name another holo: this build is a v5,
+        // named by SHA-256, so a `blake3:` label disagrees with it.
         (
             "/application_kappa",
             serde_json::json!(format!("blake3:{}", "a".repeat(64))),
@@ -3788,6 +3789,43 @@ fn verify_portable_view_report(root: &Path) {
         .unwrap()
         .swap(0, 1);
     reject(&reordered);
+    // A holo is named on one label axis: `sha256:` in a v5 (ADR-017), `blake3:`
+    // in a v6 (ADR-018), the format a build writes. The report of a build of
+    // either format is accepted when it agrees with that build. Labels on two
+    // axes, or on an axis no holo uses, are refused even when the report
+    // agrees with the build.
+    let on_axes = |application_axis: &str, archive_axis: &str| {
+        let mut build = identities.clone();
+        build["application_kappa"] =
+            serde_json::json!(format!("{application_axis}:{}", "a".repeat(64)));
+        build["archive_kappa"] = serde_json::json!(format!("{archive_axis}:{}", "c".repeat(64)));
+        let mut named = report.clone();
+        named["application_kappa"] = build["application_kappa"].clone();
+        named["archive_kappa"] = build["archive_kappa"].clone();
+        validate(&named, application, &build)
+    };
+    on_axes("sha256", "sha256").unwrap();
+    on_axes("blake3", "blake3").unwrap();
+    for (application_axis, archive_axis) in [
+        ("sha256", "blake3"),
+        ("blake3", "sha256"),
+        ("sha512", "sha512"),
+        ("blake3", "sha512"),
+    ] {
+        assert_eq!(
+            on_axes(application_axis, archive_axis).unwrap_err().code,
+            "PP5301",
+            "{application_axis} {archive_axis}"
+        );
+    }
+    // The report of a v5 does not satisfy a v6 build of the same digits.
+    let mut v6_build = identities.clone();
+    v6_build["application_kappa"] = serde_json::json!(format!("blake3:{}", "a".repeat(64)));
+    v6_build["archive_kappa"] = serde_json::json!(format!("blake3:{}", "c".repeat(64)));
+    assert_eq!(
+        validate(&report, application, &v6_build).unwrap_err().code,
+        "PP5301"
+    );
     let mut changed_application = application.clone();
     let prismpm::holo::model_document::Application::Text(text) = &mut changed_application else {
         panic!("the HO-12 report fixture must retain the text profile");

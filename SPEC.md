@@ -673,6 +673,23 @@ validator. Actual browser execution remains a separate required part of
 application verification, including the Calculator and text application examples
 in the ordinary full acceptance gate.
 
+The oracle harness opens the archive with its own UORC reader, which shares no
+code with PrismPM and takes every digest from the pinned Hologram hash axes. It
+reads both UORC holo formats. A holo v5 is UORC format 2, profile 1, sealed by
+UORC-SHA256-CHAIN-v1, with `sha256:` labels and a `prism/holo/5` manifest
+(ADR-017). A holo v6 is profile 2, sealed by plain BLAKE3, with `blake3:` labels
+and a `prism/holo/6` manifest (ADR-018). The harness refuses any other magic,
+format or profile, a truncated or changed archive, and a manifest whose schema
+or labels belong to the other format, before a guest runs; application
+verification reports each refusal as `PP5301`. The report names the archive by
+the labels of its own format, so its application kappa and archive kappa are on
+one axis. A report whose two labels are on different axes, or on an axis no holo
+uses, fails with `PP5301` even when it agrees with the build. `HO-12` covers
+both label axes. `tests/hologram-oracle/tests/holo_formats.rs` holds the
+harness's own cases for a committed archive of each format and for their refused
+variants. It builds only beside the extracted Hologram Live, and no V&V part
+runs it yet.
+
 Source V&V checks every frozen interoperability source-pin assertion before
 expensive compiler/oracle work. The closed four-path set retains the unchanged
 imported Hologram archive and codec Cargo inputs, plus the reviewed local browser
