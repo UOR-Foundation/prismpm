@@ -78,7 +78,7 @@ test('canonical binding data cannot substitute for an actual unmutated model con
   const sourceDigest = '1'.repeat(64), packages = {'account-genesis-a': {'src/lib.rs': '2'.repeat(64)}};
   const inputs = {'stdlib/src/Fixture.lex.tex': sourceDigest};
   const kernel = Buffer.from('synthetic reader-only IR, not an executable model');
-  const binding = {...accountGenesisBinding,ir_sha256:sha(kernel),
+  const binding = {...accountGenesisBinding,model_source_id:sha(Buffer.from('legacy fixture source')),ir_sha256:sha(kernel),
     model_closure_sha256:sha(Buffer.from(JSON.stringify({Fixture:sourceDigest}))),
     package_sha256:sha(Buffer.from(JSON.stringify(packages['account-genesis-a'])))};
   const manifest = Buffer.from(JSON.stringify({source_id:binding.model_source_id,build_id:'fixture'}));
