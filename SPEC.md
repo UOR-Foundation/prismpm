@@ -3452,7 +3452,7 @@ binding/coverage and planted source guards; public `PP2011` remains unchanged.
 ### 12.14 BinaryProgram package profile
 
 `Foundation.Binary.V1.Model.BinaryProgram` is the distinct closed
-`prismpm/binary-program/1` package profile, projected as model-document/7.
+`prismpm/binary-program/1` package profile, projected as model-document/10.
 It is mutually exclusive with an application, NativeLibrary, system release,
 architecture facets, `.holo`, browser View and deployment acceptance. Schemas
 1–6 retain their existing meaning and bytes when no program is present.

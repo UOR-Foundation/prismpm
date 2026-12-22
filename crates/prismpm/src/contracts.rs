@@ -20,10 +20,10 @@ const CONTRACTS: [Contract; 72] = [
         schema: include_bytes!("../schemas/binary-verification-manifest-v2.schema.json"),
     },
     Contract {
-        id: "prismpm/model-document/7",
+        id: "prismpm/model-document/10",
         maximum_bytes: 16_777_216,
         maximum_items: 2_097_152,
-        schema: include_bytes!("../schemas/model-document-v7.schema.json"),
+        schema: include_bytes!("../schemas/model-document-v10.schema.json"),
     },
     Contract {
         id: "prismpm/binary-build-binding/1",
@@ -695,7 +695,7 @@ fn validate_semantic_order(id: &str, value: &Value) -> Result<(), PrismError> {
             | "prismpm/model-document/4"
             | "prismpm/model-document/5"
             | "prismpm/model-document/6"
-            | "prismpm/model-document/7"
+            | "prismpm/model-document/10"
     ) {
         let document = serde_json::from_value(value.clone()).map_err(|error| {
             PrismError::new(

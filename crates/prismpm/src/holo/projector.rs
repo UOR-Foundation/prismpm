@@ -184,8 +184,8 @@ pub fn compute_emitter_semantics_id() -> String {
             include_bytes!("../../schemas/model-document-v6.schema.json"),
         ),
         (
-            "schemas/model-document-v7.schema.json",
-            include_bytes!("../../schemas/model-document-v7.schema.json"),
+            "schemas/model-document-v10.schema.json",
+            include_bytes!("../../schemas/model-document-v10.schema.json"),
         ),
         (
             "schemas/model-document.schema.json",

@@ -3678,7 +3678,7 @@ This candidate preserves the complete #186 history at
 integration scope. Historical executions recorded above retain their original
 source identities; none qualifies this candidate.
 
-BinaryProgram now uses closed `prismpm/model-document/7`, preserving the
+BinaryProgram now uses closed `prismpm/model-document/10`, preserving the
 existing text `/5` and `/6` contracts. The generated raw CLI reuses the current
 shared input adapter, including the architecture-specific Linux no-follow flag;
 its complete source is charged to the binary generator identity. The original

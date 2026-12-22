@@ -7,7 +7,7 @@ fn document() -> Value {
     ))
     .unwrap();
     value.as_object_mut().unwrap().remove("application");
-    value["schema"] = json!("prismpm/model-document/7");
+    value["schema"] = json!("prismpm/model-document/10");
     value["program"] = json!({
         "profile":"prismpm/binary-program/1", "name":"Binary probe",
         "cargo_name":"prism-binary-probe", "cargo_version":"0.1.0",
@@ -31,7 +31,7 @@ fn binary_program_roundtrips_arbitrary_bytes_without_application_scope() {
         prismpm::holo::canonical::encode_canonical(&model).unwrap(),
         bytes
     );
-    prismpm::contracts::CanonicalDocument::from_value("prismpm/model-document/7", value).unwrap();
+    prismpm::contracts::CanonicalDocument::from_value("prismpm/model-document/10", value).unwrap();
 }
 #[test]
 fn binary_raw_file_v1_transport_rejects_bounds_above_sixteen_mebibytes() {
@@ -41,7 +41,7 @@ fn binary_raw_file_v1_transport_rejects_bounds_above_sixteen_mebibytes() {
         value["program"][field] = json!(16_777_217);
         // Memory is sufficient, so refusal measures the existing transport profile's cap.
         value["program"]["memory_pages"] = json!(2048);
-        assert!(CanonicalDocument::from_value("prismpm/model-document/7", value.clone()).is_err());
+        assert!(CanonicalDocument::from_value("prismpm/model-document/10", value.clone()).is_err());
         assert!(decode_canonical(&encode_value(&value).unwrap()).is_err());
         let program = value["program"].clone();
         let binding = json!({
@@ -59,11 +59,17 @@ fn binary_raw_file_v1_transport_rejects_bounds_above_sixteen_mebibytes() {
 }
 
 #[test]
-fn binary_document_version_is_distinct_from_both_existing_text_contracts() {
+fn binary_document_rejects_existing_model_versions() {
     use prismpm::contracts::CanonicalDocument;
     let binary = document();
-    CanonicalDocument::from_value("prismpm/model-document/7", binary.clone()).unwrap();
-    for schema in ["prismpm/model-document/5", "prismpm/model-document/6"] {
+    CanonicalDocument::from_value("prismpm/model-document/10", binary.clone()).unwrap();
+    for schema in [
+        "prismpm/model-document/5",
+        "prismpm/model-document/6",
+        "prismpm/model-document/7",
+        "prismpm/model-document/8",
+        "prismpm/model-document/9",
+    ] {
         let mut mislabeled = binary.clone();
         mislabeled["schema"] = json!(schema);
         assert!(CanonicalDocument::from_value(schema, mislabeled.clone()).is_err());
@@ -88,8 +94,8 @@ fn binary_document_version_is_distinct_from_both_existing_text_contracts() {
     ] {
         CanonicalDocument::from_value(schema, text.clone()).unwrap();
         let mut mislabeled = text.clone();
-        mislabeled["schema"] = json!("prismpm/model-document/7");
-        assert!(CanonicalDocument::from_value("prismpm/model-document/7", mislabeled).is_err());
+        mislabeled["schema"] = json!("prismpm/model-document/10");
+        assert!(CanonicalDocument::from_value("prismpm/model-document/10", mislabeled).is_err());
     }
 }
 
@@ -336,7 +342,7 @@ fn binary_source_check_is_read_only_and_binds_the_selected_typed_snapshot() {
         assert_eq!(checked.entity_count, 1);
         assert_eq!(checked.semantic_id, snapshot.semantic_id().to_string());
         assert_eq!(checked.snapshot_id, snapshot.snapshot_id().to_string());
-        assert_eq!(model.schema, "prismpm/model-document/7");
+        assert_eq!(model.schema, "prismpm/model-document/10");
         assert_eq!(model.provenance.source_id, snapshot.source_id().to_string());
         assert_eq!(
             checked.model_id,

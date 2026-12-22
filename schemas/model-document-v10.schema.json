@@ -1,5 +1,5 @@
 {
-  "$id": "prismpm/model-document/7",
+  "$id": "prismpm/model-document/10",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "BinaryProgramModelDocument",
   "type": "object",
@@ -15,7 +15,7 @@
   ],
   "properties": {
     "schema": {
-      "const": "prismpm/model-document/7"
+      "const": "prismpm/model-document/10"
     },
     "architecture": {
       "const": {
