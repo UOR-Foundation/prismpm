@@ -5,7 +5,8 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, {describe} from 'node:test';
-import { validateConfig, validateEnvironment, validateEvidence } from './sdk-candidate.mjs';
+import { fileURLToPath } from 'node:url';
+import { validateConfig, validateEnvironment, validateEvidence, validateModelCheck } from './sdk-candidate.mjs';
 import { BUILD_VARIANT_OMITTED, lexleanVersion, validateLexleanInventory, compilerRevision, encodeInventory, omitBuildVariantArtifacts, validateAuthorityMetadata } from '../sdk/inventory-metadata.mjs';
 import './sdk-candidate-sbom.test.mjs';
 import { workspaceVersion } from './workspace-version.mjs';
@@ -173,6 +174,84 @@ test('candidate publication requires a successful exact shipped standards-lock r
     const changed = JSON.parse(inventory); changed.artifacts[0].digest = `sha256:${'0'.repeat(64)}`;
     writeFileSync(join(directory, 'inventory.json'), JSON.stringify(changed));
     assert.throws(() => invoke('record')); assert.throws(() => invoke('verify'));
+  } finally { rmSync(directory, {recursive: true, force: true}); }
+});
+
+// SDK construction run 51110262800 recorded this semantic_id from the image's
+// own `prismpm check`: LexLean 0.4.4 identities are `blake3:` kappa labels.
+const hexId = digit => digit.repeat(64);
+const kappaId = digit => `blake3:${digit.repeat(64)}`;
+const legacyModelCheck = () => ({schema: 'prismpm/check-result/1', entity_count: 18,
+  model_id: hexId('c'), semantic_id: hexId('d'), snapshot_id: hexId('e')});
+const kappaModelCheck = () => ({...legacyModelCheck(),
+  semantic_id: 'blake3:7cf7056eda701e533f267e3ffbd58301db77b12e40c89d0210e63deffe26b750', snapshot_id: kappaId('e')});
+const refusedModelChecks = () => {
+  const refused = [];
+  for (const [name, base, other] of [['legacy', legacyModelCheck(), kappaId], ['kappa', kappaModelCheck(), hexId]]) {
+    const change = (label, mutate) => { const value = structuredClone(base); mutate(value); refused.push([`${name}: ${label}`, value]); };
+    change('other schema', value => { value.schema = 'prismpm/check-result/2'; });
+    // PrismPM's own model identity never takes the compiler's form.
+    change('kappa model_id', value => { value.model_id = kappaId('c'); });
+    change('sha256-prefixed model_id', value => { value.model_id = `sha256:${hexId('c')}`; });
+    change('uppercase model_id', value => { value.model_id = hexId('C'); });
+    change('short model_id', value => { value.model_id = 'c'.repeat(63); });
+    change('long model_id', value => { value.model_id = 'c'.repeat(65); });
+    change('non-string model_id', value => { value.model_id = 7; });
+    for (const field of ['semantic_id', 'snapshot_id']) {
+      // One representation for the pair: neither member may use the other.
+      change(`mixed ${field}`, value => { value[field] = other('a'); });
+      change(`missing ${field}`, value => { delete value[field]; });
+      change(`null ${field}`, value => { value[field] = null; });
+      change(`array ${field}`, value => { value[field] = [base[field]]; });
+      change(`uppercase ${field}`, value => { value[field] = base[field].replace(/[0-9a-f]{64}$/, hexId('A')); });
+      change(`short ${field}`, value => { value[field] = base[field].slice(0, -1); });
+      change(`long ${field}`, value => { value[field] = `${base[field]}0`; });
+      change(`trailing newline ${field}`, value => { value[field] = `${base[field]}\n`; });
+      change(`leading space ${field}`, value => { value[field] = ` ${base[field]}`; });
+      for (const prefix of ['sha256:', 'blake2:', 'BLAKE3:', 'blake3:blake3:', 'blake3', ':']) {
+        change(`${prefix} ${field}`, value => { value[field] = `${prefix}${hexId('a')}`; });
+      }
+    }
+    // Both members changed together still cannot pick an unknown axis.
+    change('sha256-prefixed pair', value => { value.semantic_id = `sha256:${hexId('d')}`; value.snapshot_id = `sha256:${hexId('e')}`; });
+    change('uppercase axis pair', value => { value.semantic_id = `BLAKE3:${hexId('d')}`; value.snapshot_id = `BLAKE3:${hexId('e')}`; });
+  }
+  return refused;
+};
+
+test('model-check evidence takes one compiler identity form and refuses mixed or malformed identities', () => {
+  validateModelCheck(legacyModelCheck());
+  validateModelCheck(kappaModelCheck());
+  const refused = refusedModelChecks();
+  assert.equal(refused.length, 2 * (7 + 2 * 15 + 2));
+  for (const [name, value] of refused) assert.throws(() => validateModelCheck(value), assert.AssertionError, name);
+  for (const value of [undefined, null, [], 'prismpm/check-result/1']) assert.throws(() => validateModelCheck(value));
+});
+
+test('candidate recording accepts LexLean 0.4.4 kappa model-check identities and still refuses a mixed pair', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'prismpm-candidate-model-check-'));
+  try {
+    const {inventory, standards, authority} = standardsFixture();
+    const subject = `sha256:${'b'.repeat(64)}`;
+    writeFileSync(join(directory, 'inventory.json'), inventory);
+    writeFileSync(join(directory, 'standards.lock'), standards);
+    writeFileSync(join(directory, 'authority-result.json'), authority);
+    writeFileSync(join(directory, 'cli.json'), JSON.stringify({schema: 'prismpm/completion-result/1'}));
+    const helper = fileURLToPath(new URL('./sdk-candidate.mjs', import.meta.url));
+    const record = model => {
+      rmSync(join(directory, 'candidate.json'), {force: true});
+      // One canonical line, as `prismpm --json check` writes it.
+      writeFileSync(join(directory, 'model-check.json'), `${JSON.stringify(model)}\n`);
+      execFileSync(process.execPath, [helper, 'record', directory, 'amd64', revision, subject], {stdio: 'pipe'});
+    };
+    for (const model of [kappaModelCheck(), legacyModelCheck()]) {
+      record(model);
+      execFileSync(process.execPath, [helper, 'verify', directory, 'amd64', revision, subject], {stdio: 'pipe'});
+    }
+    for (const [name, model] of refusedModelChecks().filter(([name]) => /mixed|kappa model_id|sha256-prefixed pair/.test(name))) {
+      assert.throws(() => record(model), /AssertionError/, name);
+      assert.throws(() => readFileSync(join(directory, 'candidate.json')), {code: 'ENOENT'}, name);
+    }
   } finally { rmSync(directory, {recursive: true, force: true}); }
 });
 

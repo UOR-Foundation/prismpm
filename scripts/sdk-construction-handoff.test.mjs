@@ -230,12 +230,34 @@ test('fully resealed smoke payloads must implement their original schemas and se
   ['cli.json',v=>v.schema='other'],['cli.json',v=>v.shell='zsh'],['cli.json',v=>v.script=''],
   ['cli.json',v=>v.script='x'.repeat(65537)],['model-check.json',v=>v.schema='other'],
   ['model-check.json',v=>v.model_id='0'],['model-check.json',v=>delete v.semantic_id],
-  ['model-check.json',v=>v.snapshot_id='Z'.repeat(64)],['inventory.json',v=>v.schema='other'],
+  ['model-check.json',v=>v.snapshot_id='Z'.repeat(64)],
+  // The compiler pair has one form; PrismPM's model_id is never a kappa label.
+  ['model-check.json',v=>v.semantic_id='blake3:'+'2'.repeat(64)],['model-check.json',v=>v.snapshot_id='blake3:'+'3'.repeat(64)],
+  ['model-check.json',v=>v.model_id='blake3:'+'1'.repeat(64)],
+  ['model-check.json',v=>{v.semantic_id='sha256:'+'2'.repeat(64);v.snapshot_id='sha256:'+'3'.repeat(64);}],
+  ['model-check.json',v=>{v.semantic_id='blake3:'+'2'.repeat(64);v.snapshot_id='blake3:'+'C'.repeat(64);}],
+  ['model-check.json',v=>{v.semantic_id='blake3:'+'2'.repeat(64);v.snapshot_id='blake3:'+'3'.repeat(63);}],
+  ['model-check.json',v=>{v.semantic_id='blake3:'+'2'.repeat(64);v.snapshot_id='blake3:'+'3'.repeat(64);v.model_id='blake3:'+'1'.repeat(64);}],
+  ['inventory.json',v=>v.schema='other'],
   ['inventory.json',v=>v.commands=[]],['inventory.json',v=>v.artifacts=[]],
   ['tamper.json',v=>v.schema='other'],['tamper.json',v=>v.diagnostic.code='PP0001']]){
   const f=fixture(),authority=f.admit(),l=f.lanes.amd64,path='evidence/'+name,v=JSON.parse(l.files.get(path));
   mutate(v);l.files.set(path,bytes(v));reseal(l);assert.throws(()=>f.metadata(authority,'amd64'));
  }
+});
+test('LexLean 0.4.4 kappa model-check identities are admitted on both lanes without changing the composed index',()=>{
+ // The semantic_id SDK construction run 51110262800 recorded on both architectures.
+ const semantic='blake3:7cf7056eda701e533f267e3ffbd58301db77b12e40c89d0210e63deffe26b750';
+ const legacy=fixture(),tagged=fixture(),handles=[];
+ for(const f of [legacy,tagged]){
+  if(f===tagged)for(const l of Object.values(f.lanes)){
+   const v=JSON.parse(l.files.get('evidence/model-check.json'));
+   Object.assign(v,{semantic_id:semantic,snapshot_id:'blake3:'+'3'.repeat(64),entity_count:18});
+   l.files.set('evidence/model-check.json',bytes(v));resealOuter(l);
+  }
+  const authority=f.admit();handles.push(composeConstructionIndex(f.metadata(authority,'amd64'),f.metadata(authority,'arm64')));
+ }
+ assert.deepEqual(handles[0].bytes,handles[1].bytes);assert.equal(handles[0].digest,handles[1].digest);
 });
 test('every JSON smoke input is decoded with fatal UTF-8 even after original outer hashes are resealed',()=>{
  for(const name of ['authority-result.json','candidate.json','cli.json','config.json','inventory.json','manifest.json',

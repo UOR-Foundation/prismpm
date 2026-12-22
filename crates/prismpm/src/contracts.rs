@@ -1543,6 +1543,78 @@ mod tests {
     }
 
     #[test]
+    fn check_result_binds_one_compiler_identity_form_and_a_sha256_model_identity() {
+        let id = "prismpm/check-result/1";
+        let hex = |digit: &str| digit.repeat(64);
+        let kappa = |digit: &str| format!("blake3:{}", digit.repeat(64));
+        let legacy = json!({
+            "schema": id, "entity_count": 18, "model_id": hex("1"),
+            "semantic_id": hex("2"), "snapshot_id": hex("3")
+        });
+        // LexLean 0.4.4 writes its identities as complete kappa labels.
+        let mut tagged = legacy.clone();
+        tagged["semantic_id"] = json!(kappa("2"));
+        tagged["snapshot_id"] = json!(kappa("3"));
+        for accepted in [&legacy, &tagged] {
+            CanonicalDocument::from_value(id, accepted.clone()).unwrap();
+        }
+        for (base, other) in [(&legacy, kappa("a")), (&tagged, hex("a"))] {
+            let form = base["semantic_id"].as_str().unwrap().to_owned();
+            let mut refused = vec![
+                // PrismPM's own model identity never takes the compiler's form.
+                ("model_id", json!(kappa("1"))),
+                ("model_id", json!(format!("sha256:{}", hex("1")))),
+                ("model_id", json!("1".repeat(63))),
+                ("model_id", json!("1".repeat(65))),
+                ("model_id", json!(hex("A"))),
+                ("model_id", json!(7)),
+            ];
+            for field in ["semantic_id", "snapshot_id"] {
+                refused.extend([
+                    // One representation for the pair.
+                    (field, json!(other.clone())),
+                    (field, json!(form[..form.len() - 1].to_owned())),
+                    (field, json!(format!("{form}0"))),
+                    (field, json!(format!("{form}\n"))),
+                    (field, json!(format!(" {form}"))),
+                    (field, json!(form.replace('2', "A"))),
+                    (field, json!(format!("sha256:{}", hex("a")))),
+                    (field, json!(format!("blake2:{}", hex("a")))),
+                    (field, json!(format!("BLAKE3:{}", hex("a")))),
+                    (field, json!(format!("blake3:blake3:{}", hex("a")))),
+                    (field, serde_json::Value::Null),
+                ]);
+            }
+            for (field, value) in refused {
+                let mut changed = base.clone();
+                changed[field] = value.clone();
+                assert!(
+                    CanonicalDocument::from_value(id, changed).is_err(),
+                    "{field} = {value}"
+                );
+            }
+            for field in ["model_id", "semantic_id", "snapshot_id"] {
+                let mut changed = base.clone();
+                changed.as_object_mut().unwrap().remove(field);
+                assert!(
+                    CanonicalDocument::from_value(id, changed).is_err(),
+                    "{field}"
+                );
+            }
+        }
+        // A pair that agrees on an unregistered axis is still not a form.
+        for axis in ["sha256:", "BLAKE3:", "blake2:"] {
+            let mut changed = legacy.clone();
+            changed["semantic_id"] = json!(format!("{axis}{}", hex("2")));
+            changed["snapshot_id"] = json!(format!("{axis}{}", hex("3")));
+            assert!(
+                CanonicalDocument::from_value(id, changed).is_err(),
+                "{axis}"
+            );
+        }
+    }
+
+    #[test]
     fn bootstrap_evidence_contract_accepts_the_gate_record() {
         let value = json!({
             "bootstrap": {

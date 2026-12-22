@@ -300,6 +300,23 @@ fn cli_machine_contract_is_one_canonical_line_with_stable_exits() {
         serde_json::from_slice(&success.stdout).expect("machine result JSON");
     assert_eq!(value["schema"], "prismpm/check-result/1");
     assert!(!String::from_utf8_lossy(&success.stdout).contains(": "));
+    // The emitted line is the registered contract, not only its name. The
+    // compiler pair is LexLean's complete label and the model identity is
+    // PrismPM's bare SHA-256; SDK construction records exactly this line.
+    prismpm::contracts::CanonicalDocument::parse(
+        "prismpm/check-result/1",
+        &success.stdout[..success.stdout.len() - 1],
+    )
+    .expect("the machine result implements its registered contract");
+    for field in ["semantic_id", "snapshot_id"] {
+        let id = value[field].as_str().expect("compiler identity");
+        assert_eq!(lexlean::Kappa::parse(id).expect(field).as_str(), id);
+    }
+    let model_id = value["model_id"].as_str().expect("model identity");
+    assert_eq!(model_id.len(), 64);
+    assert!(model_id
+        .bytes()
+        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
 
     std::fs::write(temp.path().join("prismpm.toml"), "spec = \"wrong\"\n").expect("bad config");
     let failure = Command::new(binary)

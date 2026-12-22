@@ -4136,8 +4136,28 @@ fn verify_controller(root: &Path, id: &str) {
         ),
         "CT-03" => {
             let result = checked(root);
-            assert_hex_digest(&result.snapshot_id);
+            // The model identity is PrismPM's bare SHA-256. The compiler pair
+            // is LexLean's complete label: `blake3:` and 64 lowercase hex
+            // digits under the registered compiler, never a mixed pair.
             assert_hex_digest(&result.model_id);
+            assert!(
+                !result
+                    .model_id
+                    .bytes()
+                    .any(|byte| byte.is_ascii_uppercase()),
+                "digest spelling: {}",
+                result.model_id
+            );
+            for id in [&result.semantic_id, &result.snapshot_id] {
+                let label = lexlean::Kappa::parse(id)
+                    .unwrap_or_else(|error| panic!("compiler identity {id}: {error}"));
+                assert_eq!(label.as_str(), id);
+            }
+            prismpm::contracts::CanonicalDocument::from_value(
+                "prismpm/check-result/1",
+                serde_json::to_value(result).unwrap(),
+            )
+            .expect("the check result implements its registered contract");
         }
         "CT-04" => {
             let result = built(root);
