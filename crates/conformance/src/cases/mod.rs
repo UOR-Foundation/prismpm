@@ -893,7 +893,7 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-47" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 7)],
+            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 9)],
             "600000",
         ),
         // The WebGPU bridge's proved rules (step S5d); the headless GPU run is test/webgpu-headless.test.mjs.

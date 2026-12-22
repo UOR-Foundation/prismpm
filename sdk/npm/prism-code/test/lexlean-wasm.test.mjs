@@ -1,17 +1,22 @@
 // LexLean's front end as WebAssembly (docs/proposals/canonical-serverless-build.md, Phase 3): pinned bytes only, the
 // front end on every route, with no hosted verifier to fall back to, and, with the real module, a rule app
 // checked, read from its semantic snapshot and proved by Lean's kernel on this machine with no Docker and no server.
-// The real module is 19 MB and is not in the repository: PRISM_LEXLEAN_WASM names it, and with no module the
-// end-to-end case says it did not run.
+// The module is the package's own pinned one (wasm/pinned, kept gzipped) and the rule app its rule-app starter:
+// PRISM_LEXLEAN_WASM names another build of LexLean to try and PRISM_LEXLEAN_PROJECT another rule app. The
+// end-to-end case always runs; a named module or project that is not there fails it.
+// The package's own LexLean projects are held to the same module: the ones it must read, it reads; the others
+// are older evidence that says which Lean proved it. A project moved to another LexLean without the pin fails here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kappa } from '../src/blake3.mjs';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureLexleanWasm, hasLexleanWasm, lexleanWasmFile, projectFiles, wasmCheck, wasmSnapshot } from '../src/journey/lexlean-wasm.mjs';
+import { gunzipSync } from 'node:zlib';
+import { LEXLEAN_WASM, ensureLexleanWasm, hasLexleanWasm, lexleanWasmFile, projectFiles, runLexleanWasm, wasmCheck, wasmSnapshot } from '../src/journey/lexlean-wasm.mjs';
 import { modelFiles } from '../src/journey/model-files.mjs';
+import { startApp } from '../src/journey/project.mjs';
 import { withShippedLexicon } from '../src/journey/relock.mjs';
 import { shippedLexicon, writeTemplate } from '../src/journey/template.mjs';
 import { lexiconEntries } from '../src/contract.mjs';
@@ -130,10 +135,28 @@ test('LexLean gives the same snapshot, byte for byte, with the folder of the shi
   assert.deepEqual(b, { ...a, ms: b.ms });
 });
 
-const REAL = process.env.PRISM_LEXLEAN_WASM && existsSync(process.env.PRISM_LEXLEAN_WASM) ? process.env.PRISM_LEXLEAN_WASM : null;
-const PROJECT = process.env.PRISM_LEXLEAN_PROJECT ?? null;
+/** The module to run, decoded: the build PRISM_LEXLEAN_WASM names, else the package's own pinned module. */
+const realModule = () => {
+  if (process.env.PRISM_LEXLEAN_WASM) return process.env.PRISM_LEXLEAN_WASM;
+  const kept = lexleanWasmFile({ env: {} });
+  assert.ok(kept, 'the pinned module ships in the package');
+  const raw = readFileSync(kept);
+  const file = join(scratch(), 'lexlean.wasm');
+  writeFileSync(file, raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw);
+  assert.equal(kappa(new Uint8Array(readFileSync(file))), LEXLEAN_WASM.kappa, 'the module run is the pinned one');
+  return file;
+};
 
-test('with the real module: a rule app is checked, read from its snapshot and proved here, with no Docker and no server', { skip: !(REAL && PROJECT) && 'PRISM_LEXLEAN_WASM and PRISM_LEXLEAN_PROJECT name no module and project; nothing was run', timeout: 300000 }, async () => {
+/** The rule app to check: the project PRISM_LEXLEAN_PROJECT names, else the package's rule-app starter, freshly written. */
+const ruleApp = () => {
+  if (process.env.PRISM_LEXLEAN_PROJECT) return process.env.PRISM_LEXLEAN_PROJECT;
+  const dir = scratch();
+  startApp(dir, 'rule-app');
+  return dir;
+};
+
+test('with the real module: a rule app is checked, read from its snapshot and proved here, with no Docker and no server', { timeout: 300000 }, async () => {
+  const [REAL, PROJECT] = [realModule(), ruleApp()];
   const bytes = readFileSync(REAL);
   const pin = { kappa: kappa(bytes), bytes: bytes.length, url: null };
   const env = { ...process.env, PRISM_LEXLEAN_WASM: REAL };
@@ -150,4 +173,72 @@ test('with the real module: a rule app is checked, read from its snapshot and pr
   const fmt = await runWasi(await WebAssembly.compile(bytes), { files: projectFiles(PROJECT), args: ['--diagnostic-format', 'json', 'fmt'] });
   assert.notEqual(fmt.exit, 0);
   assert.match(new TextDecoder().decode(fmt.stdout), /LLV7010/);
+});
+
+const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
+const NOT_PROJECTS = new Set(['.git', '.lake', '.lexlean', '.prism', 'node_modules', 'target', 'test', 'wasm']);
+
+/** Every LexLean project the package ships, as paths from its root. */
+const shippedProjects = () => {
+  const found = [];
+  const visit = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) { if (!NOT_PROJECTS.has(entry.name)) visit(join(dir, entry.name)); }
+      else if (entry.name === 'lexlean.toml') found.push(relative(PACKAGE, dir).split('\\').join('/'));
+    }
+  };
+  visit(PACKAGE);
+  return found.sort();
+};
+const field = (text, name) => new RegExp(`^${name} = "([^"]*)"$`, 'm').exec(text)?.[1] ?? null;
+const lockCheck = async (dir) => {
+  const r = await runLexleanWasm(dir, ['lock', '--check'], { env: {} });
+  return { exit: r.exit, said: `${r.stdout.toString()}${r.stderr}`.trim() };
+};
+
+test('every LexLean project the package ships is written for the LexLean it pins, or is older evidence that says which Lean proved it', { timeout: 300000 }, async () => {
+  const version = (await runLexleanWasm(join(PACKAGE, 'templates', 'text-request'), ['--version'], { env: {} })).stdout.toString();
+  const lexlean = /^lexlean (\S+)$/m.exec(version)?.[1];
+  const toolchain = /^lean-toolchain (\S+)$/m.exec(version)?.[1];
+  assert.ok(lexlean && toolchain, version);
+  const projects = shippedProjects();
+  // What the package compiles on a user's machine is never in the second class.
+  for (const must of ['skill/gate', 'templates/text-request']) assert.ok(projects.includes(must), `${must} is a shipped project`);
+  const read = [];
+  for (const project of projects) {
+    const dir = join(PACKAGE, ...project.split('/'));
+    const own = field(readFileSync(join(dir, 'lexlean.toml'), 'utf8'), 'lean_toolchain');
+    const { exit, said } = await lockCheck(dir);
+    if (own === toolchain) {
+      assert.equal(exit, 0, `${project} is not a project of the pinned LexLean ${lexlean}: ${said}`);
+      read.push(project);
+      continue;
+    }
+    // Proved once on another Lean and kept as that record: the module declines its toolchain and nothing else,
+    // so its project and lock formats are still the pinned LexLean's.
+    const record = join(dir, 'verification.json');
+    assert.ok(existsSync(record), `${project} is on ${own}, not the pinned ${toolchain}, and holds no record of what proved it: ${said}`);
+    const { schema, lean } = JSON.parse(readFileSync(record, 'utf8'));
+    assert.equal(schema, 'prism/model-verification/1');
+    // A draft record names no Lean yet; one that does names the project's.
+    if (lean !== undefined) assert.equal(`leanprover/lean4:v${lean}`, own, `${project}'s record names the Lean its project names`);
+    assert.notEqual(exit, 0);
+    assert.match(said, /^error\[LLC0101\]: lean_toolchain must be exactly/, `${project} is not a project of the pinned LexLean ${lexlean}: ${said}`);
+    assert.equal(said.split('\n').filter((line) => line.startsWith('error[')).length, 1, said);
+  }
+  for (const must of ['skill/gate', 'templates/text-request']) assert.ok(read.includes(must), `${must} is read by the pinned LexLean ${lexlean}`);
+});
+
+test('planted defect: a shipped project moved to another LexLean\'s project format is refused by the pinned module', { timeout: 300000 }, async () => {
+  const dir = join(scratch(), 'moved');
+  cpSync(join(PACKAGE, 'templates', 'text-request'), dir, { recursive: true });
+  assert.equal((await lockCheck(dir)).exit, 0, 'the copy is read as it ships');
+  const config = join(dir, 'lexlean.toml');
+  const text = readFileSync(config, 'utf8');
+  const spec = /^spec = "lexlean\/project\/(\d+)"$/m.exec(text);
+  assert.ok(spec, 'the project names its format');
+  writeFileSync(config, text.replace(spec[0], `spec = "lexlean/project/${Number(spec[1]) + 1}"`));
+  const moved = await lockCheck(dir);
+  assert.notEqual(moved.exit, 0);
+  assert.match(moved.said, /lexlean\/project\//);
 });
