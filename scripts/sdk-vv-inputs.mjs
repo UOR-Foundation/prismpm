@@ -276,26 +276,54 @@ function object(root, id, maximum = MAX_BLOB) {
   return bytes;
 }
 
+// Read raw blobs in bounded groups. Payloads can contain any bytes, including
+// newlines and apparent Git headers, so only the declared size frames each blob.
+function visitBlobs(root, rows, visit) {
+  for (let start = 0; start < rows.length;) {
+    let end = start, size = 0;
+    while (end < rows.length && end - start < 512) {
+      const length = rows[end].byte_length;
+      assert.ok(Number.isSafeInteger(length) && length >= 0 && length <= MAX_BLOB, 'Git object exceeds size limit');
+      if (end > start && size + length > 8 * MiB) break;
+      size += length;
+      end++;
+    }
+    const batch = rows.slice(start, end);
+    const input = batch.map(row => oid(row.oid) + '\n').join('');
+    const output = git(root, ['cat-file', '--batch'], {input, maxBuffer: size + batch.length * 80});
+    let offset = 0;
+    for (const row of batch) {
+      const header = Buffer.from(`${row.oid} blob ${row.byte_length}\n`);
+      assert.ok(output.subarray(offset, offset + header.length).equals(header), 'unexpected Git blob header');
+      offset += header.length;
+      const limit = offset + row.byte_length;
+      assert.equal(output[limit], 10, 'missing Git blob terminator');
+      visit(row, output.subarray(offset, limit));
+      offset = limit + 1;
+    }
+    assert.equal(offset, output.length, 'unexpected trailing Git data');
+    start = end;
+  }
+}
+
 function files(root, revision) {
-  const rows = text(git(root, ['ls-tree', '-rz', '--full-tree', revision])).split('\0');
+  const rows = text(git(root, ['ls-tree', '-rlz', '--full-tree', revision])).split('\0');
   assert.equal(rows.pop(), '');
   assert.ok(rows.length <= 100000, 'source file count exceeds limit');
   const result = rows.map(row => {
     const tab = row.indexOf('\t');
     assert.ok(tab > 0);
-    const [mode, type, id] = row.slice(0, tab).split(' ');
+    const [mode, type, id, length] = row.slice(0, tab).split(/ +/);
     const path = row.slice(tab + 1);
     safePath(path);
     assert.equal(type, 'blob', 'gitlinks are not source closure');
     assert.ok(['100644', '100755', '120000'].includes(mode));
-    const bytes = object(root, id);
-    const value = {
-      path,
-      mode,
-      oid: id,
-      sha256: hash(bytes),
-      byte_length: bytes.length
-    };
+    assert.match(length, /^\d+$/);
+    return {path, mode, oid: id, byte_length: Number(length)};
+  });
+  visitBlobs(root, result, (value, bytes) => {
+    const {path, mode} = value;
+    value.sha256 = hash(bytes);
     if (mode === '120000') {
       const target = text(bytes);
       assert.ok(target && !isAbsolute(target) && !target.includes('\\') && !/[\x00-\x1f\x7f]/.test(target),
@@ -304,7 +332,6 @@ function files(root, revision) {
       assert.ok(expanded !== '.' && expanded !== '..' && !expanded.startsWith('../'), 'escaping source symlink');
       value.target = target;
     }
-    return value;
   });
   result.sort((a, b) => Buffer.from(a.path).compare(Buffer.from(b.path)));
   assert.equal(new Set(result.map(row => row.path)).size, result.length);
@@ -692,14 +719,13 @@ export function materializeClosure(directory, expectedPolicy, destination, {
         // Git checkout can rewrite blobs through attributes. Restore their
         // authenticated raw bytes directly, installing aliases last.
         for (const row of data.files) mkdirSync(dirname(join(root, row.path)), { recursive: true });
-        for (const row of data.files.filter(row => row.mode !== '120000')) {
-          const bytes = object(root, row.oid);
+        visitBlobs(root, data.files.filter(row => row.mode !== '120000'), (row, bytes) => {
           assert.equal(bytes.length, row.byte_length);
           assert.equal(hash(bytes), row.sha256);
           const mode = row.mode === '100755' ? 0o755 : 0o644;
           writeFileSync(join(root, row.path), bytes, { flag: 'wx', mode });
           chmodSync(join(root, row.path), mode);
-        }
+        });
         for (const row of data.files.filter(row => row.mode === '120000')) {
           symlinkSync(row.target, join(root, row.path));
         }

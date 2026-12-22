@@ -574,3 +574,18 @@ test('failed Git reconstruction removes only its fresh partial output and retain
   assert.equal(readFileSync(callerData, 'utf8'), 'must survive');
   verifyClosure(f.destination, f.policy);
 });
+
+test('raw batch boundaries preserve empty, duplicate and binary blobs across a large file', t => {
+  const f = fixture(t);
+  const binary = Buffer.concat([Buffer.from([0, 255, 10]), Buffer.from('a'.repeat(40) + ' blob 0\n\n')]);
+  const payloads = [['b-empty', Buffer.alloc(0)], ['c-one', binary],
+    ['d-large', Buffer.alloc(8 * 1024 * 1024 + 1, 10)], ['e-two', binary]];
+  for (const [name, bytes] of payloads) writeFileSync(join(f.source, name), bytes);
+  git(f.source, 'add', '.');
+  git(f.source, 'commit', '--quiet', '-m', 'binary framing fixture');
+  f.policy.source_revision = git(f.source, 'rev-parse', 'HEAD');
+  buildClosure(f);
+  const dest = join(f.work, 'replay');
+  inputs.materializeClosure(f.destination, f.policy, dest);
+  for (const [name, bytes] of payloads) assert.deepEqual(readFileSync(join(dest, 'source', name)), bytes);
+});
