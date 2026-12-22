@@ -1,4 +1,4 @@
-spec = "lexlean/project/2"
+spec = "lexlean/project/1"
 name = "lean-prover"
 language = "1.2"
 module_prefix = "LeanProver"

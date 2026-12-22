@@ -15,15 +15,7 @@ theorem{
   name: aKernelIsDispatchedOnlyOnAnAdapter,
   parameters: [p : WebGpuBridge::Plan],
   statement: ((breaksAdapter p) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      WebGpuBridge::buffersFit,
-      WebGpuBridge::dispatchCovers,
-      WebGpuBridge::kernelBound,
-      WebGpuBridge::planAdmitted,
-      breaksAdapter
-    ]
-  },
+  proof: linear_arithmetic{definitions: [WebGpuBridge::buffersFit, WebGpuBridge::dispatchCovers, WebGpuBridge::kernelBound, WebGpuBridge::planAdmitted, breaksAdapter]},
   axioms: [Quot.sound, propext]
 }
 
@@ -38,15 +30,7 @@ theorem{
   name: aKernelIsDispatchedOnlyWhenItsWgslAddressRecomputes,
   parameters: [p : WebGpuBridge::Plan],
   statement: ((breaksKernelAddress p) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      WebGpuBridge::buffersFit,
-      WebGpuBridge::dispatchCovers,
-      WebGpuBridge::kernelBound,
-      WebGpuBridge::planAdmitted,
-      breaksKernelAddress
-    ]
-  },
+  proof: linear_arithmetic{definitions: [WebGpuBridge::buffersFit, WebGpuBridge::dispatchCovers, WebGpuBridge::kernelBound, WebGpuBridge::planAdmitted, breaksKernelAddress]},
   axioms: [Quot.sound, propext]
 }
 
@@ -61,15 +45,7 @@ theorem{
   name: everyBindingHasOneNonEmptyBufferAndOneIsReadBack,
   parameters: [p : WebGpuBridge::Plan],
   statement: ((breaksBindings p) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      WebGpuBridge::buffersFit,
-      WebGpuBridge::dispatchCovers,
-      WebGpuBridge::kernelBound,
-      WebGpuBridge::planAdmitted,
-      breaksBindings
-    ]
-  },
+  proof: linear_arithmetic{definitions: [WebGpuBridge::buffersFit, WebGpuBridge::dispatchCovers, WebGpuBridge::kernelBound, WebGpuBridge::planAdmitted, breaksBindings]},
   axioms: [Quot.sound, propext]
 }
 
@@ -84,15 +60,7 @@ theorem{
   name: aPlanIsDispatchedOnlyWithinTheDevicesLimits,
   parameters: [p : WebGpuBridge::Plan],
   statement: ((breaksLimits p) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      WebGpuBridge::buffersFit,
-      WebGpuBridge::dispatchCovers,
-      WebGpuBridge::kernelBound,
-      WebGpuBridge::planAdmitted,
-      breaksLimits
-    ]
-  },
+  proof: linear_arithmetic{definitions: [WebGpuBridge::buffersFit, WebGpuBridge::dispatchCovers, WebGpuBridge::kernelBound, WebGpuBridge::planAdmitted, breaksLimits]},
   axioms: [Quot.sound, propext]
 }
 
@@ -107,15 +75,7 @@ theorem{
   name: everyInvocationOfAnAdmittedPlanIsDispatched,
   parameters: [p : WebGpuBridge::Plan],
   statement: ((breaksCoverage p) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      WebGpuBridge::buffersFit,
-      WebGpuBridge::dispatchCovers,
-      WebGpuBridge::kernelBound,
-      WebGpuBridge::planAdmitted,
-      breaksCoverage
-    ]
-  },
+  proof: linear_arithmetic{definitions: [WebGpuBridge::buffersFit, WebGpuBridge::dispatchCovers, WebGpuBridge::kernelBound, WebGpuBridge::planAdmitted, breaksCoverage]},
   axioms: [Quot.sound, propext]
 }
 
@@ -130,15 +90,7 @@ theorem{
   name: anAdmittedPlanDispatchesNoWholeSpareWorkgroup,
   parameters: [p : WebGpuBridge::Plan],
   statement: ((breaksSpareWorkgroup p) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      WebGpuBridge::buffersFit,
-      WebGpuBridge::dispatchCovers,
-      WebGpuBridge::kernelBound,
-      WebGpuBridge::planAdmitted,
-      breaksSpareWorkgroup
-    ]
-  },
+  proof: linear_arithmetic{definitions: [WebGpuBridge::buffersFit, WebGpuBridge::dispatchCovers, WebGpuBridge::kernelBound, WebGpuBridge::planAdmitted, breaksSpareWorkgroup]},
   axioms: [Quot.sound, propext]
 }
 
@@ -198,16 +150,7 @@ theorem{
   name: anAgreeVerdictMeansAgreement,
   parameters: [c : WebGpuBridge::Comparison],
   statement: ((breaksVerdict c) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      WebGpuBridge::agrees,
-      WebGpuBridge::statusAgree,
-      WebGpuBridge::statusDiffer,
-      WebGpuBridge::statusNotRun,
-      WebGpuBridge::verdict,
-      breaksVerdict
-    ]
-  },
+  proof: linear_arithmetic{definitions: [WebGpuBridge::agrees, WebGpuBridge::statusAgree, WebGpuBridge::statusDiffer, WebGpuBridge::statusNotRun, WebGpuBridge::verdict, breaksVerdict]},
   axioms: [Classical.choice, Quot.sound, propext]
 }
 
@@ -222,16 +165,7 @@ theorem{
   name: aKernelThatDidNotRunIsNeverAgreementOrDifference,
   parameters: [c : WebGpuBridge::Comparison],
   statement: ((breaksNotRun c) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      WebGpuBridge::agrees,
-      WebGpuBridge::statusAgree,
-      WebGpuBridge::statusDiffer,
-      WebGpuBridge::statusNotRun,
-      WebGpuBridge::verdict,
-      breaksNotRun
-    ]
-  },
+  proof: linear_arithmetic{definitions: [WebGpuBridge::agrees, WebGpuBridge::statusAgree, WebGpuBridge::statusDiffer, WebGpuBridge::statusNotRun, WebGpuBridge::verdict, breaksNotRun]},
   axioms: [Quot.sound, propext]
 }
 \end{semanticmodule}

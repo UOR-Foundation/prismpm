@@ -1,4 +1,4 @@
-spec = "lexlean/project/2"
+spec = "lexlean/project/1"
 name = "prism-rule-judge"
 language = "1.2"
 module_prefix = "PrismLive"
@@ -7,7 +7,7 @@ entrypoints = ["src/Regions.lex.tex"]
 build_root = ".lexlean"
 lockfile = "lexlean.lock"
 lean_workspace = "."
-lean_toolchain = "leanprover/lean4:v4.32.2"
+lean_toolchain = "leanprover/lean4:v4.32.1"
 
 [[lexicon_source]]
 package = "lexlean.std.nat"
@@ -17,7 +17,6 @@ kind = "builtin"
 package = "rulejudge.titles"
 kind = "path"
 path = "glossary/rulejudge.titles"
-
 [limits]
 max_file_bytes = 16777216
 max_total_source_bytes = 67108864
@@ -30,3 +29,4 @@ max_import_depth = 128
 max_diagnostics = 256
 max_child_output_bytes = 16777216
 child_timeout_ms = 300000
+

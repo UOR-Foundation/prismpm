@@ -1,4 +1,4 @@
-spec = "lexlean/project/2"
+spec = "lexlean/project/1"
 name = "prism-rule-app"
 language = "1.2"
 module_prefix = "PrismApp"

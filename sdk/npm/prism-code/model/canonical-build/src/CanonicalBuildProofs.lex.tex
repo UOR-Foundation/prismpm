@@ -90,9 +90,7 @@ theorem{
   name: provedNeedsTheKernelToAcceptTheTermNow,
   parameters: [j : CanonicalBuild::Judged],
   statement: ((breaksKernelNow j) = false),
-  proof: linear_arithmetic{
-    definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksKernelNow]
-  },
+  proof: linear_arithmetic{definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksKernelNow]},
   axioms: [Classical.choice, Quot.sound, propext]
 }
 
@@ -107,9 +105,7 @@ theorem{
   name: aMissingTermIsNeverProved,
   parameters: [j : CanonicalBuild::Judged],
   statement: ((breaksMissingTerm j) = false),
-  proof: linear_arithmetic{
-    definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksMissingTerm]
-  },
+  proof: linear_arithmetic{definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksMissingTerm]},
   axioms: [Quot.sound, propext]
 }
 
@@ -124,9 +120,7 @@ theorem{
   name: provedOnlyForTheTermItsBytesNameAndItsOwnStatement,
   parameters: [j : CanonicalBuild::Judged],
   statement: ((breaksBinding j) = false),
-  proof: linear_arithmetic{
-    definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksBinding]
-  },
+  proof: linear_arithmetic{definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksBinding]},
   axioms: [Quot.sound, propext]
 }
 
@@ -141,9 +135,7 @@ theorem{
   name: provedOnlyWithinTheTheoremsExactAxiomPolicy,
   parameters: [j : CanonicalBuild::Judged],
   statement: ((breaksPolicy j) = false),
-  proof: linear_arithmetic{
-    definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksPolicy]
-  },
+  proof: linear_arithmetic{definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksPolicy]},
   axioms: [Quot.sound, propext]
 }
 
@@ -158,9 +150,7 @@ theorem{
   name: whereATermCameFromNeverDecidesItsVerdict,
   parameters: [j : CanonicalBuild::Judged, k : CanonicalBuild::Judged],
   statement: ((breaksSourceBlind j k) = false),
-  proof: linear_arithmetic{
-    definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksSourceBlind]
-  },
+  proof: linear_arithmetic{definitions: [CanonicalBuild::proved, CanonicalBuild::withinPolicy, breaksSourceBlind]},
   axioms: [Classical.choice, Quot.sound, propext]
 }
 
@@ -175,17 +165,7 @@ theorem{
   name: provedStatusMeansProved,
   parameters: [j : CanonicalBuild::Judged],
   statement: ((breaksStatus j) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      CanonicalBuild::proved,
-      CanonicalBuild::status,
-      CanonicalBuild::statusPending,
-      CanonicalBuild::statusProved,
-      CanonicalBuild::statusRefused,
-      CanonicalBuild::withinPolicy,
-      breaksStatus
-    ]
-  },
+  proof: linear_arithmetic{definitions: [CanonicalBuild::proved, CanonicalBuild::status, CanonicalBuild::statusPending, CanonicalBuild::statusProved, CanonicalBuild::statusRefused, CanonicalBuild::withinPolicy, breaksStatus]},
   axioms: [Classical.choice, Quot.sound, propext]
 }
 
@@ -200,17 +180,7 @@ theorem{
   name: noTermIsPendingNeverRefusedOrProved,
   parameters: [j : CanonicalBuild::Judged],
   statement: ((breaksPending j) = false),
-  proof: linear_arithmetic{
-    definitions: [
-      CanonicalBuild::proved,
-      CanonicalBuild::status,
-      CanonicalBuild::statusPending,
-      CanonicalBuild::statusProved,
-      CanonicalBuild::statusRefused,
-      CanonicalBuild::withinPolicy,
-      breaksPending
-    ]
-  },
+  proof: linear_arithmetic{definitions: [CanonicalBuild::proved, CanonicalBuild::status, CanonicalBuild::statusPending, CanonicalBuild::statusProved, CanonicalBuild::statusRefused, CanonicalBuild::withinPolicy, breaksPending]},
   axioms: [Quot.sound, propext]
 }
 \end{semanticmodule}
