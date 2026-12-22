@@ -254,6 +254,8 @@ RUN cargo build --locked --release --package prismpm \
     && cargo build --locked --release --manifest-path vendor/lexlean/Cargo.toml --bin lexlean \
     && cargo fetch --locked \
     && cargo fetch --locked --manifest-path vendor/lexlean/Cargo.toml \
+    && cargo fetch --locked --manifest-path examples/mnist/Cargo.toml \
+    && cargo metadata --frozen --format-version 1 --manifest-path examples/mnist/Cargo.toml >/dev/null \
     && bash scripts/fetch-oracle-cargo.sh \
     && cargo build --locked --offline --release --manifest-path sdk/oracles/oscal/Cargo.toml --target-dir /tmp/oscal-oracle-target \
     && install -m 0755 /tmp/oscal-oracle-target/release/prismpm-oscal-oracle /usr/local/bin/oscal-validator \

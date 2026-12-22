@@ -340,3 +340,59 @@ test('public capture refuses legacy and corrupted metadata without a full-image 
     assert(f.calls.length <= 7);
   }
 });
+
+test('MNIST bootstrap binds both platform inventories and the complete policy tree', async t => {
+  const {cp} = await import('node:fs/promises');
+  const root = await mkdtemp(join(tmpdir(), 'mnist-render-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const project = join(root, 'project');
+  const platforms = join(root, 'platforms');
+  await mkdir(platforms);
+  const {reference, inventories} = await fixture(platforms);
+  const source = fileURLToPath(new URL('../examples/mnist/', import.meta.url));
+  for (const path of ['.devcontainer', '.github/workflows', 'bootstrap', 'template-contract.json',
+    'AGENTS.md', 'VERIFICATION.md', 'CONFORMANCE.md']) {
+    await cp(join(source, path), join(project, path), {recursive: true});
+  }
+  const arch = {x64:'amd64', arm64:'arm64'}[process.arch];
+  assert.ok(arch);
+  // Map the Docker mount points into the disposable fixture. Never render into the checkout.
+  const renderer = join(project, 'bootstrap/render.mjs');
+  const script = (await readFile(renderer, 'utf8'))
+    .replaceAll('/workspace/', './')
+    .replaceAll('/sdk-platforms', '../platforms')
+    .replaceAll('/opt/prismpm/share/', '../platforms/' + arch + '/')
+    .replace('/opt/prismpm/platform-lock.mjs', new URL('./platform-lock.mjs', import.meta.url).href);
+  await writeFile(renderer, script);
+  const run = () => spawnSync(process.execPath, [renderer, reference,
+    'UOR-Foundation/PrismPM/action@' + 'a'.repeat(40), 'b'.repeat(40), '../platforms'],
+    {cwd: project, encoding: 'utf8'});
+  const read = path => readFile(join(project, path));
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  const sdk = JSON.parse(await read('prismpm.lock'));
+  assert.equal(sdk.standards_lock, sha(standards));
+  assert.deepEqual(await read('standards.lock'), standards);
+  assert.equal(JSON.parse(await read('.devcontainer/devcontainer.json')).image, reference);
+  assert.equal(sdk.sdk_image, reference);
+  assert.deepEqual(sdk.platforms.map(p => [p.platform, p.inventory_digest]),
+    [...inventories].map(([arch, bytes]) => ['linux/' + arch, sha(bytes)]));
+  const bytes = await read('template.lock');
+  const lock = JSON.parse(bytes);
+  const contract = await read('template-contract.json');
+  assert.equal(lock.contract_digest, sha(contract));
+  assert.equal(lock.sdk_image, reference);
+  const paths = JSON.parse(contract).universal_policy_paths.filter(p => p !== 'template.lock');
+  assert.deepEqual(lock.policy_files, await Promise.all(paths.map(async path => ({path, sha256: sha(await read(path))}))));
+  assert.equal(lock.policy_tree_sha256, sha(encode(lock.policy_files)));
+  const second = run();
+  assert.equal(second.status, 0, second.stderr);
+  assert.deepEqual(await read('template.lock'), bytes);
+  const foreign = arch === 'amd64' ? 'arm64' : 'amd64';
+  await writeFile(join(platforms, foreign, 'standards.lock'), 'different standards');
+  const rejected = run();
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stderr, /SDK platform standards locks differ/);
+  assert.deepEqual(await read('template.lock'), bytes);
+  assert.deepEqual(await read('prismpm.lock'), encode(sdk));
+});

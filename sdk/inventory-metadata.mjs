@@ -170,7 +170,7 @@ export function encodeInventory(value) {
 // This bootstrap reader intentionally accepts only the register's closed
 // string-valued TOML shape, not arbitrary TOML. A representation change fails
 // closed and must update this reader alongside the authoritative Rust model.
-export function compilerRevision(source) {
+function registeredDependencies(source) {
   const root = {};
   const dependencies = [];
   let table = root;
@@ -191,7 +191,28 @@ export function compilerRevision(source) {
   }
   assert.deepEqual(root, {spec: 'prismpm/dependencies/1'});
   assert.equal(new Set(dependencies.map(row => row.id)).size, dependencies.length);
-  const matches = dependencies.filter(row => row.id === 'lean4-prod');
+  return dependencies;
+}
+
+export function lexleanVersion(source) {
+  const row = registeredDependencies(source).find(item => item.id === 'lexlean');
+  assert.ok(row, 'LexLean authority is required');
+  assert.deepEqual(Object.keys(row).sort(), ['id', 'revision', 'source', 'version']);
+  assert.equal(row.source, 'vendored');
+  assert.match(row.revision, /^[0-9a-f]{40}$/);
+  assert.match(row.version, /^[0-9]+\.[0-9]+\.[0-9]+$/);
+  return row.version;
+}
+
+export function validateLexleanInventory(artifacts, source) {
+  const matches = artifacts.filter(row => row.id === 'lexlean');
+  assert.equal(matches.length, 1, 'expected one LexLean binary');
+  assert.equal(matches[0].kind, 'binary');
+  assert.equal(matches[0].version, lexleanVersion(source), 'stale LexLean inventory version');
+}
+
+export function compilerRevision(source) {
+  const matches = registeredDependencies(source).filter(row => row.id === 'lean4-prod');
   assert.equal(matches.length, 1, 'exact lean4-prod authority is required');
   const dependency = matches[0];
   assert.deepEqual(Object.keys(dependency).sort(), ['id', 'lean_version', 'revision', 'source']);
