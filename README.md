@@ -175,7 +175,7 @@ assert_eq!(calculate(Operation::Add, 20, 22), Ok(42));
 ```
 
 The public reference application is
-[`UOR-Foundation/calculator-example`](https://github.com/UOR-Foundation/calculator-example).
+[the calculator example](examples/calculator-example/).
 Its publication contract requires the exact content-addressed model, repeated
 PrismPM acceptance, the published registry crate and only the generated browser
 closure (six files before closure v2, sixteen since; see SPEC §1.2.1). Registry publication remains deferred as recorded in release status.
@@ -257,11 +257,10 @@ integrity against the release's own evidence, not deployment acceptance.
 
 ## Repositories folded in
 
-These repositories now live in folders here, with their history, as part of the organization consolidation in
-[UOR-Foundation/RHA-temp#3](https://github.com/UOR-Foundation/RHA-temp/issues/3).
+Use the local folder for current work. The archive preserves the original repository at the time of migration.
 
-| Folder | Came from | Source commit | Notes |
+| Current folder | Archived source | Source commit | Notes |
 | --- | --- | --- | --- |
-| [`examples/calculator-example/`](examples/calculator-example/) | [UOR-Foundation/calculator-example](https://github.com/UOR-Foundation/calculator-example) | `3c2f3a00633a` | Reference app. Its own CI and Pages site are not ported yet; the SDK lock fix lands here. |
-| [`examples/dataflow-policy/`](examples/dataflow-policy/) | [UOR-Foundation/prism-code](https://github.com/UOR-Foundation/prism-code) | `467b887500a8` | The dataflow-policy example app. Its own CI and Pages site are not ported yet. |
-| [`devrel/`](devrel/) | [UOR-Foundation/prism-devrel](https://github.com/UOR-Foundation/prism-devrel) | `edfe0f7db53b` | Learning material for PrismPM models. Its own CI and site are not ported yet. |
+| [`examples/calculator-example/`](examples/calculator-example/) | [calculator-example](https://github.com/The-UOR-Foundation-Archive/calculator-example) | `3c2f3a00633a` | Reference app. Its own CI and Pages site are not ported yet; the SDK lock fix lands here. |
+| [`examples/dataflow-policy/`](examples/dataflow-policy/) | [prism-code](https://github.com/The-UOR-Foundation-Archive/prism-code) | `467b887500a8` | The dataflow-policy example app. Its own CI and Pages site are not ported yet. |
+| [`devrel/`](devrel/) | [prism-devrel](https://github.com/The-UOR-Foundation-Archive/prism-devrel) | `edfe0f7db53b` | Learning material for PrismPM models. Its own CI and site are not ported yet. |
