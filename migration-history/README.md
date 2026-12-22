@@ -2,8 +2,8 @@
 
 `mnist.bundle` is the complete Git history of
 [UOR-Foundation/mnist](https://github.com/UOR-Foundation/mnist) as it stood on
-2026-12-22, before that repository was archived in place. The example itself
-lives in [`examples/mnist`](../examples/mnist).
+2026-12-22. That repository is still active: it is to be archived in place once
+the example is verified here. The example itself lives in [`examples/mnist`](../examples/mnist).
 
 ## What the bundle holds
 
