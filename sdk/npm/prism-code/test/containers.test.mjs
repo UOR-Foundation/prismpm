@@ -760,3 +760,17 @@ test('a record written while a reader holds it open is retried, as Windows refus
   await assert.rejects(renameReplacing('a.tmp', 'a.json', { rename: async () => { calls++; throw busy('EPERM'); }, wait: async () => {} }), { code: 'EPERM' });
   assert.equal(calls, 9);
 });
+
+test('containers made in the same millisecond are listed in the order they were made', async (t) => {
+  const prism = quiet();
+  // Open the image before the clock stops, so only the creations share one millisecond.
+  const app = await load(fixture);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const made = [];
+  for (let i = 0; i < 12; i++) made.push(await prism.containers.create(app, ADD, P0));
+  t.mock.timers.reset();
+  const listed = await prism.containers.list({ all: true });
+  assert.deepEqual(listed.map((c) => c.id), made.map((c) => c.id));
+  const times = await Promise.all(made.map(async (c) => (await c.inspect()).created));
+  for (let i = 1; i < times.length; i++) assert.ok(times[i - 1] < times[i], `${times[i - 1]} then ${times[i]}`);
+});

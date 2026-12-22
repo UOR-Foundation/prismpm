@@ -297,6 +297,16 @@ class Container {
 
 const utf8Encoder = new TextEncoder();
 
+let lastCreated = 0;
+/**
+ * A creation time later than every one this process gave before. Two containers made in the same millisecond get
+ * successive milliseconds, so `list` returns them in the order they were made, not in the order of their random ids.
+ */
+function createdNow() {
+  lastCreated = Math.max(Date.now(), lastCreated + 1);
+  return new Date(lastCreated).toISOString();
+}
+
 /**
  * The `containers` namespace over a loader and a store. `load` opens an image;
  * `store` keeps the records; `warn` receives the warning of an unverified run.
@@ -334,7 +344,7 @@ export function createContainers({ load, store = memoryContainerStore(), warn = 
       schema: CONTAINER_SCHEMA,
       id: hex(crypto.getRandomValues(new Uint8Array(32))),
       image: { name: app.name ?? null, kind: app.kind ?? null, digest: fingerprint ? `blake3:${fingerprint}` : null },
-      created: new Date().toISOString(),
+      created: createdNow(),
       rm,
       allowUnverified,
       // Each volume asked for, and the typed refusal that keeps it from the guest (#445).
