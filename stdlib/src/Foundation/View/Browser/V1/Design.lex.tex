@@ -135,7 +135,11 @@ definition{
   name: fontFamilyCode,
   parameters: [value : FontFamily],
   result: Nat,
-  body: (match value | FontFamily.System => 0 | FontFamily.Serif => 1 | FontFamily.Monospace => 2 | FontFamily.Hologram => 3),
+  body: (match value
+    | FontFamily.System => 0
+    | FontFamily.Serif => 1
+    | FontFamily.Monospace => 2
+    | FontFamily.Hologram => 3),
   axioms: []
 }
 

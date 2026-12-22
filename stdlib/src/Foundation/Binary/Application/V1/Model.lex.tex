@@ -15,24 +15,29 @@ inductive{
   name: Session,
   type_parameters: [],
   parameters: [],
-  constructors: [
-    {name: none, fields: []},
-    {name: bounded, fields: [SessionBounds]}
-  ]
+  constructors: [{name: none, fields: []}, {name: bounded, fields: [SessionBounds]}]
 }
 
 structure{
   name: AcceptanceVector,
   type_parameters: [],
   parameters: [],
-  fields: [{name: request, type: Bytes}, {name: inputs, type: (List Bytes)}, {name: response, type: Bytes}]
+  fields: [
+    {name: request, type: Bytes},
+    {name: inputs, type: (List Bytes)},
+    {name: response, type: Bytes}
+  ]
 }
 
 structure{
   name: AcceptanceStep,
   type_parameters: [],
   parameters: [],
-  fields: [{name: request, type: Bytes}, {name: inputs, type: (List Bytes)}, {name: responses, type: (List Bytes)}]
+  fields: [
+    {name: request, type: Bytes},
+    {name: inputs, type: (List Bytes)},
+    {name: responses, type: (List Bytes)}
+  ]
 }
 
 structure{
