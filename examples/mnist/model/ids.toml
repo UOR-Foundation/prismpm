@@ -51,4 +51,4 @@ statement = "The committed package, built from the bundle and run over the 10,00
 id = "MN-06"
 level = "build"
 suite = "model"
-statement = "Every parameter artifact under artifacts/ is configured in lexlean.toml under its SHA-256 and recorded in model/authorities.toml, so the weights the model decodes are the bytes the authority row names."
+statement = "Every parameter artifact under artifacts/ is configured in lexlean.toml under its BLAKE3 label and recorded in model/authorities.toml by its SHA-256, so the weights the model decodes are the bytes the authority row names."

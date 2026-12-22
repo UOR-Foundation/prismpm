@@ -34,7 +34,7 @@ Feature: model
     Then a harness built against the package agrees with onnxruntime on 10,000 of 10,000 images, counts 108 errors against the labels, and gets a contract violation for a 783-byte input
 
   @MN-06 @build
-  Scenario: Every parameter artifact under artifacts/ is configured in lexlean.toml under its SHA-256 and recorded in model/authorities.toml, so the weights the model decodes are the bytes the authority row names.
+  Scenario: Every parameter artifact under artifacts/ is configured in lexlean.toml under its BLAKE3 label and recorded in model/authorities.toml by its SHA-256, so the weights the model decodes are the bytes the authority row names.
     Given artifacts/, lexlean.toml and model/authorities.toml
     When the suite exercises MN-06
-    Then each of the ten artifacts' SHA-256 appears as its artifact_source digest and in the authority record
+    Then each of the ten artifacts' BLAKE3 label is the kappa of its artifact_source in lexlean.toml and its SHA-256 appears in the authority record
