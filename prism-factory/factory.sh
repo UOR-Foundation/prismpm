@@ -28,6 +28,29 @@ branch=${FACTORY_RECEIPTS_BRANCH:-factory-receipts}
 
 build() { cargo build --quiet --release --locked --offline --manifest-path "$manifest"; }
 
+# The description of the `prism/delegation` commit status, from a plan on
+# standard input. The forge refuses a description over 140 characters, and a
+# refused status fails the report whatever the check decided. Every obligation
+# and its status when that fits; otherwise the counts, then the obligations
+# that did not succeed, as many whole names as fit. The job log has every row.
+status_description() {
+  local rows total passed rest line whole
+  rows=$(sed -n 's/^status \([^ ]*\) \(.*\)$/\1 \2/p')
+  line=$(paste -sd ',' - <<<"$rows")
+  if [ "${#line}" -le 140 ]; then printf '%s\n' "$line"; return; fi
+  total=$(grep -c . <<<"$rows" || true)
+  passed=$(grep -c ' success$' <<<"$rows" || true)
+  line="$passed of $total obligations succeeded"
+  rest=$(grep -v ' success$' <<<"$rows" | paste -sd ',' - || true)
+  if [ -n "$rest" ]; then
+    whole="$line; not: $rest"
+    line=$whole
+    while [ "${#line}" -gt 136 ] && [[ "$line" == *,* ]]; do line=${line%,*}; done
+    [ "$line" = "$whole" ] || line="$line,..."
+  fi
+  printf '%s\n' "${line:0:140}"
+}
+
 fetch_receipts() {
   rm -rf "$store"; mkdir -p "$store"
   if git fetch --quiet --depth=1 origin "refs/heads/$branch" 2>/dev/null; then
@@ -341,7 +364,7 @@ case "$command" in
     sha=$(jq -r '.pull_request.head.sha // empty' "${GITHUB_EVENT_PATH:-/dev/null}" 2>/dev/null || true)
     sha=${sha:-${GITHUB_SHA:?}}
     case "$check" in success) state=success ;; failure) state=failure ;; *) state=pending ;; esac
-    summary=$(sed -n 's/^status \([^ ]*\) \(.*\)$/\1 \2/p' <<<"$plan" | paste -sd ',' -)
+    summary=$(status_description <<<"$plan")
     gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state="$state" -f context=prism/delegation \
       -f description="${summary:-nothing carried}" \
       -f target_url="${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY/actions/runs/${GITHUB_RUN_ID:-0}" >/dev/null
