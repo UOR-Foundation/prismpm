@@ -38,6 +38,7 @@ mod lock_command;
 pub mod model_contract;
 pub mod oci;
 pub mod operations;
+mod package_contracts;
 mod process_resources;
 mod reference;
 mod release_verification;

@@ -1485,6 +1485,9 @@ pub fn audit_tools_ci(root: &Path) -> Result<(), Fail> {
     }
     for workflow in [
         ".github/actions/devcontainer-cache/action.yml",
+        ".github/workflows/binary-generated-review.yml",
+        ".github/workflows/binary-sdk-qualification.yml",
+        ".github/workflows/prism-delegation.yml",
         ".github/workflows/bootstrap.yml",
         ".github/workflows/native-golden.yml",
         ".github/workflows/reproducibility.yml",
@@ -1546,11 +1549,12 @@ pub fn audit_errors(root: &Path, model: &Model) -> Result<(), Fail> {
 
 /// Audit the exact Holo emitter input closure and its stored semantics digest.
 pub fn audit_emitter_inputs(root: &Path, model: &Model) -> Result<(), Fail> {
-    const EXPECTED: [&str; 49] = [
+    const EXPECTED: [&str; 52] = [
         "crates/prismpm/src/application_build.rs",
         "crates/prismpm/src/brand.rs",
         "crates/prismpm/src/holo/application.rs",
         "crates/prismpm/src/holo/application/workbench.rs",
+        "crates/prismpm/src/holo/binary_program.rs",
         "crates/prismpm/src/holo/browser_application.rs",
         "crates/prismpm/src/holo/browser_application/model.rs",
         "crates/prismpm/src/holo/browser_application/source.rs",
@@ -1572,6 +1576,7 @@ pub fn audit_emitter_inputs(root: &Path, model: &Model) -> Result<(), Fail> {
         "crates/prismpm/src/holo/text_cli.rs",
         "crates/prismpm/src/holo/validate.rs",
         "crates/prismpm/src/holo/workbench.rs",
+        "crates/prismpm/src/package_contracts.rs",
         "crates/prismpm/src/workbench.rs",
         "crates/prismpm/src/workbench/runtime.js",
         "crates/prismpm/src/workbench/style.css",
@@ -1585,6 +1590,7 @@ pub fn audit_emitter_inputs(root: &Path, model: &Model) -> Result<(), Fail> {
         "schemas/model-document-v7.schema.json",
         "schemas/model-document-v8.schema.json",
         "schemas/model-document-v9.schema.json",
+        "schemas/model-document-v10.schema.json",
         "schemas/model-document.schema.json",
         "schemas/workbench-view-projection.schema.json",
         "vendor/hologram-brand/fonts/Archivo-SemiBold.woff2",

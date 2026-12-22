@@ -1,0 +1,145 @@
+\begin{lexlean}{Network}
+\useglossary{lexlean.std.nat@1.2.0}
+\importmodule{Core}
+\importmodule{Conv}
+\importmodule{Pool}
+\importmodule{Params}
+\title{Natural number}
+\begin{semanticmodule}
+definition{
+  name: conv1Channel,
+  parameters: [k : (List Int), m : Int, bias : Int, img : (List (List Int))],
+  result: (List (List Int)),
+  body: (let p : (List (List Int)) := (Core::padPlane img (Core::padRow (Core::zeroRow28))); (Core::requantPlaneRev m (0 : Int) bias (Conv::convKernel k p (Core::zeroPlane28)))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: conv1,
+  parameters: [img : (List (List Int))],
+  result: (List (List (List Int))),
+  body: (let w : (List (List (List (List Int)))) := (Params::conv1Weights); (let b : (List Int) := (Params::conv1Biases); (let ms : (List Int) := (Params::conv1Multipliers); (cons (conv1Channel (Params::kernelTaps (Params::atPlane (Params::atVolume w 0) 0)) (Params::at ms 0) (Params::at b 0) img) (cons (conv1Channel (Params::kernelTaps (Params::atPlane (Params::atVolume w 1) 0)) (Params::at ms 1) (Params::at b 1) img) (cons (conv1Channel (Params::kernelTaps (Params::atPlane (Params::atVolume w 2) 0)) (Params::at ms 2) (Params::at b 2) img) (cons (conv1Channel (Params::kernelTaps (Params::atPlane (Params::atVolume w 3) 0)) (Params::at ms 3) (Params::at b 3) img) (cons (conv1Channel (Params::kernelTaps (Params::atPlane (Params::atVolume w 4) 0)) (Params::at ms 4) (Params::at b 4) img) (cons (conv1Channel (Params::kernelTaps (Params::atPlane (Params::atVolume w 5) 0)) (Params::at ms 5) (Params::at b 5) img) (cons (conv1Channel (Params::kernelTaps (Params::atPlane (Params::atVolume w 6) 0)) (Params::at ms 6) (Params::at b 6) img) (cons (conv1Channel (Params::kernelTaps (Params::atPlane (Params::atVolume w 7) 0)) (Params::at ms 7) (Params::at b 7) img) (nil (List (List Int)))))))))))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: pool2All,
+  parameters: [fm : (List (List (List Int)))],
+  result: (List (List (List Int))),
+  body: (Core::reversePlanes (prim list_fold (fun (acc : (List (List (List Int)))) (pl : (List (List Int))) => (cons (Pool::pool2 pl) acc)) (nil (List (List Int))) fm : (List (List (List Int))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: padAll,
+  parameters: [fm : (List (List (List Int)))],
+  result: (List (List (List Int))),
+  body: (Core::reversePlanes (prim list_fold (fun (acc : (List (List (List Int)))) (pl : (List (List Int))) => (cons (Core::padPlane pl (Core::padRow (Core::zeroRow14))) acc)) (nil (List (List Int))) fm : (List (List (List Int))))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: conv2Channel,
+  parameters: [
+    kv : (List (List (List Int))),
+    m : Int,
+    bias : Int,
+    c0 : (List (List Int)),
+    c1 : (List (List Int)),
+    c2 : (List (List Int)),
+    c3 : (List (List Int)),
+    c4 : (List (List Int)),
+    c5 : (List (List Int)),
+    c6 : (List (List Int)),
+    c7 : (List (List Int))
+  ],
+  result: (List (List Int)),
+  body: (let k0 : (List Int) := (Params::kernelTaps (Params::atPlane kv 0)); (let k1 : (List Int) := (Params::kernelTaps (Params::atPlane kv 1)); (let k2 : (List Int) := (Params::kernelTaps (Params::atPlane kv 2)); (let k3 : (List Int) := (Params::kernelTaps (Params::atPlane kv 3)); (let k4 : (List Int) := (Params::kernelTaps (Params::atPlane kv 4)); (let k5 : (List Int) := (Params::kernelTaps (Params::atPlane kv 5)); (let k6 : (List Int) := (Params::kernelTaps (Params::atPlane kv 6)); (let k7 : (List Int) := (Params::kernelTaps (Params::atPlane kv 7)); (Core::requantPlaneRev m (0 : Int) bias (Conv::convKernel k7 c7 (Core::orient (Conv::convKernel k6 c6 (Core::orient (Conv::convKernel k5 c5 (Core::orient (Conv::convKernel k4 c4 (Core::orient (Conv::convKernel k3 c3 (Core::orient (Conv::convKernel k2 c2 (Core::orient (Conv::convKernel k1 c1 (Core::orient (Conv::convKernel k0 c0 (Core::zeroPlane14))))))))))))))))))))))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: conv2,
+  parameters: [padded : (List (List (List Int)))],
+  result: (List (List (List Int))),
+  body: (let w : (List (List (List (List Int)))) := (Params::conv2Weights); (let b : (List Int) := (Params::conv2Biases); (let ms : (List Int) := (Params::conv2Multipliers); (match padded
+    | List.nil => (nil (List (List Int)))
+    | List.cons c0 m0 => (match m0
+      | List.nil => (nil (List (List Int)))
+      | List.cons c1 m1 => (match m1
+        | List.nil => (nil (List (List Int)))
+        | List.cons c2 m2 => (match m2
+          | List.nil => (nil (List (List Int)))
+          | List.cons c3 m3 => (match m3
+            | List.nil => (nil (List (List Int)))
+            | List.cons c4 m4 => (match m4
+              | List.nil => (nil (List (List Int)))
+              | List.cons c5 m5 => (match m5
+                | List.nil => (nil (List (List Int)))
+                | List.cons c6 m6 => (match m6
+                  | List.nil => (nil (List (List Int)))
+                  | List.cons c7 m7 => (cons (conv2Channel (Params::atVolume w 0) (Params::at ms 0) (Params::at b 0) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 1) (Params::at ms 1) (Params::at b 1) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 2) (Params::at ms 2) (Params::at b 2) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 3) (Params::at ms 3) (Params::at b 3) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 4) (Params::at ms 4) (Params::at b 4) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 5) (Params::at ms 5) (Params::at b 5) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 6) (Params::at ms 6) (Params::at b 6) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 7) (Params::at ms 7) (Params::at b 7) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 8) (Params::at ms 8) (Params::at b 8) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 9) (Params::at ms 9) (Params::at b 9) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 10) (Params::at ms 10) (Params::at b 10) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 11) (Params::at ms 11) (Params::at b 11) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 12) (Params::at ms 12) (Params::at b 12) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 13) (Params::at ms 13) (Params::at b 13) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 14) (Params::at ms 14) (Params::at b 14) c0 c1 c2 c3 c4 c5 c6 c7) (cons (conv2Channel (Params::atVolume w 15) (Params::at ms 15) (Params::at b 15) c0 c1 c2 c3 c4 c5 c6 c7) (nil (List (List Int)))))))))))))))))))))))))))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: pool3All,
+  parameters: [fm : (List (List (List Int)))],
+  result: (List (List (List Int))),
+  body: (Core::reversePlanes (prim list_fold (fun (acc : (List (List (List Int)))) (pl : (List (List Int))) => (cons (Pool::pool3 pl) acc)) (nil (List (List Int))) fm : (List (List (List Int))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: flatten,
+  parameters: [fm : (List (List (List Int)))],
+  result: (List Int),
+  body: (prim list_fold (fun (a : (List Int)) (pl : (List (List Int))) => (Core::flattenPlane a pl)) (nil Int) fm : (List Int)),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: outputCode,
+  parameters: [flat : (List Int), weights : (List Int), multiplier : Int, bias : Int],
+  result: Int,
+  body: (let mm : Int := (Core::requant multiplier (Params::fcZeroPoint) (0 : Int) (Core::dot flat weights)); (let t : Int := (prim subtract (prim subtract (prim multiply (prim subtract mm (Params::fcZeroPoint) : Int) (Params::addMultiplierA) : Int) (prim negate (prim multiply bias (Params::addMultiplierB) : Int) : Int) : Int) (prim negate (prim subtract (2147483648 : Int) (prim negate (prim multiply (Params::outputZeroPoint) (4294967296 : Int) : Int) : Int) : Int) : Int) : Int); (let q : Int := (prim quotient t (4294967296 : Int) (0 : Int) : Int); (let lo : Int := (if (prim less_than q (0 : Int) : Bool) then (0 : Int) else q); (let hi : Int := (if (prim less_than (255 : Int) lo : Bool) then (255 : Int) else lo); hi))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: features,
+  parameters: [img : (List (List Int))],
+  result: (List Int),
+  body: (flatten (pool3All (conv2 (padAll (pool2All (conv1 img)))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: codes,
+  parameters: [img : (List (List Int))],
+  result: (List Int),
+  body: (let flat : (List Int) := (features img); (let t : (List (List Int)) := (Params::columns (Params::fcWeightsTable)); (let ms : (List Int) := (Params::fcMultipliers); (let bs : (List Int) := (Params::fcBiases); (cons (outputCode flat (Params::atRow t 0) (Params::at ms 0) (Params::fcBias bs 0)) (cons (outputCode flat (Params::atRow t 1) (Params::at ms 1) (Params::fcBias bs 1)) (cons (outputCode flat (Params::atRow t 2) (Params::at ms 2) (Params::fcBias bs 2)) (cons (outputCode flat (Params::atRow t 3) (Params::at ms 3) (Params::fcBias bs 3)) (cons (outputCode flat (Params::atRow t 4) (Params::at ms 4) (Params::fcBias bs 4)) (cons (outputCode flat (Params::atRow t 5) (Params::at ms 5) (Params::fcBias bs 5)) (cons (outputCode flat (Params::atRow t 6) (Params::at ms 6) (Params::fcBias bs 6)) (cons (outputCode flat (Params::atRow t 7) (Params::at ms 7) (Params::fcBias bs 7)) (cons (outputCode flat (Params::atRow t 8) (Params::at ms 8) (Params::fcBias bs 8)) (cons (outputCode flat (Params::atRow t 9) (Params::at ms 9) (Params::fcBias bs 9)) (nil Int))))))))))))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: classifyRows,
+  parameters: [img : (List (List Int))],
+  result: Nat,
+  body: (Core::argmax (codes img)),
+  axioms: [propext],
+  executable: true
+}
+\end{semanticmodule}
+\end{lexlean}
