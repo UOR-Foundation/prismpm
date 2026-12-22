@@ -116,3 +116,55 @@ reproducibility regression; restoring the comparison restored the passing gate.
 Bypassing the raw-SPDX digest comparison also failed both candidate and release
 payload regressions. Real ORAS roundtrips preserve payloads exceeding 16 MiB;
 real offline Sigstore fixtures test signature verification and rejection.
+
+## Qualifying the in-tree MNIST example against a published SDK
+
+`examples/mnist` is a template instance whose SDK binding is a set of rendered
+files: `prismpm.lock`, `template.lock`, `standards.lock`, the devcontainer and
+the action pins of its `prismpm.yml`. They can only be produced from, and
+checked in, a published image, so they follow the `sdk-oci` publication above
+instead of being part of it. `.github/workflows/mnist-example.yml` does both
+steps. It is dispatched by hand, never by a push, pull request or schedule,
+holds `contents: read` only, and runs on `ubuntu-24.04` and `ubuntu-24.04-arm`.
+`scripts/mnist-example-qualify.mjs` carries all of its logic;
+`node --test scripts/mnist-example-qualify.test.mjs` covers the input rules,
+the container arguments and the ordering with git, cosign and docker replaced.
+
+Inputs are `sdk_image`, the index reference from the publication's
+`sdk-image.txt`, `sdk_revision`, the commit that publication was built from,
+and `mode`. Only `ghcr.io/uor-foundation/prismpm-sdk@sha256:<64 hex>` is
+accepted; a tag, another repository, and the PrismPM 0.4.0 index are refused.
+Before anything from the image is pulled or run, `release-phases.mjs
+image-verify` must verify its signature against the pinned trust root as
+`release.yml` dispatched on `main` at exactly `sdk_revision`.
+
+Acceptance in both modes is `prismpm template check`, `prismpm lock check` and
+`just vv`, unchanged and in that order, each started through the image's own
+entrypoint as the runner's user with only `examples/mnist` mounted. No parent
+repository, container socket or registry credential reaches the container.
+The first failure stops the run; a command that did not run is reported as not
+run. Each command's complete stdout and stderr are retained.
+
+- `render` proposes the binding. It fetches the template repository at the
+  example's template revision, requires the example's universal policy and
+  renderer to equal that snapshot byte for byte, collects both platform
+  inventories from the two exact children of the index, and runs the
+  snapshot's `bootstrap/render.mjs` offline against the example, as the
+  example's own `template-update.yml` does, and requires `prismpm template
+  update` in the image to propose no change to the result. The template
+  revision is that template commit, never a PrismPM commit; the action pin is
+  `UOR-Foundation/PrismPM/action@<sdk_revision>`. The three commands then run
+  against the rendered tree. A final job requires both architectures to have
+  rendered identical bytes and uploads them as `mnist-example-rendered`.
+  Nothing is committed: a person reviews that artifact and commits its files
+  unchanged.
+- `check` verifies a commit that carries those files. It requires them to
+  select exactly `sdk_image`, the template revision and the action pin, runs
+  the three commands against the checked-out tree at `GITHUB_SHA`, and fails
+  if the tree is changed afterwards.
+
+Each architecture uploads `receipt.json` with the revision, image digest,
+architecture and every exit code. A receipt records one run of those commands.
+It is not an SDK acceptance receipt, does not make the publication an accepted
+release, and says nothing about Cargo publication. `just vv` reads the live
+RustSec advisory database, so a later run of the same commit can differ.
