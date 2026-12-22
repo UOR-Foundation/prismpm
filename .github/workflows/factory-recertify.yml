@@ -1,0 +1,85 @@
+name: Factory re-certification proposal
+
+# Verifies the factory model through the kernel with the vendored LexLean,
+# re-exports the certified core, re-projects the four workflows the core
+# generates, and uploads the result as a patch for review and import.
+# Nothing here commits, pushes, tags, releases or publishes: the patch is
+# applied and committed by a maintainer, as golden-refresh.yml's is.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-recertify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  recertify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-devcontainer-runner
+      - id: cache
+        uses: ./.github/actions/devcontainer-cache
+      - name: Verify, export and re-project through the pinned devcontainer
+        uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca
+        with:
+          push: never
+          cacheFrom: ${{ steps.cache.outputs.cache-from }}
+          runCmd: |
+            set -euo pipefail
+            target=${CARGO_TARGET_DIR:-$PWD/target}/lexlean
+            cargo build --quiet --release --locked --manifest-path vendor/lexlean/Cargo.toml --bin lexlean --target-dir "$target"
+            lexlean=$target/release/lexlean
+            # The request names each target by the digest this compiler gives it.
+            "$lexlean" production targets > "$target/targets.json"
+            python3 -I - "$target/targets.json" prism-factory/production-request.json <<'PY'
+            import json, sys
+            targets = {row["id"]: row["digest"] for row in json.load(open(sys.argv[1]))["targets"]}
+            request = json.load(open(sys.argv[2]))
+            named = [target for root in request["roots"] for target in root["targets"]]
+            assert named, "the request names no target"
+            for target in named:
+                assert targets.get(target["id"]) == target["digest"], f"{target['id']} is {targets.get(target['id'])}, the request names {target['digest']}"
+            PY
+            (
+              cd prism-factory/model
+              "$lexlean" lock --check
+              "$lexlean" verify --all
+              result=$("$lexlean" production build --request ../production-request.json | sed -n 's/.*; result blake3:\([0-9a-f]\{64\}\)\(;.*\)\{0,1\}$/\1/p')
+              test -n "$result"
+              rm -rf ../certified
+              cp -r ".lexlean/production/$result" ../certified
+            )
+            cargo test --quiet --release --locked --offline --manifest-path prism-factory/host/Cargo.toml
+            cargo build --quiet --release --locked --offline --manifest-path prism-factory/host/Cargo.toml
+            host=prism-factory/host/target/release/prism-factory
+            "$host" workflow --name factory --write .github/workflows/factory.yml
+            "$host" workflow --name release --write .github/workflows/release.yml
+            "$host" workflow --name cut --write .github/workflows/release-cut.yml
+            "$host" workflow --name delegate --write .github/workflows/prism-delegation.yml
+            # The factory-model obligation itself, on what was just written.
+            bash prism-factory/check.sh
+            node --test scripts/factory.test.mjs
+      - name: Preserve the proposal as a binary patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/factory-recertify"
+          mkdir -p "$out"
+          git add -N -- prism-factory/certified .github/workflows
+          git diff --binary HEAD -- prism-factory/certified .github/workflows > "$out/recertification.patch"
+          git rev-parse HEAD > "$out/source.txt"
+          git status --short > "$out/worktree-status.txt"
+          sha256sum "$out/recertification.patch" > "$out/SHA256SUMS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: factory-recertify-${{ github.run_id }}
+          path: ${{ runner.temp }}/factory-recertify/
+          if-no-files-found: error
+          retention-days: 7
