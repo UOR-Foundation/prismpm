@@ -8,7 +8,7 @@
       "root": "PrismFactory.Factory.delegate",
       "targets": [
         {
-          "digest": "d664a7da9c2a8d81a49a5418c842ab5a99550375cd506b5c46c5e4fcc35d1371",
+          "digest": "blake3:d01c621eb73168a0c052c5179fd337e29d9fbe53aade1b9a780639611e7800df",
           "id": "rust-std"
         }
       ]
@@ -21,7 +21,7 @@
       "root": "PrismFactory.Factory.plan",
       "targets": [
         {
-          "digest": "d664a7da9c2a8d81a49a5418c842ab5a99550375cd506b5c46c5e4fcc35d1371",
+          "digest": "blake3:d01c621eb73168a0c052c5179fd337e29d9fbe53aade1b9a780639611e7800df",
           "id": "rust-std"
         }
       ]
@@ -34,7 +34,7 @@
       "root": "PrismFactory.Factory.reweigh",
       "targets": [
         {
-          "digest": "d664a7da9c2a8d81a49a5418c842ab5a99550375cd506b5c46c5e4fcc35d1371",
+          "digest": "blake3:d01c621eb73168a0c052c5179fd337e29d9fbe53aade1b9a780639611e7800df",
           "id": "rust-std"
         }
       ]
@@ -47,11 +47,11 @@
       "root": "PrismFactory.Factory.workflow",
       "targets": [
         {
-          "digest": "d664a7da9c2a8d81a49a5418c842ab5a99550375cd506b5c46c5e4fcc35d1371",
+          "digest": "blake3:d01c621eb73168a0c052c5179fd337e29d9fbe53aade1b9a780639611e7800df",
           "id": "rust-std"
         }
       ]
     }
   ],
-  "spec": "lexlean/production-request/1"
+  "spec": "lexlean/production-request/2"
 }
