@@ -479,11 +479,48 @@ export async function verifyMutants(t, build = null, engine = 'chromium') {
   return Object.freeze(evidence);
 }
 
+// The maximum page imports these modules under their repository paths, where
+// the acceptance server serves nothing, so each module of their complete
+// static relative import closure is routed. The routed list is closed and is
+// compared with the sources before a browser starts: an import added to any
+// of them is named here, not reported by the engine as an unfetchable module.
+const maximumEntries = Object.freeze(['tests/browser-semantic-presentation/maximum-fixtures.mjs',
+  'sdk/browser/presentation-wire.mjs', 'sdk/browser/presentation-dom.mjs']);
+export const maximumModulePaths = Object.freeze(['tests/browser-semantic-presentation/maximum-fixtures.mjs',
+  'tests/browser-presentation/maximum-fixtures.mjs', ...['presentation-dom', 'presentation-wire',
+    'semantic-presentation-wire', 'semantic-presentation-style', 'design-contrast', 'identity']
+    .map(name => 'sdk/browser/' + name + '.mjs')]);
+const repositorySource = path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
+export function staticImportClosure(entries, read = repositorySource) {
+  const pending = [...entries], visited = new Set();
+  while (pending.length) {
+    const path = pending.pop();
+    if (visited.has(path)) continue;
+    assert.ok(visited.size < 64, 'bounded static module closure');
+    visited.add(path);
+    const source = read(path);
+    assert.equal(typeof source, 'string', 'module source: ' + path);
+    for (const [, specifier] of source.matchAll(/\b(?:from\s*|import\s*\(?\s*)['"]([^'"\n]+)['"]/g)) {
+      if (specifier.startsWith('node:')) continue;
+      assert.ok(specifier.startsWith('./') || specifier.startsWith('../'), 'closed local import: ' + specifier);
+      const parts = path.split('/').slice(0, -1);
+      for (const part of specifier.split('/')) {
+        if (part === '.') continue;
+        if (part === '..') { assert.ok(parts.length, 'confined local import: ' + specifier); parts.pop(); }
+        else { assert.match(part, /^[A-Za-z0-9_.-]+$/, 'confined local import: ' + specifier); parts.push(part); }
+      }
+      assert.ok(parts.at(-1)?.endsWith('.mjs'), 'module import: ' + specifier);
+      pending.push(parts.join('/'));
+    }
+  }
+  return [...visited].sort();
+}
+
 export async function verifyMaximum(t, build) {
   assert.ok(build?.wasmBytes);
-  const paths = ['tests/browser-semantic-presentation/maximum-fixtures.mjs',
-    'tests/browser-presentation/maximum-fixtures.mjs', ...['presentation-dom', 'presentation-wire',
-      'semantic-presentation-wire', 'semantic-presentation-style', 'identity'].map(name => 'sdk/browser/' + name + '.mjs')];
+  const paths = maximumModulePaths;
+  assert.deepEqual(staticImportClosure(maximumEntries), [...paths].sort(),
+    'every module of the maximum page import closure is routed');
   const results = await realBrowser(async ({browser, baseURL}) => {
     const observed = [];
     for (const id of maximumCases) {
