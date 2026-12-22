@@ -194,7 +194,7 @@ pub fn project_program(snapshot: &SemanticSnapshot) -> Result<Option<ModelDocume
     };
     validate_roots(&program, snapshot)?;
     let document = ModelDocument {
-        schema: "prismpm/model-document/7".into(),
+        schema: "prismpm/model-document/10".into(),
         provenance: ProjectionProvenance {
             source_id: snapshot.source_id().to_string(),
             semantic_id: snapshot.semantic_id().to_string(),

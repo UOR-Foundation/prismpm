@@ -74,7 +74,7 @@ export function checkAccepted(project,receipt,sourceAuthority){
  const lexBytes=regularBytes(join(verified,'lexlean-attestation.json')),lexAttestation=JSON.parse(lexBytes);hex(lexAttestation.attestation_id);
  assert.equal(manifest.acceptance_sha256,hash(acceptanceBytes));assert.equal(manifest.lexlean_attestation_sha256,hash(lexBytes));
  const modelBytes=regularBytes(join(build,'model.prism.json')),model=document(join(build,'model.prism.json'));
- keys(model,['architecture','program','provenance','quality','schema','security','standards_profile']);assert.equal(model.schema,'prismpm/model-document/7');
+ keys(model,['architecture','program','provenance','quality','schema','security','standards_profile']);assert.equal(model.schema,'prismpm/model-document/10');
  same(model.architecture,{component_kinds:[],components:[],concerns:[],edge_kinds:[],edges:[],model_kinds:[],stakeholders:[],viewpoints:[],views:[]},'no application architecture claim');
  same(model.quality,{characteristics:[],measures:[],requirements:[],subcharacteristics:[]},'no application quality claim');
  same(model.security,{activities:[],assets:[],controls:[],impacts:[],likelihoods:[],measurements:[],risks:[],threats:[]},'no application security claim');same(model.standards_profile,[]);

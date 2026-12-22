@@ -40,7 +40,7 @@ pub(super) fn identifier(value: &str, field: &str) -> Result<(), PrismError> {
 /// Validate a model-document DTO before encoding or after strict decoding.
 pub fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
     let expected_schema = if doc.program.is_some() {
-        "prismpm/model-document/7"
+        "prismpm/model-document/10"
     } else if doc.library.is_some() {
         "prismpm/model-document/3"
     } else if matches!(&doc.application, Some(Application::Browser(_))) {

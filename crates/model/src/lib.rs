@@ -586,15 +586,15 @@ mod tests {
             .contracts
             .contract
             .iter()
-            .position(|row| row.schema == "prismpm/model-document/7")
+            .position(|row| row.schema == "prismpm/model-document/10")
             .unwrap();
         assert_eq!(
             model.contracts.contract[binary_index].media_type,
-            "application/vnd.prismpm.model-document.v7+json"
+            "application/vnd.prismpm.model-document.v10+json"
         );
         for media_type in [
             "text/plain",
-            "application/vnd.prismpm.model-document.v7+xml",
+            "application/vnd.prismpm.model-document.v10+xml",
             "application/vnd.prismpm.model-document.v6+json",
         ] {
             let mut changed = model.contracts.clone();
@@ -614,8 +614,8 @@ mod tests {
         assert_eq!(model.contracts.contract.len(), 72);
         for (schema, path) in [
             (
-                "prismpm/model-document/7",
-                "schemas/model-document-v7.schema.json",
+                "prismpm/model-document/10",
+                "schemas/model-document-v10.schema.json",
             ),
             (
                 "prismpm/binary-verification-manifest/2",

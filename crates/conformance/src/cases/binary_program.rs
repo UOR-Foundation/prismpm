@@ -85,7 +85,7 @@ pub(super) fn verify(root: &Path) {
         .unwrap();
     let build = work.path().join(".prism/build").join(&verified.build_id);
     let model = super::json(&build.join("model.prism.json"));
-    assert_eq!(model["schema"], "prismpm/model-document/7");
+    assert_eq!(model["schema"], "prismpm/model-document/10");
     assert!(model.get("application").is_none() && model.get("library").is_none());
     let evidence = super::json(
         &work
