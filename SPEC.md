@@ -940,6 +940,17 @@ configuration path. Results use schemas `prismpm/check-result/1`,
 `prismpm/build-result/1`, and `prismpm/verify-result/1`. No public type exposes
 LexLean mutable IR or `lean4-prod` internal IR.
 
+In these results `model_id`, `build_id` and `attestation_id` are PrismPM
+SHA-256 content identities of 64 lowercase hex digits. `semantic_id`,
+`snapshot_id` and `source_id` are LexLean identities, written as LexLean's
+complete label. LexLean 0.4.4 supplies `blake3:` labels with 64 lowercase hex
+digits. Results recorded with earlier compilers retain their unprefixed 64
+lowercase hex digits. The LexLean identities of one result use the same
+representation, and `prismpm/check-result/1` rejects a mixed pair, another
+prefix and a labelled `model_id`. `lexlean_attestation_id` in
+`prismpm/library-acceptance/1` and `prismpm/binary-acceptance/1` takes either
+complete representation.
+
 The CLI grammar is:
 
 ```text

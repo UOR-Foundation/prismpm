@@ -60,6 +60,11 @@ const exits=Object.freeze({PP2001:1,PP5006:1,PP6101:5});
 const completedChecks=Object.freeze(['read-only-check','std','no_std','exact-package-replay','two-root-reproduction','product-refusal','missing-root','wrong-result-root','parameterized-root','nominal-impostor','false-generated-acceptance','restored-acceptance','authenticated-seed-admission','cold-warm-two-root-equivalence','installed-concurrent-owner-equivalence','immutable-seed-original-custody']);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const hex=value=>{assert.equal(typeof value,'string');assert.match(value,/^[0-9a-f]{64}$/);return value;};
+// A LexLean identity keeps the compiler's own complete form: bare SHA-256 hex
+// (0.4.3 and earlier) or the `blake3:` kappa label (0.4.4). The identities of
+// one document share one form. PrismPM's own identities stay bare SHA-256.
+const kappa=value=>{assert.equal(typeof value,'string');assert.match(value,/^blake3:[0-9a-f]{64}$/);return value;};
+const compilerIds=values=>{const check=typeof values[0]==='string'&&values[0].startsWith('blake3:')?kappa:hex;for(const value of values)check(value);};
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v);
 const same=(actual,expected,message)=>assert.ok(canonical(actual)===canonical(expected),message);
 const keys=(value,names)=>{assert.ok(value&&typeof value==='object'&&!Array.isArray(value),'closed object');same(Object.keys(value).sort(),names.slice().sort(),'closed object fields');};
@@ -208,7 +213,9 @@ export function cliOutput(output,expected){
    'prismpm/verify-result/1':['schema','build_id','attestation_id','verified_root'],
   };
   assert.ok(Object.hasOwn(fields,value.schema),'declared result contract');keys(value,fields[value.schema]);
-  for(const [name,item] of Object.entries(value))if(name.endsWith('_id'))hex(item);
+  const compiler={'prismpm/check-result/1':['semantic_id','snapshot_id'],'prismpm/build-result/1':['source_id','semantic_id'],'prismpm/verify-result/1':[]}[value.schema];
+  for(const [name,item] of Object.entries(value))if(name.endsWith('_id')&&!compiler.includes(name))hex(item);
+  compilerIds(compiler.map(name=>value[name]));
   if(value.schema==='prismpm/check-result/1')assert.ok(Number.isSafeInteger(value.entity_count)&&value.entity_count>=0);
   if(value.schema==='prismpm/build-result/1'){assert.equal(value.model_path,'.prism/build/'+value.build_id+'/model.prism.json');assert.equal(value.manifest_path,'.prism/build/'+value.build_id+'/manifest.json');}
   if(value.schema==='prismpm/verify-result/1')assert.equal(value.verified_root,'.prism/verified/'+value.attestation_id);
@@ -264,7 +271,12 @@ function readLibraryEvidence(project,receipt,exporterArchiveSha256,compilerIdent
  keys(manifest,['acceptance_sha256','artifacts','build_id','lexlean_attestation_sha256','model_sha256','processes','schema','scope',...(owned?['exporter_owner']:[])]);
  assert.equal(hash(manifestBytes),receipt.attestation_id);assert(owned||manifest.schema==='prismpm/library-verification-manifest/1');assert.equal(manifest.scope,'native-library-only');assert.equal(manifest.build_id,receipt.build_id);
  const lexBytes=regularBytes(join(verified,'lexlean-attestation.json')),lexAttestation=JSON.parse(lexBytes);
- assert.equal(manifest.acceptance_sha256,hash(acceptanceBytes));assert.equal(manifest.lexlean_attestation_sha256,hash(lexBytes));hex(lexAttestation.attestation_id);
+ assert.equal(manifest.acceptance_sha256,hash(acceptanceBytes));assert.equal(manifest.lexlean_attestation_sha256,hash(lexBytes));
+ // The language-1.2 fixture: LexLean 0.4.4 attests it as attestation/4 with
+ // kappa identities, earlier compilers as attestation/2 with SHA-256 ones.
+ const tagged=lexAttestation.spec==='lexlean/attestation/4';
+ assert.ok(tagged||lexAttestation.spec==='lexlean/attestation/2','unsupported library fixture attestation');
+ const compilerId=tagged?kappa:hex;compilerId(lexAttestation.attestation_id);
  const modelBytes=regularBytes(join(build,'model.prism.json')),model=JSON.parse(modelBytes);
  assert.ok(modelBytes.equals(Buffer.from(canonical(model))),'canonical model document');
  keys(model,['architecture','library','provenance','quality','schema','security','standards_profile']);
@@ -272,7 +284,7 @@ function readLibraryEvidence(project,receipt,exporterArchiveSha256,compilerIdent
  same(model.quality,{characteristics:[],measures:[],requirements:[],subcharacteristics:[]},'no application quality claim');
  same(model.security,{activities:[],assets:[],controls:[],impacts:[],likelihoods:[],measurements:[],risks:[],threats:[]},'no application security claim');same(model.standards_profile,[],'no application standards claim');
  keys(model.provenance,['compiler_semantics_id','emitter_semantics_id','facet_packages','semantic_id','snapshot_id','source_id']);same(model.provenance.facet_packages,[],'no application facet packages');
- for(const [key,value] of Object.entries(model.provenance))if(key!=='facet_packages')hex(value);
+ for(const [key,value] of Object.entries(model.provenance))if(key!=='facet_packages')(key==='emitter_semantics_id'?hex:compilerId)(value);
  same(model.library,{profile:'prismpm/native-library/1',name:'Library probe',cargo_name:'prism-library-probe',cargo_version:'0.1.0',cargo_description:'Finite native-library acceptance fixture',cargo_repository:'https://github.com/UOR-Foundation/PrismPM',cargo_homepage:'https://github.com/UOR-Foundation/PrismPM',export_roots:roots,acceptance_roots:[acceptanceRoot]},'exact fixture library descriptor');
  assert.equal(manifest.model_sha256,hash(modelBytes));assert.equal(model.schema,'prismpm/model-document/3');assert.equal(model.application,undefined);assert.equal(model.library.profile,'prismpm/native-library/1');
  same(acceptance,{build_id:receipt.build_id,executions:['std','no_std'].map(mode=>({mode,roots:[acceptanceRoot],status:'passed'})),export_roots:roots,lexlean_attestation_id:lexAttestation.attestation_id,model_id:hash(modelBytes),profile:'prismpm/native-library/1',regeneration:'byte-identical',schema:'prismpm/library-acceptance/1',scope:'native-library-only',status:'passed',unclaimed},'library acceptance scope or execution differs');
@@ -324,7 +336,7 @@ function readLibraryEvidence(project,receipt,exporterArchiveSha256,compilerIdent
  const artifacts=tree(build).filter(row=>row.kind==='file');assert.ok(artifacts.every(row=>!row.path.endsWith('.holo')&&!row.path.startsWith('application/')),'native library claims application artifacts');
  const buildManifest=document(join(build,'manifest.json'));keys(buildManifest,['files','inputs','schema']);assert.equal(buildManifest.schema,'prismpm/build-manifest/1');
  const inputs=buildManifest.inputs;keys(inputs,['application_generator_sha256','dependency_register_sha256','emitter_semantics_id','lexlean_build_id','lexlean_semantic_id','lexlean_source_id','library_artifacts_sha256','library_generator_sha256','model_id','schema','system_id']);assert.equal(inputs.schema,'prismpm/build-inputs/3');assert.equal(inputs.system_id,null);
- for(const [name,value] of Object.entries(inputs))if(!['schema','system_id'].includes(name))hex(value);
+ for(const [name,value] of Object.entries(inputs))if(!['schema','system_id'].includes(name))(name.startsWith('lexlean_')?compilerId:hex)(value);
  assert.equal(hash(canonical(inputs)),receipt.build_id,'artifact-bound build identity');assert.equal(inputs.model_id,hash(modelBytes));assert.equal(inputs.emitter_semantics_id,model.provenance.emitter_semantics_id);assert.equal(inputs.lexlean_semantic_id,model.provenance.semantic_id);assert.equal(inputs.lexlean_source_id,model.provenance.source_id);
  assert.ok(Array.isArray(buildManifest.files));for(const row of buildManifest.files){keys(row,['byte_length','kind','path','sha256']);assert.ok(['lean','latex','source-map','coverage','lexicon-closure','lexlean-manifest','semantic-snapshot','artifact'].includes(row.kind));}
  same(buildManifest.files.map(({kind,...row})=>row),artifacts.filter(row=>row.path!=='manifest.json').map(row=>({path:row.path,byte_length:row.size,sha256:row.sha256})),'complete build manifest file closure');
@@ -335,7 +347,7 @@ function readLibraryEvidence(project,receipt,exporterArchiveSha256,compilerIdent
  // LexLean owns its snapshot serialization; the exact bytes are bound above.
  const snapshot=JSON.parse(regularBytes(join(build,'lexlean/snapshot.json')));assert.ok(Array.isArray(snapshot.modules));const declarations=snapshot.modules.flatMap(module=>module.declarations.map(declaration=>({name:module.lean_module+'.'+declaration.lean_name,policy:declaration.axiom_policy})));
  const names=['LibraryProbe.Foundation.Library.V1.Model.NativeLibrary','LibraryProbe.Probe.acceptance','LibraryProbe.Probe.identity','LibraryProbe.Probe.probeLibrary'];same(declarations.map(row=>row.name).sort(),names,'complete selected declaration closure');
- assert.equal(lexAttestation.spec,'lexlean/attestation/2');assert.equal(lexAttestation.status,'verified');assert.equal(lexAttestation.build_id,inputs.lexlean_build_id);assert.equal(lexAttestation.source_id,inputs.lexlean_source_id);assert.equal(lexAttestation.semantic_id,inputs.lexlean_semantic_id);
+ assert.equal(lexAttestation.status,'verified');assert.equal(lexAttestation.build_id,inputs.lexlean_build_id);assert.equal(lexAttestation.source_id,inputs.lexlean_source_id);assert.equal(lexAttestation.semantic_id,inputs.lexlean_semantic_id);
  const runtime=boundRuntimeAudit(build,artifacts);
  assert.ok(Array.isArray(lexAttestation.declarations));same(lexAttestation.declarations.map(row=>row.name).sort(),[...names,...runtime.map(row=>row.name)].sort(),'complete published declaration audit');
  for(const row of lexAttestation.declarations){

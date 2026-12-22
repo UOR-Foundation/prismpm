@@ -87,6 +87,22 @@ test('CLI transport invokes the installed executable and rejects failed or malfo
   for(const field of Object.keys(success)){const changed={...success};delete changed[field];assert.throws(()=>cli('/tmp/fixture',['check'],expected,()=>result(changed)));}
   assert.throws(()=>cli('/tmp/fixture',['check'],expected,()=>result({...success,extra:true})));
  }
+ // LexLean 0.4.4 writes its identities as complete kappa labels. They share one
+ // form per result; PrismPM's own identities remain bare SHA-256.
+ const k=digit=>'blake3:'+digit.repeat(64),paths=id=>({model_path:'.prism/build/'+id+'/model.prism.json',manifest_path:'.prism/build/'+id+'/manifest.json'});
+ const taggedCheck={...valid,semantic_id:'blake3:7cf7056eda701e533f267e3ffbd58301db77b12e40c89d0210e63deffe26b750',snapshot_id:k('b')};
+ const taggedBuild={schema:'prismpm/build-result/1',build_id:buildId,source_id:k('a'),semantic_id:k('b'),...paths(buildId)};
+ for(const success of [taggedCheck,taggedBuild])assert.deepEqual(cli('/tmp/fixture',['check'],{schema:success.schema},()=>result(success)),success);
+ for(const bad of [
+  {...valid,semantic_id:k('a')},{...valid,snapshot_id:k('b')},{...taggedCheck,semantic_id:'a'.repeat(64)},{...taggedCheck,snapshot_id:'b'.repeat(64)},
+  {...taggedCheck,model_id:k('c')},{...taggedCheck,snapshot_id:k('B')},{...taggedCheck,snapshot_id:'blake3:'+'b'.repeat(63)},
+  {...taggedCheck,semantic_id:'sha256:'+'a'.repeat(64),snapshot_id:'sha256:'+'b'.repeat(64)},
+  {...taggedCheck,semantic_id:'BLAKE3:'+'a'.repeat(64),snapshot_id:'BLAKE3:'+'b'.repeat(64)},
+  {...taggedBuild,source_id:'a'.repeat(64)},{...taggedBuild,semantic_id:'b'.repeat(64)},
+  {...taggedBuild,build_id:k('d'),...paths(k('d'))},
+  {schema:'prismpm/verify-result/1',build_id:k('d'),attestation_id:attestation,verified_root:'.prism/verified/'+attestation},
+  {schema:'prismpm/verify-result/1',build_id:buildId,attestation_id:k('e'),verified_root:'.prism/verified/'+k('e')},
+ ])assert.throws(()=>cli('/tmp/fixture',['check'],{schema:bad.schema},()=>result(bad)),JSON.stringify(bad));
 });
 
 test('negative CLI probes require the owning diagnostic and expected exit class',()=>{
@@ -311,6 +327,37 @@ test('closed native evidence parser rejects coherently resealed model, acceptanc
   ({inputs})=>{inputs.schema='prismpm/build-inputs/1';},({inputs})=>{inputs.extra=true;},
   ({lex})=>{lex.declarations.pop();},({lex})=>{lex.declarations.push(lex.declarations[0]);},
   ({lex})=>{lex.declarations[0].result='failed';},({lex})=>{lex.declarations[0].observed=['sorryAx'];},
+ ]){const root=temporary(t);assert.throws(()=>checkAccepted(root,parserFixture(root,change)));}
+ // The same evidence as LexLean 0.4.4 writes it: attestation/4 for the
+ // language-1.2 fixture and one kappa form for every compiler identity.
+ const tagged=mutate=>fixture=>{
+  const {lex,inputs,model,acceptance}=fixture;
+  lex.spec='lexlean/attestation/4';
+  for(const field of ['semantic_id','source_id','compiler_semantics_id','snapshot_id'])model.provenance[field]='blake3:'+model.provenance[field];
+  lex.attestation_id=acceptance.lexlean_attestation_id='blake3:'+lex.attestation_id;
+  lex.build_id=inputs.lexlean_build_id='blake3:'+lex.build_id;
+  lex.source_id=inputs.lexlean_source_id=model.provenance.source_id;
+  lex.semantic_id=inputs.lexlean_semantic_id=model.provenance.semantic_id;
+  mutate(fixture);
+ };
+ {const root=temporary(t);checkAccepted(root,parserFixture(root,tagged(()=>{})));}
+ for(const change of [
+  ({lex})=>{lex.spec='lexlean/attestation/2';},({lex})=>{lex.spec='lexlean/attestation/3';},
+  ({lex,acceptance})=>{lex.attestation_id=acceptance.lexlean_attestation_id='b'.repeat(64);},
+  ({lex,inputs})=>{lex.build_id=inputs.lexlean_build_id='3'.repeat(64);},
+  ({lex,inputs,model})=>{lex.source_id=inputs.lexlean_source_id=model.provenance.source_id='1'.repeat(64);},
+  ({lex,inputs,model})=>{lex.semantic_id=inputs.lexlean_semantic_id=model.provenance.semantic_id='e'.repeat(64);},
+  ({model})=>{model.provenance.snapshot_id='f'.repeat(64);},({model})=>{model.provenance.compiler_semantics_id='c'.repeat(64);},
+  ({model})=>{model.provenance.snapshot_id='blake3:'+'F'.repeat(64);},({model})=>{model.provenance.snapshot_id='sha256:'+'f'.repeat(64);},
+  // PrismPM's emitter and model identities never take the compiler's form.
+  ({model,inputs})=>{model.provenance.emitter_semantics_id=inputs.emitter_semantics_id='blake3:'+'d'.repeat(64);},
+  ({inputs})=>{inputs.dependency_register_sha256='blake3:'+'5'.repeat(64);},
+ ]){const root=temporary(t);assert.throws(()=>checkAccepted(root,parserFixture(root,tagged(change))));}
+ // SHA-256 evidence cannot claim the kappa attestation schema or one kappa identity.
+ for(const change of [
+  ({lex})=>{lex.spec='lexlean/attestation/4';},({model})=>{model.provenance.snapshot_id='blake3:'+'f'.repeat(64);},
+  ({lex,acceptance})=>{lex.attestation_id=acceptance.lexlean_attestation_id='blake3:'+'b'.repeat(64);},
+  ({lex,inputs})=>{lex.build_id=inputs.lexlean_build_id='blake3:'+'3'.repeat(64);},
  ]){const root=temporary(t);assert.throws(()=>checkAccepted(root,parserFixture(root,change)));}
  for(const change of [
   (root,receipt)=>rmSync(join(root,'.prism/build',receipt.build_id,'manifest.json')),
