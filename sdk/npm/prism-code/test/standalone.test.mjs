@@ -91,7 +91,7 @@ test('the package has no runtime dependency', () => {
   const manifest = JSON.parse(text('package.json'));
   assert.equal(manifest.dependencies, undefined);
   assert.equal(manifest.type, 'module');
-  assert.equal(manifest.engines.node, '>=22');
+  assert.equal(manifest.engines.node, '>=18.20');
 });
 
 const run = (args, { cwd, env = {} } = {}) => {

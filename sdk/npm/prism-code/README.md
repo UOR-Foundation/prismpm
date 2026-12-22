@@ -6,7 +6,7 @@ manifest), verify identities, dispatch Core-Wasm and replay
 acceptance vectors. It also checks, proves and builds an app from its LexLean
 model, in this process.
 
-ESM, Node 22+ or browser, no required dependencies. Only signing/attestation
+ESM, Node 18.20+ or browser, no required dependencies. Only signing/attestation
 checks load optional Sigstore packages (Node 22.22.2+).
 
 ```sh

@@ -162,6 +162,7 @@
   "src/middleware.mjs",
   "src/model-cli.mjs",
   "src/networks.mjs",
+  "src/node-globals.mjs",
   "src/node.mjs",
   "src/oci-auth.mjs",
   "src/oci-manifest.mjs",

@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=18.20"
   },
   "bin": {
     "create-prism-code": "./bin/create-prism-code.mjs"

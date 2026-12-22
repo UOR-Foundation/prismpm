@@ -63,6 +63,7 @@
  * Every verb runs in this process. None starts another program for a build,
  * and nothing about a model is sent anywhere.
  */
+import '../src/node-globals.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';

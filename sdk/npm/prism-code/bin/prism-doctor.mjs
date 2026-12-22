@@ -27,8 +27,9 @@ const METADATA = {
 };
 
 function node() {
-  const major = Number(process.versions.node.split('.')[0]);
-  return major >= 22 ? ['ok', `node ${process.versions.node}`] : ['fail', `node ${process.versions.node}; prism-code needs 22 or later`];
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  const fits = major > 18 || (major === 18 && minor >= 20);
+  return fits ? ['ok', `node ${process.versions.node}`] : ['fail', `node ${process.versions.node}; prism-code needs 18.20 or later`];
 }
 
 function sigstore() {

@@ -11,7 +11,7 @@ runs the guest, and replays the modeled acceptance vectors. It also checks a
 model, proves its theorems and builds the app, in this process, with nothing
 else installed.
 
-No required dependencies. ESM only. Node 22 or newer, or a browser. Signing and checking
+No required dependencies. ESM only. Node 18.20 or newer, or a browser. Signing and checking
 attestations use the optional [`sigstore`](https://github.com/sigstore/sigstore-js)
 packages, which need Node 22.22.2 or newer; nothing else loads them.
 
