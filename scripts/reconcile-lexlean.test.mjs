@@ -286,9 +286,20 @@ function assertCompleteRelocking(workflow) {
             # Normal lock authoring creates a build-root lock file. Retire that
             # temporary root through the same compiler before fixture readers.
             (cd "$directory" && "$lexlean" lock && "$lexlean" clean)
+          # sdk/npm's projects, and skills/gate that prism-code ships a copy of,
+          # are written for the LexLean prism-code pins as WebAssembly
+          # (LEXLEAN_WASM), not the vendored one. DK-47's owning test holds them
+          # to that pin, and they move only when the pin does.
+          # devrel and the two example repositories were folded in with their
+          # histories and their own Lean toolchains; no gate here builds them.
           done < <(find . \
             -path './vendor' -prune -o \
             -path './target' -prune -o \
+            -path './sdk/npm' -prune -o \
+            -path './skills/gate' -prune -o \
+            -path './devrel' -prune -o \
+            -path './examples/calculator-example' -prune -o \
+            -path './examples/dataflow-policy' -prune -o \
             -name lexlean.toml -type f -print | sort)
 
 `);
@@ -309,6 +320,12 @@ test('every locked consumer including the checksum-mutation baseline is normally
   workflow.replace("            -path './vendor'", "            # split the continued find command\n            -path './vendor'"),
   workflow.replace("            -path './vendor'", "\n            -path './vendor'"),
   workflow.replace('          done < <(find .', '        done < <(find .'),
+  workflow.replace("            -path './sdk/npm' -prune -o \\\n", ''),
+  workflow.replace("            -path './skills/gate' -prune -o \\\n", ''),
+  workflow.replace("            -path './devrel' -prune -o \\\n", ''),
+  workflow.replace("            -path './examples/calculator-example' -prune -o \\\n", ''),
+  workflow.replace("            -path './examples/dataflow-policy' -prune -o \\\n", ''),
+  workflow.replace("            -path './sdk/npm' -prune -o", "            -path './sdk' -prune -o"),
  ];
  for(const mutation of mutations) {
   assert.notEqual(mutation,workflow);

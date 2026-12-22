@@ -92,9 +92,20 @@ jobs:
             # Normal lock authoring creates a build-root lock file. Retire that
             # temporary root through the same compiler before fixture readers.
             (cd "$directory" && "$lexlean" lock && "$lexlean" clean)
+          # sdk/npm's projects, and skills/gate that prism-code ships a copy of,
+          # are written for the LexLean prism-code pins as WebAssembly
+          # (LEXLEAN_WASM), not the vendored one. DK-47's owning test holds them
+          # to that pin, and they move only when the pin does.
+          # devrel and the two example repositories were folded in with their
+          # histories and their own Lean toolchains; no gate here builds them.
           done < <(find . \
             -path './vendor' -prune -o \
             -path './target' -prune -o \
+            -path './sdk/npm' -prune -o \
+            -path './skills/gate' -prune -o \
+            -path './devrel' -prune -o \
+            -path './examples/calculator-example' -prune -o \
+            -path './examples/dataflow-policy' -prune -o \
             -name lexlean.toml -type f -print | sort)
 
       - name: Regenerate owned PrismPM evidence through the pinned devcontainer
