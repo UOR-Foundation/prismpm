@@ -23,6 +23,7 @@ export const plumbing = Object.freeze([
   '.github/workflows/release.yml',
   'factory/',
   'prism-factory/',
+  'scripts/binary-sdk-check.test.mjs',
   'scripts/browser-api-sdk-check.test.mjs',
   'scripts/ci-capacity.test.mjs',
   'scripts/factory.mjs',
