@@ -285,7 +285,7 @@ fn use_source_language_1_2(project: &std::path::Path) {
                 .unwrap()
                 .replace("@1.1.0", "@1.2.0");
             let mut module = lexlean::sdk::read_module(&source).unwrap();
-            module["spec"] = json!("lexlean/semantic-module/2");
+            module["spec"] = json!("lexlean/semantic-module/3");
             let source = lexlean::sdk::write_module(&source, &module).unwrap();
             std::fs::write(entry.path(), lexlean::sdk::to_notation(&source).unwrap()).unwrap();
         }
@@ -529,5 +529,40 @@ fn binary_source_check_rejects_a_genuine_native_library_descriptor_without_write
     assert_eq!(source_tree(project.path()), before);
     for output in [".prism", ".lexlean", ".lake"] {
         assert!(!project.path().join(output).exists(), "{output}");
+    }
+}
+
+#[test]
+fn binary_program_rejects_mixed_or_malformed_compiler_identities() {
+    let schema: Value = serde_json::from_slice(include_bytes!(
+        "../../../schemas/model-document-v10.schema.json"
+    ))
+    .unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let mut tagged = document();
+    for key in [
+        "source_id",
+        "semantic_id",
+        "snapshot_id",
+        "compiler_semantics_id",
+    ] {
+        tagged["provenance"][key] = json!(format!("blake3:{}", "a".repeat(64)));
+    }
+    assert!(validator.is_valid(&tagged));
+    decode_canonical(&encode_value(&tagged).unwrap()).unwrap();
+    for (field, bad) in [
+        ("source_id", "a".repeat(64)),
+        ("semantic_id", format!("blake3:{}", "F".repeat(64))),
+        ("snapshot_id", format!("blake3:{}", "a".repeat(63))),
+        ("compiler_semantics_id", format!("other:{}", "b".repeat(64))),
+        ("emitter_semantics_id", format!("blake3:{}", "c".repeat(64))),
+    ] {
+        let mut changed = tagged.clone();
+        changed["provenance"][field] = json!(bad);
+        assert!(!validator.is_valid(&changed), "{field}");
+        assert!(
+            decode_canonical(&encode_value(&changed).unwrap()).is_err(),
+            "{field}"
+        );
     }
 }

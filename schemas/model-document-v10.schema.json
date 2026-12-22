@@ -66,7 +66,7 @@
       ],
       "properties": {
         "compiler_semantics_id": {
-          "$ref": "#/$defs/digest"
+          "type": "string"
         },
         "emitter_semantics_id": {
           "$ref": "#/$defs/digest"
@@ -75,15 +75,49 @@
           "const": []
         },
         "semantic_id": {
-          "$ref": "#/$defs/digest"
+          "type": "string"
         },
         "snapshot_id": {
-          "$ref": "#/$defs/digest"
+          "type": "string"
         },
         "source_id": {
-          "$ref": "#/$defs/digest"
+          "type": "string"
         }
-      }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "compiler_semantics_id": {
+              "$ref": "#/$defs/digest"
+            },
+            "semantic_id": {
+              "$ref": "#/$defs/digest"
+            },
+            "snapshot_id": {
+              "$ref": "#/$defs/digest"
+            },
+            "source_id": {
+              "$ref": "#/$defs/digest"
+            }
+          }
+        },
+        {
+          "properties": {
+            "compiler_semantics_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "semantic_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "snapshot_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "source_id": {
+              "$ref": "#/$defs/kappa"
+            }
+          }
+        }
+      ]
     },
     "program": {
       "type": "object",
@@ -224,6 +258,11 @@
         "maxLength": 1024,
         "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$"
       }
+    },
+    "kappa": {
+      "type": "string",
+      "pattern": "^blake3:[0-9a-f]{64}$",
+      "maxLength": 71
     }
   }
 }

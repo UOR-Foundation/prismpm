@@ -4045,6 +4045,16 @@ resolved frame, answer and stack cannot fit its declared memory, whose bounds
 are out of range, or whose acceptance names an input it does not carry or
 exceeds a declared bound. The build of a binary application and the runtime
 resolution of input names are not part of this section.
+#### Binary model provenance
+
+In model-document/3, model-document/9 and model-document/10, the source, semantic, compiler
+semantics and snapshot identities use the same representation throughout
+a document. LexLean 0.4.4 supplies canonical `blake3:` labels with 64 lowercase
+hex digits. Facet content IDs use the same representation as the source.
+Existing SHA-256 documents retain their original unprefixed 64 lowercase hex
+digits. Readers reject mixed representations. The PrismPM emitter identity
+remains SHA-256 in both cases. Writers preserve LexLean's complete label.
+
 ### 12.19 BinaryProgram package profile
 
 `Foundation.Binary.V1.Model.BinaryProgram` is the distinct closed

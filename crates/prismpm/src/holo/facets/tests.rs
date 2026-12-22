@@ -386,7 +386,7 @@ fn closure(ids: &[&str]) -> Value {
     json!({"packages": ids.iter().map(|id| json!({
         "id": id,
         "version": "1.0.0",
-        "tree_sha256": "a".repeat(64),
+        "tree_kappa": format!("blake3:{}", "a".repeat(64)),
     })).collect::<Vec<_>>()})
 }
 

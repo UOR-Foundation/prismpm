@@ -357,7 +357,7 @@ fn closure_packages(
                     .ok_or_else(|| PrismError::new("PP4004", "missing facet version"))?
                     .to_owned(),
                 content_id: package
-                    .get("tree_sha256")
+                    .get("tree_kappa")
                     .and_then(Value::as_str)
                     .ok_or_else(|| PrismError::new("PP4004", "missing facet digest"))?
                     .to_owned(),
