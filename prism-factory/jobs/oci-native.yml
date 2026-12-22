@@ -110,6 +110,14 @@
           github-token: ${{ needs.factory.outputs.build-route == 'proved' && github.token || '' }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
+          name: binary-sdk-sdk-amd64
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: binary-sdk-sdk-arm64
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
           name: source-vv
           path: .sdk-gate-evidence/source-vv
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
