@@ -2395,7 +2395,7 @@ fn verify_browser_export(root: &Path) {
             })
         );
         let document =
-            prismpm::oci::contract_from_value("prismpm/browser-export/1", receipt.clone()).unwrap();
+            prismpm::oci::contract_from_value("prismpm/browser-export/2", receipt.clone()).unwrap();
         assert_eq!(
             document.bytes(),
             prismpm::holo::canonical::encode_value(&receipt).unwrap()
