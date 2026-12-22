@@ -122,7 +122,6 @@ jobs:
             mkdir -p target/m0-reconciliation-diagnostics
             exec > target/m0-reconciliation-diagnostics/generation-step.log 2>&1
             just codegen
-            just fixtures-write
             just golden-write "reconcile LexLean v0.4.4 a94aa0be5d5a84576ea4ddacf54e762859204806"
             just stdlib-package-write
             stage="$(mktemp -d)"
@@ -152,6 +151,10 @@ jobs:
                 json.dumps(value, separators=(",", ":"), sort_keys=True)
             )
             PY
+            # Applications are regenerated against the standard library release just
+            # written: its semantic identity belongs to the LexLean identity tuple, and
+            # a fixture built against the previous release would carry a mixed one.
+            just fixtures-write
             just golden-check
             just stdlib-package-check
             just check-fixtures
