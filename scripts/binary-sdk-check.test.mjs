@@ -41,18 +41,19 @@ test('only reviewed compiler aliases with bound target bytes are accepted',t=>{
  rmSync(path);symlinkSync('../../schemas',path);assert.throws(()=>capture(root,revision));rmSync(path);symlinkSync('../../model',path);
  put(root,'tests/hologram-oracle/Cargo.lock','changed target');assert.throws(()=>verifySource(root,expected));
 });
+const workspaceVersion=()=>/^version = "([^"]+)"$/m.exec(readFileSync(new URL('../Cargo.toml',import.meta.url),'utf8').split('[workspace.package]')[1])[1];
 test('native image identity rejects mutable tags, different revision and implicit mounts',t=>{
- const base=[{Os:'linux',Architecture:'amd64',RepoDigests:[image],Config:{Entrypoint:['/usr/local/bin/prismpm-devcontainer-init'],Volumes:null,Labels:{'org.opencontainers.image.revision':revision,'org.opencontainers.image.source':'https://github.com/UOR-Foundation/PrismPM','org.opencontainers.image.version':'0.4.0'}}}];
+ const base=[{Os:'linux',Architecture:'amd64',RepoDigests:[image],Config:{Entrypoint:['/usr/local/bin/prismpm-devcontainer-init'],Volumes:null,Labels:{'org.opencontainers.image.revision':revision,'org.opencontainers.image.source':'https://github.com/UOR-Foundation/prismpm','org.opencontainers.image.version':workspaceVersion()}}}];
  verifyImage(base,image,'amd64',revision);
- for(const change of [v=>v[0].Config.Labels['org.opencontainers.image.version']='0.3.0',v=>v[0].Config.Labels['org.opencontainers.image.version']='0.5.0',v=>v[0].Architecture='arm64',v=>v[0].Config.Labels['org.opencontainers.image.revision']='c'.repeat(40),v=>v[0].RepoDigests=[],v=>v[0].Config.Volumes={'/opt/prismpm':{}}]){const bad=structuredClone(base);change(bad);assert.throws(()=>verifyImage(bad,image,'amd64',revision));}
+ for(const change of [v=>v[0].Config.Labels['org.opencontainers.image.version']='0.3.0',v=>v[0].Config.Labels['org.opencontainers.image.version']=workspaceVersion()+'-wrong',v=>v[0].Architecture='arm64',v=>v[0].Config.Labels['org.opencontainers.image.revision']='c'.repeat(40),v=>v[0].RepoDigests=[],v=>v[0].Config.Volumes={'/opt/prismpm':{}}]){const bad=structuredClone(base);change(bad);assert.throws(()=>verifyImage(bad,image,'amd64',revision));}
  assert.throws(()=>verifyImage(base,'ghcr.io/uor-foundation/prismpm-sdk:latest','amd64',revision));
  const formatterImage='ghcr.io/uor-foundation/prismpm-sdk-candidate@sha256:60226bc791d4c0e5613402a6be7e63f4963d3faf7f327befcf56fc0e41d0ce21';
- const formatter=structuredClone(base);formatter[0].RepoDigests=[formatterImage];formatter[0].Config.Labels['org.opencontainers.image.version']='0.3.0';
+ const formatter=structuredClone(base);formatter[0].RepoDigests=[formatterImage];formatter[0].Config.Labels['org.opencontainers.image.source']='https://github.com/UOR-Foundation/PrismPM';formatter[0].Config.Labels['org.opencontainers.image.version']='0.3.0';
  assert.throws(()=>verifyImage(formatter,formatterImage,'amd64',revision),'binary runtime must reject the formatter version');
  const root=temporary(t),path=join(root,'formatter-image.json');
  const checkFormatter=()=>spawnSync(process.execPath,[new URL('./binary-sdk-check.mjs',import.meta.url).pathname,'format-image',path,formatterImage],{encoding:'utf8'});
  writeFileSync(path,JSON.stringify(formatter));assert.equal(checkFormatter().status,0,'pinned formatter retains its exact 0.3.0 version');
- formatter[0].Config.Labels['org.opencontainers.image.version']='0.4.0';writeFileSync(path,JSON.stringify(formatter));assert.notEqual(checkFormatter().status,0,'formatter must reject the binary runtime version');
+ formatter[0].Config.Labels['org.opencontainers.image.version']=workspaceVersion();writeFileSync(path,JSON.stringify(formatter));assert.notEqual(checkFormatter().status,0,'formatter must reject the binary runtime version');
 });
 test('immutable inventory binds actual CLI and the current source revision',t=>{
  const value=inventory(),bytes=Buffer.from(canonical(value));assert.deepEqual(inventoryEvidence(bytes,revision),{sha256:hash(bytes),cli_sha256:'c'.repeat(64)});
@@ -235,7 +236,7 @@ test('release retains existing mandatory gates and adds binary on both native pl
  assert.ok(!formatter.includes('--mount')&&!formatter.includes('--volume')&&!formatter.includes('--entrypoint')&&!formatter.includes('git push'));
  const transport=readFileSync(new URL('./binary-sdk-qualify.sh',import.meta.url),'utf8');
  for(const required of ['--publish 127.0.0.1::5000','--from-oci-layout --to-plain-http','"$endpoint/sdk@$digest"','"$root/scripts/binary-sdk-check.sh" "$image" "$revision" "$evidence/accepted"'])assert.ok(transport.includes(required),required);
- const ci=readFileSync(new URL('../.github/workflows/ci-parallel.yml',import.meta.url),'utf8');
+ const ci=readFileSync(new URL('../.github/workflows/prism-delegation.yml',import.meta.url),'utf8');
  const unfiltered=workflow=>{assert.match(workflow,/^  pull_request:\n(?=  [a-z]|\n\S)/m);assert.doesNotMatch(workflow,/^  pull_request_target:/m);};
  unfiltered(ci);assert.throws(()=>unfiltered(ci.replace('  pull_request:\n','  pull_request:\n    branches: [main]\n')));
  assert.throws(()=>unfiltered(ci.replace('  pull_request:\n','  pull_request:\n    branches: [main, work/compression-m0-reconcile]\n')));

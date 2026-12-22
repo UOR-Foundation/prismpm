@@ -159,6 +159,16 @@ export function verifyModules(root,installed){
 const workspaceVersion=()=>{const manifest=readFileSync(new URL('../Cargo.toml',import.meta.url),'utf8');const section=manifest.slice(manifest.indexOf('[workspace.package]'));const version=/^version = "([^"]+)"$/m.exec(section.split(/\n\[/)[0])?.[1];assert.ok(version,'workspace version');return version;};
 
 export function verifyImage(value,image,architecture,revision){
+ return verifyLabels(value,image,architecture,revision,'https://github.com/UOR-Foundation/prismpm',workspaceVersion());
+}
+
+// Only the original, immutable formatter predates the repository rename.
+export function verifyFormatterImage(value,image){
+ assert.equal(image,'ghcr.io/uor-foundation/prismpm-sdk-candidate@sha256:60226bc791d4c0e5613402a6be7e63f4963d3faf7f327befcf56fc0e41d0ce21');
+ return verifyLabels(value,image,'amd64',value[0]?.Config?.Labels?.['org.opencontainers.image.revision'],'https://github.com/UOR-Foundation/PrismPM','0.3.0');
+}
+
+function verifyLabels(value,image,architecture,revision,source,version){
  assert.equal(typeof image,'string');assert.match(image,/^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$/);
  assert.ok(['amd64','arm64'].includes(architecture));hex(revision,40);
  assert.ok(Array.isArray(value)&&value.length===1);const config=value[0];
@@ -168,8 +178,8 @@ export function verifyImage(value,image,architecture,revision){
  const volumes=config.Config.Volumes;
  assert.ok(volumes===null||volumes===undefined||typeof volumes==='object'&&!Array.isArray(volumes)&&Object.keys(volumes).length===0,'no image-declared writable volumes');
  assert.equal(config.Config.Labels['org.opencontainers.image.revision'],revision);
- assert.equal(config.Config.Labels['org.opencontainers.image.source'],'https://github.com/UOR-Foundation/prismpm');
- assert.equal(config.Config.Labels['org.opencontainers.image.version'],workspaceVersion());
+ assert.equal(config.Config.Labels['org.opencontainers.image.source'],source);
+ assert.equal(config.Config.Labels['org.opencontainers.image.version'],version);
 }
 
 export function verifyTap(tap,minimum){
