@@ -533,11 +533,11 @@ pub fn run_at(root: &Path, id: &str) {
             id,
             &[
                 ("sdk/npm/prism-code/test/archive.test.mjs", 12),
-                ("sdk/npm/prism-code/test/blake3.test.mjs", 3),
+                ("sdk/npm/prism-code/test/blake3.test.mjs", 5),
                 ("sdk/npm/prism-code/test/canonical.test.mjs", 2),
                 ("sdk/npm/prism-code/test/cli.test.mjs", 7),
                 ("sdk/npm/prism-code/test/closure.test.mjs", 5),
-                ("sdk/npm/prism-code/test/node.test.mjs", 2),
+                ("sdk/npm/prism-code/test/node.test.mjs", 4),
             ],
             "600000",
         ),
@@ -878,7 +878,7 @@ pub fn run_at(root: &Path, id: &str) {
             id,
             &[
                 ("sdk/npm/prism-code/test/canonical-build-model.test.mjs", 6),
-                ("sdk/npm/prism-code/test/serverless-boundary.test.mjs", 7),
+                ("sdk/npm/prism-code/test/serverless-boundary.test.mjs", 8),
             ],
             "600000",
         ),
@@ -893,7 +893,7 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-47" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 4)],
+            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 7)],
             "600000",
         ),
         // The WebGPU bridge's proved rules (step S5d); the headless GPU run is test/webgpu-headless.test.mjs.
@@ -915,7 +915,7 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-51" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/canonical-template.test.mjs", 11)],
+            &[("sdk/npm/prism-code/test/canonical-template.test.mjs", 14)],
             "600000",
         ),
         // An app's own page (view/), carried as its holo's View with prism.js, served under the page policy.
@@ -952,7 +952,7 @@ pub fn run_at(root: &Path, id: &str) {
             id,
             &[(
                 "sdk/npm/prism-code/test/template-workspace-write.test.mjs",
-                7,
+                8,
             )],
             "600000",
         ),
@@ -961,7 +961,7 @@ pub fn run_at(root: &Path, id: &str) {
             root,
             id,
             &[
-                ("sdk/npm/prism-code/test/stores.test.mjs", 7),
+                ("sdk/npm/prism-code/test/stores.test.mjs", 8),
                 ("sdk/npm/prism-code/test/push-github.test.mjs", 6),
             ],
             "600000",
@@ -977,8 +977,8 @@ pub fn run_at(root: &Path, id: &str) {
             root,
             id,
             &[
-                ("sdk/npm/prism-code/test/model-eval.test.mjs", 9),
-                ("sdk/npm/prism-code/test/model-guest.test.mjs", 10),
+                ("sdk/npm/prism-code/test/model-eval.test.mjs", 10),
+                ("sdk/npm/prism-code/test/model-guest.test.mjs", 12),
                 (
                     "sdk/npm/prism-code/test/model-guest-primitives.test.mjs",
                     13,
@@ -986,9 +986,9 @@ pub fn run_at(root: &Path, id: &str) {
                 ("sdk/npm/prism-code/test/model-holo.test.mjs", 10),
                 ("sdk/npm/prism-code/test/model-bundle.test.mjs", 4),
                 ("sdk/npm/prism-code/test/model-site.test.mjs", 2),
-                ("sdk/npm/prism-code/test/build-core.test.mjs", 7),
-                ("sdk/npm/prism-code/test/prove-core.test.mjs", 6),
-                ("sdk/npm/prism-code/test/proof-record.test.mjs", 7),
+                ("sdk/npm/prism-code/test/build-core.test.mjs", 8),
+                ("sdk/npm/prism-code/test/prove-core.test.mjs", 7),
+                ("sdk/npm/prism-code/test/proof-record.test.mjs", 9),
             ],
             "600000",
         ),
