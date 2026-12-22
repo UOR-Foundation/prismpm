@@ -260,7 +260,7 @@ test('fresh LexLean workspace corpus executes completely through pinned producti
     const destination = join(project, path);
     mkdirSync(dirname(destination), {recursive: true}); writeFileSync(destination, readRegular(join(repository, path)), {flag: 'wx'});
   }
-  writeFileSync(join(project, 'lexlean.toml'), `spec = "lexlean/project/1"
+  writeFileSync(join(project, 'lexlean.toml'), `spec = "lexlean/project/2"
 name = "workspace-model-verification"
 language = "1.2"
 module_prefix = "PrismPM"
@@ -300,8 +300,8 @@ child_timeout_ms = 300000
   run('lake', ['update'], project);
   const verified = JSON.parse(run(driver, ['verify', join(project, 'lexlean.toml')], repository));
   assert.deepEqual(verified.modules, [moduleName, `${moduleName}Corpus`]);
-  for (const name of ['source_id', 'semantic_id', 'build_id', 'attestation_id']) assert.match(verified[name], /^[0-9a-f]{64}$/);
-  assert.equal(verified.root, join(project, '.lexlean/verified', verified.attestation_id));
+  for (const name of ['source_id', 'semantic_id', 'build_id', 'attestation_id']) assert.match(verified[name], /^blake3:[0-9a-f]{64}$/);
+  assert.equal(verified.root, join(project, '.lexlean/verified', verified.attestation_id.slice('blake3:'.length)));
   const lean = join(work, 'lean');
   const leanSource = join(lean, 'PrismPM/Foundation/Browser/V1');
   mkdirSync(leanSource, {recursive: true});
