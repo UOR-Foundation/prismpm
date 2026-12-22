@@ -1487,7 +1487,7 @@ pub fn audit_tools_ci(root: &Path) -> Result<(), Fail> {
         ".github/actions/devcontainer-cache/action.yml",
         ".github/workflows/binary-generated-review.yml",
         ".github/workflows/binary-sdk-qualification.yml",
-        ".github/workflows/ci-parallel.yml",
+        ".github/workflows/prism-delegation.yml",
         ".github/workflows/bootstrap.yml",
         ".github/workflows/native-golden.yml",
         ".github/workflows/reproducibility.yml",

@@ -9,6 +9,7 @@ import {test} from 'node:test';
 import {capture,canonical,hash,completedChecks,unclaimed} from './binary-sdk-check.mjs';
 
 const source=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const workspaceVersion=/^version = "([^"]+)"$/m.exec(readFileSync(join(source,'Cargo.toml'),'utf8').split('[workspace.package]')[1])[1];
 const revision='a'.repeat(40),image='ghcr.io/uor-foundation/prismpm-sdk@sha256:'+'b'.repeat(64);
 const lineFeed=String.fromCharCode(10);
 // Keep the repeated archive-only transport in Bash: no Node startup or prior
@@ -37,7 +38,7 @@ const container=reference=>state.containers.find(row=>row.id===reference||row.na
 if(args[0]==='pull')process.exit(0);
 if(args[0]==='image'&&args[1]==='inspect'){
  if(args.includes('--format')){if(value('--format')!=='{{.Id}}')process.exit(64);console.log(imageId);process.exit(0);}
- console.log(JSON.stringify([{Id:imageId,Os:'linux',Architecture:process.arch==='x64'?'amd64':'arm64',RepoDigests:[process.env.RECORDED_IMAGE],Config:{Entrypoint:['/usr/local/bin/prismpm-devcontainer-init'],Volumes:null,Labels:{'org.opencontainers.image.revision':process.env.RECORDED_REVISION,'org.opencontainers.image.source':'https://github.com/UOR-Foundation/PrismPM','org.opencontainers.image.version':'0.4.0'}}}]));process.exit(0);
+ console.log(JSON.stringify([{Id:imageId,Os:'linux',Architecture:process.arch==='x64'?'amd64':'arm64',RepoDigests:[process.env.RECORDED_IMAGE],Config:{Entrypoint:['/usr/local/bin/prismpm-devcontainer-init'],Volumes:null,Labels:{'org.opencontainers.image.revision':process.env.RECORDED_REVISION,'org.opencontainers.image.source':'https://github.com/UOR-Foundation/prismpm','org.opencontainers.image.version':process.env.RECORDED_VERSION}}}]));process.exit(0);
 }
 if(args[0]==='container'&&args[1]==='ls'){
  if(!args.includes('--all')||!args.includes('--no-trunc')||value('--format')!=='{{.ID}}')process.exit(64);
@@ -91,21 +92,26 @@ process.exit(64);
 `;
 
 function fixture(t){
- const work=mkdtempSync(join(tmpdir(),'prismpm-binary-shell-'));t.after(()=>{for(const relative of ['source/.cargo','source/.cargo/readonly-nested']){const path=join(work,relative);if(lstatSync(path,{throwIfNoEntry:false})?.isDirectory())chmodSync(path,0o700);}rmSync(work,{recursive:true,force:true});});
+ const work=mkdtempSync(join(tmpdir(),'prismpm-binary-shell-'));const cleanup=()=>{for(const relative of ['source/.cargo','source/.cargo/readonly-nested']){const path=join(work,relative);if(lstatSync(path,{throwIfNoEntry:false})?.isDirectory())chmodSync(path,0o700);}rmSync(work,{recursive:true,force:true});};t.after(cleanup);
  const root=join(work,'source');mkdirSync(root);
  for(const row of capture(source,revision).files){const destination=join(root,row.path);mkdirSync(dirname(destination),{recursive:true});if(row.kind==='directory')mkdirSync(destination,{recursive:true});else if(row.kind==='file')copyFileSync(join(source,row.path),destination);else symlinkSync(row.target,destination);}
  const readonly=join(root,'.cargo/readonly-nested');mkdirSync(readonly);writeFileSync(join(readonly,'input'),'immutable source bytes');chmodSync(join(readonly,'input'),0o444);chmodSync(readonly,0o555);chmodSync(join(root,'.cargo'),0o555);
  const inventoryPath=join(work,'inventory.json');
  const commands=['cargo','devcontainer','docker','just','prismpm'].map(command=>({command,executable:'/usr/local/bin/'+command,sha256:'c'.repeat(64)}));
  const artifacts=['adapter','base-image','binary','crate','dependency-lock','oracle','schema','test-corpus','trust-root','workflow'].map(kind=>({id:kind,kind,version:'1',digest:'sha256:'+'d'.repeat(64)}));
- artifacts.push({id:'prismpm',kind:'binary',version:'0.4.0',digest:'sha256:'+'c'.repeat(64)},{id:'sdk-vv-source',kind:'test-corpus',version:revision,digest:'sha256:'+'e'.repeat(64)});artifacts.sort((a,b)=>a.id.localeCompare(b.id));
+ artifacts.push({id:'prismpm',kind:'binary',version:workspaceVersion,digest:'sha256:'+'c'.repeat(64)},{id:'sdk-vv-source',kind:'test-corpus',version:revision,digest:'sha256:'+'e'.repeat(64)});artifacts.sort((a,b)=>a.id.localeCompare(b.id));
  writeFileSync(inventoryPath,canonical({schema:'prismpm/sdk-inventory/1',commands,artifacts}));
  const bin=join(work,'bin');mkdirSync(bin);writeFileSync(join(bin,'docker'),dockerWrapper);writeFileSync(join(bin,'docker-node'),dockerMock);chmodSync(join(bin,'docker'),0o755);
  const gitScript=['#!/usr/bin/env node','const args=process.argv.slice(2);if(args.includes("rev-parse"))console.log(process.env.RECORDED_REVISION);else if(!args.includes("status"))process.exit(64);',''].join(lineFeed);writeFileSync(join(bin,'git'),gitScript);chmodSync(join(bin,'git'),0o755);
  const gitProbe=spawnSync(join(bin,'git'),['rev-parse','HEAD'],{encoding:'utf8',env:{...process.env,RECORDED_REVISION:revision}});assert.equal(gitProbe.error,undefined);assert.equal(gitProbe.status,0);assert.equal(gitProbe.stdout,revision+lineFeed,'fixture git must be executable and emit a real newline');
- return{work,root,env:{...process.env,PATH:bin+':'+process.env.PATH,RECORDED_SOURCE:root,RECORDED_CALLS:join(work,'calls.jsonl'),RECORDED_STATE:join(work,'docker-state.json'),RECORDED_IMAGE:image,RECORDED_REVISION:revision,RECORDED_INVENTORY:inventoryPath,RECORDED_PROOF:join(work,'proof'),RECORDED_CHECKS:JSON.stringify(completedChecks),RECORDED_UNCLAIMED:JSON.stringify(unclaimed)}};
+ return{work,root,cleanup,env:{...process.env,RECORDED_VERSION:workspaceVersion,PATH:bin+':'+process.env.PATH,RECORDED_SOURCE:root,RECORDED_CALLS:join(work,'calls.jsonl'),RECORDED_STATE:join(work,'docker-state.json'),RECORDED_IMAGE:image,RECORDED_REVISION:revision,RECORDED_INVENTORY:inventoryPath,RECORDED_PROOF:join(work,'proof'),RECORDED_CHECKS:JSON.stringify(completedChecks),RECORDED_UNCLAIMED:JSON.stringify(unclaimed)}};
 }
-function execute(context){
+// Release each full source copy before building the next mutation fixture.
+function execute(context,retain=false){
+ try{return recordExecution(context);}
+ finally{if(!retain)context.cleanup();}
+}
+function recordExecution(context){
  const result=spawnSync('bash',[join(context.root,'scripts/binary-sdk-check.sh'),image,revision],{encoding:'utf8',env:context.env,timeout:30000,maxBuffer:1024*1024});
  assert.equal(result.error,undefined);assert.equal(result.signal,null);
  const callsBytes=readFileSync(context.env.RECORDED_CALLS);
@@ -120,7 +126,7 @@ function execute(context){
 }
 function accepted(context){
  assert.equal(lstatSync(join(context.root,'.cargo')).mode&0o777,0o555);assert.equal(lstatSync(join(context.root,'.cargo/readonly-nested')).mode&0o777,0o555);assert.equal(lstatSync(join(context.root,'.cargo/readonly-nested/input')).mode&0o777,0o444);
- const {result,calls}=execute(context);assert.equal(result.status,0,result.stderr.slice(-2000));
+ const {result,calls}=execute(context,true);assert.equal(result.status,0,result.stderr.slice(-2000));
  const created=calls.filter(row=>row[0]==='container'&&row[1]==='create');assert.equal(created.length,2);
  const runtime=created[1];for(const arg of ['--read-only','--network','none','--user','1000:1000','--cap-drop','ALL','--security-opt','no-new-privileges','--tmpfs','/tmp:rw,exec,nosuid,nodev,size=8g','PRISMPM_EPHEMERAL_HOME=1','CARGO_NET_OFFLINE=true'])assert.ok(runtime.includes(arg),arg);
  assert.ok(!runtime.includes('--mount')&&!runtime.includes('--volume')&&!runtime.includes('--entrypoint'));
@@ -136,6 +142,7 @@ function accepted(context){
  assert.ok(calls.filter(row=>row[0]==='container'&&row[1]==='cp'&&row[2].includes('/conformance-root/')).every(row=>row[3]==='-'),'source archives must be validated before materialization');
  assert.ok(!calls.some(row=>row[0]==='container'&&row[1]==='cp'&&row[2].includes(':/tmp/')));
  assert.match(result.stdout,/binary-package SDK closure passed/);
+ context.cleanup();
 }
 
 test('real shell invokes the confined Docker sequence and inspects actual terminal status',t=>{

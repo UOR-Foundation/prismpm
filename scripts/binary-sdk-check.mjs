@@ -20,7 +20,7 @@ export const sourceRoots=Object.freeze([...libraryRoots,
  'scripts/binary-sdk-check.sh','scripts/sdk-owned-session.sh','scripts/sdk-owned-session.test.mjs','scripts/binary-sdk-source-extract.py','scripts/binary-sdk-check.test.mjs',
  'scripts/binary-sdk-check-fixtures.mjs','scripts/binary-sdk-check-shell.test.mjs','scripts/binary-sdk-check.md','scripts/binary-sdk-qualify.sh','scripts/binary-sdk-format.sh','scripts/binary-sdk-format-shell.test.mjs','scripts/sdk-candidate.sh','scripts/sdk-candidate.mjs','scripts/sdk-candidate-sbom.mjs','Justfile',
  '.devcontainer','xtask','crates/conformance/src/golden.rs','crates/conformance/src/golden','scripts/reconcile-lexlean.mjs','scripts/package-release-crates.sh','.github/workflows/binary-generated-review.yml',
- '.github/workflows/binary-sdk-qualification.yml','.github/workflows/ci-parallel.yml','.github/workflows/reproducibility.yml',
+ '.github/workflows/binary-sdk-qualification.yml','.github/workflows/prism-delegation.yml','.github/workflows/reproducibility.yml',
 ].sort());
 export const modes=Object.freeze(['std','no_std','core-wasm','cli-stdio','cli-file','cli-mixed']);
 export const unclaimed=Object.freeze(['application','browser','holo','production-release','deployment']);
