@@ -767,3 +767,25 @@ fn a_canonical_v4_holo_is_signed_in_key_order_and_strips_to_its_unsigned_bytes()
         "PP3001"
     );
 }
+
+#[test]
+fn v6_accepts_only_complete_compiler_identity_tuples() {
+    let mut input = application_input();
+    let p = &mut input.provenance;
+    for id in [
+        &mut p.source_id,
+        &mut p.semantic_id,
+        &mut p.compiler_semantics_id,
+        &mut p.snapshot_id,
+    ] {
+        *id = format!("blake3:{id}");
+    }
+    let archive = compose_application_as(v5::Format::V6, &input).unwrap();
+    parse_application(&archive.bytes).unwrap();
+    assert!(compose_application_as(v5::Format::V5, &input).is_err());
+    let mut bad = input.clone();
+    bad.provenance.snapshot_id = "a".repeat(64);
+    assert!(compose_application_as(v5::Format::V6, &bad).is_err());
+    input.provenance.source_id = format!("blake3:{}", "A".repeat(64));
+    assert!(compose_application_as(v5::Format::V6, &input).is_err());
+}
