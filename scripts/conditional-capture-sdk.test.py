@@ -186,6 +186,17 @@ class BoundaryControls(unittest.TestCase):
                      "/workspaces/a/b", "/tmp/arbitrary/source", "/tmp/prismpm-publication-capture-AbCd12/other"):
             with self.assertRaises(RuntimeError):
                 boundary.alias_root(name)
+        # The Action's factory sandbox compiles an obligation's closure where it mounts it, so that one mount, its
+        # working directory, its outputs and Git's safe directory are a single admitted alias.
+        action = (Path(__file__).resolve().parent.parent / "action" / "entrypoint.sh").read_text(encoding="utf-8")
+        mounts = [line.split("=", 1)[1] for line in action.splitlines() if line.startswith("  factory_workspace=")]
+        self.assertEqual(len(mounts), 1)
+        self.assertEqual(boundary.alias_root(mounts[0]), Path(mounts[0]))
+        self.assertEqual(Path(mounts[0]).parts[1], "workspaces")
+        for use in ('--volume "$project:$factory_workspace" \\', '--workdir "$factory_workspace" \\',
+                    '--env PRISM_OUTPUTS="$factory_workspace/.prism-outputs" \\',
+                    '--env GIT_CONFIG_VALUE_0="$factory_workspace" \\'):
+            self.assertEqual(action.count(use), 1, use)
 
     def test_real_tracked_directory_aliases_and_complete_file_bytes(self):
         with tempfile.TemporaryDirectory() as owner:
