@@ -47,6 +47,14 @@ test('a bump rewrites every site, and a repeat without reconcile refuses', t => 
   const to = {revision: 'f'.repeat(40), version: '9.8.7'};
   const result = pin(root, to);
   assert.deepEqual(result.from, from);
+  for (const path of ['AGENTS.md', 'SPEC.md']) {
+    const text = readFileSync(join(root, path), 'utf8');
+    assert.ok(text.includes('annotated `v9.8.7` tag'));
+    assert.ok(text.includes('LexLean v9.8.7 release'));
+  }
+  for (const path of ['.github/workflows/m0-lexlean-reconcile.yml', 'scripts/reconcile-lexlean.test.mjs']) {
+    assert.ok(readFileSync(join(root, path), 'utf8').includes('reconcile LexLean v9.8.7'));
+  }
   assert.deepEqual(result.changed.sort(), [...new Set([...REVISION_SITES, ...Object.keys(VERSION_SITES)])].sort());
   for (const path of REVISION_SITES) {
     const text = readFileSync(join(root, path), 'utf8');

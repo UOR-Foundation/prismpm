@@ -16,7 +16,7 @@ permissions:
 env:
   LEXLEAN_REPOSITORY: UOR-Foundation/LexLean
   # The LexLean commit this project's bundle was produced by; dist/result.json names it.
-  LEXLEAN_COMMIT: 8d3ab0a55a3d4ac6357403c03760e79c5d22f64a
+  LEXLEAN_COMMIT: a94aa0be5d5a84576ea4ddacf54e762859204806
 
 jobs:
   model:

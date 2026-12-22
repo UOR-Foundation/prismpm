@@ -126,7 +126,7 @@ fn parse_source(bytes: &[u8], expected: &str) -> Result<Source, PrismError> {
     let semantic = serde_json::from_value::<SnapshotSemanticModule>(module)
         .map_err(|e| invalid(e.to_string()))?;
     Ok(Source {
-        digest: content_id(bytes),
+        digest: lexlean::Kappa::of(bytes).label(),
         imports,
         semantic,
     })
@@ -253,7 +253,7 @@ fn captured_modules(
             .map_err(|e| invalid(e.to_string()))?;
         let expected_semantic =
             serde_json::to_value(&source.semantic).map_err(|e| invalid(e.to_string()))?;
-        if module.source().sha256().to_string() != source.digest
+        if module.source().kappa().label() != source.digest
             || actual_semantic.as_ref() != Some(&expected_semantic)
             || actual_imports != expected_imports
             || actual_imports.len() != module.imports().len()
@@ -443,7 +443,8 @@ mod tests {
         );
         assert!(binding.modules(&snapshot, "Production.System").is_err());
         let mut changed = serde_json::to_value(&snapshot).unwrap();
-        changed["modules"][0]["source"]["sha256"] = json!("b".repeat(64));
+        changed["modules"][0]["source"]["kappa"] =
+            json!(lexlean::Kappa::of(b"substituted").label());
         assert!(binding
             .modules(
                 &serde_json::from_value(changed).unwrap(),
@@ -474,7 +475,9 @@ mod tests {
                 .unwrap();
             let original_module = module.clone();
             match defect {
-                "source" => module["source"]["sha256"] = json!("0".repeat(64)),
+                "source" => {
+                    module["source"]["kappa"] = json!(lexlean::Kappa::of(b"substituted").label())
+                }
                 "semantic" => {
                     module["semantic"]["declarations"][0]["name"] = json!("ChangedMember")
                 }

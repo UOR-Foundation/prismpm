@@ -59,7 +59,7 @@ impl Plan {
             project_file,
             lexlean_root: project.root.clone(),
             lexlean_build_root: project.root.join(&project.config.build_root),
-            config_identity: project.config.config_sha256().to_string(),
+            config_identity: project.config.config_kappa().to_string(),
             stack_bytes,
             prism_witness,
             lexlean_witness,
