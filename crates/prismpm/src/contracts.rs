@@ -12,7 +12,7 @@ struct Contract {
     schema: &'static [u8],
 }
 
-const CONTRACTS: [Contract; 79] = [
+const CONTRACTS: [Contract; 80] = [
     Contract {
         id: "prismpm/model-document/9",
         maximum_bytes: 16_777_216,
@@ -211,6 +211,12 @@ const CONTRACTS: [Contract; 79] = [
         maximum_bytes: 1_048_576,
         maximum_items: 4_096,
         schema: include_bytes!("../schemas/authority-binding.schema.json"),
+    },
+    Contract {
+        id: "prismpm/bootstrap-evidence/3",
+        maximum_bytes: 1_048_576,
+        maximum_items: 4_096,
+        schema: include_bytes!("../schemas/bootstrap-evidence-v3.schema.json"),
     },
     Contract {
         id: "prismpm/bootstrap-evidence/2",
@@ -1572,6 +1578,161 @@ mod tests {
         let mut changed = value;
         changed["bootstrap"]["source_commit"] = json!("0".repeat(40));
         assert!(CanonicalDocument::from_value("prismpm/bootstrap-evidence/2", changed).is_err());
+    }
+
+    #[test]
+    fn bootstrap_v3_holds_one_identity_representation_per_record_and_refuses_mixed_tuples() {
+        const ID: &str = "prismpm/bootstrap-evidence/3";
+        // SHA-256 of the canonical empty pair list.
+        const NO_PAIRS: &str =
+            "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945";
+        fn bare(digit: char) -> String {
+            digit.to_string().repeat(64)
+        }
+        fn label(digit: char) -> String {
+            format!("blake3:{}", bare(digit))
+        }
+        fn identity(digit: char, lexlean: fn(char) -> String) -> serde_json::Value {
+            json!({
+                "capture_digest": format!("sha256:{}", bare(digit)),
+                "compiler_semantics_id": lexlean(digit),
+                "emitter_semantics_id": "e".repeat(64),
+                "entity_count": 1,
+                "lock_digest": format!("sha256:{}", "f".repeat(64)),
+                "model_id": bare(digit),
+                "result_digest": format!("sha256:{}", bare(digit)),
+                "semantic_id": lexlean(digit),
+                "snapshot_id": lexlean(digit),
+                "source_id": lexlean(digit)
+            })
+        }
+        fn evidence(
+            prior: fn(char) -> String,
+            current: fn(char) -> String,
+            rule: &str,
+            pairs: u64,
+        ) -> serde_json::Value {
+            let digest = if rule == "same-representation" {
+                NO_PAIRS.to_owned()
+            } else {
+                format!("sha256:{}", "9".repeat(64))
+            };
+            json!({
+                "bootstrap": {
+                    "archive_digest": "sha256:f3dd999f5618db154fa06222a06f9de95d86e1dbf683954426ea91c974cbe24c",
+                    "binary_digest": format!("sha256:{}", "b".repeat(64)),
+                    "source_commit": "f378fd3a8dc5711cb4b22cec9ee2f874353628c3",
+                    "version": "0.2.0"
+                },
+                "compatibility_projection": {
+                    "current": identity('a', current),
+                    "identity_bridge": {"digest": digest, "pairs": pairs, "rule": rule},
+                    "prior": identity('b', prior),
+                    "shared_content_digest": format!("sha256:{}", "c".repeat(64)),
+                    "shared_model_digest": format!("sha256:{}", "d".repeat(64))
+                },
+                "production_model": {
+                    "schema": "prismpm/check-result/1", "entity_count": 18,
+                    "model_id": "1".repeat(64), "result_digest": format!("sha256:{}", "1".repeat(64)),
+                    "semantic_id": current('2'), "snapshot_id": current('3')
+                },
+                "schema": ID,
+                "source_manifest": {"digest": format!("sha256:{}", "4".repeat(64)), "file_count": 200},
+                "status": "passed"
+            })
+        }
+        // The prior SDK's SHA-256 identities against the current SDK's kappa
+        // labels, bound pair by pair; and two records of one representation.
+        let bridged = evidence(bare, label, "common-preimage", 83);
+        CanonicalDocument::from_value(ID, bridged.clone()).unwrap();
+        CanonicalDocument::from_value(ID, evidence(bare, bare, "same-representation", 0)).unwrap();
+        CanonicalDocument::from_value(ID, evidence(label, label, "same-representation", 0))
+            .unwrap();
+        for refused in [
+            // A kappa prior with a SHA-256 current is no succession.
+            evidence(label, bare, "common-preimage", 83),
+            // Two representations are never equal without bound pairs.
+            evidence(bare, label, "same-representation", 0),
+            evidence(bare, label, "common-preimage", 0),
+            // One representation is compared member for member, with no pair.
+            evidence(bare, bare, "common-preimage", 83),
+            evidence(bare, bare, "same-representation", 1),
+        ] {
+            assert!(CanonicalDocument::from_value(ID, refused).is_err());
+        }
+        // A mixed tuple on either side, or in the production model.
+        for side in ["prior", "current"] {
+            for field in [
+                "compiler_semantics_id",
+                "semantic_id",
+                "snapshot_id",
+                "source_id",
+            ] {
+                let pointer = format!("/compatibility_projection/{side}/{field}");
+                let mut changed = bridged.clone();
+                let value = changed
+                    .pointer(&pointer)
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                let other = value
+                    .strip_prefix("blake3:")
+                    .map_or_else(|| format!("blake3:{value}"), str::to_owned);
+                *changed.pointer_mut(&pointer).unwrap() = json!(other);
+                assert!(
+                    CanonicalDocument::from_value(ID, changed).is_err(),
+                    "{pointer}"
+                );
+            }
+        }
+        for field in ["semantic_id", "snapshot_id"] {
+            let mut changed = bridged.clone();
+            changed["production_model"][field] = json!(bare('2'));
+            assert!(
+                CanonicalDocument::from_value(ID, changed).is_err(),
+                "{field}"
+            );
+        }
+        // PrismPM's own identities stay SHA-256 in every record.
+        for pointer in [
+            "/compatibility_projection/prior/model_id",
+            "/compatibility_projection/current/model_id",
+            "/compatibility_projection/current/emitter_semantics_id",
+            "/production_model/model_id",
+        ] {
+            let mut changed = bridged.clone();
+            *changed.pointer_mut(pointer).unwrap() = json!(label('1'));
+            assert!(
+                CanonicalDocument::from_value(ID, changed).is_err(),
+                "{pointer}"
+            );
+        }
+        for pointer in [
+            "/compatibility_projection/identity_bridge",
+            "/compatibility_projection/identity_bridge/digest",
+            "/compatibility_projection/current/lock_digest",
+            "/compatibility_projection/prior/compiler_semantics_id",
+            "/compatibility_projection/shared_content_digest",
+            "/compatibility_projection/shared_model_digest",
+        ] {
+            let mut changed = bridged.clone();
+            *changed.pointer_mut(pointer).unwrap() = serde_json::Value::Null;
+            assert!(
+                CanonicalDocument::from_value(ID, changed).is_err(),
+                "{pointer}"
+            );
+        }
+        let mut changed = bridged.clone();
+        changed["compatibility_projection"]["identity_bridge"]["rule"] = json!("excused");
+        assert!(CanonicalDocument::from_value(ID, changed).is_err());
+        // The earlier contracts keep their own meaning: neither accepts this record.
+        let mut changed = bridged.clone();
+        changed["schema"] = json!("prismpm/bootstrap-evidence/2");
+        assert!(CanonicalDocument::from_value("prismpm/bootstrap-evidence/2", changed).is_err());
+        let mut changed = bridged;
+        changed["schema"] = json!("prismpm/bootstrap-evidence/1");
+        assert!(CanonicalDocument::from_value("prismpm/bootstrap-evidence/1", changed).is_err());
     }
 
     #[test]

@@ -1978,6 +1978,45 @@ Probe log `target/bootstrap-semantic-probe.log` has SHA-256
 `ef8c80aefb54469c47b76218d1353d1b25a55dd4b49338a0153fafdf613ebd1e`.
 These are component checks, not a full VV or public SDK release receipt.
 
+## Cross-representation bootstrap compatibility
+
+LexLean 0.4.4 writes its identities as kappa labels (`blake3:` and 64
+hexadecimal digits) where 0.4.3 and earlier wrote SHA-256, renames the digest
+members and changes the tree and identity recipes with the hash. The accepted
+0.2.0 bootstrap SDK still writes SHA-256. Closed evidence `/3` preserves the
+`/2` and `/1` contracts and compares the two records without excusing any
+identity: each SHA-256 identity of the prior record and kappa of the current
+record is accepted only where one preimage, read once, has both. The retarget
+of the projection envelope also moves its LexLean project schema name to the
+root's, because LexLean 0.4.4 refuses `lexlean/project/1` with LLC0103.
+
+Component checks on a Windows development host, with no cargo and no container:
+the retained prior capture of the accepted 0.2.0 SDK and the lock and snapshot
+that vendored LexLean 0.4.4 wrote for the same reconstructed 26-module
+projection agreed through 83 exhibited preimages (26 module sources, 2
+workspace files, 6 package manifests, 6 package trees, 43 entry signatures),
+and after those identities the two snapshots were byte-identical. The current
+check, build, manifest and model of that comparison were synthesised from the
+prior model, because the current PrismPM could not be executed there. Changed
+source bytes, a changed embedded package, resealed tampered kappa labels, a
+tampered lock and withheld preimages were each refused.
+
+The Node bootstrap test group ran on that host only through a development shim
+that supplies `base32` and `bash` at the Linux paths the tests name: 17 of its
+24 tests passed, and the other 7 need Linux (`mkfifo`, the pinned Linux SDK and
+a script run as `cargo`). Built there directly with rustc 1.97.1, the `prismpm`
+contract unit tests, DK-05, the reproducible-SDK bootstrap contract test,
+`xtask check-modules` and `xtask validate-contract` on a `/3` record made from
+that comparison passed, and Clippy with warnings denied was clean for
+`prismpm`, `repo-conformance` and `xtask`.
+
+The complete bootstrap gate has not run with this contract, and no current
+PrismPM `check` or `build` of the projection has run under LexLean 0.4.4.
+`xtask validate-model` stops on that host before it compares the generated
+documents, and the `repo-model` tests could not be executed there. These are
+component checks, not a bootstrap receipt, a full VV or a public SDK release
+receipt.
+
 ## Verified semantic compiler integration
 
 LexLean `ee18ad907039a82ff5b11ff2117d6dfe95d80365` passed its complete
@@ -2383,7 +2422,9 @@ environments:
 5. Bootstrap verification: `scripts/bootstrap-verify.sh` executes the two-generation
    bootstrap protocol using prior binary `prismpm-0.2.0-x86_64-unknown-linux-gnu.tar.gz`
    (SHA-256 `f3dd999f5618db154fa06222a06f9de95d86e1dbf683954426ea91c974cbe24c`)
-   and verifies `prismpm/bootstrap-evidence/2` attestation.
+   and verifies its bootstrap evidence attestation: `prismpm/bootstrap-evidence/2`
+   when this was recorded, `prismpm/bootstrap-evidence/3` since the LexLean 0.4.4
+   migration (see "Cross-representation bootstrap compatibility").
 
 ## Controller and CLI lifecycle (Task 7 / Issue #9)
 

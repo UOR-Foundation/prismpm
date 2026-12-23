@@ -1593,7 +1593,7 @@ AMD64 and through the pinned native QEMU user emulator and complete AMD64
 ELF dependency closure on native Linux ARM64. Emulator and loader overrides
 are removed; no binfmt registration, replacement binary, or fallback is
 allowed. The runtime is an SDK-inventoried build input. Its execution-mode
-diagnostic is separate from unchanged `prismpm/bootstrap-evidence/2` acceptance.
+diagnostic is separate from `prismpm/bootstrap-evidence/3` acceptance.
 All current SDK commands and V&V gates remain native on both architectures.
 
 Compiler-heavy owning conformance suites and shared verification initialization
@@ -2404,21 +2404,42 @@ absolute roots, and an independent kernel/tool path verifies formal evidence.
 Provenance records the source manifest and both validation scopes and cannot
 cite the output as its sole input or verifier.
 
-Bootstrap evidence `/2` retains separate prior/current source, compiler,
-semantic, snapshot, emitter and model identities. Compatibility compares every
-snapshot member except the explicitly bound `source_id`, `semantic_id` and
-`compiler_semantics_id`: complete ordered modules, linked IR, declarations,
-proofs, source hashes and lexicon closure must agree. Compiler identity is bound
-to the accepted historical lock and the reviewed current lock; the same
-projection's relock may change only its compiler-semantics line. Complete
+Bootstrap evidence `/3` retains separate prior/current source, compiler,
+semantic, snapshot, emitter and model identities. One record holds LexLean's
+identities in one representation: SHA-256 as LexLean 0.4.3 and earlier wrote
+them, or kappa labels as LexLean 0.4.4 writes them. PrismPM's own identities
+stay SHA-256, and a record that mixes the two representations is refused.
+Compatibility compares every snapshot member except the explicitly bound
+`source_id`, `semantic_id` and `compiler_semantics_id`: complete ordered
+modules, linked IR, declarations, proofs, source hashes and lexicon closure
+must agree. Two records of one representation are compared member for member.
+A SHA-256 prior and a kappa current are compared by one rule: two identities
+of different representations are never compared as text and never excused, and
+they name the same content only where one preimage is read once whose SHA-256
+is the prior identity and whose kappa is the current identity. The preimage of
+a module source or workspace file is its bytes; of a package manifest, its
+`lexicon.toml`; of a package tree, its `lexicon.toml` and `entries/` files
+under each compiler's tree recipe; of an entry signature, its canonical
+alpha-renamed text. A facet package's content identity is its package tree
+identity, and the lock, snapshot and closure format names map one to one. An
+identity with no such preimage is refused, and a kappa prior with a SHA-256
+current is no supported succession. The evidence names the rule applied and
+binds every identity pair exhibited. Compiler identity is bound to the accepted
+historical lock and the reviewed current lock. Before the current lock the
+projection is retargeted to the root's LexLean project schema name and Lean
+toolchain and to nothing else; its relock may change only the
+compiler-semantics line, the toolchain, the project configuration digest and
+the `lean-toolchain` digest. Complete
 projected model content, including facet-package provenance, must also agree;
 only the five separately cross-bound source/compiler/semantic/snapshot/emitter
 provenance identities may differ. Build manifests and check results bind the
 actual canonical artifacts. The modeled source-manifest digest and count must
 match every tracked file, rehashed after verification, including the verifier
 helpers. Exact captures remain available alongside the final receipt. Legacy
-`bootstrap-evidence/1` remains a closed historical contract, not evidence that
-different compiler identities are equal. This finite compatibility check does
+`bootstrap-evidence/2` remains a closed historical contract for records whose
+LexLean identities are all SHA-256. Legacy `bootstrap-evidence/1` remains a
+closed historical contract, not evidence that different compiler identities are
+equal. This finite compatibility check does
 not establish full current-language, kernel, two-root or release acceptance.
 
 `scripts/sdk-vv-inputs.mjs` prepares an internal, offline verification-input

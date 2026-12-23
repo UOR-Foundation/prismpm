@@ -114,6 +114,9 @@ export -f git df stat cat
     // sdk-vv-outer.sh reads the closed part list from vv-assemble.mjs, so its import closure travels with it.
     for (const file of ['sdk-vv-outer.sh', 'vv-assemble.mjs', 'sdk-vv-run.mjs', 'sdk-bootstrap-retention.mjs', 'bootstrap-evidence.mjs', 'semantic-source.mjs', 'sdk-vv-inputs.mjs'])
       writeFileSync(join(dir, 'root-a/scripts', file), readFileSync(new URL('./' + file, import.meta.url)));
+    // bootstrap-evidence.mjs computes LexLean 0.4.4 kappa labels with the repository's BLAKE3.
+    mkdirSync(join(dir, 'root-a/sdk/npm/prism-code/src'), {recursive: true});
+    writeFileSync(join(dir, 'root-a/sdk/npm/prism-code/src/blake3.mjs'), readFileSync(new URL('../sdk/npm/prism-code/src/blake3.mjs', import.meta.url)));
     if (['foreign-container', 'foreign-matching-label'].includes(mode)) {writeFileSync(join(dir, 'container.exists'), ''); writeFileSync(join(dir, 'owner'), 'foreign');}
     if (mode === 'foreign-tag') writeFileSync(join(dir, 'image.exists'), '');
     const architecture = process.arch === 'x64' ? 'amd64' : 'arm64';
