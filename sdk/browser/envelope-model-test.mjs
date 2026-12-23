@@ -180,7 +180,7 @@ test('fresh generated envelope codec and actual browser crypto interoperability'
   run('lake', ['update'], project);
   const verified = JSON.parse(run(driver, ['verify', join(project, 'lexlean.toml')], repository));
   assert.deepEqual(verified.modules, [workspaceModule, moduleName, moduleName + 'Corpus']);
-  assert.equal(verified.root, join(project, '.lexlean/verified', verified.attestation_id));
+  assert.equal(verified.root, join(project, '.lexlean/verified', verified.attestation_id.slice('blake3:'.length)));
   const lean = join(work, 'lean'), leanSource = join(lean, 'PrismPM/Foundation/Browser/V1');
   mkdirSync(leanSource, {recursive: true});
   for (const file of files) {
