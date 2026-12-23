@@ -68,7 +68,7 @@ function verifyPins() {
 function corpus(source) {
   // LexLean reads exactly one module from either source surface.
   const data = readSemantic(source);
-  assert.equal(data.spec, 'lexlean/semantic-module/2');
+  assert.equal(data.spec, 'lexlean/semantic-module/3');
   const declarations = new Map(data.declarations.map(declaration => [declaration.name, declaration]));
   assert.equal(declarations.size, data.declarations.length);
   const requests = [...declarations.keys()].filter(name => name.startsWith('request'));
@@ -180,7 +180,7 @@ test('fresh generated envelope codec and actual browser crypto interoperability'
   run('lake', ['update'], project);
   const verified = JSON.parse(run(driver, ['verify', join(project, 'lexlean.toml')], repository));
   assert.deepEqual(verified.modules, [workspaceModule, moduleName, moduleName + 'Corpus']);
-  assert.equal(verified.root, join(project, '.lexlean/verified', verified.attestation_id));
+  assert.equal(verified.root, join(project, '.lexlean/verified', verified.attestation_id.slice('blake3:'.length)));
   const lean = join(work, 'lean'), leanSource = join(lean, 'PrismPM/Foundation/Browser/V1');
   mkdirSync(leanSource, {recursive: true});
   for (const file of files) {

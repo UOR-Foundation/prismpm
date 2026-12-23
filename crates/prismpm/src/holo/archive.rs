@@ -267,13 +267,19 @@ fn revision_is_valid(value: &str) -> bool {
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
-fn validate_provenance(value: &ArchiveProvenance) -> Result<(), PrismError> {
+// Legacy archives use bare SHA-256 throughout. A v6 projection can also
+// carry a complete LexLean 0.4.4 identity tuple. The standard library's
+// semantic identity is LexLean's too, so it belongs to the tuple: a record has
+// one representation, and a mixed one is refused. PrismPM's own identities
+// and artifact digests stay bare SHA-256.
+fn compiler_ids_valid(ids: [&str; 5], format: v5::Format) -> bool {
+    ids.iter().all(|id| digest_is_valid(id))
+        || (matches!(format, v5::Format::V6)
+            && ids.iter().all(|id| lexlean::Kappa::parse(id).is_ok()))
+}
+
+fn validate_provenance(value: &ArchiveProvenance, format: v5::Format) -> Result<(), PrismError> {
     let digests = [
-        &value.source_id,
-        &value.semantic_id,
-        &value.compiler_semantics_id,
-        &value.snapshot_id,
-        &value.stdlib_semantics_id,
         &value.prism_stdlib_crate_sha256,
         &value.lexlean_package_sha256,
         &value.target_profile_id,
@@ -284,7 +290,16 @@ fn validate_provenance(value: &ArchiveProvenance) -> Result<(), PrismError> {
         &value.view_model_id,
         &value.browser_projection_sha256,
     ];
-    if digests.into_iter().any(|digest| !digest_is_valid(digest))
+    if !compiler_ids_valid(
+        [
+            &value.source_id,
+            &value.semantic_id,
+            &value.compiler_semantics_id,
+            &value.snapshot_id,
+            &value.stdlib_semantics_id,
+        ],
+        format,
+    ) || digests.into_iter().any(|digest| !digest_is_valid(digest))
         || !revision_is_valid(&value.lexlean_commit)
         || !revision_is_valid(&value.lean4_prod_commit)
         || !revision_is_valid(&value.hologram_live_commit)
@@ -307,7 +322,7 @@ pub(crate) fn compose_application_v4(
     input: &ApplicationArchiveInput,
 ) -> Result<GeneratedHolo, PrismError> {
     let content_kappa = v4_label;
-    validate_provenance(&input.provenance)?;
+    validate_provenance(&input.provenance, v5::Format::V5)?;
     if input.application_name.is_empty()
         || !input.guest_wasm.starts_with(b"\0asm")
         || !input.view_bundle.starts_with(b"HOLOVIEW\0\x01")
@@ -1412,7 +1427,7 @@ pub fn compose_application_as(
 ) -> Result<GeneratedHolo, PrismError> {
     let content_kappa = |bytes: &[u8]| v5::label(format, bytes);
     let (manifest_schema, provenance_schema) = schemas_of(format);
-    validate_provenance(&input.provenance)?;
+    validate_provenance(&input.provenance, format)?;
     if input.application_name.is_empty()
         || !input.guest_wasm.starts_with(b"\0asm")
         || !input.view_bundle.starts_with(b"HOLOVIEW\0\x01")
@@ -1645,11 +1660,6 @@ fn parse_application_v5(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismE
         };
         let digest_fields = [
             &provenance.model_id,
-            &provenance.source_id,
-            &provenance.semantic_id,
-            &provenance.compiler_semantics_id,
-            &provenance.snapshot_id,
-            &provenance.stdlib_semantics_id,
             &provenance.prism_stdlib_crate_sha256,
             &provenance.lexlean_package_sha256,
             &provenance.target_profile_id,
@@ -1668,6 +1678,16 @@ fn parse_application_v5(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismE
             || !guest.starts_with(b"\0asm")
             || !view.starts_with(b"HOLOVIEW\0\x01")
             || content_id(model) != provenance.model_id
+            || !compiler_ids_valid(
+                [
+                    &provenance.source_id,
+                    &provenance.semantic_id,
+                    &provenance.compiler_semantics_id,
+                    &provenance.snapshot_id,
+                    &provenance.stdlib_semantics_id,
+                ],
+                format,
+            )
             || digest_fields
                 .into_iter()
                 .any(|digest| !digest_is_valid(digest))

@@ -56,13 +56,17 @@ esac
 # `factory`: establish one obligation of the Prism factory's delegation
 # (prism-factory/model/src/Factory/Delegation.lex.tex). `context` is the
 # closure `factory.sh forge-prepare` materialized; only it is mounted, at
-# /work. A sealed sandbox has no network; a pinned one fetches by digest only
+# /workspaces/prismpm: what an obligation compiles there names that path, and
+# the source-free capture admits a compiled workspace only under /workspaces
+# or /workspace (scripts/conditional-capture-sdk.py, alias_root).
+# A sealed sandbox has no network; a pinned one fetches by digest only
 # (the obligation's own locks). The user, umask, HOME and scratch tmpfs come
 # from the obligation's sandbox record. The outcome is the result, so a
 # failure is a receipt, not a failed step.
 if test "$command" = factory; then
   test -n "$target"
   test -d "$project"
+  factory_workspace=/workspaces/prismpm
   run_command=$(cat "$project.run")
   access=$(cat "$project.access")
   image=$(cat "$project.image")
@@ -178,15 +182,15 @@ if test "$command" = factory; then
     --env HOME="/$sandbox_home" \
     --env CARGO_HOME="/$sandbox_home/cargo" \
     --env FACTORY_OBLIGATION="$target" \
-    --env PRISM_OUTPUTS=/work/.prism-outputs \
-    --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/work \
+    --env PRISM_OUTPUTS="$factory_workspace/.prism-outputs" \
+    --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0="$factory_workspace" \
     "${scratch_args[@]}" \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     "${network_args[@]}" \
     "${upstream_args[@]}" \
-    --volume "$project:/work" \
-    --workdir /work \
+    --volume "$project:$factory_workspace" \
+    --workdir "$factory_workspace" \
     "${entrypoint_args[@]}" \
     "$sandbox_image" \
     "${shell_args[@]}" -euo pipefail -c "umask $sandbox_umask; $seed_cargo $run_command" || status=$?

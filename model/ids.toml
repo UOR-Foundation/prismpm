@@ -1685,3 +1685,9 @@ id = "LP-11"
 suite = "lean-prover"
 level = "build"
 statement = "Blob collection keeps exactly the blobs a pinned manifest names."
+
+[[id]]
+id = "DK-36"
+suite = "sdk"
+level = "build"
+statement = "Closed BinaryProgram packages preserve arbitrary bytes through native std, no_std, Core-Wasm and generated bounded raw file and stdio adapters, independently replayed without application or deployment claims."

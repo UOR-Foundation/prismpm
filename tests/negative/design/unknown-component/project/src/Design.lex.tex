@@ -5,7 +5,6 @@
 \importmodule{Foundation.Arch}
 \title{design view}
 \begin{semanticmodule}
-
 definition{
   name: verifyCredentials,
   parameters: [],
@@ -222,6 +221,5 @@ definition{
   result: Foundation.Arch::UmlTransition,
   body: (record Foundation.Arch::UmlTransition {view := "Design::umlSession", order := 1, source := "Design::sessionActive", target := "Design::sessionIdle", trigger := "Design::routeRequest"})
 }
-
 \end{semanticmodule}
 \end{lexlean}

@@ -141,7 +141,11 @@ definition{
 
 definition{
   name: render,
-  parameters: [planned : (List Factory.Engine::Planned), weights : (List (String * String)), tree : (List (Bytes * Bytes))],
+  parameters: [
+    planned : (List Factory.Engine::Planned),
+    weights : (List (String * String)),
+    tree : (List (Bytes * Bytes))
+  ],
   result: Bytes,
   body: (let described : Bytes := (Factory.Engine::joinedReversed (prim list_fold (fun [tree] (sofar : (List Bytes)) (entry : Factory.Engine::Planned) => (cons (describe entry tree) sofar)) (nil Bytes) planned : (List Bytes))); (let ordered : Bytes := (prim list_fold (fun (sofar : Bytes) (entry : (String * Nat)) => (prim append sofar (words (cons "schedule" (cons (first entry) (nil String)))) : Bytes)) 0x (schedule planned weights) : Bytes); (prim append (prim append (prim append described ordered : Bytes) (words (cons "cuttable" (cons (if (Factory.Engine::cuttable planned) then "yes" else "no") (nil String)))) : Bytes) (words (cons "releasable" (cons (if (Factory.Engine::releasable planned) then "yes" else "no") (nil String)))) : Bytes))),
   executable: true
@@ -170,8 +174,8 @@ definition{
   parameters: [request : Bytes],
   result: Bytes,
   body: (let parsed : Request := (readRequest request); (prim list_fold (fun [parsed] (sofar : Bytes) (item : Factory.Engine::Obligation) => (let level : Factory.Engine::Level := (levelOf (project item name) (project parsed weights)); (let next : Factory.Engine::Level := (match (outcomeOf (project item name) (project parsed outcomes))
-      | Option.some passed => (Factory.Engine::reinforce level passed)
-      | Option.none => level); (prim append sofar (words (cons "weight" (cons (project item name) (cons (Factory.Engine::levelText next) (nil String))))) : Bytes)))) 0x (Factory.PrismPM::graph) : Bytes)),
+    | Option.some passed => (Factory.Engine::reinforce level passed)
+    | Option.none => level); (prim append sofar (words (cons "weight" (cons (project item name) (cons (Factory.Engine::levelText next) (nil String))))) : Bytes)))) 0x (Factory.PrismPM::graph) : Bytes)),
   axioms: [Classical.choice, Quot.sound, propext],
   executable: true,
   production: {effects: [allocation, overflow, recursion], targets: [rust-std]}
@@ -324,7 +328,13 @@ definition{
 
 definition{
   name: imageLines,
-  parameters: [owner : String, from : String, planned : (List Factory.Engine::Planned), request : DelegateRequest, trust : Factory.Delegation::Trust],
+  parameters: [
+    owner : String,
+    from : String,
+    planned : (List Factory.Engine::Planned),
+    request : DelegateRequest,
+    trust : Factory.Delegation::Trust
+  ],
   result: Bytes,
   body: (LexLeanStd.Buffer::joinAll (prim list_fold (fun [owner] (sofar : (List Bytes)) (pair : (String * String)) => (if (prim equal (first pair) "image" : Bool) then (prim append sofar (cons (words (cons "image" (cons owner (cons (second pair) (nil String))))) (nil Bytes)) : (List Bytes)) else sofar)) (nil Bytes) (Factory.Delegation::outputsOf from (kappaIn from planned) (project request signed) (project request outputs) trust) : (List Bytes))),
   executable: true
@@ -332,7 +342,13 @@ definition{
 
 definition{
   name: upstreamLines,
-  parameters: [owner : String, needs : (List String), planned : (List Factory.Engine::Planned), request : DelegateRequest, trust : Factory.Delegation::Trust],
+  parameters: [
+    owner : String,
+    needs : (List String),
+    planned : (List Factory.Engine::Planned),
+    request : DelegateRequest,
+    trust : Factory.Delegation::Trust
+  ],
   result: Bytes,
   body: (LexLeanStd.Buffer::joinAll (prim list_fold (fun [owner, planned, request, trust] (sofar : (List Bytes)) (need : String) => (prim list_fold (fun [need, owner] (inner : (List Bytes)) (pair : (String * String)) => (prim append inner (cons (words (cons "upstream" (cons owner (cons need (cons (first pair) (cons (second pair) (nil String))))))) (nil Bytes)) : (List Bytes))) sofar (Factory.Delegation::outputsOf need (kappaIn need planned) (project request signed) (project request outputs) trust) : (List Bytes))) (nil Bytes) needs : (List Bytes))),
   executable: true
@@ -340,7 +356,13 @@ definition{
 
 definition{
   name: delegateLines,
-  parameters: [entry : Factory.Engine::Planned, wanted : (List String), request : DelegateRequest, counted : (List (String * Bool)), planned : (List Factory.Engine::Planned)],
+  parameters: [
+    entry : Factory.Engine::Planned,
+    wanted : (List String),
+    request : DelegateRequest,
+    counted : (List (String * Bool)),
+    planned : (List Factory.Engine::Planned)
+  ],
   result: Bytes,
   body: (let tree : (List (Bytes * Bytes)) := (project request tree); (let item : Factory.Engine::Obligation := (project entry obligation); (let owner : String := (project item name); (let box : Factory.Delegation::Sandbox := (Factory.Delegation::sandboxFor owner); (let head : Bytes := (prim append (prim append (words (cons "obligation" (cons owner (cons (Factory.Engine::routeName (project entry verdict)) (cons (project entry kappa) (nil String)))))) (words (cons "run" (cons owner (cons (project item run) (nil String))))) : Bytes) (words (cons "access" (cons owner (cons (Factory.Delegation::accessName (project box network)) (cons (project box image) (nil String)))))) : Bytes); (let sandbox : Bytes := (Factory.Engine::line (cons (Factory.Engine::text "sandbox") (cons (Factory.Engine::text owner) (cons (Factory.Delegation::sandboxText owner) (nil Bytes))))); (let chosen : Bool := ((Factory.Engine::isObserved (project entry verdict)) && ((Factory.Engine::member owner wanted) && (not (Factory.Engine::member owner (project request attempted))))); (let mark : Bytes := (if chosen then (prim append (words (cons "establish" (cons owner (nil String)))) (closureFiles owner (project item inputs) tree) : Bytes) else 0x); (let status : Bytes := (if (Factory.Engine::member owner wanted) then (words (cons "status" (cons owner (cons (statusOfRoute (project entry verdict) (project entry kappa) counted) (nil String))))) else 0x); (let trust : Factory.Delegation::Trust := (record Factory.Delegation::Trust {repository := (project request repository), maintainers := (project request maintainers)}); (let named : Bytes := (LexLeanStd.Buffer::joinAll (prim list_fold (fun [owner] (sofar : (List Bytes)) (pair : (String * String)) => (prim append sofar (cons (words (cons "output" (cons owner (cons (first pair) (cons (second pair) (nil String)))))) (nil Bytes)) : (List Bytes))) (nil Bytes) (Factory.Delegation::outputsOf owner (project entry kappa) (project request signed) (project request outputs) trust) : (List Bytes))); (let built : Bytes := (if (prim equal (project box from) "" : Bool) then 0x else (imageLines owner (project box from) planned request trust)); (let upstream : Bytes := (upstreamLines owner (project item needs) planned request trust); (prim append (prim append (prim append (prim append (prim append (prim append head sandbox : Bytes) mark : Bytes) status : Bytes) named : Bytes) built : Bytes) upstream : Bytes)))))))))))))),
   executable: true
@@ -348,7 +370,11 @@ definition{
 
 definition{
   name: overallOf,
-  parameters: [planned : (List Factory.Engine::Planned), wanted : (List String), counted : (List (String * Bool))],
+  parameters: [
+    planned : (List Factory.Engine::Planned),
+    wanted : (List String),
+    counted : (List (String * Bool))
+  ],
   result: String,
   body: (prim list_fold (fun [counted, wanted] (sofar : String) (entry : Factory.Engine::Planned) => (if (Factory.Engine::member (project (project entry obligation) name) wanted) then (let next : String := (statusOfRoute (project entry verdict) (project entry kappa) counted); (if (prim equal sofar "failure" : Bool) then sofar else (if (prim equal next "failure" : Bool) then next else (if (prim equal sofar "success" : Bool) then next else sofar)))) else sofar)) "success" planned : String),
   executable: true

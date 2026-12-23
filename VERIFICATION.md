@@ -1978,6 +1978,45 @@ Probe log `target/bootstrap-semantic-probe.log` has SHA-256
 `ef8c80aefb54469c47b76218d1353d1b25a55dd4b49338a0153fafdf613ebd1e`.
 These are component checks, not a full VV or public SDK release receipt.
 
+## Cross-representation bootstrap compatibility
+
+LexLean 0.4.4 writes its identities as kappa labels (`blake3:` and 64
+hexadecimal digits) where 0.4.3 and earlier wrote SHA-256, renames the digest
+members and changes the tree and identity recipes with the hash. The accepted
+0.2.0 bootstrap SDK still writes SHA-256. Closed evidence `/3` preserves the
+`/2` and `/1` contracts and compares the two records without excusing any
+identity: each SHA-256 identity of the prior record and kappa of the current
+record is accepted only where one preimage, read once, has both. The retarget
+of the projection envelope also moves its LexLean project schema name to the
+root's, because LexLean 0.4.4 refuses `lexlean/project/1` with LLC0103.
+
+Component checks on a Windows development host, with no cargo and no container:
+the retained prior capture of the accepted 0.2.0 SDK and the lock and snapshot
+that vendored LexLean 0.4.4 wrote for the same reconstructed 26-module
+projection agreed through 83 exhibited preimages (26 module sources, 2
+workspace files, 6 package manifests, 6 package trees, 43 entry signatures),
+and after those identities the two snapshots were byte-identical. The current
+check, build, manifest and model of that comparison were synthesised from the
+prior model, because the current PrismPM could not be executed there. Changed
+source bytes, a changed embedded package, resealed tampered kappa labels, a
+tampered lock and withheld preimages were each refused.
+
+The Node bootstrap test group ran on that host only through a development shim
+that supplies `base32` and `bash` at the Linux paths the tests name: 17 of its
+24 tests passed, and the other 7 need Linux (`mkfifo`, the pinned Linux SDK and
+a script run as `cargo`). Built there directly with rustc 1.97.1, the `prismpm`
+contract unit tests, DK-05, the reproducible-SDK bootstrap contract test,
+`xtask check-modules` and `xtask validate-contract` on a `/3` record made from
+that comparison passed, and Clippy with warnings denied was clean for
+`prismpm`, `repo-conformance` and `xtask`.
+
+The complete bootstrap gate has not run with this contract, and no current
+PrismPM `check` or `build` of the projection has run under LexLean 0.4.4.
+`xtask validate-model` stops on that host before it compares the generated
+documents, and the `repo-model` tests could not be executed there. These are
+component checks, not a bootstrap receipt, a full VV or a public SDK release
+receipt.
+
 ## Verified semantic compiler integration
 
 LexLean `ee18ad907039a82ff5b11ff2117d6dfe95d80365` passed its complete
@@ -2383,7 +2422,9 @@ environments:
 5. Bootstrap verification: `scripts/bootstrap-verify.sh` executes the two-generation
    bootstrap protocol using prior binary `prismpm-0.2.0-x86_64-unknown-linux-gnu.tar.gz`
    (SHA-256 `f3dd999f5618db154fa06222a06f9de95d86e1dbf683954426ea91c974cbe24c`)
-   and verifies `prismpm/bootstrap-evidence/2` attestation.
+   and verifies its bootstrap evidence attestation: `prismpm/bootstrap-evidence/2`
+   when this was recorded, `prismpm/bootstrap-evidence/3` since the LexLean 0.4.4
+   migration (see "Cross-representation bootstrap compatibility").
 
 ## Controller and CLI lifecycle (Task 7 / Issue #9)
 
@@ -2425,6 +2466,7 @@ asserts full coverage of Task 9 evidence mechanisms:
 - In-toto v1.0 Statement and SLSA Provenance v1 generation (`provenance_statement`) and strict promotion policy verification (`validate_provenance_policy`). Unsigned development evidence, subject mismatches, or builder/commit discrepancies fail closed with `PP7401`.
 - Sigstore short-lived CI identity bundle verification with strict Fulcio certificate claims (issuer, repository, workflow, ref, environment) and transparency log verification.
 - OSV advisory scan coverage and freshness policy (`validate_advisory_coverage`). Enforces complete scan facts across all required subjects, database digest pinning, age bounds, and zero rejected findings; violations fail closed with `PP7801`.
+- Named image advisory exceptions (`sdk::advisory_exceptions`, `judged_findings`, `verify_image_scan`). Unit tests beside the image-scan tests in `crates/prismpm/src/supply_chain.rs` and in `crates/prismpm/src/sdk/advisory_exceptions.rs` assert that an entry clears exactly the finding it names; that `no-fixed-version` is void once a record states a fix or cannot be read; that `no-fix-in-archive` holds only while Ubuntu Pro alone states the fix; that `no-upstream-release` is confined to linked Go and crates.io modules with a stated fix; that malformed, duplicated, unordered, future-dated, expired, over-long, unused, ambiguous and non-rejected entries each fail with `PP7801`; that only the SDK image of `prismpm.lock` is excepted; that the empty list changes no judgement; and that a cached record of schema `/1`, of another list digest, or relabelled with this list's digest is refused. `scripts/image-advisory-exceptions.test.mjs` holds the proposal script to the same checked-in record (`tests/data/image-advisory-scan.json`) that the gate's test reads, and `scripts/product-sdk-check.test.mjs` covers the installed-product check of excepted findings.
 - OpenTelemetry signal and runtime observation redaction (`operations::redact`) replacing sensitive fields (`authorization`, `token`, `password`, `secret`) with `"[REDACTED]"`.
 - Production SLO model evidence evaluation (`operations::model_evidence`) binding exact deployed release digest across alerts, SLIs, and SLOs.
 - Disaster recovery lifecycle validation across backup and restore paths, ensuring distinct clean targets and fail-closed validation on malformed targets (`PP7101`), unverified references (`PP6101`), and missing dump files (`PP7601`).
@@ -3587,6 +3629,18 @@ refusal, the real xtask dispatcher binding, nonzero child propagation and the
 workflow's immutable source/read-only publication boundary. These are narrowly
 scoped preparation regressions, not evidence for any unexecuted SDK gate.
 
+BinaryProgram DK-36 verification is a distinct binary-package gate. Its source
+fixtures and generated adapters exercise arbitrary octets (including malformed
+UTF-8), native std/no_std, Core-Wasm and standard/file/mixed streams, exact
+maxima and first-over input bounds, and real argument/open/type/read/write,
+no-clobber, computation and output-limit failures. AdapterAllocation executes the generated adapter's real reservation helper
+with usize::MAX, exercising the standard library's deterministic capacity-overflow
+error without exhausting host memory. Physical allocator exhaustion remains
+unmeasured. Core OOM,
+abort or signals are failed processes, not typed recovery guarantees. Source
+checks and parser tests are not evidence that installed amd64/arm64 SDK lanes
+have passed.
+
 ### Selected LexLean adapter source boundary
 
 The actual preparation run
@@ -3796,3 +3850,160 @@ not compared.
 What this does not show: the native library profile, which still requires a
 distinct last component for every definition of its closure, and two types that
 share a last component, which `prod-codegen` refuses with `DuplicateTypeName`.
+## BinaryProgram current-main source integration — 4 November 2026
+
+This candidate preserves the complete #186 history at
+`017a78f478d0fc938031f87ee24421a9466e3337` and integrates it with main
+`33953384ea84a6196a907982dc30f6a3c0d1a955`. It addresses #516's source
+integration scope. Historical executions recorded above retain their original
+source identities; none qualifies this candidate.
+
+BinaryProgram now uses closed `prismpm/model-document/10`, preserving the
+existing text `/5` and `/6` contracts. The generated raw CLI reuses the current
+shared input adapter, including the architecture-specific Linux no-follow flag;
+its complete source is charged to the binary generator identity. The original
+root allocation test name and all original adapter diagnostics are preserved.
+The raw-file-cli/1 protocol, 16 MiB request/response maxima, and explicit
+`OutputWrite:Unknown` behavior remain unchanged. No source-level Result grammar,
+stream executor, atomic output publication, or compression-specific dispatch is
+introduced.
+
+Local component checks use the repository-pinned Rust 1.97.1 and Node 22.23.2:
+workspace/all-target offline check, all-feature strict Clippy, workspace format,
+17 model tests, nine Binary contract/source tests, five raw CLI tests (including actual
+generated native/Core-Wasm failure execution), and two Binary exporter-owner
+reader controls passed. The complete Binary Node wrapper passed its 20
+parser/transport cases and 19 additional ownership cases, with no skips.
+Current shared library/metadata/candidate owners also passed all 37 cases,
+including the real pinned ORAS and Sigstore negatives. These are component
+results on the integration source, not installed-SDK or release acceptance.
+
+The genuine selected LexLean writer refreshed the Binary fixture lock; lock
+check/repeat and linked source check passed. The owning `validate-model --write`
+regenerated the documentation and deterministic SDK source archive, and the
+ordinary subsequent check passed. The production emitter computation matches
+the authored input register. Generated shared/native proof records remain the
+reviewed main records and require fresh owning generation and independent
+review; no process or proof expectation was hand-edited.
+
+The complete DK-36 runtime owner initially stopped during setup. After the
+exact pinned toolchain was acquired, its genuine existing local owner passed in
+164.67 seconds, exercising native std/no_std, Core-Wasm, raw CLI transports,
+independent regeneration and its original negative cases. This is local
+component evidence, not source-free installed-SDK acceptance.
+
+Three additional front-end tests check real locked language-1.1 and language-1.2
+snapshots, exact model/snapshot identity and read-only behavior. Eight negative
+cases first obtain valid typed LexLean snapshots, then require their intended
+Prism diagnostics; parser/type-check failures cannot satisfy those controls. A
+mixed Binary/NativeLibrary case independently projects both real descriptors
+before requiring rejection. Independent source review found no blocking issue.
+
+The unchanged fixture owner exposed stale authored application bindings in CT-02
+and TM-01. Exactly four bindings were corrected to the genuinely observed
+current digest; expected successful exits and all controls remain unchanged.
+The normal writer and subsequent independent check completed all 35 fixtures
+and reproduced the committed expectation bytes without a generated-file change. The golden owner retains its
+registered Debian 12 development environment requirement; no alternate platform
+identity or expected native/proof record was supplied.
+
+Fresh current-source source/security/reproducibility gates, complete shared and both
+native writer closures, source-free installed Binary qualification on AMD64 and
+ARM64, both complete consecutive V&V passes, immutable SDK acquisition and
+applicable downstream acceptance remain required. Issues #62 and #194, the
+original #186 qualification obligations, main integration and release approval
+remain open. The existing unpublished-SDK TLS bridge is retained without
+absorbing #193 or transferring its historical diagnostic results.
+
+### Reviewed public-source union
+
+The integration lineage now also preserves the already-public workbench source
+head `062d806e645f17636d803b0279b715f7696ca94e`, without changing that branch or
+the release branch. The only authored merge conflict was the emitter register:
+all 33 required inputs remain, and their union digest is
+`4176ad4e1488872ec0207d8f8f53df6b2e6d6fe7235a3d5410aa3fa57d31f9a4`.
+Genuine controller and threat-model owners independently observed application
+identity `3f579f239312ed1e2c15e1e4eace4869d8acd9c333218943d131815c10c3c0ce`;
+only their four authored bindings and the controller fixture comment changed.
+Expected outcomes and artifact declarations remain unchanged.
+
+Independent source review verified both feature deltas, `/1` preservation and
+the exact published workbench bytes. Nine source/contract tests, strict Clippy
+and formatting passed during union preparation. The five inherited shared
+golden files retain the public source head's original bytes and qualification
+scope; no native golden path changed. They do not qualify the combined emitter.
+Fresh union fixture, browser and DK-36 owner execution, the eventual authorized
+source correction, a single coordinated shared producer, independent generated
+review and all original native/installed/full-V&V/downstream obligations remain
+required. No producer, release rehearsal or new streaming profile is authorized
+by this source merge alone.
+
+
+### Current-main Binary and focus reconciliation
+
+The reviewed module repair follows the existing BinaryProgram lineage without
+adding a pending dependency or legacy cycle member. Pure package DTOs and
+metadata validation are an `errors`-owned leaf, preserving their original public
+paths and mandatory canonical-document checks. NativeLibrary and Binary share
+one attested Lean/export/Cargo-core authority; Binary verification remains a
+separate profile under the existing library verification owner. Native Boolean
+acceptance and Binary byte/vector/transport evidence remain distinct. The strict
+module gate reports nine modules, fifteen pending edges and nineteen existing
+cycle members, with no violations.
+
+The subsequent source union preserves actual main
+`ecb594bd5640f3cb4bdc567c096c20f03209bd0d` and the public workbench focus source
+`062d806e645f17636d803b0279b715f7696ca94e`. No authored implementation conflict
+occurred. The SDK source archive conflict was resolved by the normal metadata
+writer over all 325 authored stdlib/language files. The other three conflicts
+were shared generated records; the complete five-record shared manifest/model/
+attestation set and both native record sets retain actual main's authentic bytes
+and historical scope. They do not qualify this combined source. The previous
+public focus records remain preserved in ancestry. No pending #514 native record
+was imported.
+
+The emitter closure now includes the pure package leaf. Binary generator
+identity retains every original input and charges the actual shared native-core
+owner, runtime staging and emitted acceptance assets. Genuine controller and
+threat-model owners independently observed application digest
+`2c49ea741eff63bf4206bbf16e7099f4e3aa6a44dd4b327f46169b0e4fae77a7`.
+Only their four authored bindings and the controller fixture comment changed;
+all expected outcomes, diagnostics and artifact declarations remain unchanged.
+The ordinary read-only fixture owner passed all 35 cases. Twenty-nine existing
+Binary/native/text contract cases, both generator-identity controls, five
+host-only HostEffect controls and the 34 bounded disk/workflow checks passed.
+The locked HostEffect oracle remains separate from those host-only checks.
+
+Fresh owning NativeLibrary/Binary execution, the actual pinned-browser focus
+owner, one combined shared-golden proposal and independent review, both current
+native records, installed source-free acceptance, full V&V and downstream
+qualification remain required. Issue #500 is delivered only when equivalent
+accepted focus behavior is established; #514 is not superseded by historical
+records alone. The separate #519 private ownership component remains outside
+this source union and does not establish a production streaming SDK.
+
+
+### Native runtime declaration reader repair
+
+The first genuine NativeLibrary owner on the reconciled source completed
+compiler verification but its independent Node replay rejected the declaration
+audit. The language-1.2 compiler published the four fixture declarations and
+160 imported Portable runtime declarations; the reader still required only the
+four fixture rows. This was retained as a failed owner, not accepted evidence.
+
+The #520 repair derives runtime expectations through the pinned LexLean runtime
+API from the exact generated Lean buffers whose lengths and SHA256 values match
+the already-bound artifact rows. It preserves the four project declarations and
+their empty axiom policies, requires exact imported-runtime rows and policies,
+and rejects globally valid runtime declarations that were not imported. Both
+source captures bind the helper package manifest and refuse an unregistered
+Cargo build script. This is the scoped reader/build-input correction, not a
+claim of a new hermetic helper-executable attestation.
+
+All seven original authentic-output controls remain; eight runtime audit
+controls bring the replay to fifteen refusals followed by a restored genuine
+baseline. The focused library/Binary/recording-shell tests passed 36 cases and
+the browser capture checks passed three. No compiler/writer audit or generated
+expectation was altered. Fresh complete NativeLibrary and Binary owner reruns
+remain necessary after this repair; broader SDK/profile/release qualification
+is unchanged.

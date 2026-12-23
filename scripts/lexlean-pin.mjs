@@ -20,6 +20,7 @@ export const REVISION_SITES = Object.freeze([
   '.github/workflows/m0-lexlean-reconcile.yml',
   'AGENTS.md',
   'SPEC.md',
+  'examples/mnist/.github/workflows/model.yml',
   'scripts/reconcile-lexlean.test.mjs',
   'xtask/src/audit.rs',
 ]);
@@ -29,15 +30,17 @@ export const REVISION_SITES = Object.freeze([
 export const VERSION_SITES = Object.freeze({
   '.github/workflows/release.yml': ['wait_for_crate lexlean {v}'],
   'Cargo.toml': ['lexlean = { version = "{v}", path = "vendor/lexlean" }'],
-  'SPEC.md': ['LexLean {v} package', 'lexlean-{v}.crate'],
+  'SPEC.md': ['LexLean {v} package', 'lexlean-{v}.crate', 'annotated `v{v}` tag', 'LexLean v{v} release'],
+  'AGENTS.md': ['annotated `v{v}` tag', 'LexLean v{v} release'],
+  '.github/workflows/m0-lexlean-reconcile.yml': ['reconcile LexLean v{v}'],
   // release.yml is projected from this fragment; a bump rewrites both alike.
   'prism-factory/jobs/crates.yml': ['wait_for_crate lexlean {v}'],
   'crates/prismpm/src/input_lock.rs': ['pinned["lexlean"], "{v}"'],
   'scripts/package-release-crates.sh': ['lexlean-{v}.crate', 'public_checksum lexlean {v}', 'lexlean {v} must'],
   'scripts/reconcile-lexlean.mjs': ["LEXLEAN_VERSION='{v}'"],
-  'scripts/reconcile-lexlean.test.mjs': ['lexlean-{v}.crate', 'version = "{v}"'],
+  'scripts/reconcile-lexlean.test.mjs': ['lexlean-{v}.crate', 'version = "{v}"', "'{v}'", 'lexlean-{re}', 'reconcile LexLean v{v}'],
   'scripts/release-phases.test.mjs': ['wait_for_crate lexlean {v}', 'wait_for_crate lexlean {re}'],
-  'xtask/src/audit.rs': ['lexlean-{v}'],
+  'xtask/src/audit.rs': ['lexlean-{v}', "'{v}'", '"{v}"'],
 });
 
 const fill = (phrase, version) =>

@@ -673,6 +673,23 @@ validator. Actual browser execution remains a separate required part of
 application verification, including the Calculator and text application examples
 in the ordinary full acceptance gate.
 
+The oracle harness opens the archive with its own UORC reader, which shares no
+code with PrismPM and takes every digest from the pinned Hologram hash axes. It
+reads both UORC holo formats. A holo v5 is UORC format 2, profile 1, sealed by
+UORC-SHA256-CHAIN-v1, with `sha256:` labels and a `prism/holo/5` manifest
+(ADR-017). A holo v6 is profile 2, sealed by plain BLAKE3, with `blake3:` labels
+and a `prism/holo/6` manifest (ADR-018). The harness refuses any other magic,
+format or profile, a truncated or changed archive, and a manifest whose schema
+or labels belong to the other format, before a guest runs; application
+verification reports each refusal as `PP5301`. The report names the archive by
+the labels of its own format, so its application kappa and archive kappa are on
+one axis. A report whose two labels are on different axes, or on an axis no holo
+uses, fails with `PP5301` even when it agrees with the build. `HO-12` covers
+both label axes. `tests/hologram-oracle/tests/holo_formats.rs` holds the
+harness's own cases for a committed archive of each format and for their refused
+variants. It builds only beside the extracted Hologram Live, and no V&V part
+runs it yet.
+
 Source V&V checks every frozen interoperability source-pin assertion before
 expensive compiler/oracle work. The closed four-path set retains the unchanged
 imported Hologram archive and codec Cargo inputs, plus the reviewed local browser
@@ -939,6 +956,17 @@ with owned request/result types. Requests contain only an optional confined
 configuration path. Results use schemas `prismpm/check-result/1`,
 `prismpm/build-result/1`, and `prismpm/verify-result/1`. No public type exposes
 LexLean mutable IR or `lean4-prod` internal IR.
+
+In these results `model_id`, `build_id` and `attestation_id` are PrismPM
+SHA-256 content identities of 64 lowercase hex digits. `semantic_id`,
+`snapshot_id` and `source_id` are LexLean identities, written as LexLean's
+complete label. LexLean 0.4.4 supplies `blake3:` labels with 64 lowercase hex
+digits. Results recorded with earlier compilers retain their unprefixed 64
+lowercase hex digits. The LexLean identities of one result use the same
+representation, and `prismpm/check-result/1` rejects a mixed pair, another
+prefix and a labelled `model_id`. `lexlean_attestation_id` in
+`prismpm/library-acceptance/1` and `prismpm/binary-acceptance/1` takes either
+complete representation.
 
 The CLI grammar is:
 
@@ -1355,9 +1383,9 @@ and verification are offline. Canonical platform-independent artifacts contain
 no absolute checkout path, hostname, locale text, random identifier, timestamp,
 or traversal-order dependence.
 
-The only imported Lean-source exception is the registered LexLean 0.4.3 package
-at revision `fa271080652887976ae25d0aef84edc7472b0276`, the commit the
-annotated `v0.4.3` tag names, from which the LexLean v0.4.3 release was cut.
+The only imported Lean-source exception is the registered LexLean 0.4.4 package
+at revision `a94aa0be5d5a84576ea4ddacf54e762859204806`, the commit the
+annotated `v0.4.4` tag names, from which the LexLean v0.4.4 release was cut.
 Its exact 4-file compiler-authority closure is the following paths under
 `vendor/lexlean/language/preservation-1.2/`:
 `modules/LexLeanTarget/{RustSemantics,RustSyntax,TargetSemantics,TargetSyntax}.lean`.
@@ -1372,7 +1400,7 @@ revision and crate path, and clean package VCS provenance. It then independently
 decodes the registered archive and requires the exact 4-member Lean set and
 complete archive-member/tree-manifest membership and byte equality, including
 the package VCS file and every non-Lean file. Only the extracted tree's root
-`MANIFEST.sha256` and `lexlean-0.4.3.crate`, added by the normal package importer,
+`MANIFEST.sha256` and `lexlean-0.4.4.crate`, added by the normal package importer,
 are excluded from archive membership; no nested path or `target/` is excluded.
 Duplicate, traversing, aliased, nonregular, missing, substituted or additional
 Lean members are refused, including a separately resealed tree. Archive admission
@@ -1565,7 +1593,7 @@ AMD64 and through the pinned native QEMU user emulator and complete AMD64
 ELF dependency closure on native Linux ARM64. Emulator and loader overrides
 are removed; no binfmt registration, replacement binary, or fallback is
 allowed. The runtime is an SDK-inventoried build input. Its execution-mode
-diagnostic is separate from unchanged `prismpm/bootstrap-evidence/2` acceptance.
+diagnostic is separate from `prismpm/bootstrap-evidence/3` acceptance.
 All current SDK commands and V&V gates remain native on both architectures.
 
 Compiler-heavy owning conformance suites and shared verification initialization
@@ -2376,21 +2404,42 @@ absolute roots, and an independent kernel/tool path verifies formal evidence.
 Provenance records the source manifest and both validation scopes and cannot
 cite the output as its sole input or verifier.
 
-Bootstrap evidence `/2` retains separate prior/current source, compiler,
-semantic, snapshot, emitter and model identities. Compatibility compares every
-snapshot member except the explicitly bound `source_id`, `semantic_id` and
-`compiler_semantics_id`: complete ordered modules, linked IR, declarations,
-proofs, source hashes and lexicon closure must agree. Compiler identity is bound
-to the accepted historical lock and the reviewed current lock; the same
-projection's relock may change only its compiler-semantics line. Complete
+Bootstrap evidence `/3` retains separate prior/current source, compiler,
+semantic, snapshot, emitter and model identities. One record holds LexLean's
+identities in one representation: SHA-256 as LexLean 0.4.3 and earlier wrote
+them, or kappa labels as LexLean 0.4.4 writes them. PrismPM's own identities
+stay SHA-256, and a record that mixes the two representations is refused.
+Compatibility compares every snapshot member except the explicitly bound
+`source_id`, `semantic_id` and `compiler_semantics_id`: complete ordered
+modules, linked IR, declarations, proofs, source hashes and lexicon closure
+must agree. Two records of one representation are compared member for member.
+A SHA-256 prior and a kappa current are compared by one rule: two identities
+of different representations are never compared as text and never excused, and
+they name the same content only where one preimage is read once whose SHA-256
+is the prior identity and whose kappa is the current identity. The preimage of
+a module source or workspace file is its bytes; of a package manifest, its
+`lexicon.toml`; of a package tree, its `lexicon.toml` and `entries/` files
+under each compiler's tree recipe; of an entry signature, its canonical
+alpha-renamed text. A facet package's content identity is its package tree
+identity, and the lock, snapshot and closure format names map one to one. An
+identity with no such preimage is refused, and a kappa prior with a SHA-256
+current is no supported succession. The evidence names the rule applied and
+binds every identity pair exhibited. Compiler identity is bound to the accepted
+historical lock and the reviewed current lock. Before the current lock the
+projection is retargeted to the root's LexLean project schema name and Lean
+toolchain and to nothing else; its relock may change only the
+compiler-semantics line, the toolchain, the project configuration digest and
+the `lean-toolchain` digest. Complete
 projected model content, including facet-package provenance, must also agree;
 only the five separately cross-bound source/compiler/semantic/snapshot/emitter
 provenance identities may differ. Build manifests and check results bind the
 actual canonical artifacts. The modeled source-manifest digest and count must
 match every tracked file, rehashed after verification, including the verifier
 helpers. Exact captures remain available alongside the final receipt. Legacy
-`bootstrap-evidence/1` remains a closed historical contract, not evidence that
-different compiler identities are equal. This finite compatibility check does
+`bootstrap-evidence/2` remains a closed historical contract for records whose
+LexLean identities are all SHA-256. Legacy `bootstrap-evidence/1` remains a
+closed historical contract, not evidence that different compiler identities are
+equal. This finite compatibility check does
 not establish full current-language, kernel, two-root or release acceptance.
 
 `scripts/sdk-vv-inputs.mjs` prepares an internal, offline verification-input
@@ -2405,7 +2454,7 @@ Fresh destinations are mandatory; verification replays the captured pack bytes
 in private Git stores and rejects missing, extra or changed content. Limits are
 256 MiB per pack, 64 MiB per object/bootstrap archive, 32 MiB metadata, 500,000
 objects, 100,000 files per selected tree, 64 symlink expansions per path,
-4 GiB expanded content and 180 seconds per Git/pack-validation operation.
+8 GiB expanded content and 180 seconds per Git/pack-validation operation.
 This prerequisite neither executes the bootstrap archive nor establishes
 advisory freshness, upstream authenticity, redistribution permission, full V&V,
 image inclusion, multi-platform equivalence or product readiness.
@@ -4045,6 +4094,70 @@ resolved frame, answer and stack cannot fit its declared memory, whose bounds
 are out of range, or whose acceptance names an input it does not carry or
 exceeds a declared bound. The build of a binary application and the runtime
 resolution of input names are not part of this section.
+#### Binary model provenance
+
+In model-document/3, model-document/9 and model-document/10, the source, semantic, compiler
+semantics and snapshot identities use the same representation throughout
+a document. LexLean 0.4.4 supplies canonical `blake3:` labels with 64 lowercase
+hex digits. Facet content IDs use the same representation as the source.
+Existing SHA-256 documents retain their original unprefixed 64 lowercase hex
+digits. Readers reject mixed representations. The PrismPM emitter identity
+remains SHA-256 in both cases. Writers preserve LexLean's complete label.
+
+### 12.19 BinaryProgram package profile
+
+`Foundation.Binary.V1.Model.BinaryProgram` is the distinct closed
+`prismpm/binary-program/1` package profile, projected as model-document/10.
+It is mutually exclusive with an application, NativeLibrary, system release,
+architecture facets, `.holo`, browser View and deployment acceptance. Schemas
+1–6 retain their existing meaning and bytes when no program is present.
+
+The source supplies package metadata, strictly ordered executable export roots,
+an exact exported monomorphic `Bytes -> Bytes` entry, nonzero bounded request
+and response byte maxima, Core-Wasm maximum pages, complete finite acceptance
+vectors, and the mandatory closed `prismpm/raw-file-cli/1` descriptor. Source
+vector bytes have no UTF-8 validity requirement. Core-Wasm uses the existing
+import-free byte ABI, `holo_alloc(i32) -> i32`, `binary_run(i32,i32) -> i64`
+(pointer in the high 32 bits, length in the low 32), and exported memory. These
+historical allocation-symbol names do not establish Hologram acceptance.
+
+All three targets are mandatory: generated native core package, Core-Wasm, and
+raw file/stdin/stdout CLI package. The CLI depends on the exact generated core
+archive via an isolated offline registry, with no path, Git or dev dependency.
+Its sole grammar is `--input PATH --output PATH`, in that order; `-` selects the
+corresponding standard stream. It neither decodes text nor appends a newline,
+selects behavior through environment variables, invokes a shell, nor interprets
+a domain container format. File destinations use no-clobber creation.
+
+The adapter reads at most the checked request maximum plus one byte and uses
+fallible reservation for its own input buffer. It rejects oversized input
+before invoking the core, and rejects oversized output before publishing.
+The closed source-owned adapter errors are InvalidArguments, InputOpen,
+InputType, InputRead, InputLimit, AdapterAllocation, ComputeFailure, OutputLimit,
+OutputExists, OutputOpen and OutputWrite. Failure before output opening has
+NotPublished outcome. Failed writing, flushing or synchronization has Unknown
+outcome because a partial file or stream may exist; no rollback is promised.
+Successful completion is Published. Diagnostics are stderr-only
+`Failure:PublicationOutcome` lines with failure exit status. Core internal
+allocation failures, panics, aborts, signals and Wasm traps remain failed executions;
+this contract does not promise recoverable core OOM or detailed trap classes.
+
+Verification audits every selected source declaration and its exact axiom
+policy, requires the attested generated Lean closure, independently regenerates
+and byte-compares the complete binary artifact set, checks exact named export
+coverage and IR signatures, and executes every source vector in native std,
+no_std, Core-Wasm and CLI standard/file/mixed transports. Native output bytes
+are independently compared with the source vector. Core-Wasm executes in a real
+engine with exact memory-bound and ABI checks. Each invocation uses a fresh
+instance. Transport failures and first-over request limits execute against the
+real generated adapters in the supported Linux SDK. Mandatory `io_coverage`
+records the Linux platform and whether the OutputWrite negative was executed;
+profiles whose entire corpus has empty responses explicitly record
+`not-exercised-empty-responses` instead of claiming that failure was measured.
+`binary-acceptance.json` and its manifest record only
+binary-package acceptance, with no application, browser, Holo, product release
+or deployment implication. Installed SDK qualification on native amd64 and
+arm64 is additional mandatory evidence, not inferred from source checks.
 
 ## 13. OCI product-release graph
 
@@ -4183,7 +4296,7 @@ certify a producer, or convert OC-08's integrity receipt into product acceptance
 
 `verify-signature NAME@sha256:DIGEST --bundle PATH --trusted-root PATH
 --policy PATH` verifies a standard Sigstore v0.3 bundle over the canonical local
-root-manifest bytes. The SDK accepts only its pinned Cosign 3.1.3 executable and
+root-manifest bytes. The SDK accepts only its pinned Cosign 3.1.7 executable and
 does not use the insecure SCT, transparency-log, or claim bypasses. The closed
 canonical policy pins the trusted-root digest, Fulcio issuer and SAN identity,
 GitHub repository, workflow and ref, deployment environment, hosted runner,
@@ -4368,6 +4481,46 @@ uses `node scripts/refresh-osv.mjs acquire` and, after review, `apply`, followed
 by `prismpm authority resolve`. Validation remains offline. Acquisition does
 not authorize redistribution, preserve deleted historical generations, or
 establish a successful vulnerability scan.
+
+An image finding rated high or critical, by a vendor's word or by a CVSS base
+score of 7.0 or above, is rejected, and a release with a rejected finding is
+refused with `PP7801`. The only exceptions are the entries of
+`model/image-advisory-exceptions.json`. That list is compiled into the product
+and applies to the SDK image named by `prismpm.lock` alone: a project cannot
+add an entry, and a component image is never excepted, whatever kind its system
+model gives it. An entry names one finding exactly, by advisory identifier or
+alias, ecosystem, package, version, the path OSV-Scanner reports as the
+package's source, and the platforms. It also carries a reason, an evidence
+link, an approver, an approval date, an expiry date and a tracking issue.
+
+There are three reasons. `no-fixed-version` is checked at every judgement from
+the scan result the record binds by digest: every advisory record of the
+finding must state only open ranges for the package in its ecosystem and
+release, so the entry is void as soon as a record states a fixed, last affected
+or limit version, or cannot be read. `no-fix-in-archive` is checked in part:
+the finding must be an operating-system package whose records state a fix for
+Ubuntu Pro alone, in an entry whose ecosystem has the `Pro` component and whose
+fixed versions carry the `esm` marker, with every other entry open; that no
+archive the image build reaches serves that version is the approver's
+statement. `no-upstream-release` is the approver's statement that a module
+linked into a shipped file has a fix which no release of that file contains;
+the gate checks only that the finding is a Go or crates.io module from an
+`artifact` source whose record does state a fix. The first two reasons expire
+at most 90 days after approval and the third at most 30.
+
+A list that does not describe the scan exactly refuses it. An entry that is
+malformed, duplicated, out of order, approved on a future date, expired, valid
+for longer than its reason allows, unused on a platform it names, matched by
+more than one finding, void, or naming a finding that is not rejected fails
+with `PP7801`; there is no warning state. Dates are read from the clock that
+decides database freshness, and an entry is already expired on its expiry
+date. The scan record `prismpm/image-advisory-scan/2` and the release's policy
+evidence carry the list, its digest and the number of excepted findings, and
+each excepted finding carries the entry that covers it; rejected, excepted and
+accepted are separate dispositions. A cached record written under another
+record schema or judged under another list is refused; the image must be
+scanned again. `node scripts/image-advisory-exceptions.mjs propose` sorts the
+rejected findings of scan records by these reasons; it approves nothing.
 
 Image and source vulnerability scans stage the same verified locked databases
 in a private, invocation-owned directory under the project cache. Their child
@@ -4788,3 +4941,4 @@ Every row below is normative, has the honesty level registered in `model/ids.tom
 | `LP-09` | `lean-prover` | Every entrypoint module appears in prove's verdict. | §12 |
 | `LP-10` | `lean-prover` | prove reports each declaration's observed axioms. | §12 |
 | `LP-11` | `lean-prover` | Blob collection keeps exactly the blobs a pinned manifest names. | §12 |
+| `DK-36` | `sdk` | Closed BinaryProgram packages preserve arbitrary bytes through native std, no_std, Core-Wasm and generated bounded raw file and stdio adapters, independently replayed without application or deployment claims. | §12 |

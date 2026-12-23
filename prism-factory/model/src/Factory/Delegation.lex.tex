@@ -10,7 +10,13 @@ inductive{
   name: Access,
   type_parameters: [],
   parameters: [],
-  constructors: [{name: sealed, fields: []}, {name: pinned, fields: []}, {name: daemon, fields: []}, {name: publish, fields: []}, {name: live, fields: []}]
+  constructors: [
+    {name: sealed, fields: []},
+    {name: pinned, fields: []},
+    {name: daemon, fields: []},
+    {name: publish, fields: []},
+    {name: live, fields: []}
+  ]
 }
 
 definition{
@@ -294,7 +300,12 @@ inductive{
   name: Event,
   type_parameters: [],
   parameters: [],
-  constructors: [{name: pullRequest, fields: []}, {name: push, fields: []}, {name: tag, fields: []}, {name: dispatch, fields: []}]
+  constructors: [
+    {name: pullRequest, fields: []},
+    {name: push, fields: []},
+    {name: tag, fields: []},
+    {name: dispatch, fields: []}
+  ]
 }
 
 definition{
@@ -332,14 +343,28 @@ inductive{
   name: Peer,
   type_parameters: [],
   parameters: [],
-  constructors: [{name: runner, fields: []}, {name: workstation, fields: []}, {name: browser, fields: []}]
+  constructors: [
+    {name: runner, fields: []},
+    {name: workstation, fields: []},
+    {name: browser, fields: []}
+  ]
 }
 
 inductive{
   name: Duty,
   type_parameters: [],
   parameters: [],
-  constructors: [{name: trigger, fields: []}, {name: checkout, fields: []}, {name: identify, fields: []}, {name: verify, fields: []}, {name: report, fields: []}, {name: execute, fields: []}, {name: fetch, fields: []}, {name: sign, fields: []}, {name: keep, fields: []}]
+  constructors: [
+    {name: trigger, fields: []},
+    {name: checkout, fields: []},
+    {name: identify, fields: []},
+    {name: verify, fields: []},
+    {name: report, fields: []},
+    {name: execute, fields: []},
+    {name: fetch, fields: []},
+    {name: sign, fields: []},
+    {name: keep, fields: []}
+  ]
 }
 
 definition{
@@ -363,10 +388,7 @@ definition{
   name: placeName,
   parameters: [place : Place],
   result: String,
-  body: (match place
-    | Place.forge => "forge"
-    | Place.peer => "peer"
-    | Place.store => "store"),
+  body: (match place | Place.forge => "forge" | Place.peer => "peer" | Place.store => "store"),
   executable: true
 }
 
@@ -427,10 +449,7 @@ definition{
   name: onPeer,
   parameters: [place : Place],
   result: Bool,
-  body: (match place
-    | Place.forge => false
-    | Place.peer => true
-    | Place.store => false),
+  body: (match place | Place.forge => false | Place.peer => true | Place.store => false),
   executable: true
 }
 
@@ -438,10 +457,7 @@ definition{
   name: onForge,
   parameters: [place : Place],
   result: Bool,
-  body: (match place
-    | Place.forge => true
-    | Place.peer => false
-    | Place.store => false),
+  body: (match place | Place.forge => true | Place.peer => false | Place.store => false),
   executable: true
 }
 
@@ -449,10 +465,7 @@ definition{
   name: establishes,
   parameters: [peer : Peer],
   result: Bool,
-  body: (match peer
-    | Peer.runner => true
-    | Peer.workstation => true
-    | Peer.browser => false),
+  body: (match peer | Peer.runner => true | Peer.workstation => true | Peer.browser => false),
   executable: true
 }
 
@@ -460,7 +473,11 @@ inductive{
   name: Store,
   type_parameters: [],
   parameters: [],
-  constructors: [{name: attestations, fields: []}, {name: branch, fields: []}, {name: fabric, fields: []}]
+  constructors: [
+    {name: attestations, fields: []},
+    {name: branch, fields: []},
+    {name: fabric, fields: []}
+  ]
 }
 
 definition{
@@ -494,7 +511,11 @@ inductive{
   name: Signer,
   type_parameters: [],
   parameters: [],
-  constructors: [{name: workflow, fields: []}, {name: maintainer, fields: []}, {name: anyone, fields: []}]
+  constructors: [
+    {name: workflow, fields: []},
+    {name: maintainer, fields: []},
+    {name: anyone, fields: []}
+  ]
 }
 
 structure{
@@ -515,10 +536,7 @@ structure{
   name: Trust,
   type_parameters: [],
   parameters: [],
-  fields: [
-    {name: repository, type: String},
-    {name: maintainers, type: (List String)}
-  ]
+  fields: [{name: repository, type: String}, {name: maintainers, type: (List String)}]
 }
 
 structure{
@@ -546,9 +564,9 @@ definition{
   parameters: [receipt : Receipt, trust : Trust],
   result: Bool,
   body: (match (project receipt signer)
-      | Signer.workflow => (prim equal (project receipt subject) (project trust repository) : Bool)
-      | Signer.maintainer => (Factory.Engine::member (project receipt subject) (project trust maintainers))
-      | Signer.anyone => false),
+    | Signer.workflow => (prim equal (project receipt subject) (project trust repository) : Bool)
+    | Signer.maintainer => (Factory.Engine::member (project receipt subject) (project trust maintainers))
+    | Signer.anyone => false),
   executable: true
 }
 
@@ -590,7 +608,13 @@ definition{
 
 definition{
   name: outputsOf,
-  parameters: [wanted : String, kappa : String, receipts : (List Receipt), outputs : (List Output), trust : Trust],
+  parameters: [
+    wanted : String,
+    kappa : String,
+    receipts : (List Receipt),
+    outputs : (List Output),
+    trust : Trust
+  ],
   result: (List (String * String)),
   body: (if (provedBy wanted kappa receipts trust) then (prim list_fold (fun [kappa, wanted] (sofar : (List (String * String))) (entry : Output) => (if ((prim equal (project entry obligation) wanted : Bool) && (prim equal (project entry kappa) kappa : Bool)) then (prim append sofar (cons ((project entry key), (project entry value)) (nil (String * String))) : (List (String * String))) else sofar)) (nil (String * String)) outputs : (List (String * String))) else (nil (String * String))),
   executable: true
@@ -600,7 +624,11 @@ inductive{
   name: Status,
   type_parameters: [],
   parameters: [],
-  constructors: [{name: success, fields: []}, {name: failure, fields: []}, {name: pending, fields: []}]
+  constructors: [
+    {name: success, fields: []},
+    {name: failure, fields: []},
+    {name: pending, fields: []}
+  ]
 }
 
 definition{
@@ -618,10 +646,7 @@ definition{
   name: isSuccess,
   parameters: [status : Status],
   result: Bool,
-  body: (match status
-    | Status.success => true
-    | Status.failure => false
-    | Status.pending => false),
+  body: (match status | Status.success => true | Status.failure => false | Status.pending => false),
   executable: true
 }
 
@@ -629,10 +654,7 @@ definition{
   name: isFailure,
   parameters: [status : Status],
   result: Bool,
-  body: (match status
-    | Status.success => false
-    | Status.failure => true
-    | Status.pending => false),
+  body: (match status | Status.success => false | Status.failure => true | Status.pending => false),
   executable: true
 }
 
@@ -665,9 +687,9 @@ definition{
   parameters: [wanted : (List String), receipts : (List Receipt), load : Workload, trust : Trust],
   result: (List String),
   body: (prim list_fold (fun [load, receipts, trust] (sofar : (List String)) (name : String) => (match (statusFor name receipts load trust)
-      | Status.pending => (prim append sofar (cons name (nil String)) : (List String))
-      | Status.success => sofar
-      | Status.failure => sofar)) (nil String) wanted : (List String)),
+    | Status.pending => (prim append sofar (cons name (nil String)) : (List String))
+    | Status.success => sofar
+    | Status.failure => sofar)) (nil String) wanted : (List String)),
   executable: true
 }
 
@@ -683,10 +705,7 @@ structure{
   name: Grant,
   type_parameters: [],
   parameters: [],
-  fields: [
-    {name: scope, type: String},
-    {name: access, type: String}
-  ]
+  fields: [{name: scope, type: String}, {name: access, type: String}]
 }
 
 structure{
@@ -794,8 +813,8 @@ definition{
   parameters: [jobs : (List ForgeJob)],
   result: Bool,
   body: (prim list_fold (fun (sofar : Bool) (job : ForgeJob) => (sofar && (match (project job secrets)
-      | List.nil => true
-      | List.cons head tail => false))) true jobs : Bool),
+    | List.nil => true
+    | List.cons head tail => false))) true jobs : Bool),
   executable: true
 }
 
@@ -892,8 +911,8 @@ definition{
   parameters: [indent : String, title : String, pairs : (List (String * String))],
   result: Bytes,
   body: (match pairs
-      | List.nil => 0x
-      | List.cons head tail => (prim list_fold (fun [indent] (sofar : Bytes) (entry : (String * String)) => (prim append sofar (lineOf (cons (text indent) (cons (text "  ") (cons (text (first entry)) (cons (text ": ") (cons (text (second entry)) (nil Bytes))))))) : Bytes)) (lineOf (cons (text indent) (cons (text title) (nil Bytes)))) pairs : Bytes)),
+    | List.nil => 0x
+    | List.cons head tail => (prim list_fold (fun [indent] (sofar : Bytes) (entry : (String * String)) => (prim append sofar (lineOf (cons (text indent) (cons (text "  ") (cons (text (first entry)) (cons (text ": ") (cons (text (second entry)) (nil Bytes))))))) : Bytes)) (lineOf (cons (text indent) (cons (text title) (nil Bytes)))) pairs : Bytes)),
   executable: true
 }
 
@@ -926,8 +945,8 @@ definition{
   parameters: [needs : (List String)],
   result: Bytes,
   body: (match needs
-      | List.nil => 0x
-      | List.cons head tail => (lineOf (cons (text "    needs: [") (cons (LexLeanStd.Text::joinWith (prim list_fold (fun (sofar : (List Bytes)) (name : String) => (prim append sofar (cons (text name) (nil Bytes)) : (List Bytes))) (nil Bytes) needs : (List Bytes)) 0x2c20) (cons (text "]") (nil Bytes)))))),
+    | List.nil => 0x
+    | List.cons head tail => (lineOf (cons (text "    needs: [") (cons (LexLeanStd.Text::joinWith (prim list_fold (fun (sofar : (List Bytes)) (name : String) => (prim append sofar (cons (text name) (nil Bytes)) : (List Bytes))) (nil Bytes) needs : (List Bytes)) 0x2c20) (cons (text "]") (nil Bytes)))))),
   executable: true
 }
 

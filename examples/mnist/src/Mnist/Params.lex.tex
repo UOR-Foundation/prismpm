@@ -1,0 +1,240 @@
+\begin{lexlean}{Params}
+\useglossary{lexlean.std.nat@1.2.0}
+\importmodule{Core}
+\title{Natural number}
+\begin{semanticmodule}
+artifact{
+  name: conv1Weights,
+  type: (List (List (List (List Int)))),
+  axioms: [],
+  kappa: "blake3:63f098a168d8778c90e9d8a477500cab875b8c47221859b4d3fb55f0e4d31c0b",
+  length: 200,
+  role: parameters,
+  schema: int_tensor{element: int8, shape: [8, 1, 5, 5]}
+}
+
+artifact{
+  name: conv1Biases,
+  type: (List Int),
+  axioms: [],
+  kappa: "blake3:05700b3444b7511b43d972180a38cc35d18accd0002fe12ce8f2b8cd1edeac4c",
+  length: 32,
+  role: parameters,
+  schema: int_tensor{element: int32, shape: [8]}
+}
+
+artifact{
+  name: conv1Multipliers,
+  type: (List Int),
+  axioms: [],
+  kappa: "blake3:4bee05eb0661542fb1ad5eff714497f4bb369989124b12a603bd7b10701f6ee1",
+  length: 64,
+  role: parameters,
+  schema: int_tensor{element: int64, shape: [8]}
+}
+
+artifact{
+  name: conv2Weights,
+  type: (List (List (List (List Int)))),
+  axioms: [],
+  kappa: "blake3:70cd65a4bd532db3868207bc0f33be867d82e0ffa09308f729058998f5de4f00",
+  length: 3200,
+  role: parameters,
+  schema: int_tensor{element: int8, shape: [16, 8, 5, 5]}
+}
+
+artifact{
+  name: conv2Biases,
+  type: (List Int),
+  axioms: [],
+  kappa: "blake3:812ba5b054db011846a2527a3f785f948b6ebe5c28dee04bde7a910ece0e196e",
+  length: 64,
+  role: parameters,
+  schema: int_tensor{element: int32, shape: [16]}
+}
+
+artifact{
+  name: conv2Multipliers,
+  type: (List Int),
+  axioms: [],
+  kappa: "blake3:777eca9dcc578a37c159b8741575665628cae9616a99967fa7cc4940fc406e66",
+  length: 128,
+  role: parameters,
+  schema: int_tensor{element: int64, shape: [16]}
+}
+
+artifact{
+  name: fcWeightsTable,
+  type: (List (List Int)),
+  axioms: [],
+  kappa: "blake3:608892f3b763a168c439fac0c00a709f5a86432bc1045a99f8b39489a957e128",
+  length: 2560,
+  role: parameters,
+  schema: int_tensor{element: int8, shape: [256, 10]}
+}
+
+artifact{
+  name: fcMultipliers,
+  type: (List Int),
+  axioms: [],
+  kappa: "blake3:f6681238778ee7eccb43aef98966ed44fe72ee7b01ad1fa554ccc164c07c2d5e",
+  length: 80,
+  role: parameters,
+  schema: int_tensor{element: int64, shape: [10]}
+}
+
+artifact{
+  name: fcBiases,
+  type: (List Int),
+  axioms: [],
+  kappa: "blake3:acceccdb9f4f973db4281f4dbb62d3dccb422d07984cf88caab1ba7556e2e87c",
+  length: 40,
+  role: parameters,
+  schema: int_tensor{element: int32, shape: [10]}
+}
+
+artifact{
+  name: outputQuantization,
+  type: (List Int),
+  axioms: [],
+  kappa: "blake3:b659b5525f0c9afa6ac30f3a0ccbae598978e69c7826d14b848ede804441d9fb",
+  length: 40,
+  role: parameters,
+  schema: int_tensor{element: int64, shape: [5]}
+}
+
+definition{
+  name: at,
+  parameters: [xs : (List Int), i : Nat],
+  result: Int,
+  body: (match (prim index xs i : (Option Int)) | Option.none => (0 : Int) | Option.some v => v),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: atRow,
+  parameters: [xs : (List (List Int)), i : Nat],
+  result: (List Int),
+  body: (match (prim index xs i : (Option (List Int)))
+    | Option.none => (nil Int)
+    | Option.some v => v),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: atPlane,
+  parameters: [xs : (List (List (List Int))), i : Nat],
+  result: (List (List Int)),
+  body: (match (prim index xs i : (Option (List (List Int))))
+    | Option.none => (nil (List Int))
+    | Option.some v => v),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: atVolume,
+  parameters: [xs : (List (List (List (List Int)))), i : Nat],
+  result: (List (List (List Int))),
+  body: (match (prim index xs i : (Option (List (List (List Int)))))
+    | Option.none => (nil (List (List Int)))
+    | Option.some v => v),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: kernelTaps,
+  parameters: [k : (List (List Int))],
+  result: (List Int),
+  body: (Core::flattenPlane (nil Int) k),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: columns,
+  parameters: [table : (List (List Int))],
+  result: (List (List Int)),
+  body: (let s : ((((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int)))) * (((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int))))) := (prim list_fold (fun (s : ((((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int)))) * (((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int)))))) (row : (List Int)) => (let nr3l : (((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int)))) := (first s); (let nr3ll : ((List Int) * (List Int)) := (first nr3l); (let nr3lr : ((List Int) * ((List Int) * (List Int))) := (second nr3l); (let nr3lrr : ((List Int) * (List Int)) := (second nr3lr); (let nr3r : (((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int)))) := (second s); (let nr3rl : ((List Int) * (List Int)) := (first nr3r); (let nr3rr : ((List Int) * ((List Int) * (List Int))) := (second nr3r); (let nr3rrr : ((List Int) * (List Int)) := (second nr3rr); (match row
+    | List.nil => s
+    | List.cons e0 r0 => (match r0
+      | List.nil => s
+      | List.cons e1 r1 => (match r1
+        | List.nil => s
+        | List.cons e2 r2 => (match r2
+          | List.nil => s
+          | List.cons e3 r3 => (match r3
+            | List.nil => s
+            | List.cons e4 r4 => (match r4
+              | List.nil => s
+              | List.cons e5 r5 => (match r5
+                | List.nil => s
+                | List.cons e6 r6 => (match r6
+                  | List.nil => s
+                  | List.cons e7 r7 => (match r7
+                    | List.nil => s
+                    | List.cons e8 r8 => (match r8
+                      | List.nil => s
+                      | List.cons e9 r9 => ((((cons e0 (first nr3ll)), (cons e1 (second nr3ll))), ((cons e2 (first nr3lr)), ((cons e3 (first nr3lrr)), (cons e4 (second nr3lrr))))), (((cons e5 (first nr3rl)), (cons e6 (second nr3rl))), ((cons e7 (first nr3rr)), ((cons e8 (first nr3rrr)), (cons e9 (second nr3rrr))))))))))))))))))))))))) ((((nil Int), (nil Int)), ((nil Int), ((nil Int), (nil Int)))), (((nil Int), (nil Int)), ((nil Int), ((nil Int), (nil Int))))) table : ((((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int)))) * (((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int)))))); (let nr3l : (((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int)))) := (first s); (let nr3ll : ((List Int) * (List Int)) := (first nr3l); (let nr3lr : ((List Int) * ((List Int) * (List Int))) := (second nr3l); (let nr3lrr : ((List Int) * (List Int)) := (second nr3lr); (let nr3r : (((List Int) * (List Int)) * ((List Int) * ((List Int) * (List Int)))) := (second s); (let nr3rl : ((List Int) * (List Int)) := (first nr3r); (let nr3rr : ((List Int) * ((List Int) * (List Int))) := (second nr3r); (let nr3rrr : ((List Int) * (List Int)) := (second nr3rr); (cons (Core::reverse (first nr3ll)) (cons (Core::reverse (second nr3ll)) (cons (Core::reverse (first nr3lr)) (cons (Core::reverse (first nr3lrr)) (cons (Core::reverse (second nr3lrr)) (cons (Core::reverse (first nr3rl)) (cons (Core::reverse (second nr3rl)) (cons (Core::reverse (first nr3rr)) (cons (Core::reverse (first nr3rrr)) (cons (Core::reverse (second nr3rrr)) (nil (List Int))))))))))))))))))))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: fcZeroPoint,
+  parameters: [],
+  result: Int,
+  body: (at (outputQuantization) 0),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: addMultiplierA,
+  parameters: [],
+  result: Int,
+  body: (at (outputQuantization) 1),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: addMultiplierB,
+  parameters: [],
+  result: Int,
+  body: (at (outputQuantization) 2),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: fcBiasZeroPoint,
+  parameters: [],
+  result: Int,
+  body: (at (outputQuantization) 3),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: outputZeroPoint,
+  parameters: [],
+  result: Int,
+  body: (at (outputQuantization) 4),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: fcBias,
+  parameters: [bs : (List Int), j : Nat],
+  result: Int,
+  body: (prim subtract (at bs j) (fcBiasZeroPoint) : Int),
+  axioms: [],
+  executable: true
+}
+\end{semanticmodule}
+\end{lexlean}

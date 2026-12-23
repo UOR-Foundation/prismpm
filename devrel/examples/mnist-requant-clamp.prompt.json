@@ -2,7 +2,7 @@
   "schema": "prism/prompt/1",
   "pattern": "decisionTable",
   "goal": "Sort how the MNIST network squeezes a 32-bit sum into an 8-bit value, so no value ever falls outside 0 to 255.",
-  "repository": "UOR-Foundation/MNIST",
+  "repository": "UOR-Foundation/prismpm",
   "app": {
     "name": "mnist-requant-clamp",
     "title": "Requantization clamp",
@@ -198,7 +198,7 @@
           },
           {
             "kind": "gate",
-            "reference": "UOR-Foundation/MNIST MN-05: class equal to onnxruntime on 10,000 images"
+            "reference": "UOR-Foundation/prismpm examples/mnist MN-05: class equal to onnxruntime on 10,000 images"
           }
         ]
       }

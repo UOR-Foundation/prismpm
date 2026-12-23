@@ -2,7 +2,7 @@
 // qualify archives, installed SDKs, full VV, publication, or a product.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {validateConfig,validateEvidence} from './sdk-candidate.mjs';
+import {validateConfig,validateEvidence,validateModelCheck,validateTamper} from './sdk-candidate.mjs';
 
 const repository='UOR-Foundation/prismpm';
 const names=['authority-result.json','candidate.json','cli.json','config.json','digest.txt',
@@ -159,12 +159,10 @@ export function validateConstructionMetadata(authority,arch,constructionBytes,fi
   json(bytes,path==='evidence/candidate.json'?65536:['evidence/manifest.json','evidence/config.json'].includes(path)?4*1024**2:64*1024**2)]));
  const cli=parsed.get('evidence/cli.json');assert.equal(cli.schema,'prismpm/completion-result/1');
  assert.equal(cli.shell,'bash');assert.equal(typeof cli.script,'string');assert(cli.script.length>0&&cli.script.length<=65536);
- const model=parsed.get('evidence/model-check.json');assert.equal(model.schema,'prismpm/check-result/1');
- for(const field of ['model_id','semantic_id','snapshot_id'])assert.match(model[field],/^[0-9a-f]{64}$/);
+ validateModelCheck(parsed.get('evidence/model-check.json'));
  const inventory=parsed.get('evidence/inventory.json');assert.equal(inventory.schema,'prismpm/sdk-inventory/1');
  assert(Array.isArray(inventory.commands)&&inventory.commands.length>0&&Array.isArray(inventory.artifacts)&&inventory.artifacts.length>0);
- const tamper=parsed.get('evidence/tamper.json');assert.equal(tamper.schema,'prismpm/error-result/1');
- assert.equal(tamper.diagnostic.code,'PP5401');
+ validateTamper(parsed.get('evidence/tamper.json'));
  const manifestBytes=files.get('evidence/manifest.json'),configBytes=files.get('evidence/config.json');
  assert.equal(record.manifest.byte_length,manifestBytes.length);assert.equal(record.manifest.digest,sha(manifestBytes));
  assert.equal(files.get('evidence/digest.txt').toString(),record.manifest.digest+'\n');

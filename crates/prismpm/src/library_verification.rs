@@ -11,6 +11,8 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+pub(crate) mod binary;
+
 pub(crate) struct LibraryVerification<'a> {
     pub(crate) repository_root: &'a Path,
     pub(crate) config: &'a ProjectConfig,
@@ -467,8 +469,9 @@ pub(crate) fn run(mut context: LibraryVerification<'_>) -> Result<VerifyResult, 
     })
 }
 
-/// The semantic checks of the native-library acceptance record and the
-/// verification manifest's exporter owner, which this module owns.
+/// The semantic checks of the native-library and binary-program acceptance
+/// records and of each verification manifest's exporter owner, which this
+/// module owns.
 const CONTRACT_CHECK: crate::contracts::OwnerCheck = crate::contracts::OwnerCheck {
     owner: "library_verification",
     check: check_contract,
@@ -477,7 +480,13 @@ const CONTRACT_CHECK: crate::contracts::OwnerCheck = crate::contracts::OwnerChec
 fn check_contract(id: &str, value: &Value) -> Result<(), PrismError> {
     match id {
         "prismpm/library-acceptance/1" => crate::library_build::check_evidence_roots(id, value),
-        "prismpm/library-verification-manifest/2" => check_manifest_owner(value),
+        "prismpm/library-verification-manifest/2" => {
+            check_manifest_owner(value, "library", "library")
+        }
+        "prismpm/binary-acceptance/1" => binary::check_acceptance(value),
+        "prismpm/binary-verification-manifest/2" => {
+            check_manifest_owner(value, "binary", "profile")
+        }
         _ => Err(PrismError::new(
             "PP9001",
             format!("library_verification owns no semantic check for {id}"),
@@ -485,19 +494,22 @@ fn check_contract(id: &str, value: &Value) -> Result<(), PrismError> {
     }
 }
 
-fn check_manifest_owner(value: &Value) -> Result<(), PrismError> {
+/// The exporter owner of a verification manifest is a valid record for `role`,
+/// its products are the manifest's artifacts, and its replay is the manifest's
+/// own. `subject` names the owner in a refusal.
+fn check_manifest_owner(value: &Value, role: &str, subject: &str) -> Result<(), PrismError> {
     crate::exporter::validate_owner_record(
         &value["exporter_owner"],
         value["model_sha256"]
             .as_str()
             .expect("schema-validated model hash"),
-        "library",
+        role,
     )
     .map_err(|error| PrismError::new("PP4004", error.message))?;
     if value["exporter_owner"]["phases"][1]["artifacts"] != value["artifacts"] {
         return Err(PrismError::new(
             "PP4004",
-            "library owner products differ from the complete artifact bindings",
+            format!("{subject} owner products differ from the complete artifact bindings"),
         ));
     }
     let processes = crate::release_verification::process_records(&value["processes"], false)
@@ -523,14 +535,14 @@ fn check_manifest_owner(value: &Value) -> Result<(), PrismError> {
     {
         return Err(PrismError::new(
             "PP4004",
-            "library owner differs from original replay or native preflight",
+            format!("{subject} owner differs from original replay or native preflight"),
         ));
     }
     Ok(())
 }
 
-/// Validate a native-library acceptance record or verification manifest,
-/// including the rules this module owns.
+/// Validate a native-library or binary-program acceptance record or
+/// verification manifest, including the rules this module owns.
 pub fn contract_from_value(
     id: &'static str,
     value: Value,
@@ -731,6 +743,340 @@ mod tests {
                 audit_declarations(&value, &snapshot).unwrap_err().code,
                 "PP5003"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod contract_tests {
+    use crate::library_build::sha256;
+    use serde_json::{json, Value};
+
+    fn acceptance() -> Value {
+        let executions = [
+            "std",
+            "no_std",
+            "core-wasm",
+            "cli-stdio",
+            "cli-file",
+            "cli-mixed",
+        ]
+        .map(|mode| json!({"mode": mode, "status": "passed", "vector_count": 2}));
+        json!({
+            "build_id": "b".repeat(64),
+            "executions": executions,
+            "io_coverage": {"output_write": "passed", "platform": "linux"},
+            "lexlean_attestation_id": "c".repeat(64),
+            "model_id": "a".repeat(64),
+            "profile": "prismpm/binary-program/1",
+            "program": {
+                "acceptance_vectors": [
+                    {"request": [], "response": []},
+                    {"request": [0, 255, 192, 128], "response": [0, 255, 192, 128]}
+                ],
+                "cargo_description": "Arbitrary binary package acceptance",
+                "cargo_homepage": "https://github.com/UOR-Foundation/PrismPM",
+                "cargo_name": "prism-binary-probe",
+                "cargo_repository": "https://github.com/UOR-Foundation/PrismPM",
+                "cargo_version": "0.1.0",
+                "cli": {"profile": "prismpm/raw-file-cli/1"},
+                "entry_root": "BinaryProbe.Probe.identity",
+                "export_roots": ["BinaryProbe.Probe.identity"],
+                "memory_pages": 32,
+                "name": "Binary probe",
+                "profile": "prismpm/binary-program/1",
+                "request_maximum": 256,
+                "response_maximum": 256
+            },
+            "regeneration": "byte-identical",
+            "schema": "prismpm/binary-acceptance/1",
+            "scope": "binary-package-only",
+            "status": "passed",
+            "unclaimed": ["application", "browser", "holo", "production-release", "deployment"]
+        })
+    }
+
+    fn refused(id: &'static str, value: Value) -> (String, String) {
+        let error = super::contract_from_value(id, value).unwrap_err();
+        (error.code.to_string(), error.message)
+    }
+
+    fn unowned(id: &'static str, value: Value) {
+        let error = crate::contracts::CanonicalDocument::from_value(id, value).unwrap_err();
+        assert_eq!(error.code, "PP9001", "{id}");
+        assert!(
+            error.message.contains("library_verification"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn the_binary_acceptance_record_takes_its_checks_from_this_module() {
+        let id = "prismpm/binary-acceptance/1";
+        let valid = acceptance();
+        let document = super::contract_from_value(id, valid.clone()).unwrap();
+        assert_eq!(
+            super::parse_contract(id, document.bytes()).unwrap().value(),
+            &valid
+        );
+        unowned(id, valid.clone());
+        let transport = "binary acceptance omits or substitutes a transport/vector";
+        let coverage = "binary I/O coverage must disclose empty-response profiles";
+        // Each of these is schema-valid: only the owner's check refuses it.
+        for (pointer, replacement, message) in [
+            ("/executions/0/vector_count", json!(1), transport),
+            ("/executions/5/vector_count", json!(3), transport),
+            ("/executions/0/mode", json!("no_std"), transport),
+            ("/executions/2/mode", json!("cli-stdio"), transport),
+            (
+                "/io_coverage/output_write",
+                json!("not-exercised-empty-responses"),
+                coverage,
+            ),
+            (
+                "/program/memory_pages",
+                json!(1),
+                "binary-program transport bounds exceed linear memory",
+            ),
+            (
+                "/program/entry_root",
+                json!("BinaryProbe.Probe.absent"),
+                "native-library acceptance roots must be declared exports",
+            ),
+        ] {
+            let mut changed = valid.clone();
+            *changed.pointer_mut(pointer).unwrap() = replacement;
+            assert_eq!(
+                refused(id, changed),
+                ("PP4004".to_owned(), message.to_owned()),
+                "{pointer}"
+            );
+        }
+        // A profile whose every response is empty must say that output was not exercised.
+        let mut empty = valid.clone();
+        for vector in empty["program"]["acceptance_vectors"]
+            .as_array_mut()
+            .unwrap()
+        {
+            vector["response"] = json!([]);
+        }
+        assert_eq!(
+            refused(id, empty.clone()),
+            ("PP4004".to_owned(), coverage.to_owned())
+        );
+        empty["io_coverage"]["output_write"] = json!("not-exercised-empty-responses");
+        super::contract_from_value(id, empty).unwrap();
+        // Dropping the one vector with response bytes changes what coverage must say.
+        let mut shorter = valid.clone();
+        shorter["program"]["acceptance_vectors"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+        assert_eq!(refused(id, shorter).1, coverage);
+        // The closed shape is still the schema table's.
+        let mut open = valid;
+        open["scope"] = json!("production-release");
+        assert_eq!(refused(id, open).0, "PP1101");
+    }
+
+    /// A schema-valid `/2` verification manifest of one package profile, with
+    /// a constructed owner record. It is a reader control, not build evidence.
+    fn manifest(role: &str) -> Value {
+        let digest = |name: &str| sha256(name.as_bytes());
+        let (work, package, scope) = match role {
+            "library" => (
+                "$LIBRARY_WORK/export",
+                "native-library-package",
+                "native-library-only",
+            ),
+            _ => (
+                "$BINARY_WORK/export",
+                "binary-program-package",
+                "binary-package-only",
+            ),
+        };
+        let package_arguments = json!(["package", "--locked", "--offline", "--allow-dirty"]);
+        let mut steps = vec![
+            ("lake-build-generated", json!(["build", "PrismGenerated"])),
+            ("lean4-prod-build", json!(["build", "prod-export"])),
+            ("prod-export", json!(["exe", "prod-export", "--out", work])),
+            (package, package_arguments.clone()),
+        ];
+        if role == "binary" {
+            let release = json!(["build", "--locked", "--offline", "--release"]);
+            steps.extend([
+                ("binary-cli-lock", json!(["generate-lockfile", "--offline"])),
+                ("binary-cli-build", release.clone()),
+                ("binary-cli-package", package_arguments),
+                ("binary-core-wasm-build", release),
+            ]);
+        }
+        let mut generation = steps
+            .into_iter()
+            .enumerate()
+            .map(|(index, (tool, argv))| {
+                json!({
+                    "argv": argv,
+                    "executable_sha256": digest(if index < 3 { "lake" } else { "cargo" }),
+                    "exit_code": 0, "stderr": "", "stdout": "", "tool": tool
+                })
+            })
+            .collect::<Vec<_>>();
+        generation[2]["exporter"] = json!({
+            "acquisition": {"mode": "cold", "schema": "prismpm/exporter-acquisition/1"},
+            "executable": {"byte_length": 1234, "mode": 0o755, "sha256": digest("exporter")},
+            "schema": "prismpm/exporter-execution/1",
+            "source_archive_sha256": sha256(include_bytes!("../vendor/lean4-prod/lean.tar"))
+        });
+        let artifacts = json!([
+            {"byte_length": 1, "path": format!("{role}/a"), "sha256": digest("a")},
+            {"byte_length": 1, "path": format!("{role}/b"), "sha256": digest("b")}
+        ]);
+        let phases = ["controller-build", "replay"].map(|phase| {
+            json!({
+                "artifacts": artifacts, "lexlean_manifest_sha256": digest("manifest"),
+                "model_sha256": digest("model"), "phase": phase,
+                "processes": generation, "role": role
+            })
+        });
+        let preflight = |tool: &str, executable: &str| {
+            json!({
+                "argv": ["--version"], "executable_sha256": digest(executable),
+                "exit_code": 0, "stderr": "", "stdout": "", "tool": tool
+            })
+        };
+        let mut processes = vec![
+            preflight("lean-version", "lean"),
+            preflight("lake-version", "lake"),
+        ];
+        processes.extend(generation);
+        json!({
+            "acceptance_sha256": digest("acceptance"),
+            "artifacts": artifacts,
+            "build_id": digest("build"),
+            "exporter_owner": {
+                "phases": phases, "schema": "prismpm/verification-exporter-owner/1"
+            },
+            "lexlean_attestation_sha256": digest("attestation"),
+            "model_sha256": digest("model"),
+            "processes": processes,
+            "schema": format!("prismpm/{role}-verification-manifest/2"),
+            "scope": scope
+        })
+    }
+
+    #[test]
+    fn each_profile_manifest_takes_its_owner_check_from_this_module() {
+        for (id, role, subject) in [
+            (
+                "prismpm/library-verification-manifest/2",
+                "library",
+                "library",
+            ),
+            (
+                "prismpm/binary-verification-manifest/2",
+                "binary",
+                "profile",
+            ),
+        ] {
+            let valid = manifest(role);
+            let document = super::contract_from_value(id, valid.clone()).unwrap();
+            assert_eq!(
+                super::parse_contract(id, document.bytes()).unwrap().value(),
+                &valid
+            );
+            unowned(id, valid.clone());
+            let products =
+                format!("{subject} owner products differ from the complete artifact bindings");
+            let replay =
+                format!("{subject} owner differs from original replay or native preflight");
+
+            // The manifest's artifacts are exactly the owner's replayed products.
+            let mut changed = valid.clone();
+            changed["artifacts"].as_array_mut().unwrap().pop();
+            assert_eq!(
+                refused(id, changed),
+                ("PP4004".to_owned(), products),
+                "{id}"
+            );
+
+            // The owner's replay occurs exactly once in the manifest's transcript.
+            let mut absent = valid.clone();
+            absent["processes"].as_array_mut().unwrap().pop();
+            let mut repeated = valid.clone();
+            let again = valid["processes"].as_array().unwrap()[2..].to_vec();
+            repeated["processes"].as_array_mut().unwrap().extend(again);
+            let mut reordered = valid.clone();
+            reordered["processes"].as_array_mut().unwrap().swap(0, 1);
+            let mut other_lake = valid.clone();
+            other_lake["processes"][1]["executable_sha256"] = json!(sha256(b"other lake"));
+            for (case, changed) in [
+                ("absent", absent),
+                ("repeated", repeated),
+                ("reordered", reordered),
+                ("other lake", other_lake),
+            ] {
+                assert_eq!(
+                    refused(id, changed),
+                    ("PP4004".to_owned(), replay.clone()),
+                    "{id}: {case}"
+                );
+            }
+
+            // The owner record itself is read strictly, for this profile's role.
+            let mut other_build = valid.clone();
+            other_build["exporter_owner"]["phases"][0]["processes"][0]["argv"] =
+                json!(["build", "Other"]);
+            let mut other_model = valid.clone();
+            other_model["model_sha256"] = json!(sha256(b"other model"));
+            let mut other_package = valid.clone();
+            other_package["exporter_owner"]["phases"][1]["processes"][3]["argv"] =
+                json!(["package"]);
+            for (case, changed) in [
+                ("other build", other_build),
+                ("other model", other_model),
+                ("other package", other_package),
+            ] {
+                let (code, message) = refused(id, changed);
+                assert_eq!(code, "PP4004", "{id}: {case}");
+                assert!(
+                    !message.contains(" owner differs from original"),
+                    "{id}: {case}: {message}"
+                );
+            }
+
+            // The path order of the bound artifacts stays with the schema table.
+            let mut unordered = valid.clone();
+            unordered["artifacts"].as_array_mut().unwrap().swap(0, 1);
+            assert_eq!(
+                refused(id, unordered),
+                (
+                    "PP4004".to_owned(),
+                    "native-library artifact paths are not confined and strictly ordered"
+                        .to_owned()
+                ),
+                "{id}"
+            );
+        }
+        // One profile's record is not the other's.
+        let mut crossed = manifest("binary");
+        crossed["exporter_owner"] = manifest("library")["exporter_owner"].clone();
+        assert!(
+            super::contract_from_value("prismpm/binary-verification-manifest/2", crossed).is_err()
+        );
+    }
+
+    #[test]
+    fn this_module_checks_no_contract_it_does_not_own() {
+        for id in [
+            "prismpm/binary-build-binding/1",
+            "prismpm/library-build-binding/1",
+            "prismpm/binary-verification-manifest/1",
+            "prismpm/library-verification-manifest/1",
+        ] {
+            let error = super::contract_from_value(id, json!({"schema": id})).unwrap_err();
+            assert_eq!(error.code, "PP9001", "{id}");
         }
     }
 }

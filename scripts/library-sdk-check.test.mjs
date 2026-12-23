@@ -1,4 +1,4 @@
-import { readSemantic, writeSemantic } from './semantic-source.mjs';
+import { readSemantic, writeSemantic, runtimeAudit } from './semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
@@ -6,7 +6,7 @@ import {cpSync,mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,renameSyn
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {test} from 'node:test';
-import {capture,verifySource,sourceRoots,sourceAliases,cli,readHistoricalLibraryEvidence,checkAccepted as checkAcceptedWithAuthority,mutateModule,tree,verifyImage,verifyResult,testOutput,validateCapturedLock} from './library-sdk-check.mjs';
+import {capture,verifySource,sourceRoots,sourceAliases,cli,readHistoricalLibraryEvidence,checkAccepted as checkAcceptedWithAuthority,mutateModule,tree,verifyImage,verifyResult,testOutput,validateCapturedLock,boundRuntimeAudit} from './library-sdk-check.mjs';
 import {lockFixture,resultFixture,sourceAuthorityFixture} from './library-sdk-fixture.mjs';
 // The workspace version the image label carries (scripts/workspace-version.mjs).
 const workspaceVersion=()=>/^version = "([^"]+)"$/m.exec(readFileSync(new URL('../Cargo.toml',import.meta.url),'utf8').split('[workspace.package]')[1])[1];
@@ -16,7 +16,10 @@ const revision='a'.repeat(40),image='ghcr.io/uor-foundation/prismpm-sdk@sha256:'
 const temporary=t=>{const root=mkdtempSync(join(tmpdir(),'prismpm-library-gate-test-'));t.after(()=>rmSync(root,{recursive:true,force:true}));return root;};
 const put=(root,path,bytes)=>{mkdirSync(dirname(join(root,path)),{recursive:true});writeFileSync(join(root,path),bytes);};
 function source(root){
- for(const path of sourceRoots)if(!Object.hasOwn(sourceAliases,path))put(root,path+'/input','source');
+ for(const path of sourceRoots)if(!Object.hasOwn(sourceAliases,path)){
+  if(path==='crates/conformance/Cargo.toml')put(root,path,readFileSync(new URL('../'+path,import.meta.url)));
+  else put(root,path+'/input','source');
+ }
  for(const [path,target] of Object.entries(sourceAliases)){
   const full=join(root,path);mkdirSync(dirname(full),{recursive:true});
   if(path.includes('/embedded/')){const actual=resolve(dirname(full),target);mkdirSync(dirname(actual),{recursive:true});writeFileSync(actual,'bound alias target');}
@@ -34,7 +37,19 @@ test('closed shipped-library source binding includes implementation, fixtures, s
   'tests/holo-codec-oracle/Cargo.toml','tests/holo-codec-oracle/Cargo.lock']){
   assert.ok(sourceRoots.includes(path));put(root,path+'/input','mutated');assert.throws(()=>verifySource(root,expected),/source closure/);put(root,path+'/input','source');
  }
+ const manifest='crates/conformance/Cargo.toml',bytes=readFileSync(join(root,manifest));assert(sourceRoots.includes(manifest));
+ put(root,manifest,Buffer.concat([bytes,Buffer.from('\n# changed helper package\n')]));assert.throws(()=>verifySource(root,expected),/source closure/);put(root,manifest,bytes);
+ const omitted=structuredClone(expected);omitted.files=omitted.files.filter(row=>row.path!==manifest);assert.throws(()=>verifySource(root,omitted),/source closure/);
  put(root,'crates/prismpm/src/nested/target/extra','ordinary source');assert.throws(()=>verifySource(root,expected),/source closure/);
+});
+
+test('helper package cannot acquire an unregistered automatic build script',t=>{
+ const root=temporary(t);source(root);const expected=capture(root,revision);
+ const path='crates/conformance/build.rs';put(root,path,'fn main() {}');
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
+ assert.throws(()=>verifySource(root,expected),/unregistered conformance build script/);
+ rmSync(join(root,path));symlinkSync('missing-build-source',join(root,path));
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
 });
 
 test('source capture refuses symlinks, missing members and duplicate or altered evidence',t=>{
@@ -72,6 +87,22 @@ test('CLI transport invokes the installed executable and rejects failed or malfo
   for(const field of Object.keys(success)){const changed={...success};delete changed[field];assert.throws(()=>cli('/tmp/fixture',['check'],expected,()=>result(changed)));}
   assert.throws(()=>cli('/tmp/fixture',['check'],expected,()=>result({...success,extra:true})));
  }
+ // LexLean 0.4.4 writes its identities as complete kappa labels. They share one
+ // form per result; PrismPM's own identities remain bare SHA-256.
+ const k=digit=>'blake3:'+digit.repeat(64),paths=id=>({model_path:'.prism/build/'+id+'/model.prism.json',manifest_path:'.prism/build/'+id+'/manifest.json'});
+ const taggedCheck={...valid,semantic_id:'blake3:7cf7056eda701e533f267e3ffbd58301db77b12e40c89d0210e63deffe26b750',snapshot_id:k('b')};
+ const taggedBuild={schema:'prismpm/build-result/1',build_id:buildId,source_id:k('a'),semantic_id:k('b'),...paths(buildId)};
+ for(const success of [taggedCheck,taggedBuild])assert.deepEqual(cli('/tmp/fixture',['check'],{schema:success.schema},()=>result(success)),success);
+ for(const bad of [
+  {...valid,semantic_id:k('a')},{...valid,snapshot_id:k('b')},{...taggedCheck,semantic_id:'a'.repeat(64)},{...taggedCheck,snapshot_id:'b'.repeat(64)},
+  {...taggedCheck,model_id:k('c')},{...taggedCheck,snapshot_id:k('B')},{...taggedCheck,snapshot_id:'blake3:'+'b'.repeat(63)},
+  {...taggedCheck,semantic_id:'sha256:'+'a'.repeat(64),snapshot_id:'sha256:'+'b'.repeat(64)},
+  {...taggedCheck,semantic_id:'BLAKE3:'+'a'.repeat(64),snapshot_id:'BLAKE3:'+'b'.repeat(64)},
+  {...taggedBuild,source_id:'a'.repeat(64)},{...taggedBuild,semantic_id:'b'.repeat(64)},
+  {...taggedBuild,build_id:k('d'),...paths(k('d'))},
+  {schema:'prismpm/verify-result/1',build_id:k('d'),attestation_id:attestation,verified_root:'.prism/verified/'+attestation},
+  {schema:'prismpm/verify-result/1',build_id:buildId,attestation_id:k('e'),verified_root:'.prism/verified/'+k('e')},
+ ])assert.throws(()=>cli('/tmp/fixture',['check'],{schema:bad.schema},()=>result(bad)),JSON.stringify(bad));
 });
 
 test('negative CLI probes require the owning diagnostic and expected exit class',()=>{
@@ -99,7 +130,37 @@ test('source mutation preserves canonical LexLean module structure and changes t
  mutateModule(root,module=>{module.declarations[0].body=body;});
  const after=readFileSync(join(root,path),'utf8');assert.notEqual(after,before);assert.deepEqual(readSemantic(after).declarations[0].body,body);
  assert.equal(writeSemantic(after,readSemantic(after)),after,'the mutant stays canonical notation');
+ const data='\\begin{lexlean}{Probe}\n\\begin{semanticmodule}\n\\semanticdata{'+JSON.stringify(readSemantic(before))+'}\n\\end{semanticmodule}\n\\end{lexlean}\n';
+ assert.deepEqual(readSemantic(data),readSemantic(before),'the helper still reads the data surface');
+ const written=writeSemantic(data,readSemantic(after));assert(written.includes('\\semanticdata{'));
+ assert.deepEqual(readSemantic(written),readSemantic(after),'the helper still writes the data surface');
  put(root,path,before+before);assert.throws(()=>mutateModule(root,()=>{}));
+});
+
+test('runtime audit derives exact imported modules and their transitive closure from pinned source',()=>{
+ assert.deepEqual(runtimeAudit(['module\npublic import Init\n']),[], 'frozen generated modules require no external runtime audit');
+ const portable=runtimeAudit(['public import LexLeanRuntime.Portable\n']);
+ const reasoning=runtimeAudit(['public import LexLeanRuntime.Reasoning\n']);
+ assert(portable.length>0&&reasoning.length>portable.length);
+ const names=reasoning.map(row=>row.name);
+ assert.deepEqual(names,[...new Set(names)].sort(),'runtime closure is complete and duplicate-free');
+ for(const row of portable)assert.deepEqual(reasoning.find(other=>other.name===row.name),row,'transitive Portable module is retained exactly');
+ for(const row of reasoning){
+  assert.deepEqual(Object.keys(row).sort(),['name','observed','policy','result']);
+  assert.equal(row.policy.kind,'exact');assert.equal(row.result,'ok');assert.deepEqual(row.observed,row.policy.axioms);
+ }
+ assert(portable.some(row=>row.observed.length>0),'source-pinned nonempty axiom policies must not be erased');
+ assert.deepEqual(runtimeAudit(['public import LexLeanRuntime.Reasoning\n','import LexLeanRuntime.Portable\n']),reasoning);
+ assert.throws(()=>runtimeAudit([Buffer.from([255])]),/encoded data/,'bound bytes must not change through replacement decoding');
+});
+
+test('runtime authority refuses imports changed after artifact capture even at the same byte length',t=>{
+ const root=temporary(t),path='lexlean/build/modules/LibraryProbe/Probe.lean';
+ const source='public import LexLeanRuntime.Portable\n';put(root,path,source);
+ const artifacts=tree(root).filter(row=>row.kind==='file');
+ assert(boundRuntimeAudit(root,artifacts).length>0);
+ const changed=source.replace('Portable','Whatever');assert.equal(changed.length,source.length);put(root,path,changed);
+ assert.throws(()=>boundRuntimeAudit(root,artifacts),/exact bound generated Lean bytes/);
 });
 
 test('tree comparison includes empty directories, extra outputs and byte changes',t=>{
@@ -266,6 +327,37 @@ test('closed native evidence parser rejects coherently resealed model, acceptanc
   ({inputs})=>{inputs.schema='prismpm/build-inputs/1';},({inputs})=>{inputs.extra=true;},
   ({lex})=>{lex.declarations.pop();},({lex})=>{lex.declarations.push(lex.declarations[0]);},
   ({lex})=>{lex.declarations[0].result='failed';},({lex})=>{lex.declarations[0].observed=['sorryAx'];},
+ ]){const root=temporary(t);assert.throws(()=>checkAccepted(root,parserFixture(root,change)));}
+ // The same evidence as LexLean 0.4.4 writes it: attestation/4 for the
+ // language-1.2 fixture and one kappa form for every compiler identity.
+ const tagged=mutate=>fixture=>{
+  const {lex,inputs,model,acceptance}=fixture;
+  lex.spec='lexlean/attestation/4';
+  for(const field of ['semantic_id','source_id','compiler_semantics_id','snapshot_id'])model.provenance[field]='blake3:'+model.provenance[field];
+  lex.attestation_id=acceptance.lexlean_attestation_id='blake3:'+lex.attestation_id;
+  lex.build_id=inputs.lexlean_build_id='blake3:'+lex.build_id;
+  lex.source_id=inputs.lexlean_source_id=model.provenance.source_id;
+  lex.semantic_id=inputs.lexlean_semantic_id=model.provenance.semantic_id;
+  mutate(fixture);
+ };
+ {const root=temporary(t);checkAccepted(root,parserFixture(root,tagged(()=>{})));}
+ for(const change of [
+  ({lex})=>{lex.spec='lexlean/attestation/2';},({lex})=>{lex.spec='lexlean/attestation/3';},
+  ({lex,acceptance})=>{lex.attestation_id=acceptance.lexlean_attestation_id='b'.repeat(64);},
+  ({lex,inputs})=>{lex.build_id=inputs.lexlean_build_id='3'.repeat(64);},
+  ({lex,inputs,model})=>{lex.source_id=inputs.lexlean_source_id=model.provenance.source_id='1'.repeat(64);},
+  ({lex,inputs,model})=>{lex.semantic_id=inputs.lexlean_semantic_id=model.provenance.semantic_id='e'.repeat(64);},
+  ({model})=>{model.provenance.snapshot_id='f'.repeat(64);},({model})=>{model.provenance.compiler_semantics_id='c'.repeat(64);},
+  ({model})=>{model.provenance.snapshot_id='blake3:'+'F'.repeat(64);},({model})=>{model.provenance.snapshot_id='sha256:'+'f'.repeat(64);},
+  // PrismPM's emitter and model identities never take the compiler's form.
+  ({model,inputs})=>{model.provenance.emitter_semantics_id=inputs.emitter_semantics_id='blake3:'+'d'.repeat(64);},
+  ({inputs})=>{inputs.dependency_register_sha256='blake3:'+'5'.repeat(64);},
+ ]){const root=temporary(t);assert.throws(()=>checkAccepted(root,parserFixture(root,tagged(change))));}
+ // SHA-256 evidence cannot claim the kappa attestation schema or one kappa identity.
+ for(const change of [
+  ({lex})=>{lex.spec='lexlean/attestation/4';},({model})=>{model.provenance.snapshot_id='blake3:'+'f'.repeat(64);},
+  ({lex,acceptance})=>{lex.attestation_id=acceptance.lexlean_attestation_id='blake3:'+'b'.repeat(64);},
+  ({lex,inputs})=>{lex.build_id=inputs.lexlean_build_id='blake3:'+'3'.repeat(64);},
  ]){const root=temporary(t);assert.throws(()=>checkAccepted(root,parserFixture(root,change)));}
  for(const change of [
   (root,receipt)=>rmSync(join(root,'.prism/build',receipt.build_id,'manifest.json')),

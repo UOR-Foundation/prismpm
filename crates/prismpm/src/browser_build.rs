@@ -108,7 +108,7 @@ fn freeze_source(
             .map_err(|_| invalid("browser source normalization differs from its snapshot"))?
             .text
             .into_bytes();
-        if sha256(&normalized) != source.sha256().to_string() {
+        if lexlean::Kappa::of(&normalized) != source.kappa() {
             return Err(invalid("browser source changed after checked snapshot"));
         }
         add(
@@ -176,7 +176,7 @@ fn compile_inner(project: &Path) -> Result<Compilation, PrismError> {
         || attestation["semantic_id"] != snapshot.semantic_id().to_string()
         || attestation["build_id"] != verified.build_id.to_string()
         || attestation["attestation_id"] != verified.attestation_id.to_string()
-        || attestation["build_manifest"]["sha256"] != sha256(&manifest_bytes)
+        || attestation["build_manifest"]["kappa"] != lexlean::Kappa::of(&manifest_bytes).label()
         || attestation["build_manifest"]["byte_length"].as_u64()
             != Some(manifest_bytes.len() as u64)
         || manifest["source_id"] != snapshot.source_id().to_string()
@@ -222,7 +222,7 @@ fn compile_inner(project: &Path) -> Result<Compilation, PrismError> {
             return Err(invalid("browser generated path is duplicated"));
         }
         let bytes = regular_bytes(&root, path)?;
-        if output["sha256"] != sha256(&bytes)
+        if output["kappa"] != lexlean::Kappa::of(&bytes).label()
             || output["byte_length"].as_u64() != Some(bytes.len() as u64)
         {
             return Err(invalid(

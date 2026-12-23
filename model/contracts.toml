@@ -256,6 +256,16 @@ extension_policy = "closed"
 compatibility = "exact-major-additive-minor"
 
 [[contract]]
+schema = "prismpm/bootstrap-evidence/3"
+path = "schemas/bootstrap-evidence-v3.schema.json"
+media_type = "application/vnd.prismpm.bootstrap-evidence.v3+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 1048576
+maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
 schema = "prismpm/bootstrap-evidence/2"
 path = "schemas/bootstrap-evidence-v2.schema.json"
 media_type = "application/vnd.prismpm.bootstrap-evidence.v2+json"
@@ -742,5 +752,55 @@ media_type = "application/vnd.prismpm.server-release-replay.v1+json"
 identity = "sha256-canonical-json"
 maximum_bytes = 1048576
 maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/binary-verification-manifest/2"
+path = "schemas/binary-verification-manifest-v2.schema.json"
+media_type = "application/vnd.prismpm.binary-verification-manifest.v2+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/model-document/10"
+path = "schemas/model-document-v10.schema.json"
+media_type = "application/vnd.prismpm.model-document.v10+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/binary-build-binding/1"
+path = "schemas/binary-build-binding.schema.json"
+media_type = "application/vnd.prismpm.binary-build-binding+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/binary-acceptance/1"
+path = "schemas/binary-acceptance.schema.json"
+media_type = "application/vnd.prismpm.binary-acceptance+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/binary-verification-manifest/1"
+path = "schemas/binary-verification-manifest.schema.json"
+media_type = "application/vnd.prismpm.binary-verification-manifest+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
 extension_policy = "closed"
 compatibility = "exact-major"

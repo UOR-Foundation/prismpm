@@ -34,6 +34,7 @@ All JSON content uses UTF-8, sorted object keys, shortest canonical integers, no
 | `prismpm/system-model/3` | `schemas/system-model-v3.schema.json` | `application/vnd.prismpm.system-model.v3+json` | 16777216 bytes / 65536 items | `closed`; `exact-major` |
 | `prismpm/browser-system-release/1` | `schemas/browser-system-release.schema.json` | `application/vnd.prismpm.browser-system-release.v1+json` | 16777216 bytes / 65536 items | `closed`; `exact-major` |
 | `prismpm/authority-binding/1` | `schemas/authority-binding.schema.json` | `application/vnd.prismpm.authority-binding.v1+json` | 1048576 bytes / 4096 items | `closed`; `exact-major-additive-minor` |
+| `prismpm/bootstrap-evidence/3` | `schemas/bootstrap-evidence-v3.schema.json` | `application/vnd.prismpm.bootstrap-evidence.v3+json` | 1048576 bytes / 4096 items | `closed`; `exact-major` |
 | `prismpm/bootstrap-evidence/2` | `schemas/bootstrap-evidence-v2.schema.json` | `application/vnd.prismpm.bootstrap-evidence.v2+json` | 1048576 bytes / 4096 items | `closed`; `exact-major` |
 | `prismpm/bootstrap-evidence/1` | `schemas/bootstrap-evidence.schema.json` | `application/vnd.prismpm.bootstrap-evidence.v1+json` | 1048576 bytes / 4096 items | `closed`; `exact-major` |
 | `prismpm/standards-lock/1` | `schemas/standards-lock.schema.json` | `application/vnd.prismpm.standards-lock.v1+json` | 8388608 bytes / 16384 items | `closed`; `exact-major` |
@@ -83,6 +84,11 @@ All JSON content uses UTF-8, sorted object keys, shortest canonical integers, no
 | `uor/template-contract/1` | `schemas/template-contract.schema.json` | `application/vnd.uor.template.contract.v1+json` | 1048576 bytes / 4096 items | `closed`; `exact-major` |
 | `uor/template-lock/1` | `schemas/template-lock.schema.json` | `application/vnd.uor.template.lock.v1+json` | 1048576 bytes / 4096 items | `closed`; `exact-major` |
 | `prismpm/server-release-replay/1` | `schemas/server-release-replay.schema.json` | `application/vnd.prismpm.server-release-replay.v1+json` | 1048576 bytes / 4096 items | `closed`; `exact-major` |
+| `prismpm/binary-verification-manifest/2` | `schemas/binary-verification-manifest-v2.schema.json` | `application/vnd.prismpm.binary-verification-manifest.v2+json` | 16777216 bytes / 2097152 items | `closed`; `exact-major` |
+| `prismpm/model-document/10` | `schemas/model-document-v10.schema.json` | `application/vnd.prismpm.model-document.v10+json` | 16777216 bytes / 2097152 items | `closed`; `exact-major` |
+| `prismpm/binary-build-binding/1` | `schemas/binary-build-binding.schema.json` | `application/vnd.prismpm.binary-build-binding+json` | 16777216 bytes / 2097152 items | `closed`; `exact-major` |
+| `prismpm/binary-acceptance/1` | `schemas/binary-acceptance.schema.json` | `application/vnd.prismpm.binary-acceptance+json` | 16777216 bytes / 2097152 items | `closed`; `exact-major` |
+| `prismpm/binary-verification-manifest/1` | `schemas/binary-verification-manifest.schema.json` | `application/vnd.prismpm.binary-verification-manifest+json` | 16777216 bytes / 2097152 items | `closed`; `exact-major` |
 
 ## Command state and mutation boundaries
 

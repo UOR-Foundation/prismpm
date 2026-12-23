@@ -37,7 +37,7 @@ function artifactBinding() {
       || !Number.isSafeInteger(value.wasm_bytes) || value.wasm_bytes < 8
       || value.wasm_bytes > ARTIFACT) throw fail('artifact-mismatch');
     for (const name of names.filter(name => name !== 'schema' && name !== 'wasm_bytes'))
-      if (typeof value[name] !== 'string' || !/^[a-f0-9]{64}$/.test(value[name]))
+      if (typeof value[name] !== 'string' || !(name === 'model_source_id' ? /^(?:blake3:)?[a-f0-9]{64}$/ : /^[a-f0-9]{64}$/).test(value[name]))
         throw fail('artifact-mismatch');
     return value;
   } catch {throw fail('artifact-mismatch');}

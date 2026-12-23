@@ -71,7 +71,7 @@ pub use api::{
     FormatResultSet, LockRequest, LockResult, ModuleArtifacts, ProjectResultSet, Selection,
     VerifiedProject, VerifiedUnit, VerifyPart, VerifyPartOutcome, VerifyPlan, VerifyRequest,
 };
-pub use artifact::content_id::Sha256Digest;
+pub use artifact::content_id::Kappa;
 pub use artifact::snapshot::{
     SemanticSnapshot, SnapshotAxiomPolicy, SnapshotDeclaration, SnapshotElaboration,
     SnapshotModule, SnapshotOrigin, SnapshotRange, SnapshotSource,
@@ -98,7 +98,19 @@ pub use ir::semantic::{
     SemanticTermination as SnapshotTermination, SemanticType as SnapshotType,
 };
 
-use artifact::content_id::tree_digest;
+use artifact::content_id::tree_kappa;
+
+/// The standard library's certified BLAKE3 κ-label package (SPEC.md §17.22,
+/// §21.1): the committed copy of the production export of
+/// `LexLeanStd.Blake3.blake3Label`, which `SL-06` holds byte for byte to the
+/// export. A copy rather than a link, because the build script computes the
+/// address of its compiler with the same package and a build script cannot
+/// follow a link that a host checks out as a text file.
+// The bytes are the export's, so the formatter leaves them as they are.
+#[rustfmt::skip]
+#[path = "../blake3_package.rs"]
+#[allow(warnings, missing_docs, clippy::all, clippy::pedantic, clippy::nursery)]
+pub(crate) mod blake3_package;
 
 /// The embedded normative data: `language/`, `schemas/`, and the committed
 /// axiom-parser and canonical-JSON golden fixtures (SPEC.md §21.2).
@@ -156,7 +168,7 @@ pub const COMPILER_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// normative file, computed once per process (SPEC.md §21.2). Repository
 /// tests recompute the same digest from disk and compare (RP-10).
 #[must_use]
-pub fn compiler_semantics_id() -> Sha256Digest {
+pub fn compiler_semantics_id() -> Kappa {
     compiler_semantics_id_for(LANGUAGE_VERSION)
 }
 
@@ -273,7 +285,7 @@ pub(crate) fn on_stack<T: Send>(stack_bytes: usize, work: impl FnOnce() -> T + S
 }
 
 /// The §11.5 tree digest of the files of the embedded tree selected by `keep`.
-fn embedded_digest(keep: impl Fn(&str) -> bool) -> Sha256Digest {
+fn embedded_digest(keep: impl Fn(&str) -> bool) -> Kappa {
     let selected: Vec<(&'static str, &'static [u8])> = embedded::FILES
         .iter()
         .filter(|(path, _)| keep(path))
@@ -319,7 +331,7 @@ fn embedded_digest(keep: impl Fn(&str) -> bool) -> Sha256Digest {
         .iter()
         .map(|(path, bytes)| (*path, bytes.as_ref()))
         .collect();
-    tree_digest(&files)
+    tree_kappa(&files)
 }
 
 /// The language-1.2 compiler-semantics ID of the full embedded tree, checked
@@ -330,17 +342,17 @@ fn embedded_digest(keep: impl Fn(&str) -> bool) -> Sha256Digest {
 /// consistently with itself, so agreement on verdicts could not reveal it.
 /// The 1.0 and 1.1 IDs need no constant: no file they cover is left out.
 pub const LANGUAGE_1_2_SEMANTICS_ID: &str =
-    "4b3ed2378d6c43bb32a41d466cf140337e8b1cedc5e1f345aaf3395f488f63a9";
+    "blake3:dea5f1964f7f0eb5c9d5bd6c4a194f0da0efa6bfef7fc596f82622d243d3908e";
 
 /// The compiler-semantics ID for one selected language. Language 1.0 excludes
 /// all files introduced solely for 1.1 and 1.2, and Language 1.1 excludes
 /// all files introduced solely for 1.2, preserving historical identities.
 #[must_use]
-pub fn compiler_semantics_id_for(language: &str) -> Sha256Digest {
+pub fn compiler_semantics_id_for(language: &str) -> Kappa {
     use std::sync::OnceLock;
-    static V1_0: OnceLock<Sha256Digest> = OnceLock::new();
-    static V1_1: OnceLock<Sha256Digest> = OnceLock::new();
-    static V1_2: OnceLock<Sha256Digest> = OnceLock::new();
+    static V1_0: OnceLock<Kappa> = OnceLock::new();
+    static V1_1: OnceLock<Kappa> = OnceLock::new();
+    static V1_2: OnceLock<Kappa> = OnceLock::new();
     match language {
         LANGUAGE_VERSION => {
             *V1_0.get_or_init(|| embedded_digest(|path| !is_v1_1_file(path) && !is_v1_2_file(path)))
@@ -350,12 +362,12 @@ pub fn compiler_semantics_id_for(language: &str) -> Sha256Digest {
             if embedded::PRODUCTION_DATA {
                 embedded_digest(|_| true)
             } else {
-                Sha256Digest::from_hex(LANGUAGE_1_2_SEMANTICS_ID)
+                Kappa::parse(LANGUAGE_1_2_SEMANTICS_ID)
                     .expect("RP-10 parses the checked-in language-1.2 ID")
             }
         }),
         // An unsupported language never shares an identity with a supported
         // one; configuration rejects it before any identity is published.
-        other => Sha256Digest::of(format!("unsupported-language\0{other}").as_bytes()),
+        other => Kappa::of(format!("unsupported-language\0{other}").as_bytes()),
     }
 }

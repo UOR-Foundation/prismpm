@@ -1,0 +1,247 @@
+\begin{lexlean}{Scenarios}
+\useglossary{lexlean.std.nat@1.2.0}
+\importmodule{Core}
+\importmodule{Conv}
+\importmodule{Pool}
+\importmodule{Params}
+\importmodule{Network}
+\importmodule{Image0}
+\importmodule{Conv1Image0}
+\importmodule{Conv2Image0B}
+\title{Natural number}
+\begin{semanticmodule}
+theorem{
+  name: conv1_kernel_3,
+  parameters: [],
+  statement: ((Params::kernelTaps (Params::atPlane (Params::atVolume (Params::conv1Weights) 3) 0)) = (cons (-79 : Int) (cons (-89 : Int) (cons (-87 : Int) (cons (-21 : Int) (cons (-59 : Int) (cons (-127 : Int) (cons (-56 : Int) (cons (-15 : Int) (cons (44 : Int) (cons (43 : Int) (cons (-104 : Int) (cons (-6 : Int) (cons (33 : Int) (cons (11 : Int) (cons (61 : Int) (cons (25 : Int) (cons (99 : Int) (cons (58 : Int) (cons (-3 : Int) (cons (48 : Int) (cons (87 : Int) (cons (94 : Int) (cons (8 : Int) (cons (56 : Int) (cons (91 : Int) (nil Int))))))))))))))))))))))))))),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: conv2_kernel_5_2,
+  parameters: [],
+  statement: ((Params::kernelTaps (Params::atPlane (Params::atVolume (Params::conv2Weights) 5) 2)) = (cons (-58 : Int) (cons (-61 : Int) (cons (-117 : Int) (cons (-56 : Int) (cons (-61 : Int) (cons (-37 : Int) (cons (-63 : Int) (cons (-72 : Int) (cons (-19 : Int) (cons (-37 : Int) (cons (8 : Int) (cons (19 : Int) (cons (-6 : Int) (cons (-24 : Int) (cons (47 : Int) (cons (39 : Int) (cons (15 : Int) (cons (-43 : Int) (cons (-50 : Int) (cons (58 : Int) (cons (-16 : Int) (cons (-44 : Int) (cons (-72 : Int) (cons (13 : Int) (cons (47 : Int) (nil Int))))))))))))))))))))))))))),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: conv2_bias_9,
+  parameters: [],
+  statement: ((Params::at (Params::conv2Biases) 9) = (-20 : Int)),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: fc_multiplier_4,
+  parameters: [],
+  statement: ((Params::at (Params::fcMultipliers) 4) = (4310572 : Int)),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: fc_weights_7,
+  parameters: [],
+  statement: ((Params::atRow (Params::columns (Params::fcWeightsTable)) 7) = (prim append (prim append (prim append (prim append (prim append (prim append (prim append (cons (-16 : Int) (cons (10 : Int) (cons (-2 : Int) (cons (-14 : Int) (cons (-14 : Int) (cons (34 : Int) (cons (-4 : Int) (cons (8 : Int) (cons (-8 : Int) (cons (28 : Int) (cons (-74 : Int) (cons (-18 : Int) (cons (-11 : Int) (cons (18 : Int) (cons (-34 : Int) (cons (-49 : Int) (cons (11 : Int) (cons (61 : Int) (cons (23 : Int) (cons (-11 : Int) (cons (29 : Int) (cons (127 : Int) (cons (61 : Int) (cons (6 : Int) (cons (51 : Int) (cons (-20 : Int) (cons (-40 : Int) (cons (45 : Int) (cons (27 : Int) (cons (-83 : Int) (cons (-53 : Int) (cons (7 : Int) (nil Int))))))))))))))))))))))))))))))))) (cons (1 : Int) (cons (42 : Int) (cons (37 : Int) (cons (-15 : Int) (cons (70 : Int) (cons (58 : Int) (cons (57 : Int) (cons (4 : Int) (cons (56 : Int) (cons (-12 : Int) (cons (16 : Int) (cons (-1 : Int) (cons (-44 : Int) (cons (-91 : Int) (cons (-21 : Int) (cons (-4 : Int) (cons (19 : Int) (cons (14 : Int) (cons (-28 : Int) (cons (8 : Int) (cons (-18 : Int) (cons (-24 : Int) (cons (-4 : Int) (cons (-12 : Int) (cons (0 : Int) (cons (67 : Int) (cons (-10 : Int) (cons (24 : Int) (cons (-10 : Int) (cons (36 : Int) (cons (66 : Int) (cons (-33 : Int) (nil Int))))))))))))))))))))))))))))))))) : (List Int)) (cons (3 : Int) (cons (-12 : Int) (cons (-13 : Int) (cons (6 : Int) (cons (9 : Int) (cons (33 : Int) (cons (-13 : Int) (cons (3 : Int) (cons (11 : Int) (cons (-9 : Int) (cons (21 : Int) (cons (15 : Int) (cons (-10 : Int) (cons (-39 : Int) (cons (-81 : Int) (cons (-52 : Int) (cons (21 : Int) (cons (-8 : Int) (cons (3 : Int) (cons (17 : Int) (cons (27 : Int) (cons (0 : Int) (cons (0 : Int) (cons (-20 : Int) (cons (-44 : Int) (cons (-26 : Int) (cons (-22 : Int) (cons (13 : Int) (cons (-32 : Int) (cons (-38 : Int) (cons (12 : Int) (cons (-60 : Int) (nil Int))))))))))))))))))))))))))))))))) : (List Int)) (cons (8 : Int) (cons (-42 : Int) (cons (-9 : Int) (cons (-5 : Int) (cons (-25 : Int) (cons (6 : Int) (cons (-11 : Int) (cons (21 : Int) (cons (41 : Int) (cons (17 : Int) (cons (-52 : Int) (cons (-36 : Int) (cons (-3 : Int) (cons (55 : Int) (cons (25 : Int) (cons (3 : Int) (cons (-6 : Int) (cons (-9 : Int) (cons (-6 : Int) (cons (10 : Int) (cons (24 : Int) (cons (9 : Int) (cons (89 : Int) (cons (29 : Int) (cons (-6 : Int) (cons (15 : Int) (cons (71 : Int) (cons (-3 : Int) (cons (-69 : Int) (cons (58 : Int) (cons (-13 : Int) (cons (-28 : Int) (nil Int))))))))))))))))))))))))))))))))) : (List Int)) (cons (-35 : Int) (cons (-82 : Int) (cons (-60 : Int) (cons (-17 : Int) (cons (21 : Int) (cons (-27 : Int) (cons (11 : Int) (cons (4 : Int) (cons (-5 : Int) (cons (-31 : Int) (cons (33 : Int) (cons (15 : Int) (cons (-1 : Int) (cons (18 : Int) (cons (36 : Int) (cons (12 : Int) (cons (-19 : Int) (cons (-27 : Int) (cons (-30 : Int) (cons (-15 : Int) (cons (-7 : Int) (cons (-41 : Int) (cons (56 : Int) (cons (-2 : Int) (cons (-30 : Int) (cons (-30 : Int) (cons (9 : Int) (cons (-25 : Int) (cons (-30 : Int) (cons (21 : Int) (cons (99 : Int) (cons (-20 : Int) (nil Int))))))))))))))))))))))))))))))))) : (List Int)) (cons (27 : Int) (cons (-14 : Int) (cons (5 : Int) (cons (-29 : Int) (cons (4 : Int) (cons (0 : Int) (cons (77 : Int) (cons (1 : Int) (cons (-1 : Int) (cons (4 : Int) (cons (-17 : Int) (cons (44 : Int) (cons (14 : Int) (cons (-8 : Int) (cons (-15 : Int) (cons (-51 : Int) (cons (30 : Int) (cons (-17 : Int) (cons (-36 : Int) (cons (40 : Int) (cons (26 : Int) (cons (-28 : Int) (cons (29 : Int) (cons (21 : Int) (cons (-55 : Int) (cons (-9 : Int) (cons (2 : Int) (cons (-14 : Int) (cons (26 : Int) (cons (21 : Int) (cons (-25 : Int) (cons (7 : Int) (nil Int))))))))))))))))))))))))))))))))) : (List Int)) (cons (9 : Int) (cons (-2 : Int) (cons (-27 : Int) (cons (24 : Int) (cons (1 : Int) (cons (12 : Int) (cons (-26 : Int) (cons (27 : Int) (cons (41 : Int) (cons (50 : Int) (cons (46 : Int) (cons (-9 : Int) (cons (-4 : Int) (cons (-40 : Int) (cons (24 : Int) (cons (-21 : Int) (cons (6 : Int) (cons (25 : Int) (cons (-12 : Int) (cons (-14 : Int) (cons (-35 : Int) (cons (-46 : Int) (cons (45 : Int) (cons (-24 : Int) (cons (-12 : Int) (cons (-8 : Int) (cons (-35 : Int) (cons (38 : Int) (cons (16 : Int) (cons (75 : Int) (cons (93 : Int) (cons (10 : Int) (nil Int))))))))))))))))))))))))))))))))) : (List Int)) (cons (-6 : Int) (cons (17 : Int) (cons (5 : Int) (cons (-1 : Int) (cons (23 : Int) (cons (7 : Int) (cons (29 : Int) (cons (-29 : Int) (cons (22 : Int) (cons (35 : Int) (cons (22 : Int) (cons (-57 : Int) (cons (-16 : Int) (cons (10 : Int) (cons (21 : Int) (cons (-31 : Int) (cons (-21 : Int) (cons (29 : Int) (cons (-1 : Int) (cons (-5 : Int) (cons (-19 : Int) (cons (4 : Int) (cons (5 : Int) (cons (46 : Int) (cons (22 : Int) (cons (88 : Int) (cons (-6 : Int) (cons (68 : Int) (cons (1 : Int) (cons (0 : Int) (cons (10 : Int) (cons (40 : Int) (nil Int))))))))))))))))))))))))))))))))) : (List Int))),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: output_zero_point,
+  parameters: [],
+  statement: ((Params::outputZeroPoint) = (112 : Int)),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: fused_row_image0,
+  parameters: [],
+  statement: ((Conv::fusedRow (-79 : Int) (-89 : Int) (-87 : Int) (-21 : Int) (-59 : Int) (-127 : Int) (-56 : Int) (-15 : Int) (44 : Int) (43 : Int) (-104 : Int) (-6 : Int) (33 : Int) (11 : Int) (61 : Int) (25 : Int) (99 : Int) (58 : Int) (-3 : Int) (48 : Int) (87 : Int) (94 : Int) (8 : Int) (56 : Int) (91 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int))))))))))))))))))))))))))))) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (222 : Int) (cons (254 : Int) (cons (254 : Int) (cons (254 : Int) (cons (254 : Int) (cons (241 : Int) (cons (198 : Int) (cons (198 : Int) (cons (198 : Int) (cons (198 : Int) (cons (198 : Int) (cons (198 : Int) (cons (198 : Int) (cons (198 : Int) (cons (170 : Int) (cons (52 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int))))))))))))))))))))))))))))))))) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (67 : Int) (cons (114 : Int) (cons (72 : Int) (cons (114 : Int) (cons (163 : Int) (cons (227 : Int) (cons (254 : Int) (cons (225 : Int) (cons (254 : Int) (cons (254 : Int) (cons (254 : Int) (cons (250 : Int) (cons (229 : Int) (cons (254 : Int) (cons (254 : Int) (cons (140 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int))))))))))))))))))))))))))))))))) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (17 : Int) (cons (66 : Int) (cons (14 : Int) (cons (67 : Int) (cons (67 : Int) (cons (67 : Int) (cons (59 : Int) (cons (21 : Int) (cons (236 : Int) (cons (254 : Int) (cons (106 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int))))))))))))))))))))))))))))))))) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (83 : Int) (cons (253 : Int) (cons (209 : Int) (cons (18 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int))))))))))))))))))))))))))))))))) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (22 : Int) (cons (233 : Int) (cons (255 : Int) (cons (83 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int)))))))))))))))))))))))))))))))))) = (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (-32462 : Int) (cons (-70980 : Int) (cons (-48401 : Int) (cons (-60 : Int) (cons (-23898 : Int) (cons (-40960 : Int) (cons (-38036 : Int) (cons (-72585 : Int) (cons (-84322 : Int) (cons (-92813 : Int) (cons (-90935 : Int) (cons (-84665 : Int) (cons (-83498 : Int) (cons (-74363 : Int) (cons (-86573 : Int) (cons (-86510 : Int) (cons (-59568 : Int) (cons (-32527 : Int) (cons (-11798 : Int) (cons (-10217 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int)))))))))))))))))))))))))))))),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: requant_row_image0,
+  parameters: [],
+  statement: ((Core::requantRowRev (9365133 : Int) (0 : Int) (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-344 : Int) (cons (-21284 : Int) (cons (-50482 : Int) (cons (-303 : Int) (cons (95277 : Int) (cons (68862 : Int) (cons (-39977 : Int) (cons (-64399 : Int) (cons (-26855 : Int) (cons (-3359 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (cons (-20 : Int) (nil Int)))))))))))))))))))))))))))))) = (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (150 : Int) (cons (208 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int)))))))))))))))))))))))))))))),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: pool2_image0,
+  parameters: [],
+  statement: ((Network::pool2All (Image0::image0Conv1)) = (Image0::image0Pool2)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: pad_image0,
+  parameters: [],
+  statement: ((Network::padAll (Image0::image0Pool2)) = (Image0::image0Padded)),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: pool3_image0,
+  parameters: [],
+  statement: ((Network::pool3All (Image0::image0Conv2)) = (Image0::image0Pool3)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: flatten_image0,
+  parameters: [],
+  statement: ((Network::flatten (Image0::image0Pool3)) = (Image0::image0Features)),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: features_image0,
+  parameters: [],
+  statement: ((Network::features (Image0::image0)) = (Image0::image0Features)),
+  proof: simplify{
+    definitions: [
+      flatten_image0,
+      pad_image0,
+      pool2_image0,
+      pool3_image0,
+      Conv1Image0::conv1_image0,
+      Conv2Image0B::conv2_image0,
+      Network::features
+    ]
+  },
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_0_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 0) (Params::at (Params::fcMultipliers) 0) (Params::fcBias (Params::fcBiases) 0)) = (103 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_1_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 1) (Params::at (Params::fcMultipliers) 1) (Params::fcBias (Params::fcBiases) 1)) = (114 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_2_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 2) (Params::at (Params::fcMultipliers) 2) (Params::fcBias (Params::fcBiases) 2)) = (148 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_3_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 3) (Params::at (Params::fcMultipliers) 3) (Params::fcBias (Params::fcBiases) 3)) = (151 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_4_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 4) (Params::at (Params::fcMultipliers) 4) (Params::fcBias (Params::fcBiases) 4)) = (54 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_5_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 5) (Params::at (Params::fcMultipliers) 5) (Params::fcBias (Params::fcBiases) 5)) = (82 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_6_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 6) (Params::at (Params::fcMultipliers) 6) (Params::fcBias (Params::fcBiases) 6)) = (4 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_7_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 7) (Params::at (Params::fcMultipliers) 7) (Params::fcBias (Params::fcBiases) 7)) = (246 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_8_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 8) (Params::at (Params::fcMultipliers) 8) (Params::fcBias (Params::fcBiases) 8)) = (80 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: output_code_9_image0,
+  parameters: [],
+  statement: ((Network::outputCode (Image0::image0Features) (Params::atRow (Params::columns (Params::fcWeightsTable)) 9) (Params::at (Params::fcMultipliers) 9) (Params::fcBias (Params::fcBiases) 9)) = (129 : Int)),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: codes_image0,
+  parameters: [],
+  statement: ((Network::codes (Image0::image0)) = (Image0::image0Codes)),
+  proof: simplify{
+    definitions: [
+      features_image0,
+      output_code_0_image0,
+      output_code_1_image0,
+      output_code_2_image0,
+      output_code_3_image0,
+      output_code_4_image0,
+      output_code_5_image0,
+      output_code_6_image0,
+      output_code_7_image0,
+      output_code_8_image0,
+      output_code_9_image0,
+      Image0::image0Codes,
+      Network::codes
+    ]
+  },
+  axioms: [propext]
+}
+
+theorem{
+  name: argmax_image0,
+  parameters: [],
+  statement: ((Core::argmax (Image0::image0Codes)) = 7),
+  proof: decide{},
+  axioms: [propext]
+}
+
+theorem{
+  name: classify_image0,
+  parameters: [],
+  statement: ((Network::classifyRows (Image0::image0)) = 7),
+  proof: simplify{definitions: [argmax_image0, codes_image0, Network::classifyRows]},
+  axioms: [propext]
+}
+\end{semanticmodule}
+\end{lexlean}

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { access, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { compilerRevision, encodeInventory, exporterArtifactBindings, omitBuildVariantArtifacts, validateAuthorityMetadata, validateImageInputMetadata } from './inventory-metadata.mjs';
+import { lexleanVersion, validateLexleanInventory, compilerRevision, encodeInventory, exporterArtifactBindings, omitBuildVariantArtifacts, validateAuthorityMetadata, validateImageInputMetadata } from './inventory-metadata.mjs';
 import { readSmall, snapshotFile } from './exporter-seed.mjs';
 
 const output = process.argv[2];
@@ -58,6 +58,10 @@ async function treeDigest(root) {
   return `sha256:${digest.digest('hex')}`;
 }
 
+const dependencies = process.env.PRISMPM_ARTIFACT_INVENTORY
+  ? '/opt/prismpm/share/conformance-root/model/dependencies.toml' : 'model/dependencies.toml';
+const register = await readFile(dependencies, 'utf8');
+const revision = compilerRevision(register);
 const definitions = [
   ['sdk-exporter-seed-producer', 'schema', '1', '/opt/prismpm/exporter-seed.mjs'],
   ['sdk-platform-lock', 'schema', '2', '/opt/prismpm/platform-lock.mjs'],
@@ -93,15 +97,15 @@ const definitions = [
   ['cloudevents-sdk-conformance', 'oracle', '2.16.2', '/usr/local/bin/cloudevents-sdk-conformance'],
   ['cloudevents-validator', 'oracle', 'sdk-go/2.16.2', '/usr/local/bin/cloudevents-validator'],
   ['contracts', 'schema', '1', 'schemas', 'tree'],
-  ['docker-buildx', 'binary', '0.28.0', '/usr/local/libexec/docker/cli-plugins/docker-buildx'],
+  ['docker-buildx', 'binary', '0.39.1', '/usr/local/libexec/docker/cli-plugins/docker-buildx'],
   ['git-tag-root-akihirosuda', 'trust-root', 'github-key-record-5228653', 'standards/trust/github-akihirosuda-openpgp-49524c6f9f638f1a.asc'],
-  ['git-tag-root-hayden-io', 'trust-root', 'github-key-record-682831', 'standards/trust/github-hayden-io-ssh-zjmejzisa.pub'],
-  ['git-tag-root-songy23', 'trust-root', 'github-key-record-276780', 'standards/trust/github-songy23-ssh-sfmatr1d.pub'],
+  ['git-tag-root-steiza', 'trust-root', 'github-key-record-1059955', 'standards/trust/github-steiza-ssh-opqvdzqi.pub'],
   ['git-tag-root-sudo-bmitch', 'trust-root', 'github-key-record-2155637', 'standards/trust/github-sudo-bmitch-openpgp-6e0ff28c767a8bee.asc'],
+  ['git-tag-root-tylerhelmuth', 'trust-root', 'github-key-record-5065673', 'standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc'],
   ['lean', 'binary', '4.32.2', '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2/bin/lean'],
   ['lean4-prod', 'crate', null, 'vendor/lean4-prod/crates/prod-codegen-0.1.0.crate'],
   ['leanchecker', 'binary', '4.32.2', '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2/bin/leanchecker'],
-  ['lexlean', 'binary', '0.4.0', '/usr/local/bin/lexlean'],
+  ['lexlean', 'binary', lexleanVersion(register), '/usr/local/bin/lexlean'],
   ['oci-distribution-1.1.1-corpus', 'test-corpus', 'a139cc423184af6078077b9b7ee336eddbd03f8f', 'standards/oracles/oci-distribution-1.1.1', 'tree'],
   ['oci-distribution-conformance', 'oracle', '1.1.1@a139cc42', '/usr/local/bin/oci-distribution-conformance'],
   ['oci-image-1.1.1-corpus', 'test-corpus', '147f9c13cedb47a0c4d9a11a222961073d585877', 'standards/oracles/oci-image-1.1.1', 'tree'],
@@ -122,7 +126,7 @@ const definitions = [
   ['prismpm-platform-equivalence', 'binary', '0.5.0', '/usr/local/bin/prismpm-platform-equivalence'], // x-release-please-version
   ['prism-stdlib', 'crate', '0.2.0', 'stdlib/generated/prism-stdlib-0.2.0.crate'],
   ['runtime-base', 'base-image', 'playwright-v1.62.1-noble', null, 'sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e'],
-  ['runtime-os-lock', 'dependency-lock', 'ubuntu-noble@20260901T000000Z', 'sdk/runtime-os.lock'],
+  ['runtime-os-lock', 'dependency-lock', 'ubuntu-noble@20261223T000000Z', 'sdk/runtime-os.lock'],
   ['sigstore-trusted-root', 'trust-root', 'cosign-3.1.3-default-services', 'standards/trust/sigstore-trusted-root-cosign-3.1.3.json'],
   ['spdx-3.0.1-fixtures', 'test-corpus', '3.0.1', 'standards/corpora/spdx-3.0.1', 'tree'],
   ['spdx-3.0.1-model', 'test-corpus', 'a745f63e8643d5ae0f0851fcfa6836085308f80b', 'standards/oracles/spdx-3.0.1-model', 'tree'],
@@ -132,7 +136,7 @@ const definitions = [
   ['stdlib-sources', 'crate', '0.2.0-sources', 'sdk/stdlib-sources.tar'],
   ['timeout', 'binary', 'coreutils-9.4', '/usr/bin/timeout'],
   ['unicode-17.0.0-normalization-corpus', 'test-corpus', '17.0.0', 'standards/corpora/unicode-17.0.0', 'tree'],
-  ['opentelemetry-0.136.0-signal-corpus', 'test-corpus', '0.136.0', 'standards/corpora/opentelemetry-0.136.0', 'tree'],
+  ['opentelemetry-0.167.0-signal-corpus', 'test-corpus', '0.167.0', 'standards/corpora/opentelemetry-0.167.0', 'tree'],
   ['workflow-reusable-sdk', 'workflow', '0.5.0', '.github/workflows/sdk.yml'], // x-release-please-version
 ];
 const inputRoot = '/opt/prismpm/share/vv-inputs';
@@ -158,9 +162,6 @@ if (variant === 'build' && !process.env.PRISMPM_ARTIFACT_INVENTORY) {
 }
 
 let artifacts;
-const dependencies = process.env.PRISMPM_ARTIFACT_INVENTORY
-  ? '/opt/prismpm/share/conformance-root/model/dependencies.toml' : 'model/dependencies.toml';
-const revision = compilerRevision(await readFile(dependencies, 'utf8'));
 if (process.env.PRISMPM_ARTIFACT_INVENTORY) {
   const inventory = JSON.parse(await readFile(process.env.PRISMPM_ARTIFACT_INVENTORY, 'utf8'));
   if (!Array.isArray(inventory.artifacts)) throw new Error('artifact inventory is malformed');
@@ -193,6 +194,7 @@ if (process.env.PRISMPM_ARTIFACT_INVENTORY) {
   artifacts.sort((left, right) => Buffer.from(left.id).compare(Buffer.from(right.id)));
 }
 validateAuthorityMetadata(artifacts, revision);
+validateLexleanInventory(artifacts, register);
 validateImageInputMetadata(artifacts, inputPolicy, inputManifest, sha(inputManifestBytes), sha(inputPolicyBytes));
 const value = process.env.PRISMPM_ARTIFACTS_ONLY === '1'
   ? { artifacts, schema: 'prismpm/sdk-artifact-inventory/1' }

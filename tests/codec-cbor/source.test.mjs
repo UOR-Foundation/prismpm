@@ -23,7 +23,7 @@ test('primitive implementation is authored LexLean, with typed cursor results', 
   const source = readFileSync(new URL(
     'stdlib/src/Foundation/Codec/Cbor/V1/Primitive.lex.tex', root), 'utf8');
   const model = readSemantic(source);
-  assert.equal(model.spec, 'lexlean/semantic-module/2');
+  assert.equal(model.spec, 'lexlean/semantic-module/3');
   const declarations = new Map(model.declarations.map(row => [row.name, row]));
   assert.equal(declarations.size, model.declarations.length);
   for (const name of ['CborLimits', 'CborDecoded', 'CborArrayHead']) {

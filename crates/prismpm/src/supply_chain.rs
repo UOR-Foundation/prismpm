@@ -3,6 +3,7 @@
 use crate::error::PrismError;
 use crate::holo::canonical::encode_value;
 use crate::oci;
+use crate::sdk::{fix_state, ExceptionList};
 pub use crate::sdk::{validate_advisory_coverage, AdvisoryPolicy, AdvisoryScanFact};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,8 @@ const OSV_INPUTS: &[u8] = include_bytes!("../model/osv-databases.json");
 const OSV_MAX_AGE_SECONDS: u64 = 7 * 24 * 60 * 60;
 const OSV_ECOSYSTEMS: [&str; 5] = ["crates.io", "Debian", "Go", "npm", "Ubuntu"];
 const IMAGE_PLATFORMS: [(&str, &str); 2] = [("linux/amd64", "amd64"), ("linux/arm64", "arm64")];
+const IMAGE_SCAN_SCHEMA: &str = "prismpm/image-advisory-scan/2";
+const IMAGE_SCAN_POLICY: &str = "reject-vendor-high-or-critical; except-only-sdk-image-findings-named-by-the-publisher; retain all rated and unrated findings";
 const INTOTO_STATEMENT_V1: &str = "https://in-toto.io/Statement/v1";
 const GITHUB_ACTIONS_ISSUER: &str = "https://token.actions.githubusercontent.com";
 const SIGSTORE_TRUSTED_ROOT: &[u8] =
@@ -32,13 +35,13 @@ const FULCIO_ISSUER: &str = "1.3.6.1.4.1.57264.1.8";
 const FULCIO_RUNNER_ENVIRONMENT: &str = "1.3.6.1.4.1.57264.1.11";
 const FULCIO_DEPLOYMENT_ENVIRONMENT: &str = "1.3.6.1.4.1.57264.1.23";
 const COSIGN_AMD64_SHA256: &str =
-    "4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71";
+    "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe";
 const COSIGN_ARM64_SHA256: &str =
-    "c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a";
-// sigstore/cosign v3.1.3 release 365912930, assets 503286005/503286299;
+    "c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977";
+// sigstore/cosign v3.1.7 release 486746755, assets 896918533/896919532;
 // published asset SHA-256 values equal the independently retained signed checksums.
-const COSIGN_AMD64_BYTES: usize = 141_178_250;
-const COSIGN_ARM64_BYTES: usize = 132_747_403;
+const COSIGN_AMD64_BYTES: usize = 147_611_357;
+const COSIGN_ARM64_BYTES: usize = 138_265_318;
 
 fn sha(bytes: &[u8]) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes))
@@ -311,6 +314,9 @@ pub(crate) struct VulnerabilityScan {
     image_package_count: u64,
     image_finding_count: u64,
     image_rejected_count: u64,
+    image_excepted_count: u64,
+    image_exception_list: Value,
+    image_exception_list_digest: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -318,6 +324,9 @@ struct ImageInput {
     reference: String,
     digest: String,
     kind: String,
+    /// Whether this is the SDK image `prismpm.lock` names. A system model
+    /// chooses the kind of its own images, so the kind cannot decide this.
+    locked_sdk: bool,
 }
 
 fn source_secret_scan(root: &Path) -> Result<Vec<Value>, PrismError> {
@@ -728,11 +737,16 @@ fn osv_input_expiry(lock: &Value, manifest: &Value, now: u64) -> Result<u64, Pri
     Ok(expires)
 }
 
-fn checked_osv_expiry(lock: &Value) -> Result<u64, PrismError> {
-    let now = SystemTime::now()
+/// The one clock of the advisory gate: database freshness and exception expiry.
+fn unix_now() -> Result<u64, PrismError> {
+    Ok(SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| PrismError::new("PP7801", format!("system clock: {error}")))?
-        .as_secs();
+        .as_secs())
+}
+
+fn checked_osv_expiry(lock: &Value) -> Result<u64, PrismError> {
+    let now = unix_now()?;
     let manifest: Value = serde_json::from_slice(OSV_INPUTS)
         .map_err(|error| PrismError::new("PP7801", format!("OSV input manifest: {error}")))?;
     osv_input_expiry(lock, &manifest, now)
@@ -894,7 +908,7 @@ impl OsvScanWorkspace {
 
 fn stage_osv_databases(home: &Path, databases: &[(String, PathBuf)]) -> Result<(), PrismError> {
     for (ecosystem, source) in databases {
-        let directory = home.join(".cache/osv-scanner").join(ecosystem);
+        let directory = home.join(".cache/osv-scalibr").join(ecosystem);
         std::fs::create_dir_all(&directory)
             .map_err(|error| PrismError::new("PP7801", format!("OSV scan cache: {error}")))?;
         let destination = directory.join("all.zip");
@@ -917,6 +931,7 @@ fn required_image_inputs(root: &Path, systems: &[Value]) -> Result<Vec<ImageInpu
         reference: sdk_reference.to_owned(),
         digest: sdk_digest.to_owned(),
         kind: "sdk-image".to_owned(),
+        locked_sdk: true,
     }]);
     for system in systems {
         for artifact in system["artifacts"].as_array().into_iter().flatten() {
@@ -951,6 +966,7 @@ fn required_image_inputs(root: &Path, systems: &[Value]) -> Result<Vec<ImageInpu
                     .as_str()
                     .unwrap_or("component-image")
                     .to_owned(),
+                locked_sdk: false,
             });
         }
     }
@@ -982,21 +998,71 @@ fn selected_platform_descriptor(index: &Value, platform: &str) -> Option<Value> 
         .cloned()
 }
 
+/// A rating's value is the text after its last colon: a vendor's word, or the
+/// CVSS base score OSV-Scanner computes for `max_severity`. CVSS rates a score
+/// of 7.0 or above high or critical.
 fn rating_is_rejected(rating: &str) -> bool {
-    matches!(
-        rating
-            .rsplit_once(':')
-            .map_or(rating, |(_, value)| value)
-            .to_ascii_lowercase()
-            .as_str(),
-        "high" | "critical"
-    )
+    let value = rating
+        .rsplit_once(':')
+        .map_or(rating, |(_, value)| value)
+        .to_ascii_lowercase();
+    matches!(value.as_str(), "high" | "critical")
+        || value
+            .parse::<f64>()
+            .is_ok_and(|score| score.is_finite() && score >= 7.0)
+}
+
+/// Every rating an OSV record states: its severities, as `type:score`, and its
+/// vendor's words.
+fn vulnerability_ratings(vulnerability: &Value) -> Vec<String> {
+    let mut ratings = vulnerability["severity"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|severity| {
+            Some(format!(
+                "{}:{}",
+                severity["type"].as_str()?,
+                severity["score"].as_str()?
+            ))
+        })
+        .collect::<Vec<_>>();
+    ratings.extend(
+        vulnerability["affected"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|affected| {
+                affected
+                    .pointer("/ecosystem_specific/urgency")
+                    .and_then(Value::as_str)
+                    .map(|urgency| format!("vendor:{urgency}"))
+            }),
+    );
+    if let Some(severity) = vulnerability
+        .pointer("/database_specific/severity")
+        .and_then(Value::as_str)
+        .filter(|severity| !severity.is_empty())
+    {
+        ratings.push(format!("vendor:{severity}"));
+    }
+    ratings
 }
 
 fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
     let mut findings = Vec::new();
     let mut package_count = 0_u64;
     for row in result["results"].as_array().into_iter().flatten() {
+        // Where OSV-Scanner found the package: a package database, a lockfile,
+        // or the file a module is linked into.
+        let location = row
+            .pointer("/source/path")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let source_type = row
+            .pointer("/source/type")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         for package in row["packages"].as_array().into_iter().flatten() {
             package_count += 1;
             let name = package
@@ -1020,55 +1086,33 @@ fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
                 .flatten()
                 .filter(|_| !grouped)
             {
-                let mut ratings = vulnerability["severity"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|severity| {
-                        Some(format!(
-                            "{}:{}",
-                            severity["type"].as_str()?,
-                            severity["score"].as_str()?
-                        ))
-                    })
-                    .collect::<Vec<_>>();
-                ratings.extend(
-                    vulnerability["affected"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|affected| {
-                            affected
-                                .pointer("/ecosystem_specific/urgency")
-                                .and_then(Value::as_str)
-                                .map(|urgency| format!("vendor:{urgency}"))
-                        }),
-                );
-                if let Some(severity) = vulnerability
-                    .pointer("/database_specific/severity")
-                    .and_then(Value::as_str)
-                    .filter(|severity| !severity.is_empty())
-                {
-                    ratings.push(format!("vendor:{severity}"));
-                }
+                let mut ratings = vulnerability_ratings(vulnerability);
                 ratings.sort();
                 ratings.dedup();
                 let rejected = ratings.iter().any(|rating| rating_is_rejected(rating));
+                let ids = vulnerability["id"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .into_iter()
+                    .collect::<Vec<_>>();
                 findings.push(json!({
+                    "disposition":if rejected { "rejected" } else { "accepted" },
                     "ecosystem":ecosystem,
+                    "fix_state":fix_state(package, &ids),
                     "id":vulnerability["id"],
+                    "location":location,
                     "package":name,
                     "ratings":ratings,
                     "rejected":rejected,
+                    "source_type":source_type,
                     "version":version
                 }));
             }
-            // OSV-Scanner's container-image result schema groups aliases and
-            // exposes the computed maximum rating instead of embedding the
-            // complete vulnerability records used by source scans. Treating
-            // only `vulnerabilities` as findings would silently report every
-            // scanned image as clean. Retain every group, including unrated
-            // groups, and apply policy to the scanner's maximum rating.
+            // OSV-Scanner groups aliases and computes each group's maximum CVSS
+            // score. Treating only `vulnerabilities` as findings would silently
+            // report every scanned image as clean. Retain every group, including
+            // unrated groups, and apply policy to that score and to the vendor
+            // ratings of the group's own records, which a score can disagree with.
             for group in package["groups"].as_array().into_iter().flatten() {
                 let ids = group["ids"]
                     .as_array()
@@ -1089,35 +1133,49 @@ fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
                     .filter(|severity| !severity.is_empty())
                     .map(|severity| vec![format!("scanner:{severity}")])
                     .unwrap_or_default();
+                ratings.extend(
+                    package["vulnerabilities"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|vulnerability| {
+                            vulnerability["id"]
+                                .as_str()
+                                .is_some_and(|id| ids.iter().any(|group_id| group_id == id))
+                        })
+                        .flat_map(vulnerability_ratings),
+                );
                 ratings.sort();
                 ratings.dedup();
                 let rejected = ratings.iter().any(|rating| rating_is_rejected(rating));
                 findings.push(json!({
                     "aliases":aliases,
+                    "disposition":if rejected { "rejected" } else { "accepted" },
                     "ecosystem":ecosystem,
+                    "fix_state":fix_state(package, &ids),
                     "id":ids.first().cloned().unwrap_or_default(),
                     "ids":ids,
+                    "location":location,
                     "package":name,
                     "ratings":ratings,
                     "rejected":rejected,
+                    "source_type":source_type,
                     "version":version
                 }));
             }
         }
     }
-    findings.sort_by(|left, right| {
+    // The whole row is the last key, so equal rows are adjacent and one remains.
+    findings.sort_by_cached_key(|finding| {
+        let text = |key: &str| finding[key].as_str().unwrap_or_default().to_owned();
         (
-            left["ecosystem"].as_str(),
-            left["package"].as_str(),
-            left["version"].as_str(),
-            left["id"].as_str(),
+            text("ecosystem"),
+            text("package"),
+            text("version"),
+            text("location"),
+            text("id"),
+            finding.to_string(),
         )
-            .cmp(&(
-                right["ecosystem"].as_str(),
-                right["package"].as_str(),
-                right["version"].as_str(),
-                right["id"].as_str(),
-            ))
     });
     findings.dedup();
     let rejected = findings
@@ -1127,11 +1185,49 @@ fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
     (findings, package_count, rejected)
 }
 
+/// One scan as the gate judges it.
+struct JudgedFindings {
+    findings: Vec<Value>,
+    package_count: u64,
+    rejected: u64,
+    excepted: u64,
+}
+
+/// Derive the findings of a scan result, then apply the publisher's named
+/// exceptions. Only the SDK image `prismpm.lock` names can be excepted; a
+/// list that does not describe that image's scan exactly is refused.
+fn judged_findings(
+    result: &Value,
+    image: &ImageInput,
+    platform: &str,
+    exceptions: &ExceptionList,
+    now_unix: u64,
+) -> Result<JudgedFindings, PrismError> {
+    let (mut findings, package_count, _) = finding_rows(result);
+    let excepted = exceptions.apply(
+        &mut findings,
+        image.locked_sdk.then_some(platform),
+        now_unix,
+    )?;
+    let rejected = findings
+        .iter()
+        .filter(|finding| finding["rejected"] == true)
+        .count() as u64;
+    Ok(JudgedFindings {
+        findings,
+        package_count,
+        rejected,
+        excepted,
+    })
+}
+
 fn verify_image_scan(
     bytes: &[u8],
     image: &ImageInput,
     platform: &str,
     database_set_digest: &str,
+    exceptions: &ExceptionList,
+    now_unix: u64,
 ) -> Result<Value, PrismError> {
     let value: Value = serde_json::from_slice(bytes)
         .map_err(|error| PrismError::new("PP7801", format!("image scan: {error}")))?;
@@ -1139,10 +1235,24 @@ fn verify_image_scan(
     let findings = value["findings"]
         .as_array()
         .ok_or_else(|| PrismError::new("PP7801", "cached image scan findings are absent"))?;
-    let rejected = findings
-        .iter()
-        .filter(|finding| finding["rejected"] == true)
-        .count() as u64;
+    if value["schema"] != IMAGE_SCAN_SCHEMA {
+        return Err(PrismError::new(
+            "PP7801",
+            "cached image advisory scan has another record schema and must be scanned again",
+        ));
+    }
+    if value["exception_list_digest"] != exceptions.digest()
+        || value["exception_list"] != *exceptions.value()
+    {
+        return Err(PrismError::new(
+            "PP7801",
+            "cached image advisory scan was judged under another exception list and must be scanned again",
+        ));
+    }
+    // The record's own flags decide nothing: only `result` is bound by a digest,
+    // so the findings are derived from it again under today's rules, today's
+    // exception list and today's date.
+    let judged = judged_findings(&value["result"], image, platform, exceptions, now_unix)?;
     let index_manifest = value["index_manifest"]
         .as_str()
         .ok_or_else(|| PrismError::new("PP7801", "cached image index is absent"))?;
@@ -1179,15 +1289,18 @@ fn verify_image_scan(
             "cached image platform descriptor disagrees with the root index",
         ));
     }
-    if value["schema"] != "prismpm/image-advisory-scan/1"
+    if value["policy"] != IMAGE_SCAN_POLICY
         || value["subject"] != image.digest
         || value["reference"] != image.reference
         || value["subject_kind"] != image.kind
         || value["platform"] != platform
         || value["database_set_digest"] != database_set_digest
         || value["result_digest"] != sha(&result_bytes)
+        || *findings != judged.findings
         || value["finding_count"].as_u64() != Some(findings.len() as u64)
-        || value["rejected_count"].as_u64() != Some(rejected)
+        || value["package_count"].as_u64() != Some(judged.package_count)
+        || value["rejected_count"].as_u64() != Some(judged.rejected)
+        || value["excepted_count"].as_u64() != Some(judged.excepted)
         || value["scanner_digest"]
             .as_str()
             .is_none_or(|digest| digest_hex(digest).is_none())
@@ -1252,6 +1365,8 @@ pub(crate) fn fetch_image_advisories(
         }
     }
     let database_set_digest = sha(&encode_value(&database_facts)?);
+    let exceptions = ExceptionList::shipped()?;
+    let now_unix = unix_now()?;
     let images = required_image_inputs(root, systems)?;
     let scanner = crate::sdk::executable("osv-scanner")?;
     let scan_workspace = OsvScanWorkspace::new(root)?;
@@ -1323,6 +1438,8 @@ pub(crate) fn fetch_image_advisories(
                     &image,
                     platform,
                     &database_set_digest,
+                    &exceptions,
+                    now_unix,
                 )?);
                 continue;
             }
@@ -1417,8 +1534,8 @@ pub(crate) fn fetch_image_advisories(
             )?;
             let result: Value = serde_json::from_str(&scan.stdout)
                 .map_err(|error| PrismError::new("PP7801", format!("OSV image result: {error}")))?;
-            let (findings, package_count, rejected_count) = finding_rows(&result);
-            if package_count == 0 {
+            let judged = judged_findings(&result, &image, platform, &exceptions, now_unix)?;
+            if judged.package_count == 0 {
                 return Err(PrismError::new(
                     "PP7801",
                     "OSV image scan found no packages and cannot establish coverage",
@@ -1428,19 +1545,22 @@ pub(crate) fn fetch_image_advisories(
             let value = json!({
                 "database_set":database_facts,
                 "database_set_digest":database_set_digest,
-                "finding_count":findings.len(),
-                "findings":findings,
+                "excepted_count":judged.excepted,
+                "exception_list":exceptions.value(),
+                "exception_list_digest":exceptions.digest(),
+                "finding_count":judged.findings.len(),
+                "findings":judged.findings,
                 "index_manifest":index_record.stdout.clone(),
-                "package_count":package_count,
+                "package_count":judged.package_count,
                 "platform":platform,
                 "platform_descriptor":platform_descriptor,
-                "policy":"reject-vendor-high-or-critical; retain all rated and unrated findings",
+                "policy":IMAGE_SCAN_POLICY,
                 "reference":image.reference,
-                "rejected_count":rejected_count,
+                "rejected_count":judged.rejected,
                 "result":result,
                 "result_digest":result_digest,
                 "scanner_digest":format!("sha256:{}",scan.executable_sha256),
-                "schema":"prismpm/image-advisory-scan/1",
+                "schema":IMAGE_SCAN_SCHEMA,
                 "subject":image.digest,
                 "subject_kind":image.kind
             });
@@ -1462,6 +1582,8 @@ pub(crate) fn fetch_image_advisories(
                 &image,
                 platform,
                 &database_set_digest,
+                &exceptions,
+                now_unix,
             )?);
         }
     }
@@ -1549,6 +1671,9 @@ pub(crate) fn scan_vulnerabilities(
     let mut image_package_count = 0_u64;
     let mut image_finding_count = 0_u64;
     let mut image_rejected_count = 0_u64;
+    let mut image_excepted_count = 0_u64;
+    let exceptions = ExceptionList::shipped()?;
+    let now_unix = unix_now()?;
     for image in required_image_inputs(root, systems)? {
         for (platform, architecture) in IMAGE_PLATFORMS {
             let path = image_scan_path(root, &image, architecture);
@@ -1561,8 +1686,17 @@ pub(crate) fn scan_vulnerabilities(
                     ),
                 )
             })?;
-            let scan = verify_image_scan(&bytes, &image, platform, &database_set_digest)?;
+            let scan = verify_image_scan(
+                &bytes,
+                &image,
+                platform,
+                &database_set_digest,
+                &exceptions,
+                now_unix,
+            )?;
             let rejected = scan["rejected_count"].as_u64().unwrap_or(u64::MAX);
+            image_excepted_count = image_excepted_count
+                .saturating_add(scan["excepted_count"].as_u64().unwrap_or_default());
             image_package_count = image_package_count
                 .saturating_add(scan["package_count"].as_u64().unwrap_or_default());
             image_finding_count = image_finding_count
@@ -1570,6 +1704,8 @@ pub(crate) fn scan_vulnerabilities(
             image_rejected_count = image_rejected_count.saturating_add(rejected);
             image_scans.push(json!({
                 "database_set_digest":scan["database_set_digest"],
+                "excepted_count":scan["excepted_count"],
+                "exception_list_digest":scan["exception_list_digest"],
                 "finding_count":scan["finding_count"],
                 "findings":scan["findings"],
                 "package_count":scan["package_count"],
@@ -1615,6 +1751,9 @@ pub(crate) fn scan_vulnerabilities(
         image_package_count,
         image_finding_count,
         image_rejected_count,
+        image_excepted_count,
+        image_exception_list: exceptions.value().clone(),
+        image_exception_list_digest: exceptions.digest().to_owned(),
     })
 }
 
@@ -2283,7 +2422,7 @@ fn cosign_pin(size: u64) -> Result<(usize, &'static str), PrismError> {
         size if size == COSIGN_ARM64_BYTES as u64 => Ok((COSIGN_ARM64_BYTES, COSIGN_ARM64_SHA256)),
         _ => Err(PrismError::new(
             "PP7401",
-            "SDK Cosign executable size is not the pinned 3.1.3 release",
+            "SDK Cosign executable size is not the pinned 3.1.7 release",
         )),
     }
 }
@@ -2292,20 +2431,20 @@ fn captured_cosign() -> Result<(PathBuf, Vec<u8>), PrismError> {
     let executable = crate::sdk::executable("cosign").map_err(|error| {
         PrismError::new(
             "PP7401",
-            format!("Cosign 3.1.3 is unavailable: {}", error.message),
+            format!("Cosign 3.1.7 is unavailable: {}", error.message),
         )
     })?;
     let resolved = executable
         .canonicalize()
-        .map_err(|error| PrismError::new("PP7401", format!("resolve Cosign 3.1.3: {error}")))?;
-    let failure = |error| PrismError::new("PP7401", format!("read Cosign 3.1.3: {error}"));
+        .map_err(|error| PrismError::new("PP7401", format!("resolve Cosign 3.1.7: {error}")))?;
+    let failure = |error| PrismError::new("PP7401", format!("read Cosign 3.1.7: {error}"));
     let mut file = crate::sdk::ExecutableFile::open(&resolved).map_err(failure)?;
     let (length, expected) = cosign_pin(file.len())?;
     let bytes = file.read_exact_bytes(length).map_err(failure)?;
     if format!("{:x}", Sha256::digest(&bytes)) != expected {
         return Err(PrismError::new(
             "PP7401",
-            "SDK Cosign executable is not the pinned 3.1.3 release",
+            "SDK Cosign executable is not the pinned 3.1.7 release",
         ));
     }
     file.verify_reference(&executable).map_err(failure)?;
@@ -2397,7 +2536,7 @@ fn verify_blob(
     let executable = checked_cosign()?;
     let arguments = verification_arguments(&bundle_path, &trusted_root_path, &subject_path, policy);
     let record = crate::verification::run_process_limited(
-        "cosign-3.1.3-verify-blob",
+        "cosign-3.1.7-verify-blob",
         &executable,
         &arguments,
         root,
@@ -2422,7 +2561,7 @@ fn verify_blob(
         "bundle":bundle,
         "bundle_digest":sha(bundle_bytes),
         "claims":verified,
-        "cosign":{"argv":record.argv,"executable_sha256":record.executable_sha256,"version":"3.1.3"},
+        "cosign":{"argv":record.argv,"executable_sha256":record.executable_sha256,"version":"3.1.7"},
         "schema":"prismpm/cosign-verification/1",
         "signed_blob_digest":signed_blob_digest,
         "subject":release_digest,
@@ -2504,7 +2643,7 @@ fn sign_and_verify_blob(
         ("ACTIONS_ID_TOKEN_REQUEST_URL".to_owned(), token_url),
     ]);
     crate::verification::run_process_limited(
-        &format!("cosign-3.1.3-sign-{role}"),
+        &format!("cosign-3.1.7-sign-{role}"),
         &executable,
         &signing_arguments,
         root,
@@ -2855,7 +2994,7 @@ pub fn sign_release(
         ("ACTIONS_ID_TOKEN_REQUEST_URL".to_owned(), token_url),
     ]);
     crate::verification::run_process_limited(
-        "cosign-3.1.3-sign-release",
+        "cosign-3.1.7-sign-release",
         &executable,
         &signing_arguments,
         root,
@@ -3266,7 +3405,7 @@ pub fn promote_release(
         ("ACTIONS_ID_TOKEN_REQUEST_URL".to_owned(), token_url),
     ]);
     crate::verification::run_process_limited(
-        "cosign-3.1.3-sign-blob",
+        "cosign-3.1.7-sign-blob",
         &executable,
         &signing_arguments,
         root,
@@ -3875,6 +4014,9 @@ pub(crate) fn attach_build_evidence(
         "vulnerability_result":{
             "dependency_classes":["cargo-package","component-image","sdk-image"],
             "digest":vulnerability.result_digest,
+            "image_excepted_count":vulnerability.image_excepted_count,
+            "image_exception_list":vulnerability.image_exception_list,
+            "image_exception_list_digest":vulnerability.image_exception_list_digest,
             "image_finding_count":vulnerability.image_finding_count,
             "image_rejected_count":vulnerability.image_rejected_count,
             "image_scans":vulnerability.image_scans,
@@ -3900,11 +4042,12 @@ pub(crate) fn attach_build_evidence(
         scanned_dependencies: vulnerability.package_count + vulnerability.image_package_count,
         promotion_eligible,
         vulnerability_scope: format!(
-            "{} through unix {}; zero Cargo findings in {} packages; {} retained and {} rejected image findings across {} image-package observations",
+            "{} through unix {}; zero Cargo findings in {} packages; {} retained, {} excepted by name and {} rejected image findings across {} image-package observations",
             vulnerability.database_edition,
             vulnerability.database_expires_unix,
             vulnerability.package_count,
             vulnerability.image_finding_count,
+            vulnerability.image_excepted_count,
             vulnerability.image_rejected_count,
             vulnerability.image_package_count
         ),
@@ -4230,12 +4373,12 @@ mod tests {
         let trusted = root.path().join("root");
         std::fs::write(
             &subject,
-            include_bytes!("../standards/corpora/cosign-3.1.3/cosign_checksums.txt"),
+            include_bytes!("../standards/corpora/cosign-3.1.7/cosign_checksums.txt"),
         )
         .unwrap();
         std::fs::write(
             &bundle,
-            include_bytes!("../standards/corpora/cosign-3.1.3/cosign_checksums.txt.sigstore.json"),
+            include_bytes!("../standards/corpora/cosign-3.1.7/cosign_checksums.txt.sigstore.json"),
         )
         .unwrap();
         std::fs::write(&trusted, super::SIGSTORE_TRUSTED_ROOT).unwrap();
@@ -4256,7 +4399,7 @@ mod tests {
         ];
         let run = || {
             crate::verification::run_process_limited(
-                "cosign-3.1.3-bounded-capture-test",
+                "cosign-3.1.7-bounded-capture-test",
                 &executable,
                 &arguments,
                 root.path(),
@@ -4277,10 +4420,10 @@ mod tests {
 
     #[test]
     fn cosign_asset_lengths_bind_existing_signed_architecture_checksums() {
-        let checksums = include_str!("../standards/corpora/cosign-3.1.3/cosign_checksums.txt");
+        let checksums = include_str!("../standards/corpora/cosign-3.1.7/cosign_checksums.txt");
         for (size, architecture, expected) in [
-            (141_178_250u64, "amd64", super::COSIGN_AMD64_SHA256),
-            (132_747_403u64, "arm64", super::COSIGN_ARM64_SHA256),
+            (147_611_357u64, "amd64", super::COSIGN_AMD64_SHA256),
+            (138_265_318u64, "arm64", super::COSIGN_ARM64_SHA256),
         ] {
             assert_eq!(super::cosign_pin(size).unwrap(), (size as usize, expected));
             assert!(checksums
@@ -4383,7 +4526,7 @@ mod tests {
             home = workspace.home.path().to_path_buf();
             super::stage_osv_databases(&home, &[("Debian".to_owned(), database.clone())]).unwrap();
             assert_eq!(
-                std::fs::read(home.join(".cache/osv-scanner/Debian/all.zip")).unwrap(),
+                std::fs::read(home.join(".cache/osv-scalibr/Debian/all.zip")).unwrap(),
                 bytes
             );
             let python = crate::sdk::executable("python3").unwrap();
@@ -4590,10 +4733,12 @@ mod tests {
     }
 
     use super::{
-        bare_digest_hex, bundle_certificate_claims, finding_rows, provenance_statement,
-        redact_value, secret_marker, validate_advisory_coverage, validate_provenance_policy,
-        validate_sbom_closure, verification_arguments, AdvisoryPolicy, AdvisoryScanFact,
-        PromotionPolicy, ProvenanceInputs, VerifiedSignature,
+        bare_digest_hex, bundle_certificate_claims, finding_rows, judged_findings,
+        provenance_statement, rating_is_rejected, redact_value, secret_marker, sha,
+        validate_advisory_coverage, validate_provenance_policy, validate_sbom_closure,
+        verification_arguments, verify_image_scan, AdvisoryPolicy, AdvisoryScanFact, ExceptionList,
+        ImageInput, PromotionPolicy, ProvenanceInputs, VerifiedSignature, IMAGE_SCAN_POLICY,
+        IMAGE_SCAN_SCHEMA,
     };
     use crate::oci::Descriptor;
     use serde_json::{json, Value};
@@ -4835,5 +4980,995 @@ mod tests {
         assert_eq!(rejected_count, 1);
         assert!(findings.iter().any(|finding| finding["id"] == "GO-2"
             && finding["ratings"].as_array().is_some_and(Vec::is_empty)));
+    }
+
+    /// One package in the shape OSV-Scanner 2.4.0 writes: `max_severity` is the
+    /// `%.1f` of the highest CVSS score of the group, or empty when none is known.
+    fn grouped_result(max_severity: &str) -> Value {
+        json!({
+            "results":[{
+                "packages":[{
+                    "package":{"ecosystem":"Debian","name":"libc6","version":"1"},
+                    "vulnerabilities":[{"id":"CVE-1"}],
+                    "groups":[{"aliases":["CVE-1"],"ids":["CVE-1"],"max_severity":max_severity}]
+                }]
+            }]
+        })
+    }
+
+    #[test]
+    fn image_scan_rejects_numeric_scores_from_high_upward() {
+        for (max_severity, expected) in [
+            ("10.0", 1),
+            ("9.8", 1),
+            ("7.0", 1),
+            ("6.9", 0),
+            ("0.0", 0),
+            ("", 0),
+        ] {
+            let (findings, package_count, rejected) = finding_rows(&grouped_result(max_severity));
+            assert_eq!(rejected, expected, "max_severity {max_severity:?}");
+            assert_eq!((findings.len(), package_count), (1, 1));
+        }
+    }
+
+    /// The shape of a real `osv-scanner` 2.4.0 scan of `ubuntu:18.04`: the score is
+    /// below high, and Ubuntu's own rating of the same record is not.
+    #[test]
+    fn image_scan_applies_vendor_ratings_of_the_records_in_a_group() {
+        let result = |word: &str, max_severity: &str| {
+            json!({"results":[{"packages":[{
+                "package":{"ecosystem":"Ubuntu:18.04","name":"glibc","version":"2.27"},
+                "vulnerabilities":[
+                    {"id":"UBUNTU-CVE-1","severity":[
+                        {"type":"CVSS_V3","score":"CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:L/A:N"},
+                        {"type":"Ubuntu","score":word}
+                    ]},
+                    {"id":"UBUNTU-CVE-2","severity":[{"type":"Ubuntu","score":"critical"}]}
+                ],
+                "groups":[
+                    {"aliases":["CVE-1","UBUNTU-CVE-1"],"ids":["UBUNTU-CVE-1"],"max_severity":max_severity}
+                ]
+            }]}]})
+        };
+        for (word, max_severity, expected) in [
+            ("high", "3.3", 1),
+            ("high", "", 1),
+            ("medium", "3.3", 0),
+            ("medium", "", 0),
+            ("medium", "7.5", 1),
+        ] {
+            let (findings, _, rejected) = finding_rows(&result(word, max_severity));
+            assert_eq!(rejected, expected, "{word} {max_severity:?}");
+            assert_eq!(
+                findings.len(),
+                1,
+                "another group's record is not this group's"
+            );
+        }
+    }
+
+    #[test]
+    fn rating_values_are_vendor_words_or_finite_scores() {
+        for rejected in [
+            "vendor:HIGH",
+            "vendor:critical",
+            "scanner:7.0",
+            "scanner:9.8",
+            "9.8",
+        ] {
+            assert!(rating_is_rejected(rejected), "{rejected}");
+        }
+        for accepted in [
+            "vendor:medium",
+            "scanner:6.9",
+            "scanner:",
+            "scanner:NaN",
+            "scanner:inf",
+            "CVSS_V3:CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        ] {
+            assert!(!rating_is_rejected(accepted), "{accepted}");
+        }
+    }
+
+    /// 2026-12-23T00:00:00Z, the day the fixture entries are approved.
+    const TODAY: u64 = 20_810 * 86_400;
+    const DAY: u64 = 86_400;
+
+    fn exception_bytes(entries: Value) -> Vec<u8> {
+        crate::holo::canonical::encode_value(&json!({
+            "exceptions":entries,
+            "schema":"prismpm/image-advisory-exceptions/1"
+        }))
+        .unwrap()
+    }
+
+    fn exceptions(entries: Value) -> ExceptionList {
+        ExceptionList::parse(&exception_bytes(entries)).unwrap()
+    }
+
+    fn list_error(entries: Value) -> String {
+        let error = ExceptionList::parse(&exception_bytes(entries)).unwrap_err();
+        assert_eq!(error.code, "PP7801");
+        error.message
+    }
+
+    fn cached_scan_of(
+        result: Value,
+        kind: &str,
+        locked_sdk: bool,
+        list: &ExceptionList,
+    ) -> (Value, ImageInput) {
+        let descriptor = json!({
+            "digest":format!("sha256:{}", "a".repeat(64)),
+            "platform":{"architecture":"amd64","os":"linux"}
+        });
+        let index = json!({
+            "mediaType":crate::oci::OCI_INDEX,
+            "manifests":[descriptor.clone()]
+        })
+        .to_string();
+        let image = ImageInput {
+            reference: format!("registry.test/app@{}", sha(index.as_bytes())),
+            digest: sha(index.as_bytes()),
+            kind: kind.to_owned(),
+            locked_sdk,
+        };
+        let judged = judged_findings(&result, &image, "linux/amd64", list, TODAY).unwrap();
+        let scan = json!({
+            "database_set_digest":"databases",
+            "excepted_count":judged.excepted,
+            "exception_list":list.value(),
+            "exception_list_digest":list.digest(),
+            "finding_count":judged.findings.len(),
+            "findings":judged.findings,
+            "index_manifest":index,
+            "package_count":judged.package_count,
+            "platform":"linux/amd64",
+            "platform_descriptor":descriptor,
+            "policy":IMAGE_SCAN_POLICY,
+            "reference":image.reference,
+            "rejected_count":judged.rejected,
+            "result_digest":sha(&crate::holo::canonical::encode_value(&result).unwrap()),
+            "result":result,
+            "scanner_digest":format!("sha256:{}", "b".repeat(64)),
+            "schema":IMAGE_SCAN_SCHEMA,
+            "subject":image.digest,
+            "subject_kind":image.kind
+        });
+        (scan, image)
+    }
+
+    fn cached_scan(result: Value) -> (Value, ImageInput) {
+        cached_scan_of(result, "runtime", false, &exceptions(json!([])))
+    }
+
+    fn read_cached_under(
+        scan: &Value,
+        image: &ImageInput,
+        list: &ExceptionList,
+        now_unix: u64,
+    ) -> Result<Value, crate::error::PrismError> {
+        verify_image_scan(
+            &serde_json::to_vec(scan).unwrap(),
+            image,
+            "linux/amd64",
+            "databases",
+            list,
+            now_unix,
+        )
+    }
+
+    fn read_cached(scan: &Value, image: &ImageInput) -> Result<Value, crate::error::PrismError> {
+        read_cached_under(scan, image, &exceptions(json!([])), TODAY)
+    }
+
+    #[test]
+    fn cached_image_scan_is_judged_again_from_its_bound_result() {
+        let (scan, image) = cached_scan(grouped_result("9.8"));
+        assert_eq!(read_cached(&scan, &image).unwrap()["rejected_count"], 1);
+
+        // Edited to read clean, with counts that agree. A record written before
+        // numeric scores were rejected looks the same, so it must be scanned again.
+        let mut edited = scan.clone();
+        edited["findings"][0]["rejected"] = json!(false);
+        edited["rejected_count"] = json!(0);
+        assert_eq!(read_cached(&edited, &image).unwrap_err().code, "PP7801");
+
+        let mut emptied = scan.clone();
+        emptied["findings"] = json!([]);
+        emptied["finding_count"] = json!(0);
+        emptied["rejected_count"] = json!(0);
+        assert_eq!(read_cached(&emptied, &image).unwrap_err().code, "PP7801");
+
+        let mut recounted = scan;
+        recounted["package_count"] = json!(9);
+        assert_eq!(read_cached(&recounted, &image).unwrap_err().code, "PP7801");
+    }
+
+    const ADVISORY: &str = "GHSA-aaaa-bbbb-cccc";
+    const BINARY: &str = "/usr/local/bin/slsa-verifier";
+
+    /// One module linked into one shipped file, in the shape OSV-Scanner 2.4.0
+    /// writes for an image: a result per source, whose path is the file the
+    /// packages were read from, and the full advisory records of each package.
+    fn linked_module(location: &str, events: Value, max_severity: &str) -> Value {
+        json!({
+            "source":{"path":location,"type":"artifact"},
+            "packages":[{
+                "package":{"ecosystem":"Go","name":"github.com/docker/docker","version":"28.5.2"},
+                "vulnerabilities":[{
+                    "id":ADVISORY,
+                    "aliases":["CVE-2026-1"],
+                    "affected":[{
+                        "package":{"ecosystem":"Go","name":"github.com/docker/docker"},
+                        "ranges":[{"type":"SEMVER","events":events}]
+                    }]
+                }],
+                "groups":[{"aliases":["CVE-2026-1",ADVISORY],"ids":[ADVISORY],"max_severity":max_severity}]
+            }]
+        })
+    }
+
+    fn unfixed() -> Value {
+        json!({"results":[linked_module(BINARY, json!([{"introduced":"0"}]), "9.8")]})
+    }
+
+    fn fixed_upstream() -> Value {
+        json!({"results":[linked_module(
+            BINARY,
+            json!([{"introduced":"0"},{"fixed":"29.0.0"}]),
+            "9.8"
+        )]})
+    }
+
+    /// An entry valid for the longest time `no-upstream-release` allows.
+    fn entry(reason: &str) -> Value {
+        json!({
+            "advisory":ADVISORY,
+            "approved":"2026-12-23",
+            "approver":"owner",
+            "ecosystem":"Go",
+            "evidence":"https://github.com/advisories/GHSA-aaaa-bbbb-cccc",
+            "expires":"2027-01-22",
+            "location":BINARY,
+            "package":"github.com/docker/docker",
+            "platforms":["linux/amd64"],
+            "reason":reason,
+            "subject_kind":"sdk-image",
+            "tracking":"https://github.com/UOR-Foundation/prismpm/issues/1",
+            "version":"28.5.2"
+        })
+    }
+
+    fn changed(mut entry: Value, key: &str, value: Value) -> Value {
+        entry[key] = value;
+        entry
+    }
+
+    fn sdk_image() -> ImageInput {
+        ImageInput {
+            reference: "registry.test/sdk@sha256:0".to_owned(),
+            digest: "sha256:0".to_owned(),
+            kind: "sdk-image".to_owned(),
+            locked_sdk: true,
+        }
+    }
+
+    /// Judge the SDK image's amd64 scan and return (rejected, excepted).
+    fn judge(result: &Value, entries: Value) -> Result<(u64, u64), String> {
+        judged_findings(
+            result,
+            &sdk_image(),
+            "linux/amd64",
+            &exceptions(entries),
+            TODAY,
+        )
+        .map(|judged| (judged.rejected, judged.excepted))
+        .map_err(|error| {
+            assert_eq!(error.code, "PP7801");
+            error.message
+        })
+    }
+
+    #[test]
+    fn named_exception_clears_exactly_the_finding_it_names() {
+        let (plain, package_count, rejected) = finding_rows(&unfixed());
+        assert_eq!((plain.len(), package_count, rejected), (1, 1, 1));
+        assert_eq!(plain[0]["fix_state"], "no-fixed-version");
+        assert_eq!(plain[0]["location"], BINARY);
+        assert_eq!(plain[0]["disposition"], "rejected");
+
+        let named = entry("no-fixed-version");
+        let list = exceptions(json!([named.clone()]));
+        let judged =
+            judged_findings(&unfixed(), &sdk_image(), "linux/amd64", &list, TODAY).unwrap();
+        assert_eq!((judged.rejected, judged.excepted), (0, 1));
+        assert_eq!(judged.findings[0]["rejected"], false);
+        assert_eq!(judged.findings[0]["disposition"], "excepted");
+        assert_eq!(judged.findings[0]["exception"], named);
+        // Nothing else about the finding changes.
+        for key in [
+            "ratings",
+            "ids",
+            "aliases",
+            "fix_state",
+            "location",
+            "version",
+        ] {
+            assert_eq!(judged.findings[0][key], plain[0][key], "{key}");
+        }
+
+        // An alias of the group names it as well as one of its identifiers.
+        let alias = changed(entry("no-fixed-version"), "advisory", json!("CVE-2026-1"));
+        assert_eq!(judge(&unfixed(), json!([alias])), Ok((0, 1)));
+
+        // The attested reason, for a module whose record states a fix.
+        assert_eq!(
+            judge(&fixed_upstream(), json!([entry("no-upstream-release")])),
+            Ok((0, 1))
+        );
+
+        // The same module in a second file is a second finding and stays rejected.
+        let other = "/usr/local/libexec/docker/cli-plugins/docker-buildx";
+        let two = json!({"results":[
+            linked_module(BINARY, json!([{"introduced":"0"}]), "9.8"),
+            linked_module(other, json!([{"introduced":"0"}]), "9.8")
+        ]});
+        assert_eq!(judge(&two, json!([entry("no-fixed-version")])), Ok((1, 1)));
+    }
+
+    #[test]
+    fn empty_exception_list_changes_no_judgement() {
+        let empty = exceptions(json!([]));
+        for result in [
+            unfixed(),
+            fixed_upstream(),
+            grouped_result("9.8"),
+            grouped_result("6.9"),
+            grouped_result(""),
+            json!({"results":[]}),
+        ] {
+            let (findings, package_count, rejected) = finding_rows(&result);
+            for (image, platform) in [
+                (sdk_image(), "linux/amd64"),
+                (sdk_image(), "linux/arm64"),
+                (cached_scan(json!({})).1, "linux/amd64"),
+            ] {
+                let judged = judged_findings(&result, &image, platform, &empty, TODAY).unwrap();
+                assert_eq!(judged.findings, findings);
+                assert_eq!(
+                    (judged.package_count, judged.rejected, judged.excepted),
+                    (package_count, rejected, 0)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn unrated_and_accepted_findings_cannot_be_excepted_and_are_unchanged() {
+        for max_severity in ["6.9", ""] {
+            let result = json!({"results":[
+                linked_module(BINARY, json!([{"introduced":"0"}]), max_severity)
+            ]});
+            let (findings, _, rejected) = finding_rows(&result);
+            assert_eq!(rejected, 0);
+            assert_eq!(findings[0]["disposition"], "accepted");
+            assert!(findings[0].get("exception").is_none());
+            let error = judge(&result, json!([entry("no-fixed-version")])).unwrap_err();
+            assert!(
+                error.contains("names a finding the gate does not reject"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_fixed_version_is_void_once_a_record_states_a_fix() {
+        for events in [
+            json!([{"introduced":"0"},{"fixed":"29.0.0"}]),
+            json!([{"introduced":"0"},{"last_affected":"28.5.2"}]),
+            json!([{"introduced":"0"},{"limit":"29.0.0"}]),
+        ] {
+            let result = json!({"results":[linked_module(BINARY, events, "9.8")]});
+            assert_eq!(finding_rows(&result).2, 1, "the finding is rejected again");
+            let error = judge(&result, json!([entry("no-fixed-version")])).unwrap_err();
+            assert!(error.contains("is void"), "{error}");
+            assert!(error.contains("fix-stated"), "{error}");
+        }
+        // A record this gate cannot read as an open range is no proof either.
+        let mut unreadable = unfixed();
+        unreadable["results"][0]["packages"][0]["vulnerabilities"][0]["affected"][0]["ranges"] =
+            json!([]);
+        let error = judge(&unreadable, json!([entry("no-fixed-version")])).unwrap_err();
+        assert!(error.contains("unverifiable"), "{error}");
+        // The attested reason is not a way around the machine check.
+        let error = judge(&unfixed(), json!([entry("no-upstream-release")])).unwrap_err();
+        assert!(
+            error.contains("`no-upstream-release` does not hold"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn no_upstream_release_is_only_for_a_module_linked_into_a_shipped_file() {
+        let mut os_package = fixed_upstream();
+        os_package["results"][0]["source"] = json!({"path":BINARY,"type":"os"});
+        let error = judge(&os_package, json!([entry("no-upstream-release")])).unwrap_err();
+        assert!(
+            error.contains("`no-upstream-release` does not hold"),
+            "{error}"
+        );
+
+        let mut npm = fixed_upstream();
+        npm["results"][0]["packages"][0]["package"]["ecosystem"] = json!("npm");
+        npm["results"][0]["packages"][0]["vulnerabilities"][0]["affected"][0]["package"]
+            ["ecosystem"] = json!("npm");
+        let named = changed(entry("no-upstream-release"), "ecosystem", json!("npm"));
+        let error = judge(&npm, json!([named])).unwrap_err();
+        assert!(
+            error.contains("`no-upstream-release` does not hold"),
+            "{error}"
+        );
+    }
+
+    const DPKG: &str = "/var/lib/dpkg/status";
+
+    /// One Ubuntu source package as OSV-Scanner reports it from the dpkg
+    /// database, with the `affected` entries of its one advisory record.
+    fn os_package(affected: Value) -> Value {
+        json!({"results":[{
+            "source":{"path":DPKG,"type":"os"},
+            "packages":[{
+                "package":{"ecosystem":"Ubuntu:24.04","name":"cjson","version":"1.7.17-1"},
+                "vulnerabilities":[{"id":"UBUNTU-CVE-2026-1","affected":affected}],
+                "groups":[{
+                    "aliases":["CVE-2026-1","UBUNTU-CVE-2026-1"],
+                    "ids":["UBUNTU-CVE-2026-1"],
+                    "max_severity":"9.8"
+                }]
+            }]
+        }]})
+    }
+
+    fn ubuntu(ecosystem: &str, events: Value) -> Value {
+        json!({
+            "package":{"ecosystem":ecosystem,"name":"cjson"},
+            "ranges":[{"type":"ECOSYSTEM","events":events}]
+        })
+    }
+
+    fn archive_entry(reason: &str) -> Value {
+        let mut named = entry(reason);
+        for (key, value) in [
+            ("advisory", "UBUNTU-CVE-2026-1"),
+            ("ecosystem", "Ubuntu:24.04"),
+            ("location", DPKG),
+            ("package", "cjson"),
+            ("version", "1.7.17-1"),
+        ] {
+            named[key] = json!(value);
+        }
+        named
+    }
+
+    #[test]
+    fn no_fix_in_archive_holds_only_while_ubuntu_pro_alone_states_the_fix() {
+        let pro = || {
+            ubuntu(
+                "Ubuntu:Pro:24.04:LTS",
+                json!([{"introduced":"0"},{"fixed":"1.7.17-1ubuntu0.1~esm3"}]),
+            )
+        };
+        let archive = || {
+            ubuntu(
+                "Ubuntu:24.04:LTS",
+                json!([{"introduced":"0"},{"fixed":"1.7.17-1ubuntu0.1"}]),
+            )
+        };
+        let result = os_package(json!([pro()]));
+        let (plain, _, rejected) = finding_rows(&result);
+        assert_eq!(rejected, 1);
+        assert_eq!(plain[0]["fix_state"], "pro-only-fix");
+        assert_eq!(plain[0]["source_type"], "os");
+        assert_eq!(
+            judge(&result, json!([archive_entry("no-fix-in-archive")])),
+            Ok((0, 1))
+        );
+
+        // The record states a fix, so neither other reason covers it.
+        for reason in ["no-fixed-version", "no-upstream-release"] {
+            let error = judge(&result, json!([archive_entry(reason)])).unwrap_err();
+            assert!(
+                error.contains(&format!("`{reason}` does not hold")),
+                "{error}"
+            );
+            assert!(error.contains("pro-only-fix"), "{error}");
+        }
+
+        // Void once the ordinary archive states a fix, once nothing states
+        // one, or when the Pro fix does not carry the Pro version marker.
+        for (affected, state) in [
+            (json!([archive()]), "fix-stated"),
+            (json!([archive(), pro()]), "fix-stated"),
+            (
+                json!([ubuntu("Ubuntu:Pro:24.04:LTS", json!([{"introduced":"0"}]))]),
+                "no-fixed-version",
+            ),
+            (
+                json!([ubuntu(
+                    "Ubuntu:Pro:24.04:LTS",
+                    json!([{"introduced":"0"},{"fixed":"1.7.17-1ubuntu0.1"}])
+                )]),
+                "fix-stated",
+            ),
+            (
+                json!([ubuntu(
+                    "Ubuntu:Pro:22.04:LTS",
+                    json!([{"introduced":"0"},{"fixed":"1.7.15-1ubuntu0.1~esm3"}])
+                )]),
+                "unverifiable",
+            ),
+        ] {
+            let error = judge(
+                &os_package(affected),
+                json!([archive_entry("no-fix-in-archive")]),
+            )
+            .unwrap_err();
+            assert!(
+                error.contains("`no-fix-in-archive` does not hold"),
+                "{error}"
+            );
+            assert!(error.contains(state), "{state}: {error}");
+        }
+
+        // An operating-system package only, whatever a module's record says.
+        let mut linked = result;
+        linked["results"][0]["source"]["type"] = json!("artifact");
+        let error = judge(&linked, json!([archive_entry("no-fix-in-archive")])).unwrap_err();
+        assert!(
+            error.contains("`no-fix-in-archive` does not hold"),
+            "{error}"
+        );
+
+        // 90 days, as for the other reason the scan result re-checks.
+        let until = |expires: &str| {
+            changed(
+                archive_entry("no-fix-in-archive"),
+                "expires",
+                json!(expires),
+            )
+        };
+        exceptions(json!([until("2027-03-23")]));
+        assert!(list_error(json!([until("2027-03-24")])).contains("1 to 90 days"));
+    }
+
+    #[test]
+    fn an_exception_that_does_not_name_one_rejected_finding_fails_closed() {
+        for (key, value) in [
+            ("advisory", json!("GHSA-xxxx-yyyy-zzzz")),
+            ("ecosystem", json!("npm")),
+            ("package", json!("github.com/docker/cli")),
+            ("version", json!("28.5.1")),
+            ("location", json!("/usr/local/bin/cosign")),
+        ] {
+            let stale = changed(entry("no-fixed-version"), key, value);
+            let error = judge(&unfixed(), json!([stale])).unwrap_err();
+            assert!(error.contains("names no finding"), "{key}: {error}");
+        }
+        // A list for a clean image is as stale as a list for another image.
+        let error = judge(&json!({"results":[]}), json!([entry("no-fixed-version")])).unwrap_err();
+        assert!(error.contains("names no finding"), "{error}");
+
+        // Two entries, by identifier and by alias, cover one finding.
+        let alias = changed(entry("no-fixed-version"), "advisory", json!("CVE-2026-1"));
+        let error = judge(&unfixed(), json!([alias, entry("no-fixed-version")])).unwrap_err();
+        assert!(error.contains("another entry already covers"), "{error}");
+
+        // One entry names two findings that share an alias.
+        let mut twice = unfixed();
+        let mut second = twice["results"][0]["packages"][0].clone();
+        second["groups"][0]["ids"] = json!(["GO-2026-0001"]);
+        second["vulnerabilities"][0]["id"] = json!("GO-2026-0001");
+        twice["results"][0]["packages"]
+            .as_array_mut()
+            .unwrap()
+            .push(second);
+        let alias = changed(entry("no-fixed-version"), "advisory", json!("CVE-2026-1"));
+        let error = judge(&twice, json!([alias])).unwrap_err();
+        assert!(error.contains("names more than one finding"), "{error}");
+    }
+
+    #[test]
+    fn exception_dates_are_bounded_and_read_from_the_gate_clock() {
+        let list = exceptions(json!([entry("no-fixed-version")]));
+        let judge_at = |now_unix: u64| {
+            judged_findings(&unfixed(), &sdk_image(), "linux/amd64", &list, now_unix)
+                .map(|judged| judged.excepted)
+                .map_err(|error| {
+                    assert_eq!(error.code, "PP7801");
+                    error.message
+                })
+        };
+        assert_eq!(judge_at(TODAY), Ok(1));
+        // The last second of the day before `expires`.
+        assert_eq!(judge_at(TODAY + 30 * DAY - 1), Ok(1));
+        assert!(judge_at(TODAY + 30 * DAY)
+            .unwrap_err()
+            .contains("expired on 2027-01-22"));
+        assert!(judge_at(TODAY - 1)
+            .unwrap_err()
+            .contains("approved on a future date"));
+
+        // An expired entry refuses every image, not only the one it names.
+        let component = cached_scan(json!({})).1;
+        let error = judged_findings(
+            &unfixed(),
+            &component,
+            "linux/amd64",
+            &list,
+            TODAY + 30 * DAY,
+        )
+        .err()
+        .unwrap();
+        assert_eq!(error.code, "PP7801");
+
+        // 90 days for the checked reason, 30 for the attested one.
+        let until = |reason: &str, expires: &str| changed(entry(reason), "expires", json!(expires));
+        exceptions(json!([until("no-fixed-version", "2027-03-23")]));
+        assert!(
+            list_error(json!([until("no-fixed-version", "2027-03-24")])).contains("1 to 90 days")
+        );
+        exceptions(json!([until("no-upstream-release", "2027-01-22")]));
+        assert!(
+            list_error(json!([until("no-upstream-release", "2027-01-23")]))
+                .contains("1 to 30 days")
+        );
+        for expires in ["2026-12-23", "2026-12-22"] {
+            assert!(
+                list_error(json!([until("no-fixed-version", expires)])).contains("1 to 90 days")
+            );
+        }
+        for (key, value) in [("expires", "2027-02-30"), ("approved", "23-12-2026")] {
+            let malformed = changed(entry("no-fixed-version"), key, json!(value));
+            assert!(
+                list_error(json!([malformed])).contains("YYYY-MM-DD"),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_or_duplicated_exception_lists_fail_closed() {
+        for (key, value, expected) in [
+            (
+                "subject_kind",
+                json!("component-image"),
+                "other than the SDK image",
+            ),
+            ("subject_kind", json!("runtime"), "other than the SDK image"),
+            (
+                "location",
+                json!("usr/local/bin/slsa-verifier"),
+                "absolute path",
+            ),
+            (
+                "reason",
+                json!("accepted-risk"),
+                "not one of the three allowed",
+            ),
+            ("platforms", json!([]), "platforms"),
+            (
+                "platforms",
+                json!(["linux/arm64", "linux/amd64"]),
+                "platforms",
+            ),
+            (
+                "platforms",
+                json!(["linux/amd64", "linux/amd64"]),
+                "platforms",
+            ),
+            ("platforms", json!(["linux/riscv64"]), "platforms"),
+            ("platforms", json!(["linux/amd64", 1]), "platforms"),
+            ("platforms", json!("linux/amd64"), "platforms"),
+            ("approver", json!("the owner"), "not printable text"),
+            ("approver", json!("-owner"), "not an account name"),
+            (
+                "approver",
+                json!("owner@example.test"),
+                "not an account name",
+            ),
+            (
+                "evidence",
+                json!("http://example.test/advisory"),
+                "not an https URL",
+            ),
+            (
+                "tracking",
+                json!("https://github.com/UOR-Foundation/prismpm/pull/1"),
+                "not an issue",
+            ),
+            (
+                "tracking",
+                json!("https://github.com/other/prismpm/issues/1"),
+                "not an issue",
+            ),
+            (
+                "tracking",
+                json!("https://github.com/UOR-Foundation/prismpm/issues/"),
+                "not an issue",
+            ),
+            (
+                "tracking",
+                json!("https://github.com/UOR-Foundation/a/b/issues/1"),
+                "not an issue",
+            ),
+            ("version", json!(""), "not printable text"),
+            ("package", json!(7), "not printable text"),
+            ("advisory", json!("GHSA aaaa"), "not printable text"),
+        ] {
+            let error = list_error(json!([changed(entry("no-fixed-version"), key, value)]));
+            assert!(error.contains(expected), "{key}: {error}");
+        }
+        let mut missing = entry("no-fixed-version");
+        missing.as_object_mut().unwrap().remove("tracking");
+        assert!(list_error(json!([missing])).contains("exactly the required members"));
+        let extra = changed(entry("no-fixed-version"), "note", json!("temporary"));
+        assert!(list_error(json!([extra])).contains("exactly the required members"));
+        assert!(list_error(json!(["GHSA-aaaa-bbbb-cccc"])).contains("is not an object"));
+
+        // The same finding twice, or entries out of their order.
+        let first = entry("no-fixed-version");
+        let later = changed(entry("no-fixed-version"), "version", json!("28.5.3"));
+        exceptions(json!([first.clone(), later.clone()]));
+        for entries in [
+            json!([first.clone(), first.clone()]),
+            json!([later, first.clone()]),
+            json!([
+                first.clone(),
+                changed(first.clone(), "platforms", json!(["linux/arm64"]))
+            ]),
+        ] {
+            assert!(list_error(entries).contains("duplicate or out of order"));
+        }
+
+        // The file itself: another schema, extra members, or bytes a reviewer
+        // could read differently from this parser.
+        for bytes in [
+            &br#"{"exceptions":[],"schema":"prismpm/image-advisory-exceptions/2"}"#[..],
+            br#"{"exceptions":[],"note":"x","schema":"prismpm/image-advisory-exceptions/1"}"#,
+            br#"{"exceptions":{},"schema":"prismpm/image-advisory-exceptions/1"}"#,
+            br#"{"schema":"prismpm/image-advisory-exceptions/1"}"#,
+            br#"{"schema":"prismpm/image-advisory-exceptions/1","exceptions":[]}"#,
+            br#"{"exceptions":[],"exceptions":[],"schema":"prismpm/image-advisory-exceptions/1"}"#,
+            br#"{"exceptions":[],"schema":"other","schema":"prismpm/image-advisory-exceptions/1"}"#,
+            br#"{"exceptions":[],"schema":"prismpm/image-advisory-exceptions/1"} trailing"#,
+            b"[]",
+            b"",
+        ] {
+            let error = ExceptionList::parse(bytes).unwrap_err();
+            assert_eq!(error.code, "PP7801", "{}", String::from_utf8_lossy(bytes));
+        }
+        // Layout is free: the reviewed file is indented.
+        ExceptionList::parse(
+            b"{\r\n  \"exceptions\": [],\r\n  \"schema\": \"prismpm/image-advisory-exceptions/1\"\r\n}\r\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn only_the_locked_sdk_image_and_the_named_platform_are_excepted() {
+        let list = exceptions(json!([entry("no-fixed-version")]));
+        // A system model may give its own image any kind, including this one.
+        let mut imitation = sdk_image();
+        imitation.locked_sdk = false;
+        let component = cached_scan(json!({})).1;
+        for image in [imitation, component] {
+            let judged = judged_findings(&unfixed(), &image, "linux/amd64", &list, TODAY).unwrap();
+            assert_eq!((judged.rejected, judged.excepted), (1, 0));
+            assert_eq!(judged.findings, finding_rows(&unfixed()).0);
+        }
+        // The entry names linux/amd64 only, so the other platform's scan is
+        // neither excepted nor required to hold the finding.
+        let other = judged_findings(&unfixed(), &sdk_image(), "linux/arm64", &list, TODAY).unwrap();
+        assert_eq!((other.rejected, other.excepted), (1, 0));
+        let clean = judged_findings(
+            &json!({"results":[]}),
+            &sdk_image(),
+            "linux/arm64",
+            &list,
+            TODAY,
+        )
+        .unwrap();
+        assert_eq!((clean.rejected, clean.excepted), (0, 0));
+        // Named for both platforms, it must hold on both.
+        let both = exceptions(json!([changed(
+            entry("no-fixed-version"),
+            "platforms",
+            json!(["linux/amd64", "linux/arm64"])
+        )]));
+        let judged =
+            judged_findings(&unfixed(), &sdk_image(), "linux/arm64", &both, TODAY).unwrap();
+        assert_eq!((judged.rejected, judged.excepted), (0, 1));
+        assert!(judged_findings(
+            &json!({"results":[]}),
+            &sdk_image(),
+            "linux/arm64",
+            &both,
+            TODAY
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn cached_scan_is_bound_to_the_record_schema_and_the_exception_list() {
+        let list = exceptions(json!([entry("no-fixed-version")]));
+        let (scan, image) = cached_scan_of(unfixed(), "sdk-image", true, &list);
+        let read = read_cached_under(&scan, &image, &list, TODAY).unwrap();
+        assert_eq!(read["rejected_count"], 0);
+        assert_eq!(read["excepted_count"], 1);
+        assert_eq!(read["exception_list_digest"], list.digest());
+        assert_eq!(read["findings"][0]["exception"], entry("no-fixed-version"));
+
+        // The record of the earlier schema, as that version wrote it.
+        let mut earlier = scan.clone();
+        earlier["schema"] = json!("prismpm/image-advisory-scan/1");
+        for key in ["excepted_count", "exception_list", "exception_list_digest"] {
+            earlier.as_object_mut().unwrap().remove(key);
+        }
+        let error = read_cached_under(&earlier, &image, &list, TODAY).unwrap_err();
+        assert_eq!(error.code, "PP7801");
+        assert!(error.message.contains("another record schema"));
+
+        // Judged under the empty list, read under this one, and the reverse.
+        let empty = exceptions(json!([]));
+        let (unexcepted, _) = cached_scan_of(unfixed(), "sdk-image", true, &empty);
+        for (record, reader) in [(&unexcepted, &list), (&scan, &empty)] {
+            let error = read_cached_under(record, &image, reader, TODAY).unwrap_err();
+            assert_eq!(error.code, "PP7801");
+            assert!(error.message.contains("another exception list"));
+        }
+
+        // A record that carries this list's digest but not its judgement.
+        let mut relabelled = unexcepted;
+        relabelled["exception_list"] = list.value().clone();
+        relabelled["exception_list_digest"] = json!(list.digest());
+        assert_eq!(
+            read_cached_under(&relabelled, &image, &list, TODAY)
+                .unwrap_err()
+                .code,
+            "PP7801"
+        );
+        // A record that claims an exception the list does not hold.
+        let mut claimed = cached_scan_of(unfixed(), "sdk-image", true, &empty).0;
+        claimed["findings"][0]["rejected"] = json!(false);
+        claimed["findings"][0]["disposition"] = json!("excepted");
+        claimed["findings"][0]["exception"] = entry("no-fixed-version");
+        claimed["rejected_count"] = json!(0);
+        claimed["excepted_count"] = json!(1);
+        assert_eq!(
+            read_cached_under(&claimed, &image, &empty, TODAY)
+                .unwrap_err()
+                .code,
+            "PP7801"
+        );
+        // The same record read for an image that is not the locked SDK image.
+        let mut component = image.clone();
+        component.locked_sdk = false;
+        assert_eq!(
+            read_cached_under(&scan, &component, &list, TODAY)
+                .unwrap_err()
+                .code,
+            "PP7801"
+        );
+        // A cached exception does not outlive its entry.
+        let error = read_cached_under(&scan, &image, &list, TODAY + 30 * DAY).unwrap_err();
+        assert!(error.message.contains("expired on"));
+        let mut repoliced = scan;
+        repoliced["policy"] =
+            json!("reject-vendor-high-or-critical; retain all rated and unrated findings");
+        assert_eq!(
+            read_cached_under(&repoliced, &image, &list, TODAY)
+                .unwrap_err()
+                .code,
+            "PP7801"
+        );
+    }
+
+    /// `scripts/image-advisory-exceptions.mjs` derives findings from a scan
+    /// result as this gate does. Both are held to one checked-in record: the
+    /// script's own test requires it to derive exactly these findings.
+    #[test]
+    fn checked_in_scan_record_is_what_this_gate_derives() {
+        let bytes = include_bytes!("../../../tests/data/image-advisory-scan.json");
+        let scan: Value = serde_json::from_slice(bytes).unwrap();
+        let image = ImageInput {
+            reference: scan["reference"].as_str().unwrap().to_owned(),
+            digest: scan["subject"].as_str().unwrap().to_owned(),
+            kind: "sdk-image".to_owned(),
+            locked_sdk: true,
+        };
+        let read = verify_image_scan(
+            bytes,
+            &image,
+            "linux/amd64",
+            scan["database_set_digest"].as_str().unwrap(),
+            &ExceptionList::shipped().unwrap(),
+            TODAY,
+        )
+        .unwrap();
+        assert_eq!(read, scan);
+        let count = |state: &str| {
+            read["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|finding| finding["fix_state"] == state)
+                .count()
+        };
+        assert_eq!(
+            (
+                count("no-fixed-version"),
+                count("pro-only-fix"),
+                count("fix-stated"),
+                count("unverifiable")
+            ),
+            (6, 1, 4, 2)
+        );
+        assert_eq!(read["rejected_count"], 11);
+    }
+
+    #[test]
+    fn scan_record_satisfies_the_published_fetch_result_contract() {
+        let schema: Value =
+            serde_json::from_slice(include_bytes!("../schemas/fetch-result.schema.json")).unwrap();
+        let validator = jsonschema::validator_for(&json!({
+            "$defs":schema["$defs"],
+            "$ref":"#/$defs/imageAdvisory",
+            "$schema":schema["$schema"]
+        }))
+        .unwrap();
+        let list = exceptions(json!([entry("no-fixed-version")]));
+        for (result, list) in [
+            (unfixed(), &list),
+            (unfixed(), &exceptions(json!([]))),
+            (
+                fixed_upstream(),
+                &exceptions(json!([entry("no-upstream-release")])),
+            ),
+            (
+                os_package(json!([ubuntu(
+                    "Ubuntu:Pro:24.04:LTS",
+                    json!([{"introduced":"0"},{"fixed":"1.7.17-1ubuntu0.1~esm3"}])
+                )])),
+                &exceptions(json!([archive_entry("no-fix-in-archive")])),
+            ),
+            (grouped_result(""), &exceptions(json!([]))),
+        ] {
+            let (mut scan, _) = cached_scan_of(result, "sdk-image", true, list);
+            // The fixture stands in for the fields the scan itself supplies.
+            scan["database_set"] = json!([]);
+            scan["database_set_digest"] = json!(digest('d'));
+            let errors = validator
+                .iter_errors(&scan)
+                .map(|error| error.to_string())
+                .collect::<Vec<_>>();
+            assert!(errors.is_empty(), "{errors:?}");
+        }
+        let exception_schema: Value = serde_json::from_slice(include_bytes!(
+            "../schemas/image-advisory-exceptions.schema.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            exception_schema["$defs"]["exception"], schema["$defs"]["exception"],
+            "one definition of an entry"
+        );
+        let list_validator = jsonschema::validator_for(&exception_schema).unwrap();
+        assert!(list_validator.is_valid(list.value()));
+        assert!(list_validator.is_valid(ExceptionList::shipped().unwrap().value()));
+        assert!(!list_validator.is_valid(&json!({
+            "exceptions":[changed(entry("no-fixed-version"), "reason", json!("accepted-risk"))],
+            "schema":"prismpm/image-advisory-exceptions/1"
+        })));
     }
 }

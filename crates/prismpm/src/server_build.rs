@@ -80,7 +80,7 @@ pub fn request(
         expect: Expectation {
             source_id: Some(snapshot.source_id()),
             semantic_id: Some(snapshot.semantic_id()),
-            lock_sha256: None,
+            lock_kappa: None,
         },
         evidence: Vec::new(),
     })

@@ -89,8 +89,14 @@ container=$(docker container create --user 1000:1000 --group-add "$socket_gid" -
   --workdir /opt/prismpm/share/conformance-root "$image" node scripts/product-sdk-check.mjs acquire)
 [[ $container =~ ^[0-9a-f]{64}$ ]] || exit 1
 docker container cp "$sdk_work/inputs" "$container:/tmp/prismpm-product-input"
-docker container start --attach "$container" > "$evidence/acquire.stdout.json" 2> "$evidence/acquire.stderr.txt"
-test "$(docker container inspect --format '{{.State.ExitCode}}' "$container")" = 0
+# A refused acquisition leaves the advisory scan records it was judged on in
+# the evidence, so that the refusal can be read. They establish nothing else.
+acquire_status=0
+docker container start --attach "$container" > "$evidence/acquire.stdout.json" 2> "$evidence/acquire.stderr.txt" || acquire_status=$?
+if test "$acquire_status" != 0 || test "$(docker container inspect --format '{{.State.ExitCode}}' "$container")" != 0; then
+  docker container cp "$container:/tmp/prismpm-product-cli/first/.prism/cache/advisory-scans" "$evidence/refused-advisory-scans" >/dev/null 2>&1 || true
+  exit 1
+fi
 docker container cp "$container:/tmp/prismpm-product-cli/acquisition.json" "$evidence/acquisition.json"
 docker container rm "$container" >/dev/null
 container=''

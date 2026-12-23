@@ -1,6 +1,18 @@
 use super::*;
 
 #[test]
+fn retained_snapshot_identity_is_the_compiler_label_not_a_sha256() {
+    // LexLean 0.4.4 states `snapshot_id` as the κ-label of the snapshot bytes.
+    // A release verifier that hashes them with SHA-256 refuses every release.
+    let bytes = b"{\"spec\":\"lexlean/semantic-snapshot/4\"}\n";
+    let label = snapshot_label(bytes);
+    assert_eq!(label, lex_ids::Kappa::of(bytes).label());
+    assert!(lex_ids::Kappa::parse(&label).is_ok());
+    assert_ne!(label, hex(bytes));
+    assert!(lex_ids::Kappa::parse(&hex(bytes)).is_err());
+}
+
+#[test]
 fn seeded_exporter_authority_matches_the_retained_native_execution_platform() {
     // Reader counterexamples, not native execution or SDK acceptance. Distinct
     // inventories make a foreign receipt valid for the other locked platform.
@@ -507,7 +519,7 @@ pub(crate) fn reject_mutations(
     lex["attestation_id"] = json!(lex_ids::attestation_id(
         std::str::from_utf8(&encode_value(&body).unwrap()).unwrap()
     )
-    .to_hex());
+    .label());
     let mut lex_bytes = encode_value(&lex).unwrap();
     lex_bytes.push(b'\n');
     let mut manifest = original.clone();
@@ -684,18 +696,18 @@ fn lexlean_attestation(spec: &str, extra: &[(&str, Value)]) -> Value {
 
 #[test]
 fn lexlean_attestation_schema_follows_the_project_language() {
-    let row = json!({"byte_length": 7, "sha256": "a".repeat(64)});
+    let row = json!({"byte_length": 7, "kappa": lex_ids::Kappa::of(b"payload").label()});
     let cases = [
         (
             "1.1",
-            "lexlean/semantic-snapshot/1",
-            "lexlean/attestation/1",
+            "lexlean/semantic-snapshot/3",
+            "lexlean/attestation/3",
             vec![],
         ),
         (
             "1.2",
-            "lexlean/semantic-snapshot/2",
-            "lexlean/attestation/2",
+            "lexlean/semantic-snapshot/4",
+            "lexlean/attestation/4",
             vec![
                 ("compiler_input", row.clone()),
                 ("preservation", row.clone()),
@@ -704,13 +716,13 @@ fn lexlean_attestation_schema_follows_the_project_language() {
         ),
         (
             "1.2",
-            "lexlean/semantic-snapshot/2",
-            "lexlean/attestation/2",
+            "lexlean/semantic-snapshot/4",
+            "lexlean/attestation/4",
             vec![],
         ),
     ];
     for (language, snapshot_spec, attestation, extra) in cases {
-        let manifest = json!({"spec": "lexlean/build-manifest/1", "language": language});
+        let manifest = json!({"spec": "lexlean/build-manifest/2", "language": language});
         let snapshot = json!({"language": language, "spec": snapshot_spec});
         let lex = lexlean_attestation(attestation, &extra);
         attestation_shape(&lex, &manifest, &snapshot, lexlean_attestation_fields()).unwrap();
@@ -719,52 +731,52 @@ fn lexlean_attestation_schema_follows_the_project_language() {
 
 #[test]
 fn lexlean_attestation_schema_rejects_cross_language_and_open_shapes() {
-    let row = json!({"byte_length": 7, "sha256": "a".repeat(64)});
-    let snapshot_11 = json!({"language": "1.1", "spec": "lexlean/semantic-snapshot/1"});
-    let snapshot_12 = json!({"language": "1.2", "spec": "lexlean/semantic-snapshot/2"});
+    let row = json!({"byte_length": 7, "kappa": lex_ids::Kappa::of(b"payload").label()});
+    let snapshot_11 = json!({"language": "1.1", "spec": "lexlean/semantic-snapshot/3"});
+    let snapshot_12 = json!({"language": "1.2", "spec": "lexlean/semantic-snapshot/4"});
     let wrong = [
         // A 1.2 attestation under a 1.1 snapshot, and the reverse.
         (
-            lexlean_attestation("lexlean/attestation/2", &[]),
+            lexlean_attestation("lexlean/attestation/4", &[]),
             &snapshot_11,
         ),
         (
-            lexlean_attestation("lexlean/attestation/1", &[]),
+            lexlean_attestation("lexlean/attestation/3", &[]),
             &snapshot_12,
         ),
         // The 1.2-only rows are closed fields of a 1.1 attestation.
         (
-            lexlean_attestation("lexlean/attestation/1", &[("compiler_input", row.clone())]),
+            lexlean_attestation("lexlean/attestation/3", &[("compiler_input", row.clone())]),
             &snapshot_11,
         ),
-        // A 1.2 snapshot envelope must carry the version 2 spec.
+        // A 1.2 snapshot envelope must carry the version 4 spec.
         (
-            lexlean_attestation("lexlean/attestation/2", &[]),
-            &json!({"language": "1.2", "spec": "lexlean/semantic-snapshot/1"}),
+            lexlean_attestation("lexlean/attestation/4", &[]),
+            &json!({"language": "1.2", "spec": "lexlean/semantic-snapshot/3"}),
         ),
         // Malformed descriptor rows and unknown fields are refused.
         (
             lexlean_attestation(
-                "lexlean/attestation/2",
+                "lexlean/attestation/4",
                 &[(
                     "preservation",
-                    json!({"byte_length": 0, "sha256": "a".repeat(64)}),
+                    json!({"byte_length": 0, "kappa": lex_ids::Kappa::of(b"payload").label()}),
                 )],
             ),
             &snapshot_12,
         ),
         (
-            lexlean_attestation("lexlean/attestation/2", &[("origins", json!({"Main": ""}))]),
+            lexlean_attestation("lexlean/attestation/4", &[("origins", json!({"Main": ""}))]),
             &snapshot_12,
         ),
         (
-            lexlean_attestation("lexlean/attestation/2", &[("unknown", json!(1))]),
+            lexlean_attestation("lexlean/attestation/4", &[("unknown", json!(1))]),
             &snapshot_12,
         ),
     ];
     for (index, (lex, snapshot)) in wrong.iter().enumerate() {
         let manifest = json!({
-            "spec": "lexlean/build-manifest/1",
+            "spec": "lexlean/build-manifest/2",
             "language": snapshot["language"],
         });
         assert!(
@@ -776,11 +788,11 @@ fn lexlean_attestation_schema_rejects_cross_language_and_open_shapes() {
 
 #[test]
 fn lexlean_build_manifest_schema_follows_the_project_language() {
-    // LexLean 0.4 emits lexlean/build-manifest/1 for languages 1.1 and 1.2.
+    // LexLean 0.4 emits lexlean/build-manifest/2 for languages 1.1 and 1.2.
     for language in ["1.1", "1.2"] {
         assert_eq!(
             build_manifest_spec(language).unwrap(),
-            "lexlean/build-manifest/1"
+            "lexlean/build-manifest/2"
         );
     }
     for language in ["1.0", "1.3", "2.0", ""] {
@@ -789,12 +801,12 @@ fn lexlean_build_manifest_schema_follows_the_project_language() {
             "language {language:?} was accepted"
         );
     }
-    let lex = lexlean_attestation("lexlean/attestation/2", &[]);
-    let snapshot = json!({"language": "1.2", "spec": "lexlean/semantic-snapshot/2"});
+    let lex = lexlean_attestation("lexlean/attestation/4", &[]);
+    let snapshot = json!({"language": "1.2", "spec": "lexlean/semantic-snapshot/4"});
     let refused = [
-        json!({"spec": "lexlean/build-manifest/2", "language": "1.2"}),
-        json!({"spec": "lexlean/build-manifest/1", "language": "1.1"}),
-        json!({"spec": "lexlean/build-manifest/1"}),
+        json!({"spec": "lexlean/build-manifest/1", "language": "1.2"}),
+        json!({"spec": "lexlean/build-manifest/2", "language": "1.1"}),
+        json!({"spec": "lexlean/build-manifest/2"}),
     ];
     for (index, manifest) in refused.iter().enumerate() {
         assert!(
@@ -802,7 +814,25 @@ fn lexlean_build_manifest_schema_follows_the_project_language() {
             "manifest case {index} was accepted"
         );
     }
-    let unknown = json!({"language": "1.3", "spec": "lexlean/semantic-snapshot/2"});
-    let manifest = json!({"spec": "lexlean/build-manifest/1", "language": "1.3"});
+    let unknown = json!({"language": "1.3", "spec": "lexlean/semantic-snapshot/4"});
+    let manifest = json!({"spec": "lexlean/build-manifest/2", "language": "1.3"});
     assert!(attestation_shape(&lex, &manifest, &unknown, lexlean_attestation_fields()).is_err());
+}
+
+#[test]
+fn lexlean_payloads_require_matching_typed_kappa_and_length() {
+    let data = b"fixture";
+    let id = lex_ids::Kappa::of(data);
+    let record = json!({"byte_length":7,"kappa":id.label()});
+    lex_descriptor(&record, data).unwrap();
+    assert!(lex_descriptor(&record, b"changed").is_err());
+    assert!(descriptor(&record, data).is_err());
+    for wrong in [
+        json!({"byte_length":7,"sha256":hex(data)}),
+        json!({"byte_length":7,"kappa":id.hex()}),
+        json!({"byte_length":8,"kappa":id.label()}),
+        json!({"byte_length":7,"kappa":id.label(),"sha256":hex(data)}),
+    ] {
+        assert!(lex_descriptor(&wrong, data).is_err());
+    }
 }

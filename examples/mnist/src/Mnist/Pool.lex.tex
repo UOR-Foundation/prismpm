@@ -1,0 +1,42 @@
+\begin{lexlean}{Pool}
+\useglossary{lexlean.std.nat@1.2.0}
+\importmodule{Core}
+\title{Natural number}
+\begin{semanticmodule}
+definition{
+  name: pool2Row,
+  parameters: [r : (List Int)],
+  result: (List Int),
+  body: (Core::reverse (second (prim list_fold (fun (s : ((Int * Int) * (List Int))) (x : Int) => (let pend : Int := (first (first s)); (let par : Int := (second (first s)); (let mx : Int := (if (prim less_than pend x : Bool) then x else pend); (let out : (List Int) := (if (prim less_than (0 : Int) par : Bool) then (cons mx (second s)) else (second s)); ((x, (prim subtract (1 : Int) par : Int)), out)))))) (((0 : Int), (0 : Int)), (nil Int)) r : ((Int * Int) * (List Int))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: pool2,
+  parameters: [rows : (List (List Int))],
+  result: (List (List Int)),
+  body: (Core::reverseRows (second (prim list_fold (fun (s : (((List Int) * Int) * (List (List Int)))) (r : (List Int)) => (let pend : (List Int) := (first (first s)); (let par : Int := (second (first s)); (let mx : (List Int) := (pool2Row (Core::zipMax pend r)); (let out : (List (List Int)) := (if (prim less_than (0 : Int) par : Bool) then (cons mx (second s)) else (second s)); ((r, (prim subtract (1 : Int) par : Int)), out)))))) (((nil Int), (0 : Int)), (nil (List Int))) rows : (((List Int) * Int) * (List (List Int)))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: pool3Row,
+  parameters: [r : (List Int)],
+  result: (List Int),
+  body: (Core::reverse (second (prim list_fold (fun (s : ((Int * Int) * (List Int))) (x : Int) => (let run : Int := (first (first s)); (let ph : Int := (second (first s)); (let mx : Int := (if (prim less_than run x : Bool) then x else run); (let emit : Bool := (prim less_than (1 : Int) ph : Bool); (let out : (List Int) := (if emit then (cons mx (second s)) else (second s)); (let nrun : Int := (if emit then (0 : Int) else mx); (let nph : Int := (if emit then (0 : Int) else (prim subtract ph (prim negate (1 : Int) : Int) : Int)); ((nrun, nph), out))))))))) (((0 : Int), (0 : Int)), (nil Int)) r : ((Int * Int) * (List Int))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: pool3,
+  parameters: [rows : (List (List Int))],
+  result: (List (List Int)),
+  body: (Core::reverseRows (second (prim list_fold (fun (s : (((List Int) * Int) * (List (List Int)))) (r : (List Int)) => (let run : (List Int) := (first (first s)); (let ph : Int := (second (first s)); (let mx : (List Int) := (Core::zipMax run r); (let emit : Bool := (prim less_than (1 : Int) ph : Bool); (let out : (List (List Int)) := (if emit then (cons (pool3Row mx) (second s)) else (second s)); (let nrun : (List Int) := (if emit then (Core::zeroRow14) else mx); (let nph : Int := (if emit then (0 : Int) else (prim subtract ph (prim negate (1 : Int) : Int) : Int)); ((nrun, nph), out))))))))) (((Core::zeroRow14), (0 : Int)), (nil (List Int))) rows : (((List Int) * Int) * (List (List Int)))))),
+  axioms: [propext],
+  executable: true
+}
+\end{semanticmodule}
+\end{lexlean}

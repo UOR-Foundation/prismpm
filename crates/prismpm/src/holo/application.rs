@@ -413,7 +413,7 @@ fn operation_list(
     }
 }
 
-fn bytes(value: &Value, field: &str) -> Result<Vec<u8>, PrismError> {
+pub(super) fn bytes(value: &Value, field: &str) -> Result<Vec<u8>, PrismError> {
     if value.get("kind").and_then(Value::as_str) != Some("bytes") {
         return Err(PrismError::new(
             "PP2001",
@@ -998,6 +998,7 @@ fn projected_document(
         quality,
         application: Some(application),
         library: None,
+        program: None,
     };
     super::validate::validate(&document)?;
     Ok(Some(document))

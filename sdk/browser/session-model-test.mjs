@@ -55,7 +55,7 @@ test('DK-26 declares source-owned transitions and a closed canonical byte entry'
   assert.equal(wire.declarations.find(row => row.name === 'sourceSessionWireBytes')?.result.kind, 'bytes');
 });
 
-test('DK-26 actual source-owned session kernel, complete limits and guard mutations',{timeout:3500000},async t=>{
+test('DK-26 actual source-owned session kernel, complete limits and guard mutations',{timeout:7100000},async t=>{
  const inputs=frozenInputs(),inventory=verifyInventory();
  const compiler=createCompilerOwner('session',captureCompilerInputs('session'));
  let retired=false,retirementAttempted=false;

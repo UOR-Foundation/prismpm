@@ -6,7 +6,7 @@ import {chmodSync,mkdtempSync,mkdirSync,readFileSync,rmSync,symlinkSync,writeFil
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {test} from 'node:test';
-import {bytes,canonical,capture,cli,command,productResult,sha,sourceRoots,testOutput,validateScans,validateSeededApplication,verifyResult,verifySource} from './product-sdk-check.mjs';
+import {bytes,canonical,capture,cli,command,productResult,sha,shippedExceptions,sourceRoots,testOutput,validateScans,validateSeededApplication,verifyResult,verifySource} from './product-sdk-check.mjs';
 import {sourceAliases} from './library-sdk-check.mjs';
 import {lockFixture,resultFixture,sourceAuthorityFixture,ownerFixture} from './library-sdk-fixture.mjs';
 
@@ -178,13 +178,58 @@ test('product results close release, immutable digest and confined evidence bind
 test('actual image scan validation requires both immutable SDK children and measured scanner',()=>{
  const lock={sdk_image:image,sdk_index:'exact-index',platforms:['amd64','arm64'].map((arch,index)=>({platform:'linux/'+arch,manifest_digest:'sha256:'+String(index+1).repeat(64)}))};
  const inventory={commands:[{command:'osv-scanner',sha256:'3'.repeat(64)}]};
- const scans=lock.platforms.map(platform=>({schema:'prismpm/image-advisory-scan/1',reference:image,subject:image.split('@')[1],subject_kind:'sdk-image',platform:platform.platform,
+ const none={exceptions:[],schema:'prismpm/image-advisory-exceptions/1'};
+ const accepted={disposition:'accepted',ecosystem:'Go',fix_state:'fix-stated',id:'GO-0000-0002',ids:['GO-0000-0002'],aliases:[],location:'/usr/local/bin/tool',package:'example.test/low',ratings:['scanner:4.0'],rejected:false,source_type:'artifact',version:'1.0.0'};
+ const record=(list,findings)=>lock.platforms.map(platform=>{const rows=findings(platform.platform);return{schema:'prismpm/image-advisory-scan/2',reference:image,subject:image.split('@')[1],subject_kind:'sdk-image',platform:platform.platform,
   scanner_digest:'sha256:'+'3'.repeat(64),package_count:100,rejected_count:0,result:{results:[]},result_digest:sha(canonical({results:[]})),database_set:['locked-database'],database_set_digest:sha(canonical(['locked-database'])),
-  index_manifest:'exact-index',platform_descriptor:{digest:platform.manifest_digest}}));
- validateScans(scans,lock,inventory);
+  index_manifest:'exact-index',platform_descriptor:{digest:platform.manifest_digest},exception_list:structuredClone(list),exception_list_digest:sha(canonical(list)),
+  excepted_count:rows.filter(row=>row.disposition==='excepted').length,finding_count:rows.length,findings:rows};});
+ const scans=record(none,()=>[structuredClone(accepted)]);
+ assert.deepEqual(validateScans(scans,lock,inventory,none),[]);
+ // The default is the list this source tree ships, which names nothing.
+ assert.deepEqual(shippedExceptions(),none);assert.deepEqual(validateScans(scans,lock,inventory),[]);
  for(const mutation of [v=>v.pop(),v=>v[1].platform='linux/amd64',v=>v[0].reference='mutable',v=>v[0].subject='sha256:'+'9'.repeat(64),v=>v[0].scanner_digest='sha256:'+'9'.repeat(64),
-  v=>v[0].package_count=0,v=>v[0].rejected_count=1,v=>v[0].result.results.push('changed'),v=>v[0].database_set.push('changed'),v=>v[0].index_manifest='changed',v=>v[0].platform_descriptor.digest='sha256:'+'0'.repeat(64)]){
-  const value=structuredClone(scans);mutation(value);assert.throws(()=>validateScans(value,lock,inventory));
+  v=>v[0].package_count=0,v=>v[0].rejected_count=1,v=>v[0].result.results.push('changed'),v=>v[0].database_set.push('changed'),v=>v[0].index_manifest='changed',v=>v[0].platform_descriptor.digest='sha256:'+'0'.repeat(64),
+  v=>v[0].schema='prismpm/image-advisory-scan/1',v=>delete v[0].exception_list_digest,v=>v[0].exception_list_digest='sha256:'+'0'.repeat(64),v=>v[0].exception_list.exceptions.push({}),
+  v=>v[0].findings[0].rejected=true,v=>v[0].findings[0].disposition='rejected',v=>v[0].finding_count=0,v=>delete v[0].findings,v=>v[0].excepted_count=1,
+  v=>{v[0].findings[0].disposition='excepted';v[0].excepted_count=1;},v=>{v[0].findings[0].exception={};v[0].excepted_count=1;}]){
+  const value=structuredClone(scans);mutation(value);assert.throws(()=>validateScans(value,lock,inventory,none));
+ }
+ // One named exception, valid from today, for one platform.
+ const day=offset=>new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
+ const entry={advisory:'GHSA-0000-0000-0001',approved:day(0),approver:'owner',ecosystem:'Go',evidence:'https://example.test/advisory',expires:day(30),location:'/usr/local/bin/tool',
+  package:'example.test/module',platforms:['linux/amd64'],reason:'no-fixed-version',subject_kind:'sdk-image',tracking:'https://github.com/UOR-Foundation/prismpm/issues/1',version:'1.2.3'};
+ const list={exceptions:[entry],schema:none.schema};
+ const coveredRow=()=>({disposition:'excepted',exception:structuredClone(entry),ecosystem:'Go',fix_state:'no-fixed-version',id:'GO-0000-0001',ids:['GO-0000-0001'],aliases:['GHSA-0000-0000-0001'],
+  location:entry.location,package:entry.package,ratings:['scanner:9.8'],rejected:false,source_type:'artifact',version:entry.version});
+ const excepted=record(list,platform=>platform==='linux/amd64'?[structuredClone(accepted),coveredRow()]:[structuredClone(accepted)]);
+ assert.deepEqual(validateScans(excepted,lock,inventory,list),[{platform:'linux/amd64',advisory:entry.advisory,ecosystem:'Go',package:entry.package,version:entry.version,location:entry.location,
+  reason:'no-fixed-version',expires:entry.expires,tracking:entry.tracking}]);
+ // The same records under the list this tree ships, or under an edited list.
+ assert.throws(()=>validateScans(excepted,lock,inventory));assert.throws(()=>validateScans(excepted,lock,inventory,none));
+ assert.throws(()=>validateScans(excepted,lock,inventory,{...list,exceptions:[{...entry,expires:day(31)}]}));
+ for(const mutation of [v=>v[0].findings[1].rejected=true,v=>v[0].findings[1].disposition='accepted',v=>delete v[0].findings[1].exception,v=>v[0].findings[1].exception.expires=day(60),
+  v=>v[0].findings[1].location='/usr/local/bin/other',v=>v[0].findings[1].package='example.test/other',v=>v[0].findings[1].version='1.2.4',v=>v[0].findings[1].ecosystem='npm',
+  v=>v[0].findings[1].aliases=[],v=>v[0].findings[1].fix_state='fix-stated',v=>v[0].excepted_count=0,v=>{v[0].findings.pop();v[0].finding_count=1;v[0].excepted_count=0;},
+  v=>{v[0].findings.push(coveredRow());v[0].finding_count=3;v[0].excepted_count=2;},v=>{v[1].findings.push(coveredRow());v[1].finding_count=2;v[1].excepted_count=1;}]){
+  const value=structuredClone(excepted);mutation(value);assert.throws(()=>validateScans(value,lock,inventory,list));
+ }
+ // Each reason is accepted only with the fix state and source the gate requires for it.
+ const held={'no-fixed-version':['no-fixed-version','artifact'],'no-fix-in-archive':['pro-only-fix','os'],'no-upstream-release':['fix-stated','artifact']};
+ for(const reason of [...Object.keys(held),'other']){
+  for(const [fixState,sourceType] of [...Object.values(held),['pro-only-fix','artifact'],['fix-stated','os'],['unverifiable','artifact']]){
+   const reasoned={...entry,reason},reasonedList={exceptions:[reasoned],schema:none.schema};
+   const value=record(reasonedList,platform=>platform==='linux/amd64'?[{...coveredRow(),exception:reasoned,fix_state:fixState,source_type:sourceType}]:[]);
+   const holds=held[reason]&&held[reason][0]===fixState&&(reason==='no-fixed-version'||held[reason][1]===sourceType);
+   if(holds)assert.equal(validateScans(value,lock,inventory,reasonedList)[0].reason,reason);
+   else assert.throws(()=>validateScans(value,lock,inventory,reasonedList),/exception reason/);
+  }
+ }
+ // An entry outside its dates is refused even if the record still shows it.
+ for(const [approved,expires] of [[day(-31),day(-1)],[day(-30),day(0)],[day(1),day(31)]]){
+  const dated={...entry,approved,expires},datedList={exceptions:[dated],schema:none.schema};
+  const value=record(datedList,platform=>platform==='linux/amd64'?[{...coveredRow(),exception:dated}]:[]);
+  assert.throws(()=>validateScans(value,lock,inventory,datedList),/exception in date/);
  }
 });
 
@@ -336,6 +381,17 @@ test('actual shell starts all three stages, checks exit status, and sends only O
  assert(receiver.some(arg=>arg.includes('source='+ '2'.repeat(64))));assert(!receiver.some(arg=>arg.includes('source='+ '1'.repeat(64))));
  const copies=calls.filter(row=>row[0]==='docker'&&row[1]==='container'&&row[2]==='cp');assert(copies.some(row=>row[3].endsWith('/first/.prism/oci')));
  assert.match(child.stdout,/installed product CLI gate passed/);
+});
+
+test('a refused acquisition keeps its advisory scan records as evidence and runs nothing further',t=>{
+ const kept=row=>row[0]==='docker'&&row[1]==='container'&&row[2]==='cp'&&row[3].endsWith(':/tmp/prismpm-product-cli/first/.prism/cache/advisory-scans');
+ for(const refusal of [{RECORD_FAIL:'acquire'},{RECORD_EXIT:'7'}]){
+  const context=shellFixture(t);Object.assign(context.env,refusal);const {child,calls}=shellRun(context);assert.notEqual(child.status,0);
+  const copies=calls.filter(kept);assert.equal(copies.length,1);assert(copies[0][4].endsWith('/evidence/refused-advisory-scans'));
+  assert.equal(calls.filter(row=>row[0]==='docker'&&row[1]==='container'&&row[2]==='create').length,2,'no stage follows a refused acquisition');
+  assert.doesNotMatch(child.stdout,/gate passed/);
+ }
+ const context=shellFixture(t),{child,calls}=shellRun(context);assert.equal(child.status,0,child.stderr);assert.equal(calls.filter(kept).length,0);
 });
 
 test('actual shell rejects acquisition/build/receiver failures, absent JSON and bad terminal status',t=>{

@@ -4,7 +4,8 @@ import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'node:test';
-import {decodeCaptureCbor, decodeCaptureJson, projectCapturedSource} from './capture-oracle.mjs';
+import {decodeCaptureCbor, decodeCaptureJson, kappaBytes, projectCapturedSource} from './capture-oracle.mjs';
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 import {encode} from './corpus.mjs';
 import {frozenInputs, repository} from './compile.mjs';
 import {requireCaptureCompletion} from './capture-owner.mjs';
@@ -80,4 +81,27 @@ test('independent syntax projection closes actual authored fixture records and a
     else row.body = {kind:'call', function:{name:defect === 'alias-cycle' ? 'publicationClosure' : 'missing'}, arguments:[]};
     assert.throws(() => projectCapturedSource(changed), undefined, defect);
   }
+});
+
+test('a captured LexLean identity is one complete kappa label', () => {
+  // A real record: the attestation LexLean 0.4.4 wrote for the certified factory
+  // core names its preservation record by the label this oracle computes.
+  const evidence = join(repository, 'prism-factory/certified/evidence');
+  const attestation = JSON.parse(readFileSync(join(evidence, 'attestation.json')));
+  assert.equal(attestation.spec, 'lexlean/attestation/4');
+  const preservation = readFileSync(join(evidence, 'preservation.json'));
+  assert.equal(attestation.preservation.byte_length, preservation.length);
+  assert.equal(kappa(preservation), attestation.preservation.kappa);
+  for (const label of [attestation.source_id, attestation.semantic_id, attestation.lexlean.compiler_semantics,
+    attestation.preservation.kappa]) {
+    const bytes = kappaBytes(label);
+    assert.equal(bytes.length, 32); assert.equal('blake3:' + bytes.toString('hex'), label);
+  }
+  // The same bytes in every other spelling, the SHA-256 hexadecimal of LexLean
+  // 0.4.3 first, are not a label.
+  const digits = attestation.source_id.slice('blake3:'.length);
+  for (const value of [digits, 'sha256:' + digits, 'BLAKE3:' + digits, 'blake3:' + digits.slice(1), 'blake3:' + digits + '0',
+    'blake3:' + digits.toUpperCase(), 'blake3:' + digits + '\n', ' blake3:' + digits, 'blake3:', '', undefined, null, 7,
+    Buffer.from(digits, 'hex')])
+    assert.throws(() => kappaBytes(value), /complete LexLean kappa label/);
 });

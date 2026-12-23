@@ -931,6 +931,25 @@ jobs:
             root-a/target/library-sdk-evidence/
           if-no-files-found: error
           retention-days: 30
+      - name: Verify exact current SDK binary-package closure offline and read-only
+        if: matrix.image == 'sdk'
+        shell: bash
+        env:
+          RESULT_NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          node root-a/scripts/binary-sdk-check.mjs tests
+          bash root-a/scripts/binary-sdk-check.sh "$(cat .shipped-image/sdk-image.txt)" "$GITHUB_SHA" "$RESULT_NAME-binary-sdk" > "$RESULT_NAME-binary-sdk.log" 2>&1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && matrix.image == 'sdk'
+        with:
+          name: binary-sdk-${{ matrix.name }}
+          path: |
+            ${{ matrix.name }}-binary-sdk.log
+            ${{ matrix.name }}-binary-sdk/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
 
   # Installed V&V re-ran the eight source parts inside the shipped image: the
   # source obligation a second time, on a projection (Factory.Release,
@@ -1184,6 +1203,20 @@ jobs:
           github-token: ${{ needs.factory.outputs.build-route == 'proved' && github.token || '' }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
+          name: binary-sdk-sdk-amd64
+          path: .sdk-gate-evidence/binary-sdk-sdk-amd64
+          # A token selects the build receipt's run; without one, this run.
+          run-id: ${{ needs.factory.outputs.build-run-id || github.run_id }}
+          github-token: ${{ needs.factory.outputs.build-route == 'proved' && github.token || '' }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: binary-sdk-sdk-arm64
+          path: .sdk-gate-evidence/binary-sdk-sdk-arm64
+          # A token selects the build receipt's run; without one, this run.
+          run-id: ${{ needs.factory.outputs.build-run-id || github.run_id }}
+          github-token: ${{ needs.factory.outputs.build-route == 'proved' && github.token || '' }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
           name: source-vv
           path: .sdk-gate-evidence/source-vv
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -1242,6 +1275,16 @@ jobs:
             node scripts/sdk-release-evidence.mjs native-equivalence \
               ".sdk-gate-evidence/native-equivalence-sdk-$architecture" "release/sdk-$architecture-native-equivalence.tar" \
               "$image" "$BUILD_REVISION" "$architecture" "$BUILD_RUN_ID" "$BUILD_RUN_ATTEMPT"
+          done
+      # The binary-package artifact is a transcript and a proof directory. Only
+      # the transcript is a release asset; the proof stays with the run that
+      # established it, since a release holds regular files only.
+      - name: Retain each binary-package gate transcript as one release asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          for architecture in amd64 arm64; do
+            cp ".sdk-gate-evidence/binary-sdk-sdk-$architecture/sdk-$architecture-binary-sdk.log" release/
           done
       - shell: bash
         run: |
@@ -1426,7 +1469,7 @@ jobs:
               # Independently released inputs must be public before a fresh
               # crates.io consumer can resolve the packaged PrismPM manifest.
               if [ "$UPLOAD" = true ]; then
-                wait_for_crate lexlean 0.4.3
+                wait_for_crate lexlean 0.4.4
               fi
               release_parent=$(mktemp -d)
               release_sources="$release_parent/release-crates"

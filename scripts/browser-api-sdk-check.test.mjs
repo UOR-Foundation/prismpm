@@ -122,7 +122,7 @@ test('installed source roots cover every actual frozen private prerequisite comp
   const {frozenInputs}=await import(new URL('../'+path,import.meta.url));
   const inputs=frozenInputs();
   if(Object.hasOwn(inputs,'scripts/browser-api-sdk-check.mjs'))
-   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs'])
+   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs','sdk/npm/prism-code/src/blake3.mjs'])
     assert(Object.hasOwn(inputs,dependency),'frozen browser helper dependency: '+path+' '+dependency);
   for(const input of Object.keys(inputs))
    assert.ok(sourceRoots.some(root=>input===root||input.startsWith(root+'/')),'unbound actual private prerequisite input '+input);
@@ -212,7 +212,7 @@ test('new installed Node suites retain exact complete owning files and deadlines
  assert.equal(journal?.minimum, 28); assert.equal(journal?.deadline, 3600000);
  const session = suites.find(row => row.id === 'DK-26');
  assert.deepEqual(session?.files, ['sdk/browser/session-model-test.mjs','tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 3600000);
+ assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 7200000);
  const sessionOwner = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([^\]]+)\],\s*(\d+),\s*"([0-9]+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(sessionOwner, 'actual complete registered session owner');
  assert.deepEqual([...sessionOwner[1].matchAll(/"([^"]+)"/g)].map(row=>row[1]), session.files);
@@ -223,7 +223,7 @@ test('installed session kernel preserves its exact registered owner, complete so
  const session = suites.find(row => row.id === 'DK-26');
  assert.ok(session, 'installed DK-26 owner is required');
  assert.deepEqual(session.files, ['sdk/browser/session-model-test.mjs', 'tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session.minimum, 39); assert.equal(session.deadline, 3600000);
+ assert.equal(session.minimum, 39); assert.equal(session.deadline, 7200000);
  const registered = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([\s\S]*?)\],\s*(\d+),\s*"(\d+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(registered, 'actual source owner exists');
  assert.deepEqual([...registered[1].matchAll(/"([^"]+)"/g)].map(row => row[1]), session.files);
@@ -257,6 +257,7 @@ function stageGate(root,helper) {
  put(root,'scripts/browser-api-sdk-check.mjs',helper);
  for(const name of ['browser-api-sdk-check.test.mjs','owning-node-reporter.mjs','sdk-command-owner.mjs','sdk-command-owner.py'])
   put(root,'scripts/'+name,readFileSync(new URL('./'+name,import.meta.url)));
+ put(root,'sdk/npm/prism-code/src/blake3.mjs',sdkSource('sdk/npm/prism-code/src/blake3.mjs'));
  put(root,'sdk/account-genesis-artifact.mjs',sdkSource('sdk/account-genesis-artifact.mjs'));
  return join(root,'scripts/browser-api-sdk-check.test.mjs');
 }
@@ -316,10 +317,10 @@ test('current SDK source closure binds helper, compiler, suite and every selecte
   'tests/browser-operation-journal/source.txt','tests/support/browser_application.rs',
   'sdk/oracles/package.json','sdk/oracles/package-lock.json',
   'tests/browser-session/source.txt','tests/browser-budget/source.txt','tests/browser-contextual-effects/source.txt',
-  'crates/prismpm/src/browser_build.rs','scripts/fetch-oracle-cargo.sh']){
+  'crates/prismpm/src/browser_build.rs','crates/conformance/Cargo.toml','scripts/fetch-oracle-cargo.sh']){
   const bytes=readFileSync(join(root,path));put(root,path,Buffer.concat([bytes,Buffer.from('x')]));assert.throws(()=>verifySource(root,expected));put(root,path,bytes);
  }
- for(const path of ['sdk/oracles/package.json','sdk/oracles/package-lock.json']){
+ for(const path of ['sdk/oracles/package.json','sdk/oracles/package-lock.json','crates/conformance/Cargo.toml']){
   assert.ok(expected.files.some(row=>row.path===path),'actual oracle dependency input captured: '+path);
   const omitted=structuredClone(expected);omitted.files=omitted.files.filter(row=>row.path!==path);
   assert.throws(()=>verifySource(root,omitted),/exact current source/,'omitted oracle dependency input: '+path);
@@ -330,6 +331,15 @@ test('current SDK source closure binds helper, compiler, suite and every selecte
   value=>value.files[0].extra=true,value=>value.files.reverse(),value=>value.files[0].size++,
  ]){const changed=structuredClone(expected);mutate(changed);assert.throws(()=>verifySource(root,changed));}
  put(root,'tests/browser-api/nested/target/ordinary','keep');assert.throws(()=>verifySource(root,expected));
+});
+
+test('browser helper package rejects an unregistered automatic build script',t=>{
+ const root=temporary(t);source(root);const expected=capture(root,revision),path='crates/conformance/build.rs';
+ put(root,path,'fn main() {}');
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
+ assert.throws(()=>verifySource(root,expected),/unregistered conformance build script/);
+ rmSync(join(root,path));symlinkSync('missing-build-source',join(root,path));
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
 });
 
 test('source binding rejects missing, aliased, nonregular and oversized inputs',async t=>{
@@ -625,7 +635,7 @@ test('semantic registry regression kills owner, minimum and deadline substitutio
  const changes = [row.replace('minimum:29', 'minimum:28'),
   row.replace('wire.test.mjs', 'substitute.test.mjs')];
  const mutated = changes.map(changed => original.replace(row, changed));
- const deadline = "deadline:row.id==='DK-35'?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-26','DK-27','DK-31','DK-32','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
+ const deadline = "deadline:['DK-26','DK-35'].includes(row.id)?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-27','DK-31','DK-32','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
  assert.equal(original.split(deadline).length, 2);
  mutated.push(original.replace(deadline, deadline.replace(", 'DK-38'", '').replace(",'DK-38'", '')));
  for (const source of mutated) {

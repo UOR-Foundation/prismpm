@@ -324,6 +324,35 @@
       }
     },
     {
+      "id": "verify.reference-v6-lexlean-labels.documents",
+      "title": "A holo v6 whose provenance names LexLean's identities by blake3 κ-label, the standard library's among them, as a LexLean 0.4.4 build records them, meets its documents' schemas and keeps its integrity (ADR-018).",
+      "op": "verify",
+      "archive": "reference-v6-lexlean-labels",
+      "input": {
+        "policy": {
+          "minimum": "P1"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "schema": "prism/verdict/1",
+          "level": "P0",
+          "passed": false,
+          "reasons": {
+            "$excludes": [
+              {
+                "check": "holo.integrity"
+              },
+              {
+                "check": "holo.documents"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "verify.reference.minimum-p0",
       "title": "A P0 policy accepts the reference holo.",
       "op": "verify",

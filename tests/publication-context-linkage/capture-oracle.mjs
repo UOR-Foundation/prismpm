@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {lstatSync, readdirSync, readFileSync, realpathSync} from 'node:fs';
 import {join, resolve, sep} from 'node:path';
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 import {sha} from '../browser-view/compile.mjs';
 import {encode, positional} from './corpus.mjs';
 
@@ -10,6 +11,14 @@ const ordered = value => Array.isArray(value) ? value.map(ordered)
 const canonical = value => Buffer.from(JSON.stringify(ordered(value)));
 const digest = bytes => Buffer.from(sha(bytes), 'hex');
 const order = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+// The 32 bytes a LexLean 0.4.4 identity names. LexLean states its identities
+// and the digests of its own documents as kappa labels, `blake3:` and 64
+// lowercase hexadecimal digits; the SHA-256 hexadecimal of LexLean 0.4.3 and
+// earlier is not a label and is refused.
+export function kappaBytes(label) {
+  assert.ok(typeof label === 'string' && /^blake3:[0-9a-f]{64}$/.test(label), 'complete LexLean kappa label');
+  return Buffer.from(label.slice('blake3:'.length), 'hex');
+}
 const domain = (name, body) => Buffer.concat([Buffer.from('prismpm/publication-' + name + '/1\0'), encode(body)]);
 
 export function decodeCaptureJson(bytes, format) {
@@ -180,11 +189,13 @@ export function verifyCaptureOracle(root, executableSha, sourceRoot) {
   assert.equal(receipt.installed_sdk_source_matches, sources.length === 1
     && sources[0].kind === 'crate' && sources[0].digest === 'sha256:' + archive);
   const {closure, member, module} = projectCapturedSource(snapshot);
-  for (const capturedModule of snapshot.modules)
-    assert.equal(sha(read('producer-source/' + capturedModule.source.path)), capturedModule.source.sha256);
-  const expectedSource = [digest(read('captured/build/lexlean/snapshot.json')), Buffer.from(snapshot.source_id, 'hex'),
-    Buffer.from(snapshot.semantic_id, 'hex'), Buffer.from(snapshot.compiler_semantics_id, 'hex'), member,
-    Buffer.from(module.source.sha256, 'hex'), [closure.system.module, closure.system.name],
+  for (const capturedModule of snapshot.modules) {
+    kappaBytes(capturedModule.source.kappa);
+    assert.equal(kappa(read('producer-source/' + capturedModule.source.path)), capturedModule.source.kappa);
+  }
+  const expectedSource = [digest(read('captured/build/lexlean/snapshot.json')), kappaBytes(snapshot.source_id),
+    kappaBytes(snapshot.semantic_id), kappaBytes(snapshot.compiler_semantics_id), member,
+    kappaBytes(module.source.kappa), [closure.system.module, closure.system.name],
     digest(read('captured/build/system.prism.json')), closure.target];
   const recordRows = (rows, key) => rows.map(row => [key(row), digest(canonical(row))]).sort(([a], [b]) => order(a, b));
   const dependencies = provenance.predicate.buildDefinition.resolvedDependencies;
