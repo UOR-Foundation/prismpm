@@ -785,6 +785,43 @@ struct ModelProvenanceV1 {
     application_kappa: String,
 }
 
+/// Hold a provenance's LexLean identity tuple to one representation.
+///
+/// The source, semantic, compiler and snapshot identities and the standard
+/// library's semantic identity are LexLean's. A record states all five as the
+/// bare SHA-256 LexLean 0.4.3 and earlier wrote or, where `labels` says its
+/// schema carries them, all five as the `blake3:` κ-labels LexLean 0.4.4
+/// writes. `holo::archive` composes and parses under the same rule. The
+/// closed shape alone admits any string, so a mixed tuple has the shape.
+fn lexlean_identity_tuple(provenance: &ModelProvenanceV1, labels: bool) -> Result<(), String> {
+    let tuple = [
+        provenance.source_id.as_str(),
+        provenance.semantic_id.as_str(),
+        provenance.compiler_semantics_id.as_str(),
+        provenance.snapshot_id.as_str(),
+        provenance.stdlib_semantics_id.as_str(),
+    ];
+    let bare = |value: &str| {
+        value.len() == 64
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    };
+    if tuple.iter().all(|value| bare(value)) {
+        return Ok(());
+    }
+    if !labels {
+        return Err("the model provenance does not state source_id, semantic_id, compiler_semantics_id, snapshot_id and stdlib_semantics_id as 64 lowercase hex".to_owned());
+    }
+    if tuple
+        .iter()
+        .all(|value| lexlean::Kappa::parse(value).is_ok())
+    {
+        return Ok(());
+    }
+    Err("the model provenance does not state source_id, semantic_id, compiler_semantics_id, snapshot_id and stdlib_semantics_id in one representation, all 64 lowercase hex or all blake3: labels".to_owned())
+}
+
 #[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(tag = "tag", rename_all = "lowercase", deny_unknown_fields)]
@@ -1498,9 +1535,12 @@ fn analyze(bytes: &[u8]) -> Result<Analysis, NoVerdict> {
                 value.get("schema").cloned().unwrap_or(Value::Null)
             ));
         }
-        serde_json::from_value::<ModelProvenanceV1>(value).map_err(|error| {
+        let provenance = serde_json::from_value::<ModelProvenanceV1>(value).map_err(|error| {
             format!("the model provenance extension does not have the {PROVENANCE_SCHEMA} shape: {error}")
-        })
+        })?;
+        // No LexLean that named its identities by label wrote this revision.
+        lexlean_identity_tuple(&provenance, false)?;
+        Ok(provenance)
     });
     add(
         "provenance.schema",

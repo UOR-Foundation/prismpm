@@ -993,3 +993,77 @@ fn an_evaluator_built_v6_has_its_documents_and_objects_accepted() {
     }
     assert!(verdict.passed, "{:?}", verdict.reasons);
 }
+
+#[test]
+fn a_provenance_states_the_lexlean_identity_tuple_in_one_representation() {
+    use super::{lexlean_identity_tuple, ModelProvenanceV1};
+    // The @prism-code/spec fixture of a `prismpm/model-provenance/3`, and the
+    // cases its JavaScript reader holds the schema to (compiler-ids.test.mjs).
+    let original =
+        fixture("sdk/npm/spec/test/fixtures/documents/model-provenance-v3/calculator.json");
+    let keys = [
+        "compiler_semantics_id",
+        "semantic_id",
+        "snapshot_id",
+        "source_id",
+        "stdlib_semantics_id",
+    ];
+    let held = |value: &Value, labels: bool| {
+        lexlean_identity_tuple(
+            &serde_json::from_value::<ModelProvenanceV1>(value.clone()).expect("closed shape"),
+            labels,
+        )
+    };
+    // The tuple a LexLean 0.4.4 build records: the label of each identity.
+    let mut tagged = original.clone();
+    for key in keys {
+        tagged[key] = json!(format!("blake3:{}", original[key].as_str().unwrap()));
+    }
+    assert_eq!(held(&original, true), Ok(()));
+    assert_eq!(held(&original, false), Ok(()));
+    assert_eq!(held(&tagged, true), Ok(()));
+    // A revision no labelling LexLean wrote carries bare SHA-256 only.
+    assert!(held(&tagged, false)
+        .unwrap_err()
+        .contains("64 lowercase hex"));
+
+    for (valid, other) in [(&original, &tagged), (&tagged, &original)] {
+        for key in keys {
+            // One member in the other representation: a mixed tuple.
+            let mut mixed = valid.clone();
+            mixed[key] = other[key].clone();
+            assert!(
+                held(&mixed, true)
+                    .unwrap_err()
+                    .contains("in one representation"),
+                "{key}"
+            );
+            assert!(held(&mixed, false).is_err(), "{key}");
+        }
+    }
+    let digits = original["source_id"].as_str().unwrap();
+    for (malformed, case) in [
+        (format!("sha256:{digits}"), "another prefix"),
+        (format!("BLAKE3:{digits}"), "an uppercase prefix"),
+        (format!("blake3:{}", &digits[1..]), "a short label"),
+        (format!("blake3:{digits}0"), "a long label"),
+        (
+            format!("blake3:{}", digits.to_uppercase()),
+            "uppercase digits",
+        ),
+        (digits.to_uppercase(), "uppercase bare digits"),
+        (digits[1..].to_owned(), "short bare digits"),
+        (String::new(), "nothing"),
+    ] {
+        for valid in [&original, &tagged] {
+            let mut changed = valid.clone();
+            changed["source_id"] = json!(malformed);
+            assert!(held(&changed, true).is_err(), "{case}");
+            assert!(held(&changed, false).is_err(), "{case}");
+        }
+    }
+    // PrismPM's own identities are not members of the tuple.
+    let mut owned = tagged.clone();
+    owned["model_id"] = original["model_id"].clone();
+    assert_eq!(held(&owned, true), Ok(()));
+}
