@@ -46,13 +46,25 @@ fn closed(value: &Value, fields: &[&str]) -> bool {
     })
 }
 
+fn lower_hex(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+// A bare SHA-256 of captured bytes: PrismPM's own file, IR and package evidence.
 fn digest(value: &Value) -> bool {
-    value.as_str().is_some_and(|text| {
-        text.len() == 64
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
+    value.as_str().is_some_and(lower_hex)
+}
+
+// A LexLean content identity: exactly the `blake3:` label, never a bare or
+// differently tagged digest.
+fn kappa_label(value: &Value) -> bool {
+    value
+        .as_str()
+        .and_then(|text| text.strip_prefix("blake3:"))
+        .is_some_and(lower_hex)
 }
 
 fn canonical(value: Value) -> Value {
@@ -171,7 +183,7 @@ fn component_links(
             ],
         ) && ["source_id", "semantic_id", "attestation_id", "build_id"]
             .iter()
-            .all(|field| digest(&source[*field]))
+            .all(|field| kappa_label(&source[*field]))
             && closed(&source["exact_proof"], &["attestation", "buildManifest"])
             && digest(&source["exact_proof"]["attestation"])
             && digest(&source["exact_proof"]["buildManifest"]),
