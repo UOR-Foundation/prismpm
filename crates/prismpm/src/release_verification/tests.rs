@@ -1,6 +1,18 @@
 use super::*;
 
 #[test]
+fn retained_snapshot_identity_is_the_compiler_label_not_a_sha256() {
+    // LexLean 0.4.4 states `snapshot_id` as the κ-label of the snapshot bytes.
+    // A release verifier that hashes them with SHA-256 refuses every release.
+    let bytes = b"{\"spec\":\"lexlean/semantic-snapshot/4\"}\n";
+    let label = snapshot_label(bytes);
+    assert_eq!(label, lex_ids::Kappa::of(bytes).label());
+    assert!(lex_ids::Kappa::parse(&label).is_ok());
+    assert_ne!(label, hex(bytes));
+    assert!(lex_ids::Kappa::parse(&hex(bytes)).is_err());
+}
+
+#[test]
 fn seeded_exporter_authority_matches_the_retained_native_execution_platform() {
     // Reader counterexamples, not native execution or SDK acceptance. Distinct
     // inventories make a foreign receipt valid for the other locked platform.

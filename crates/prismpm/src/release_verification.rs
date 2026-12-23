@@ -46,6 +46,12 @@ fn kappa(value: &Value) -> Result<lex_ids::Kappa, PrismError> {
     lex_ids::Kappa::parse(string(value)?).map_err(invalid)
 }
 
+/// The LexLean identity of retained snapshot bytes: the κ-label the compiler
+/// states as `snapshot_id`, never PrismPM's own SHA-256 of the same bytes.
+fn snapshot_label(bytes: &[u8]) -> String {
+    lex_ids::Kappa::of(bytes).label()
+}
+
 fn lex_descriptor(value: &Value, bytes: &[u8]) -> Result<(), PrismError> {
     keys(value, &["byte_length", "kappa"])?;
     ensure(
@@ -623,7 +629,7 @@ fn lexlean_binding(
         ensure(
             snapshot["source_id"] == p.source_id
                 && snapshot["semantic_id"] == p.semantic_id
-                && p.snapshot_id == hex(file(files, "lexlean/snapshot.json")?),
+                && p.snapshot_id == snapshot_label(file(files, "lexlean/snapshot.json")?),
             "native model snapshot identity differs",
         )?;
     } else {
@@ -800,7 +806,7 @@ fn selected_application_snapshot(
     snapshot_semantics(&snapshot)?;
     let p = &model.provenance;
     ensure(
-        p.snapshot_id == hex(bytes)
+        p.snapshot_id == snapshot_label(bytes)
             && snapshot["source_id"] == p.source_id
             && snapshot["semantic_id"] == p.semantic_id
             && snapshot["compiler_semantics_id"] == p.compiler_semantics_id,

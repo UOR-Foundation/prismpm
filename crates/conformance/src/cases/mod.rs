@@ -4047,7 +4047,10 @@ fn verify_holo(root: &Path, id: &str) {
         "HO-04" => {
             assert_eq!(
                 document["provenance"]["snapshot_id"].as_str().unwrap(),
-                sha256(&std::fs::read(build_root(root).join("lexlean/snapshot.json")).unwrap())
+                lexlean::Kappa::of(
+                    &std::fs::read(build_root(root).join("lexlean/snapshot.json")).unwrap()
+                )
+                .label()
             );
             assert_eq!(
                 document["provenance"]["semantic_id"],
