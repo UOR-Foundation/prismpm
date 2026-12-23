@@ -40,6 +40,10 @@ const MAX_PACK = 256 * MiB;
 const MAX_BLOB = 64 * MiB;
 const MAX_METADATA = 32 * MiB;
 const MAX_OBJECTS = 500000;
+// Expanded bytes of one captured closure: every object of the complete source
+// ancestry, counted before packing and again while the pack is replayed. The
+// repository's own history passed 4 GiB in December 2026.
+export const MAX_EXPANDED = 8 * 1024 * MiB;
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const canonical = value => JSON.stringify(value, (_, v) => {
@@ -408,7 +412,7 @@ function objectSet(root, roots, snapshot = false) {
   })).trim().split('\n').map(Number);
   assert.equal(sizes.length, ids.length);
   assert.ok(sizes.every(n => Number.isSafeInteger(n) && n >= 0 && n <= MAX_BLOB));
-  assert.ok(sizes.reduce((a, b) => a + b, 0) <= 4 * 1024 * MiB, 'Git uncompressed closure exceeds resource limit');
+  assert.ok(sizes.reduce((a, b) => a + b, 0) <= MAX_EXPANDED, 'Git uncompressed closure exceeds resource limit');
   return ids;
 }
 
@@ -499,7 +503,7 @@ function packShape(bytes) {
       [expanded] = deltaSize(inflated.buffer, cursor);
     }
     total += expanded;
-    assert.ok(total <= 4 * 1024 * MiB, 'expanded pack exceeds resource limit');
+    assert.ok(total <= MAX_EXPANDED, 'expanded pack exceeds resource limit');
   }
   assert.equal(offset, end, 'extra or omitted packed objects');
   return total;

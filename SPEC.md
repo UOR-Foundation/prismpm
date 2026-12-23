@@ -2454,7 +2454,7 @@ Fresh destinations are mandatory; verification replays the captured pack bytes
 in private Git stores and rejects missing, extra or changed content. Limits are
 256 MiB per pack, 64 MiB per object/bootstrap archive, 32 MiB metadata, 500,000
 objects, 100,000 files per selected tree, 64 symlink expansions per path,
-4 GiB expanded content and 180 seconds per Git/pack-validation operation.
+8 GiB expanded content and 180 seconds per Git/pack-validation operation.
 This prerequisite neither executes the bootstrap archive nor establishes
 advisory freshness, upstream authenticity, redistribution permission, full V&V,
 image inclusion, multi-platform equivalence or product readiness.
