@@ -36,9 +36,9 @@ const SUDO_BMITCH_OPENPGP_ROOT: &[u8] =
     include_bytes!("../standards/trust/github-sudo-bmitch-openpgp-6e0ff28c767a8bee.asc");
 const AKIHIROSUDA_OPENPGP_ROOT: &[u8] =
     include_bytes!("../standards/trust/github-akihirosuda-openpgp-49524c6f9f638f1a.asc");
-const SONGY23_SSH_ROOT: &[u8] =
-    include_bytes!("../standards/trust/github-songy23-ssh-sfmatr1d.pub");
 const STEIZA_SSH_ROOT: &[u8] = include_bytes!("../standards/trust/github-steiza-ssh-opqvdzqi.pub");
+const TYLERHELMUTH_OPENPGP_ROOT: &[u8] =
+    include_bytes!("../standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc");
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -263,8 +263,10 @@ fn signature_trust_root_bytes(path: &str) -> Option<&'static [u8]> {
         "standards/trust/github-akihirosuda-openpgp-49524c6f9f638f1a.asc" => {
             Some(AKIHIROSUDA_OPENPGP_ROOT)
         }
-        "standards/trust/github-songy23-ssh-sfmatr1d.pub" => Some(SONGY23_SSH_ROOT),
         "standards/trust/github-steiza-ssh-opqvdzqi.pub" => Some(STEIZA_SSH_ROOT),
+        "standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc" => {
+            Some(TYLERHELMUTH_OPENPGP_ROOT)
+        }
         _ => None,
     }
 }
@@ -2230,7 +2232,7 @@ fn run_oracle_inner(
         "cosign" => "sigstore-cosign-3.1.7",
         "osv" => "osv-schema-snapshot",
         "slsa" => "slsa-provenance-1.2",
-        "otel" => "otel-collector-0.136.0",
+        "otel" => "otel-collector-0.167.0",
         "devcontainer" => "devcontainer-c95ffeed",
         "compose" => "compose-fee041b3",
         "kubernetes" => "kubernetes-1.36.4",
@@ -2420,8 +2422,8 @@ mod tests {
         resolved_lock, run_oracle, run_oracle_in_project, run_oracle_with_bindings_in_project,
         sandbox_arguments, validate_signature_evidence, verify_project_oracle_binding,
         verify_signature_evidence_set, SandboxInvocation, SandboxMount, AKIHIROSUDA_OPENPGP_ROOT,
-        OPENAPI_SCHEMA, OSV_SCHEMA, SIGSTORE_TRUSTED_ROOT, SONGY23_SSH_ROOT, STEIZA_SSH_ROOT,
-        SUDO_BMITCH_OPENPGP_ROOT,
+        OPENAPI_SCHEMA, OSV_SCHEMA, SIGSTORE_TRUSTED_ROOT, STEIZA_SSH_ROOT,
+        SUDO_BMITCH_OPENPGP_ROOT, TYLERHELMUTH_OPENPGP_ROOT,
     };
     use crate::contracts::CanonicalDocument;
     use crate::error::PrismError;
@@ -2464,8 +2466,8 @@ mod tests {
             "0eaca84ca040a452ebf87480b3f7bedf79d46f46" => include_bytes!(
                 "../standards/corpora/github-signed-tags/0eaca84ca040a452ebf87480b3f7bedf79d46f46.json"
             ),
-            "36cf70a10c3a65106781469e0557cef6b56aa507" => include_bytes!(
-                "../standards/corpora/github-signed-tags/36cf70a10c3a65106781469e0557cef6b56aa507.json"
+            "5c623364e5588f928e0259bbcabeb8703939d20f" => include_bytes!(
+                "../standards/corpora/github-signed-tags/5c623364e5588f928e0259bbcabeb8703939d20f.json"
             ),
             "b5c693e819628420cc04ba7d9263628276d8ca0f" => include_bytes!(
                 "../standards/corpora/github-signed-tags/b5c693e819628420cc04ba7d9263628276d8ca0f.json"
@@ -2631,12 +2633,12 @@ mod tests {
                 "cf122ae443d3fcad8b90fe30277d3c37e008c60d56c9658a44848bdb6f2078d4",
             ),
             (
-                SONGY23_SSH_ROOT,
-                "c0f83ab885c007561550bda8d540e620b2ac4e36af0a4b48cd320854a3cf2ea4",
-            ),
-            (
                 STEIZA_SSH_ROOT,
                 "b8f6c342100cc4f0a12a03d1a931e43b9a120efe0ed44206ac881a5c1c5c7a2f",
+            ),
+            (
+                TYLERHELMUTH_OPENPGP_ROOT,
+                "a830536ac80eb86717a443d276c71aea6f28a9a2e264f4dcbcbd88ca2b9e20f3",
             ),
             (
                 include_bytes!(

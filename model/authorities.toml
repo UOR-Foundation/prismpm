@@ -891,21 +891,21 @@ statement = "Semantic conventions 1.37.0 own the emitted resource and signal att
 realized_by = ["AU-01", "OP-01"]
 
 [[authority]]
-id = "OTEL-COLLECTOR-0-136-0"
-name = "OpenTelemetry Collector release 0.136.0"
+id = "OTEL-COLLECTOR-0-167-0"
+name = "OpenTelemetry Collector release 0.167.0"
 issuer = "Cloud Native Computing Foundation"
 canonical_identifier = "open-telemetry/opentelemetry-collector-releases"
-edition = "0.136.0"
+edition = "0.167.0"
 source_role = "normative"
-immutable_url = "https://codeload.github.com/open-telemetry/opentelemetry-collector-releases/tar.gz/ff8d64f8bbdb45270cde7289bf39218514bbfd2d"
-revision = "ff8d64f8bbdb45270cde7289bf39218514bbfd2d"
-acquired_sha256 = "b844833e8c72e2661275c911d79885a49a3171be9563a7c8b4827b202582b207"
-signature = "signed-tag-object:36cf70a10c3a65106781469e0557cef6b56aa507"
-signature_trust_root = { algorithm = "ssh", path = "standards/trust/github-songy23-ssh-sfmatr1d.pub", sha256 = "c0f83ab885c007561550bda8d540e620b2ac4e36af0a4b48cd320854a3cf2ea4", fingerprint = "SHA256:SfMATR1dMO6TOjDSjfAKOBWYCV85WAUwF/VVQeSsZwM", owner = "songy23", source_url = "https://api.github.com/users/songy23/ssh_signing_keys", source_record_id = "276780", license = "public-key-material-published-for-verification", redistribution = "verification-use" }
+immutable_url = "https://codeload.github.com/open-telemetry/opentelemetry-collector-releases/tar.gz/6b458ff43ed600e20b4583b65b3f1743927299b0"
+revision = "6b458ff43ed600e20b4583b65b3f1743927299b0"
+acquired_sha256 = "c5312f73be676f4f502780266e3d86fab79f3c1ae2d9ecf33f2ec7517e7a00e1"
+signature = "signed-tag-object:5c623364e5588f928e0259bbcabeb8703939d20f"
+signature_trust_root = { algorithm = "openpgp", path = "standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc", sha256 = "a830536ac80eb86717a443d276c71aea6f28a9a2e264f4dcbcbd88ca2b9e20f3", fingerprint = "C126ECF568356A5A56ED546E54B26F9B36310BE2", owner = "TylerHelmuth", source_url = "https://api.github.com/users/TylerHelmuth/gpg_keys", source_record_id = "5065673", license = "public-key-material-published-for-verification", redistribution = "verification-use" }
 media_type = "application/gzip"
 license = "Apache-2.0"
 redistribution = "redistributable"
-retrieval_date = "2026-09-05"
+retrieval_date = "2026-12-23"
 supersession_policy = "explicit-lock-update-only"
 statement = "The unmodified Collector validates and receives the modeled OpenTelemetry signals."
 realized_by = ["AU-05", "OP-01"]
@@ -1160,9 +1160,9 @@ trusted_root = { path = "standards/trust/sigstore-trusted-root-cosign-3.1.3.json
 wrapper_source = "crates/prismpm/src/authority.rs"
 
 [[oracle]]
-id = "otel-collector-0.136.0"
-authority_ids = ["OTEL-SPEC-1-60-0", "OTEL-SEMCONV-1-37-0", "OTEL-COLLECTOR-0-136-0"]
-edition = "0.136.0"
+id = "otel-collector-0.167.0"
+authority_ids = ["OTEL-SPEC-1-60-0", "OTEL-SEMCONV-1-37-0", "OTEL-COLLECTOR-0-167-0"]
+edition = "0.167.0"
 executable = "otelcol-contrib"
 supported_platforms = ["linux/amd64", "linux/arm64"]
 input_media_types = ["application/yaml"]
@@ -1176,8 +1176,8 @@ normalization = "prismpm/oracle-diagnostics/1"
 covers = ["OpenTelemetry Collector configuration loading and unmodified Collector receipt/export of the declared OTLP trace, metric, and log signals"]
 does_not_cover = ["unbounded availability, network losslessness, and external exporter provider behavior"]
 expected_exits = ["0=pass", "nonzero=invalid"]
-upstream_payload_sha256 = "b844833e8c72e2661275c911d79885a49a3171be9563a7c8b4827b202582b207"
-corpus = { path = "standards/corpora/opentelemetry-0.136.0", sha256 = "90cdf6a86d9f2f7c9b60f66c9be7c296b394dfef57ac5e28d78965565252f223" }
+upstream_payload_sha256 = "c5312f73be676f4f502780266e3d86fab79f3c1ae2d9ecf33f2ec7517e7a00e1"
+corpus = { path = "standards/corpora/opentelemetry-0.167.0", sha256 = "90cdf6a86d9f2f7c9b60f66c9be7c296b394dfef57ac5e28d78965565252f223" }
 wrapper_source = "crates/prismpm/src/upstream_conformance.rs"
 
 [[oracle]]

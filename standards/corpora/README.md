@@ -46,10 +46,10 @@ annotated-tag payload and detached signature for every authority row that
 claims a signed tag. GitHub's provider-verification result is retained only as
 acquisition metadata. Verification independently replays each signature in the
 network-denied SDK sandbox against the exact public key named by that authority
-row. The OpenPGP keys are records `2155637` (`sudo-bmitch`) and `5228653`
-(`AkihiroSuda`) from the respective GitHub `gpg_keys` endpoints. The SSH keys
-are records `276780` (`songy23`) and `1059955` (`steiza`) from the respective
-`ssh_signing_keys` endpoints. Each modeled trust-root binding records the
+row. The OpenPGP keys are records `2155637` (`sudo-bmitch`), `5228653`
+(`AkihiroSuda`) and `5065673` (`TylerHelmuth`) from the respective GitHub
+`gpg_keys` endpoints. The SSH key is record `1059955` (`steiza`) from that
+account's `ssh_signing_keys` endpoint. Each modeled trust-root binding records the
 packaged-byte SHA-256 and full signing fingerprint.
 
 Those public keys are upstream account material intentionally published for
