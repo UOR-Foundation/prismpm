@@ -2439,11 +2439,27 @@ fn verify_browser_export(root: &Path) {
             prismpm::holo::canonical::encode_value(&receipt).unwrap()
         );
         assert_eq!(tree(&receiver.path().join(output)), browser);
+        // `tree` reads regular files only. Every top-level entry of the
+        // export, of any type, is one regular file of the browser closure
+        // named above: no directory, link or leftover staging entry.
+        let mut entries = Vec::new();
+        for entry in std::fs::read_dir(receiver.path().join(output)).unwrap() {
+            let entry = entry.unwrap();
+            assert!(
+                entry.file_type().unwrap().is_file(),
+                "browser export entry {:?} is not a regular file",
+                entry.file_name()
+            );
+            entries.push(entry.file_name().into_string().unwrap());
+        }
+        entries.sort();
         assert_eq!(
-            std::fs::read_dir(receiver.path().join(output))
-                .unwrap()
-                .count(),
-            6
+            entries,
+            browser
+                .iter()
+                .map(|(path, _)| path.clone())
+                .collect::<Vec<_>>(),
+            "browser export top-level entries are not exactly the browser closure"
         );
         receipts.push(receipt);
     }
