@@ -399,7 +399,7 @@ test('complete source gates register standalone execution and all original produ
  assert.match(conformance,/fn verify_standalone_browser_owners\(root: &Path\) -> Result<\(\), Fail> \{\s*command\(\s*root,\s*"node",\s*&\["scripts\/browser-api-sdk-check.mjs", "standalone"\],\s*\)/);
  const audit=source.slice(source.indexOf('fn audit_all('),source.indexOf('fn command('));
  assert.equal(audit.split('"scripts/product-sdk-check.test.mjs"').length,2);
- assert.equal((sdkSource('scripts/product-sdk-check.test.mjs').match(/^test\(/gm)??[]).length,19);
+ assert.equal((sdkSource('scripts/product-sdk-check.test.mjs').match(/^test\(/gm)??[]).length,20);
  assert(sourceRoots.includes('xtask/src/main.rs'));
 });
 

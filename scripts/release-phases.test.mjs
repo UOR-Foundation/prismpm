@@ -850,7 +850,10 @@ test('pinned Buildx pushes each platform by digest and the assembled two-platfor
   const docker = args => execFileSync('docker', args, {encoding: 'utf8', timeout: 90_000, maxBuffer: 8 * 1024 * 1024});
   let registryCreated = false, builderCreated = false;
   try {
-    assert.match(docker(['buildx', 'version']), /github\.com\/docker\/buildx v0\.28\.0 /);
+    // This is the Docker client of the image the test runs in (tools.lock
+    // docker_buildx), which the SDK image shares. The release jobs' own builder
+    // on the runner is pinned separately, above.
+    assert.match(docker(['buildx', 'version']), /github\.com\/docker\/buildx v0\.39\.1 /);
     const cached = JSON.parse(docker(['image', 'inspect', buildkit]))[0].RepoDigests;
     assert.ok(cached.includes(`docker.io/${buildkit}`) || cached.includes(buildkit),
     'run scripts/fetch.sh before offline exporter verification');
