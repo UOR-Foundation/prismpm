@@ -36,7 +36,6 @@ fn binary_program_roundtrips_arbitrary_bytes_without_application_scope() {
 }
 #[test]
 fn binary_raw_file_v1_transport_rejects_bounds_above_sixteen_mebibytes() {
-    use prismpm::contracts::CanonicalDocument;
     for field in ["request_maximum", "response_maximum"] {
         let mut value = document();
         value["program"][field] = json!(16_777_217);
@@ -56,10 +55,15 @@ fn binary_raw_file_v1_transport_rejects_bounds_above_sixteen_mebibytes() {
             "model_id": "a".repeat(64),
             "program": program
         });
-        assert!(CanonicalDocument::from_value("prismpm/binary-build-binding/1", binding).is_err());
+        assert!(
+            prismpm::contract_owners::from_value("prismpm/binary-build-binding/1", binding)
+                .is_err()
+        );
         let mut accepted = acceptance();
         accepted["program"] = program;
-        assert!(CanonicalDocument::from_value("prismpm/binary-acceptance/1", accepted).is_err());
+        assert!(
+            prismpm::contract_owners::from_value("prismpm/binary-acceptance/1", accepted).is_err()
+        );
     }
 }
 
@@ -177,9 +181,8 @@ fn acceptance() -> Value {
 }
 #[test]
 fn binary_acceptance_rejects_vector_transport_omission_and_scope_substitution() {
-    use prismpm::contracts::CanonicalDocument;
     let valid = acceptance();
-    CanonicalDocument::from_value("prismpm/binary-acceptance/1", valid.clone()).unwrap();
+    prismpm::contract_owners::from_value("prismpm/binary-acceptance/1", valid.clone()).unwrap();
     for mutation in 0..6 {
         let mut changed = valid.clone();
         match mutation {
@@ -197,13 +200,14 @@ fn binary_acceptance_rejects_vector_transport_omission_and_scope_substitution() 
             4 => changed["scope"] = json!("production-release"),
             _ => changed["regeneration"] = json!("not-checked"),
         }
-        assert!(CanonicalDocument::from_value("prismpm/binary-acceptance/1", changed).is_err());
+        assert!(
+            prismpm::contract_owners::from_value("prismpm/binary-acceptance/1", changed).is_err()
+        );
     }
 }
 
 #[test]
 fn binary_acceptance_explicitly_scopes_empty_response_io_coverage() {
-    use prismpm::contracts::CanonicalDocument;
     let mut value = acceptance();
     for vector in value["program"]["acceptance_vectors"]
         .as_array_mut()
@@ -211,11 +215,13 @@ fn binary_acceptance_explicitly_scopes_empty_response_io_coverage() {
     {
         vector["response"] = json!([]);
     }
-    assert!(CanonicalDocument::from_value("prismpm/binary-acceptance/1", value.clone()).is_err());
+    assert!(
+        prismpm::contract_owners::from_value("prismpm/binary-acceptance/1", value.clone()).is_err()
+    );
     value["io_coverage"]["output_write"] = json!("not-exercised-empty-responses");
-    CanonicalDocument::from_value("prismpm/binary-acceptance/1", value.clone()).unwrap();
+    prismpm::contract_owners::from_value("prismpm/binary-acceptance/1", value.clone()).unwrap();
     value.as_object_mut().unwrap().remove("io_coverage");
-    assert!(CanonicalDocument::from_value("prismpm/binary-acceptance/1", value).is_err());
+    assert!(prismpm::contract_owners::from_value("prismpm/binary-acceptance/1", value).is_err());
 }
 
 fn source_fixture() -> tempfile::TempDir {

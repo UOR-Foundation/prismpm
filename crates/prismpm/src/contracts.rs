@@ -552,153 +552,11 @@ fn validate_semantic_order(id: &str, value: &Value) -> Result<(), PrismError> {
     }
     if matches!(
         id,
-        "prismpm/binary-build-binding/1" | "prismpm/binary-acceptance/1"
-    ) {
-        let program: crate::package_contracts::BinaryProgram =
-            serde_json::from_value(value["program"].clone())
-                .map_err(|error| PrismError::new("PP4004", error.to_string()))?;
-        crate::package_contracts::validate_binary_program(&program)?;
-        if id == "prismpm/binary-acceptance/1" {
-            let expected = if program
-                .acceptance_vectors
-                .iter()
-                .any(|vector| !vector.response.is_empty())
-            {
-                "passed"
-            } else {
-                "not-exercised-empty-responses"
-            };
-            if value["io_coverage"]["output_write"] != expected {
-                return Err(PrismError::new(
-                    "PP4004",
-                    "binary I/O coverage must disclose empty-response profiles",
-                ));
-            }
-            for (row, mode) in value["executions"]
-                .as_array()
-                .expect("validated executions")
-                .iter()
-                .zip([
-                    "std",
-                    "no_std",
-                    "core-wasm",
-                    "cli-stdio",
-                    "cli-file",
-                    "cli-mixed",
-                ])
-            {
-                if row["mode"] != mode
-                    || row["vector_count"].as_u64() != Some(program.acceptance_vectors.len() as u64)
-                {
-                    return Err(PrismError::new(
-                        "PP4004",
-                        "binary acceptance omits or substitutes a transport/vector",
-                    ));
-                }
-            }
-        }
-        return Ok(());
-    }
-    if matches!(
-        id,
-        "prismpm/library-build-binding/1" | "prismpm/library-acceptance/1"
-    ) {
-        let invalid =
-            || PrismError::new("PP4004", "native-library evidence roots are inconsistent");
-        let roots = |rows: &Value| -> Result<Vec<String>, PrismError> {
-            let rows = rows.as_array().ok_or_else(invalid)?;
-            let names = rows
-                .iter()
-                .map(|row| row.as_str().map(str::to_owned).ok_or_else(invalid))
-                .collect::<Result<Vec<_>, _>>()?;
-            if names.is_empty()
-                || names.len() > 1024
-                || names
-                    .iter()
-                    .any(|name| !crate::holo::library::qualified(name))
-                || names.windows(2).any(|rows| rows[0] >= rows[1])
-            {
-                return Err(invalid());
-            }
-            Ok(names)
-        };
-        let exports = roots(&value["export_roots"])?;
-        let acceptance = if id == "prismpm/library-build-binding/1" {
-            roots(&value["acceptance_roots"])?
-        } else {
-            let first = roots(&value["executions"][0]["roots"])?;
-            if first != roots(&value["executions"][1]["roots"])? {
-                return Err(invalid());
-            }
-            first
-        };
-        if acceptance
-            .iter()
-            .any(|root| exports.binary_search(root).is_err())
-        {
-            return Err(invalid());
-        }
-        return Ok(());
-    }
-    if matches!(
-        id,
         "prismpm/library-verification-manifest/1"
             | "prismpm/library-verification-manifest/2"
             | "prismpm/binary-verification-manifest/1"
             | "prismpm/binary-verification-manifest/2"
     ) {
-        if matches!(
-            id,
-            "prismpm/library-verification-manifest/2" | "prismpm/binary-verification-manifest/2"
-        ) {
-            let role = if id == "prismpm/library-verification-manifest/2" {
-                "library"
-            } else {
-                "binary"
-            };
-            crate::exporter::validate_owner_record(
-                &value["exporter_owner"],
-                value["model_sha256"]
-                    .as_str()
-                    .expect("schema-validated model hash"),
-                role,
-            )
-            .map_err(|error| PrismError::new("PP4004", error.message))?;
-            if value["exporter_owner"]["phases"][1]["artifacts"] != value["artifacts"] {
-                return Err(PrismError::new(
-                    "PP4004",
-                    "profile owner products differ from the complete artifact bindings",
-                ));
-            }
-            let processes =
-                crate::release_verification::process_records(&value["processes"], false)
-                    .map_err(|error| PrismError::new("PP4004", error.message))?;
-            let replay = value["exporter_owner"]["phases"][1]["processes"]
-                .as_array()
-                .expect("validated owner replay");
-            if processes
-                .windows(replay.len())
-                .filter(|rows| *rows == replay.as_slice())
-                .count()
-                != 1
-                || processes
-                    .get(1)
-                    .is_none_or(|row| row["tool"] != "lake-version")
-                || value["exporter_owner"]["phases"]
-                    .as_array()
-                    .expect("validated phases")
-                    .iter()
-                    .any(|phase| {
-                        phase["processes"][0]["executable_sha256"]
-                            != processes[1]["executable_sha256"]
-                    })
-            {
-                return Err(PrismError::new(
-                    "PP4004",
-                    "profile owner differs from original replay or native preflight",
-                ));
-            }
-        }
         let mut prior = None;
         for row in value["artifacts"]
             .as_array()
@@ -1069,7 +927,13 @@ pub(crate) struct OwnerCheck {
 /// and closed-shape checks stay here. `parse` and `from_value` refuse these
 /// ids, and the owned forms refuse a check from any other module, so a value
 /// of one of them can only be held after its owner's check ran.
-pub(crate) const OWNER_CHECKED: [(&str, &str); 22] = [
+pub(crate) const OWNER_CHECKED: [(&str, &str); 25] = [
+    ("prismpm/binary-acceptance/1", "library_verification"),
+    ("prismpm/binary-build-binding/1", "library_build"),
+    (
+        "prismpm/binary-verification-manifest/2",
+        "library_verification",
+    ),
     ("prismpm/browser-export/1", "oci"),
     ("prismpm/browser-export/2", "oci"),
     ("prismpm/browser-publication-integrity/1", "oci"),

@@ -684,20 +684,22 @@ fn generate_in(
     )
 }
 
-/// The semantic checks of the native-library build binding, which this module owns.
+/// The semantic checks of the native-library and binary-program build bindings,
+/// which this module owns.
 const CONTRACT_CHECK: crate::contracts::OwnerCheck = crate::contracts::OwnerCheck {
     owner: "library_build",
     check: check_contract,
 };
 
 fn check_contract(id: &str, value: &Value) -> Result<(), PrismError> {
-    if id != "prismpm/library-build-binding/1" {
-        return Err(PrismError::new(
+    match id {
+        "prismpm/library-build-binding/1" => check_evidence_roots(id, value),
+        "prismpm/binary-build-binding/1" => binary::check_program(value).map(|_| ()),
+        _ => Err(PrismError::new(
             "PP9001",
             format!("library_build owns no semantic check for {id}"),
-        ));
+        )),
     }
-    check_evidence_roots(id, value)
 }
 
 /// Every acceptance root of a native-library build binding or acceptance
@@ -740,8 +742,8 @@ pub(crate) fn check_evidence_roots(id: &str, value: &Value) -> Result<(), PrismE
     Ok(())
 }
 
-/// Validate a native-library build binding, including the root rules this
-/// module owns.
+/// Validate a native-library or binary-program build binding, including the
+/// rules this module owns.
 pub fn contract_from_value(
     id: &'static str,
     value: Value,
@@ -925,7 +927,114 @@ mod tests {
 
 #[cfg(test)]
 mod contract_tests {
-    use serde_json::json;
+    use serde_json::{json, Value};
+
+    fn binding() -> Value {
+        json!({
+            "model_id": "a".repeat(64),
+            "profile": "prismpm/binary-program/1",
+            "program": {
+                "acceptance_vectors": [
+                    {"request": [], "response": []},
+                    {"request": [0, 255, 192, 128], "response": [0, 255, 192, 128]}
+                ],
+                "cargo_description": "Arbitrary binary package acceptance",
+                "cargo_homepage": "https://github.com/UOR-Foundation/PrismPM",
+                "cargo_name": "prism-binary-probe",
+                "cargo_repository": "https://github.com/UOR-Foundation/PrismPM",
+                "cargo_version": "0.1.0",
+                "cli": {"profile": "prismpm/raw-file-cli/1"},
+                "entry_root": "BinaryProbe.Probe.identity",
+                "export_roots": ["BinaryProbe.Probe.identity", "BinaryProbe.Probe.other"],
+                "memory_pages": 32,
+                "name": "Binary probe",
+                "profile": "prismpm/binary-program/1",
+                "request_maximum": 256,
+                "response_maximum": 256
+            },
+            "schema": "prismpm/binary-build-binding/1",
+            "scope": "binary-package-only"
+        })
+    }
+
+    #[test]
+    fn the_binary_build_binding_takes_its_program_check_from_this_module() {
+        let id = "prismpm/binary-build-binding/1";
+        let valid = binding();
+        let document = super::contract_from_value(id, valid.clone()).unwrap();
+        assert_eq!(
+            super::parse_contract(id, document.bytes()).unwrap().value(),
+            &valid
+        );
+        // The schema table alone never yields this contract.
+        let unowned =
+            crate::contracts::CanonicalDocument::from_value(id, valid.clone()).unwrap_err();
+        assert_eq!(unowned.code, "PP9001");
+        assert!(
+            unowned.message.contains("library_build"),
+            "{}",
+            unowned.message
+        );
+        // Each of these is schema-valid: only the owner's check refuses it.
+        for (pointer, replacement, message) in [
+            (
+                "/program/export_roots",
+                json!(["BinaryProbe.Probe.other", "BinaryProbe.Probe.identity"]),
+                "native-library roots must be nonempty, bounded, qualified and strictly ordered",
+            ),
+            (
+                "/program/entry_root",
+                json!("BinaryProbe.Probe.absent"),
+                "native-library acceptance roots must be declared exports",
+            ),
+            (
+                "/program/memory_pages",
+                json!(1),
+                "binary-program transport bounds exceed linear memory",
+            ),
+            (
+                "/program/request_maximum",
+                json!(3),
+                "binary-program acceptance vector exceeds its byte bounds",
+            ),
+            (
+                "/program/response_maximum",
+                json!(3),
+                "binary-program acceptance vector exceeds its byte bounds",
+            ),
+        ] {
+            let mut changed = valid.clone();
+            *changed.pointer_mut(pointer).unwrap() = replacement;
+            let error = super::contract_from_value(id, changed).unwrap_err();
+            assert_eq!(error.code, "PP4004", "{pointer}");
+            assert_eq!(error.message, message, "{pointer}");
+        }
+        // The closed shape is still the schema table's.
+        let mut open = valid.clone();
+        open["program"]["extra"] = json!(true);
+        assert_eq!(
+            super::contract_from_value(id, open).unwrap_err().code,
+            "PP1101"
+        );
+    }
+
+    #[test]
+    fn this_module_checks_no_contract_it_does_not_own() {
+        for id in [
+            "prismpm/binary-acceptance/1",
+            "prismpm/library-acceptance/1",
+            "prismpm/product-release-result/1",
+        ] {
+            let error = super::contract_from_value(id, json!({"schema": id})).unwrap_err();
+            assert_eq!(error.code, "PP9001", "{id}");
+        }
+        assert_eq!(
+            super::check_contract("prismpm/binary-acceptance/1", &binding())
+                .unwrap_err()
+                .code,
+            "PP9001"
+        );
+    }
 
     /// The binding `generate_in` writes: the owner route admits it, and the
     /// schema table alone refuses it, so generation must use the owner route.
