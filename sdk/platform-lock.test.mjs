@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { link, mkdtemp, mkdir, readFile, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdtemp, mkdir, readdir, readFile, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -354,6 +354,16 @@ test('MNIST bootstrap binds both platform inventories and the complete policy tr
     'AGENTS.md', 'VERIFICATION.md', 'CONFORMANCE.md']) {
     await cp(join(source, path), join(project, path), {recursive: true});
   }
+  // The installed conformance root is read-only and cp keeps every mode. The
+  // disposable copy is this test's own, so give its owner write access.
+  const writable = async path => {
+    const entry = await lstat(path);
+    if (entry.isDirectory()) {
+      await chmod(path, entry.mode | 0o700);
+      for (const name of await readdir(path)) await writable(join(path, name));
+    } else if (entry.isFile()) await chmod(path, entry.mode | 0o200);
+  };
+  await writable(project);
   const arch = {x64:'amd64', arm64:'arm64'}[process.arch];
   assert.ok(arch);
   // Map the Docker mount points into the disposable fixture. Never render into the checkout.
