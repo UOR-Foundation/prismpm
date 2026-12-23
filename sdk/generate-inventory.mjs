@@ -99,9 +99,9 @@ const definitions = [
   ['contracts', 'schema', '1', 'schemas', 'tree'],
   ['docker-buildx', 'binary', '0.39.1', '/usr/local/libexec/docker/cli-plugins/docker-buildx'],
   ['git-tag-root-akihirosuda', 'trust-root', 'github-key-record-5228653', 'standards/trust/github-akihirosuda-openpgp-49524c6f9f638f1a.asc'],
-  ['git-tag-root-hayden-io', 'trust-root', 'github-key-record-682831', 'standards/trust/github-hayden-io-ssh-zjmejzisa.pub'],
-  ['git-tag-root-songy23', 'trust-root', 'github-key-record-276780', 'standards/trust/github-songy23-ssh-sfmatr1d.pub'],
+  ['git-tag-root-steiza', 'trust-root', 'github-key-record-1059955', 'standards/trust/github-steiza-ssh-opqvdzqi.pub'],
   ['git-tag-root-sudo-bmitch', 'trust-root', 'github-key-record-2155637', 'standards/trust/github-sudo-bmitch-openpgp-6e0ff28c767a8bee.asc'],
+  ['git-tag-root-tylerhelmuth', 'trust-root', 'github-key-record-5065673', 'standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc'],
   ['lean', 'binary', '4.32.2', '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2/bin/lean'],
   ['lean4-prod', 'crate', null, 'vendor/lean4-prod/crates/prod-codegen-0.1.0.crate'],
   ['leanchecker', 'binary', '4.32.2', '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2/bin/leanchecker'],
@@ -136,7 +136,7 @@ const definitions = [
   ['stdlib-sources', 'crate', '0.2.0-sources', 'sdk/stdlib-sources.tar'],
   ['timeout', 'binary', 'coreutils-9.4', '/usr/bin/timeout'],
   ['unicode-17.0.0-normalization-corpus', 'test-corpus', '17.0.0', 'standards/corpora/unicode-17.0.0', 'tree'],
-  ['opentelemetry-0.136.0-signal-corpus', 'test-corpus', '0.136.0', 'standards/corpora/opentelemetry-0.136.0', 'tree'],
+  ['opentelemetry-0.167.0-signal-corpus', 'test-corpus', '0.167.0', 'standards/corpora/opentelemetry-0.167.0', 'tree'],
   ['workflow-reusable-sdk', 'workflow', '0.5.0', '.github/workflows/sdk.yml'], // x-release-please-version
 ];
 const inputRoot = '/opt/prismpm/share/vv-inputs';

@@ -486,9 +486,9 @@ corpus = { path = "standards/oracles/spdx-3.0.1-model", sha256 = "8db53aa63cfc75
 wrapper_source = "crates/prismpm/src/upstream_conformance.rs"
 
 [[oracle]]
-id = "sigstore-cosign-3.1.3"
-authority_ids = ["SIGSTORE-COSIGN-3-1-3"]
-edition = "3.1.3"
+id = "sigstore-cosign-3.1.7"
+authority_ids = ["SIGSTORE-COSIGN-3-1-7"]
+edition = "3.1.7"
 executable = "cosign"
 supported_platforms = ["linux/amd64", "linux/arm64"]
 input_media_types = ["application/octet-stream"]
@@ -502,7 +502,7 @@ normalization = "prismpm/oracle-diagnostics/1"
 covers = ["bundle signature, certificate identity, issuer, and transparency policy under an explicitly supplied pinned Sigstore trusted root"]
 does_not_cover = ["subject semantics and undeclared builder authorization"]
 expected_exits = ["0=pass", "nonzero=invalid"]
-upstream_payload_sha256 = "3a718446bac51466efff6853639e1ca108b456ecbf07cd92938f548715d22d6b"
+upstream_payload_sha256 = "2f158d1d2c48f00d14fde62aa2e0047f81dba6f090dc9c52388ea4b16df19d2a"
 trusted_root = { path = "standards/trust/sigstore-trusted-root-cosign-3.1.3.json", sha256 = "844a1c6de3986c9f02070266b25e0d1a2fa99ceccc89f6b9ad90aae47b62a16e", role = "sigstore-verification-root" }
 wrapper_source = "crates/prismpm/src/authority.rs"
 
@@ -719,23 +719,23 @@ statement = "The published SPDX 3.0.1 JSON Schema defines the executable JSON se
 realized_by = ["AU-06", "SC-01"]
 
 [[authority]]
-id = "SIGSTORE-COSIGN-3-1-3"
-name = "Sigstore Cosign 3.1.3"
+id = "SIGSTORE-COSIGN-3-1-7"
+name = "Sigstore Cosign 3.1.7"
 issuer = "Sigstore project"
 canonical_identifier = "sigstore/cosign"
-edition = "3.1.3"
+edition = "3.1.7"
 source_role = "normative"
-immutable_url = "https://codeload.github.com/sigstore/cosign/tar.gz/11926fa5bbbbde47e88fc006b625a17769b743b2"
-revision = "11926fa5bbbbde47e88fc006b625a17769b743b2"
-acquired_sha256 = "3a718446bac51466efff6853639e1ca108b456ecbf07cd92938f548715d22d6b"
-signature = "signed-tag-object:2f3a85b04907df5b770eb049d7e4d08d4b018d86"
-signature_trust_root = { algorithm = "ssh", path = "standards/trust/github-hayden-io-ssh-zjmejzisa.pub", sha256 = "929c5c98f56be683921c84a1ccd542d0d8df3e75657c3711d5557da35267b637", fingerprint = "SHA256:ZJmEJziSaDOAh945+gfnh55LtM2wipvfyF5gBXYDueU", owner = "Hayden-IO", source_url = "https://api.github.com/users/Hayden-IO/ssh_signing_keys", source_record_id = "682831", license = "public-key-material-published-for-verification", redistribution = "verification-use" }
+immutable_url = "https://codeload.github.com/sigstore/cosign/tar.gz/b885999ed48e497e2d8992e9bb89a3b69eedf687"
+revision = "b885999ed48e497e2d8992e9bb89a3b69eedf687"
+acquired_sha256 = "2f158d1d2c48f00d14fde62aa2e0047f81dba6f090dc9c52388ea4b16df19d2a"
+signature = "signed-tag-object:f45ba0e796bc66c5674e7195a099ec9cde2dae3a"
+signature_trust_root = { algorithm = "ssh", path = "standards/trust/github-steiza-ssh-opqvdzqi.pub", sha256 = "b8f6c342100cc4f0a12a03d1a931e43b9a120efe0ed44206ac881a5c1c5c7a2f", fingerprint = "SHA256:OPQVdZQIsOfhNelTY43zdd2sUODdeCq/p2wK9mqZMPw", owner = "steiza", source_url = "https://api.github.com/users/steiza/ssh_signing_keys", source_record_id = "1059955", license = "public-key-material-published-for-verification", redistribution = "verification-use" }
 media_type = "application/gzip"
 license = "Apache-2.0"
 redistribution = "redistributable"
-retrieval_date = "2026-09-05"
+retrieval_date = "2026-12-23"
 supersession_policy = "explicit-lock-update-only"
-statement = "Cosign 3.1.3 is the pinned Sigstore bundle and identity verifier."
+statement = "Cosign 3.1.7 is the pinned Sigstore bundle and identity verifier."
 realized_by = ["AU-05", "SC-03"]
 
 [[authority]]
@@ -891,21 +891,21 @@ statement = "Semantic conventions 1.37.0 own the emitted resource and signal att
 realized_by = ["AU-01", "OP-01"]
 
 [[authority]]
-id = "OTEL-COLLECTOR-0-136-0"
-name = "OpenTelemetry Collector release 0.136.0"
+id = "OTEL-COLLECTOR-0-167-0"
+name = "OpenTelemetry Collector release 0.167.0"
 issuer = "Cloud Native Computing Foundation"
 canonical_identifier = "open-telemetry/opentelemetry-collector-releases"
-edition = "0.136.0"
+edition = "0.167.0"
 source_role = "normative"
-immutable_url = "https://codeload.github.com/open-telemetry/opentelemetry-collector-releases/tar.gz/ff8d64f8bbdb45270cde7289bf39218514bbfd2d"
-revision = "ff8d64f8bbdb45270cde7289bf39218514bbfd2d"
-acquired_sha256 = "b844833e8c72e2661275c911d79885a49a3171be9563a7c8b4827b202582b207"
-signature = "signed-tag-object:36cf70a10c3a65106781469e0557cef6b56aa507"
-signature_trust_root = { algorithm = "ssh", path = "standards/trust/github-songy23-ssh-sfmatr1d.pub", sha256 = "c0f83ab885c007561550bda8d540e620b2ac4e36af0a4b48cd320854a3cf2ea4", fingerprint = "SHA256:SfMATR1dMO6TOjDSjfAKOBWYCV85WAUwF/VVQeSsZwM", owner = "songy23", source_url = "https://api.github.com/users/songy23/ssh_signing_keys", source_record_id = "276780", license = "public-key-material-published-for-verification", redistribution = "verification-use" }
+immutable_url = "https://codeload.github.com/open-telemetry/opentelemetry-collector-releases/tar.gz/6b458ff43ed600e20b4583b65b3f1743927299b0"
+revision = "6b458ff43ed600e20b4583b65b3f1743927299b0"
+acquired_sha256 = "c5312f73be676f4f502780266e3d86fab79f3c1ae2d9ecf33f2ec7517e7a00e1"
+signature = "signed-tag-object:5c623364e5588f928e0259bbcabeb8703939d20f"
+signature_trust_root = { algorithm = "openpgp", path = "standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc", sha256 = "a830536ac80eb86717a443d276c71aea6f28a9a2e264f4dcbcbd88ca2b9e20f3", fingerprint = "C126ECF568356A5A56ED546E54B26F9B36310BE2", owner = "TylerHelmuth", source_url = "https://api.github.com/users/TylerHelmuth/gpg_keys", source_record_id = "5065673", license = "public-key-material-published-for-verification", redistribution = "verification-use" }
 media_type = "application/gzip"
 license = "Apache-2.0"
 redistribution = "redistributable"
-retrieval_date = "2026-09-05"
+retrieval_date = "2026-12-23"
 supersession_policy = "explicit-lock-update-only"
 statement = "The unmodified Collector validates and receives the modeled OpenTelemetry signals."
 realized_by = ["AU-05", "OP-01"]
@@ -1160,9 +1160,9 @@ trusted_root = { path = "standards/trust/sigstore-trusted-root-cosign-3.1.3.json
 wrapper_source = "crates/prismpm/src/authority.rs"
 
 [[oracle]]
-id = "otel-collector-0.136.0"
-authority_ids = ["OTEL-SPEC-1-60-0", "OTEL-SEMCONV-1-37-0", "OTEL-COLLECTOR-0-136-0"]
-edition = "0.136.0"
+id = "otel-collector-0.167.0"
+authority_ids = ["OTEL-SPEC-1-60-0", "OTEL-SEMCONV-1-37-0", "OTEL-COLLECTOR-0-167-0"]
+edition = "0.167.0"
 executable = "otelcol-contrib"
 supported_platforms = ["linux/amd64", "linux/arm64"]
 input_media_types = ["application/yaml"]
@@ -1176,8 +1176,8 @@ normalization = "prismpm/oracle-diagnostics/1"
 covers = ["OpenTelemetry Collector configuration loading and unmodified Collector receipt/export of the declared OTLP trace, metric, and log signals"]
 does_not_cover = ["unbounded availability, network losslessness, and external exporter provider behavior"]
 expected_exits = ["0=pass", "nonzero=invalid"]
-upstream_payload_sha256 = "b844833e8c72e2661275c911d79885a49a3171be9563a7c8b4827b202582b207"
-corpus = { path = "standards/corpora/opentelemetry-0.136.0", sha256 = "90cdf6a86d9f2f7c9b60f66c9be7c296b394dfef57ac5e28d78965565252f223" }
+upstream_payload_sha256 = "c5312f73be676f4f502780266e3d86fab79f3c1ae2d9ecf33f2ec7517e7a00e1"
+corpus = { path = "standards/corpora/opentelemetry-0.167.0", sha256 = "90cdf6a86d9f2f7c9b60f66c9be7c296b394dfef57ac5e28d78965565252f223" }
 wrapper_source = "crates/prismpm/src/upstream_conformance.rs"
 
 [[oracle]]

@@ -148,8 +148,8 @@ RUN case "$TARGETARCH" in \
     && rm /tmp/cargo-deny.tar.gz
 
 RUN case "$TARGETARCH" in \
-      amd64) oras_arch=amd64; oras_sha=a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6; kind_sha=eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa; kubectl_sha=8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a; cosign_sha=4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71; compose_arch=x86_64; compose_sha=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359 ;; \
-      arm64) oras_arch=arm64; oras_sha=26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95; kind_sha=8e1014e87c34901cc422a1445866835d1e666f2a61301c27e722bdeab5a1f7e4; kubectl_sha=0ecf44450ee6063bf19dd166a103ee6df4a9034455c2abce626e6eea657d73fb; cosign_sha=c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a; compose_arch=aarch64; compose_sha=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce ;; \
+      amd64) oras_arch=amd64; oras_sha=a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6; kind_sha=eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa; kubectl_sha=8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a; cosign_sha=51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe; compose_arch=x86_64; compose_sha=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359 ;; \
+      arm64) oras_arch=arm64; oras_sha=26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95; kind_sha=8e1014e87c34901cc422a1445866835d1e666f2a61301c27e722bdeab5a1f7e4; kubectl_sha=0ecf44450ee6063bf19dd166a103ee6df4a9034455c2abce626e6eea657d73fb; cosign_sha=c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977; compose_arch=aarch64; compose_sha=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce ;; \
       *) exit 64 ;; \
     esac \
     && curl --fail --location --silent --show-error "https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_${oras_arch}.tar.gz" --output /tmp/oras.tar.gz \
@@ -159,7 +159,7 @@ RUN case "$TARGETARCH" in \
     && echo "${kind_sha}  /usr/local/bin/kind" | sha256sum --check --strict \
     && curl --fail --location --silent --show-error "https://dl.k8s.io/release/v1.36.4/bin/linux/${oras_arch}/kubectl" --output /usr/local/bin/kubectl \
     && echo "${kubectl_sha}  /usr/local/bin/kubectl" | sha256sum --check --strict \
-    && curl --fail --location --silent --show-error "https://github.com/sigstore/cosign/releases/download/v3.1.3/cosign-linux-${oras_arch}" --output /usr/local/bin/cosign \
+    && curl --fail --location --silent --show-error "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-${oras_arch}" --output /usr/local/bin/cosign \
     && echo "${cosign_sha}  /usr/local/bin/cosign" | sha256sum --check --strict \
     && mkdir -p /usr/local/libexec/docker/cli-plugins \
     && curl --fail --location --silent --show-error "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-${compose_arch}" --output /usr/local/libexec/docker/cli-plugins/docker-compose \
@@ -169,13 +169,13 @@ RUN case "$TARGETARCH" in \
     && rm /tmp/oras.tar.gz
 
 RUN case "$TARGETARCH" in \
-      amd64) slsa_arch=amd64; slsa_sha=946dbec729094195e88ef78e1734324a27869f03e2c6bd2f61cbc06bd5350339; otel_arch=amd64; otel_sha=e642146998b9559929c34f5b85525e27ca6430585e2951fa88a403ff5ebf9f47; osv_sha=57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f ;; \
-      arm64) slsa_arch=arm64; slsa_sha=5d3b2349ede7bfec19e7a21569f18b9f7410145ad12e9584b175370669e14061; otel_arch=arm64; otel_sha=f768015766c8ace50caf9130ad0f38e4781f76b9abe4380b26c875108bb51899; osv_sha=883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc ;; \
+      amd64) slsa_arch=amd64; slsa_sha=946dbec729094195e88ef78e1734324a27869f03e2c6bd2f61cbc06bd5350339; otel_arch=amd64; otel_sha=d18d46290e760f6bdd3bed1a5d867e3431609532f429976d70082f37418872b8; osv_sha=57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f ;; \
+      arm64) slsa_arch=arm64; slsa_sha=5d3b2349ede7bfec19e7a21569f18b9f7410145ad12e9584b175370669e14061; otel_arch=arm64; otel_sha=2d5c09d39b8bfb3d5d86c6d5646388ffbd59c08262129e1efa0e24a969ee14ad; osv_sha=883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc ;; \
       *) exit 64 ;; \
     esac \
     && curl --fail --location --silent --show-error "https://github.com/slsa-framework/slsa-verifier/releases/download/v2.7.1/slsa-verifier-linux-${slsa_arch}" --output /usr/local/bin/slsa-verifier \
     && echo "${slsa_sha}  /usr/local/bin/slsa-verifier" | sha256sum --check --strict \
-    && curl --fail --location --silent --show-error "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.136.0/otelcol-contrib_0.136.0_linux_${otel_arch}.tar.gz" --output /tmp/otelcol.tar.gz \
+    && curl --fail --location --silent --show-error "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.167.0/otelcol-contrib_0.167.0_linux_${otel_arch}.tar.gz" --output /tmp/otelcol.tar.gz \
     && echo "${otel_sha}  /tmp/otelcol.tar.gz" | sha256sum --check --strict \
     && tar --extract --no-same-owner --gzip --file /tmp/otelcol.tar.gz --directory /usr/local/bin otelcol-contrib \
     && curl --fail --location --silent --show-error "https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_${slsa_arch}" --output /usr/local/bin/osv-scanner \
@@ -269,8 +269,8 @@ RUN cargo build --locked --release --package prismpm \
     && echo '844a1c6de3986c9f02070266b25e0d1a2fa99ceccc89f6b9ad90aae47b62a16e  standards/trust/sigstore-trusted-root-cosign-3.1.3.json' | sha256sum --check --strict \
     && echo 'e33e1416f08d6ee24f1c66f3895be7d919ff58c0d4318f2934ec4743f75f0a7e  standards/trust/github-sudo-bmitch-openpgp-6e0ff28c767a8bee.asc' | sha256sum --check --strict \
     && echo 'cf122ae443d3fcad8b90fe30277d3c37e008c60d56c9658a44848bdb6f2078d4  standards/trust/github-akihirosuda-openpgp-49524c6f9f638f1a.asc' | sha256sum --check --strict \
-    && echo '929c5c98f56be683921c84a1ccd542d0d8df3e75657c3711d5557da35267b637  standards/trust/github-hayden-io-ssh-zjmejzisa.pub' | sha256sum --check --strict \
-    && echo 'c0f83ab885c007561550bda8d540e620b2ac4e36af0a4b48cd320854a3cf2ea4  standards/trust/github-songy23-ssh-sfmatr1d.pub' | sha256sum --check --strict \
+    && echo 'b8f6c342100cc4f0a12a03d1a931e43b9a120efe0ed44206ac881a5c1c5c7a2f  standards/trust/github-steiza-ssh-opqvdzqi.pub' | sha256sum --check --strict \
+    && echo 'a830536ac80eb86717a443d276c71aea6f28a9a2e264f4dcbcbd88ca2b9e20f3  standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc' | sha256sum --check --strict \
     && devcontainer-validator standards/corpora/devcontainer-c95ffeed/valid-minimal.json \
     && ! devcontainer-validator standards/corpora/devcontainer-c95ffeed/invalid-image-type.json \
     && kubernetes-validator standards/corpora/kubernetes-1.36.4/valid-service.yaml \

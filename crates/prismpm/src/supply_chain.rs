@@ -35,13 +35,13 @@ const FULCIO_ISSUER: &str = "1.3.6.1.4.1.57264.1.8";
 const FULCIO_RUNNER_ENVIRONMENT: &str = "1.3.6.1.4.1.57264.1.11";
 const FULCIO_DEPLOYMENT_ENVIRONMENT: &str = "1.3.6.1.4.1.57264.1.23";
 const COSIGN_AMD64_SHA256: &str =
-    "4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71";
+    "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe";
 const COSIGN_ARM64_SHA256: &str =
-    "c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a";
-// sigstore/cosign v3.1.3 release 365912930, assets 503286005/503286299;
+    "c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977";
+// sigstore/cosign v3.1.7 release 486746755, assets 896918533/896919532;
 // published asset SHA-256 values equal the independently retained signed checksums.
-const COSIGN_AMD64_BYTES: usize = 141_178_250;
-const COSIGN_ARM64_BYTES: usize = 132_747_403;
+const COSIGN_AMD64_BYTES: usize = 147_611_357;
+const COSIGN_ARM64_BYTES: usize = 138_265_318;
 
 fn sha(bytes: &[u8]) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes))
@@ -2422,7 +2422,7 @@ fn cosign_pin(size: u64) -> Result<(usize, &'static str), PrismError> {
         size if size == COSIGN_ARM64_BYTES as u64 => Ok((COSIGN_ARM64_BYTES, COSIGN_ARM64_SHA256)),
         _ => Err(PrismError::new(
             "PP7401",
-            "SDK Cosign executable size is not the pinned 3.1.3 release",
+            "SDK Cosign executable size is not the pinned 3.1.7 release",
         )),
     }
 }
@@ -2431,20 +2431,20 @@ fn captured_cosign() -> Result<(PathBuf, Vec<u8>), PrismError> {
     let executable = crate::sdk::executable("cosign").map_err(|error| {
         PrismError::new(
             "PP7401",
-            format!("Cosign 3.1.3 is unavailable: {}", error.message),
+            format!("Cosign 3.1.7 is unavailable: {}", error.message),
         )
     })?;
     let resolved = executable
         .canonicalize()
-        .map_err(|error| PrismError::new("PP7401", format!("resolve Cosign 3.1.3: {error}")))?;
-    let failure = |error| PrismError::new("PP7401", format!("read Cosign 3.1.3: {error}"));
+        .map_err(|error| PrismError::new("PP7401", format!("resolve Cosign 3.1.7: {error}")))?;
+    let failure = |error| PrismError::new("PP7401", format!("read Cosign 3.1.7: {error}"));
     let mut file = crate::sdk::ExecutableFile::open(&resolved).map_err(failure)?;
     let (length, expected) = cosign_pin(file.len())?;
     let bytes = file.read_exact_bytes(length).map_err(failure)?;
     if format!("{:x}", Sha256::digest(&bytes)) != expected {
         return Err(PrismError::new(
             "PP7401",
-            "SDK Cosign executable is not the pinned 3.1.3 release",
+            "SDK Cosign executable is not the pinned 3.1.7 release",
         ));
     }
     file.verify_reference(&executable).map_err(failure)?;
@@ -2536,7 +2536,7 @@ fn verify_blob(
     let executable = checked_cosign()?;
     let arguments = verification_arguments(&bundle_path, &trusted_root_path, &subject_path, policy);
     let record = crate::verification::run_process_limited(
-        "cosign-3.1.3-verify-blob",
+        "cosign-3.1.7-verify-blob",
         &executable,
         &arguments,
         root,
@@ -2561,7 +2561,7 @@ fn verify_blob(
         "bundle":bundle,
         "bundle_digest":sha(bundle_bytes),
         "claims":verified,
-        "cosign":{"argv":record.argv,"executable_sha256":record.executable_sha256,"version":"3.1.3"},
+        "cosign":{"argv":record.argv,"executable_sha256":record.executable_sha256,"version":"3.1.7"},
         "schema":"prismpm/cosign-verification/1",
         "signed_blob_digest":signed_blob_digest,
         "subject":release_digest,
@@ -2643,7 +2643,7 @@ fn sign_and_verify_blob(
         ("ACTIONS_ID_TOKEN_REQUEST_URL".to_owned(), token_url),
     ]);
     crate::verification::run_process_limited(
-        &format!("cosign-3.1.3-sign-{role}"),
+        &format!("cosign-3.1.7-sign-{role}"),
         &executable,
         &signing_arguments,
         root,
@@ -2994,7 +2994,7 @@ pub fn sign_release(
         ("ACTIONS_ID_TOKEN_REQUEST_URL".to_owned(), token_url),
     ]);
     crate::verification::run_process_limited(
-        "cosign-3.1.3-sign-release",
+        "cosign-3.1.7-sign-release",
         &executable,
         &signing_arguments,
         root,
@@ -3405,7 +3405,7 @@ pub fn promote_release(
         ("ACTIONS_ID_TOKEN_REQUEST_URL".to_owned(), token_url),
     ]);
     crate::verification::run_process_limited(
-        "cosign-3.1.3-sign-blob",
+        "cosign-3.1.7-sign-blob",
         &executable,
         &signing_arguments,
         root,
@@ -4373,12 +4373,12 @@ mod tests {
         let trusted = root.path().join("root");
         std::fs::write(
             &subject,
-            include_bytes!("../standards/corpora/cosign-3.1.3/cosign_checksums.txt"),
+            include_bytes!("../standards/corpora/cosign-3.1.7/cosign_checksums.txt"),
         )
         .unwrap();
         std::fs::write(
             &bundle,
-            include_bytes!("../standards/corpora/cosign-3.1.3/cosign_checksums.txt.sigstore.json"),
+            include_bytes!("../standards/corpora/cosign-3.1.7/cosign_checksums.txt.sigstore.json"),
         )
         .unwrap();
         std::fs::write(&trusted, super::SIGSTORE_TRUSTED_ROOT).unwrap();
@@ -4399,7 +4399,7 @@ mod tests {
         ];
         let run = || {
             crate::verification::run_process_limited(
-                "cosign-3.1.3-bounded-capture-test",
+                "cosign-3.1.7-bounded-capture-test",
                 &executable,
                 &arguments,
                 root.path(),
@@ -4420,10 +4420,10 @@ mod tests {
 
     #[test]
     fn cosign_asset_lengths_bind_existing_signed_architecture_checksums() {
-        let checksums = include_str!("../standards/corpora/cosign-3.1.3/cosign_checksums.txt");
+        let checksums = include_str!("../standards/corpora/cosign-3.1.7/cosign_checksums.txt");
         for (size, architecture, expected) in [
-            (141_178_250u64, "amd64", super::COSIGN_AMD64_SHA256),
-            (132_747_403u64, "arm64", super::COSIGN_ARM64_SHA256),
+            (147_611_357u64, "amd64", super::COSIGN_AMD64_SHA256),
+            (138_265_318u64, "arm64", super::COSIGN_ARM64_SHA256),
         ] {
             assert_eq!(super::cosign_pin(size).unwrap(), (size as usize, expected));
             assert!(checksums

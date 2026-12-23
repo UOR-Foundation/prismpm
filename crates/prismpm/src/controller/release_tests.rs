@@ -1881,7 +1881,7 @@ fn modeled_system_projections_pass_all_seven_locked_oracles() {
             "compose-fee041b3",
             "kubernetes-1.36.4",
             "openapi-3.2-schema",
-            "otel-collector-0.136.0",
+            "otel-collector-0.167.0",
             "spdx-3.0.1-model",
         ]
     );

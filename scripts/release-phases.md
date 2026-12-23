@@ -83,7 +83,7 @@ substitutes for the independent ecosystem acceptance contract.
 
 Each platform's full Syft 1.51.1 SPDX bytes are a layer in an OCI 1.1 artifact
 whose subject is the exact child image. Its signed manifest binds source,
-platform, image index and config. Cosign 3.1.3 verifies the pinned trust root,
+platform, image index and config. Cosign 3.1.7 verifies the pinned trust root,
 GitHub issuer, exact workflow/ref/trigger/name and source SHA; ORAS re-fetches
 the manifest and complete SPDX, checking both digests and byte equality.
 Raw SPDX, subject/config bytes, artifact manifest/record, Sigstore bundle and

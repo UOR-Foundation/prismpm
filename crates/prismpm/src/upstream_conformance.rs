@@ -2034,7 +2034,7 @@ fn distribution_suite(root: &Path, image: &str) -> Result<DistributionEvidence, 
 }
 
 fn telemetry_suite(root: &Path, image: &str) -> Result<TelemetryEvidence, PrismError> {
-    let corpus = root.join("standards/corpora/opentelemetry-0.136.0");
+    let corpus = root.join("standards/corpora/opentelemetry-0.167.0");
     let digest = verify_tree(&corpus, OTEL_FIXTURES_TREE)?;
     let nonce = format!(
         "{}-{}",
@@ -2073,7 +2073,7 @@ fn telemetry_suite(root: &Path, image: &str) -> Result<TelemetryEvidence, PrismE
                 "--entrypoint",
                 "/usr/local/bin/otelcol-contrib",
                 image,
-                "--config=/opt/prismpm/share/standards/corpora/opentelemetry-0.136.0/collector.yaml",
+                "--config=/opt/prismpm/share/standards/corpora/opentelemetry-0.167.0/collector.yaml",
             ],
             Duration::from_secs(30),
         )?;
@@ -2116,7 +2116,7 @@ fn telemetry_suite(root: &Path, image: &str) -> Result<TelemetryEvidence, PrismE
             ("logs", "logs.json"),
         ] {
             let data =
-                format!("@/opt/prismpm/share/standards/corpora/opentelemetry-0.136.0/{fixture}");
+                format!("@/opt/prismpm/share/standards/corpora/opentelemetry-0.167.0/{fixture}");
             let endpoint = format!("http://collector:4318/v1/{signal}");
             let (status, _, stderr) = docker(
                 &[
@@ -2145,7 +2145,7 @@ fn telemetry_suite(root: &Path, image: &str) -> Result<TelemetryEvidence, PrismE
                 )));
             }
         }
-        let invalid = "@/opt/prismpm/share/standards/corpora/opentelemetry-0.136.0/invalid.json";
+        let invalid = "@/opt/prismpm/share/standards/corpora/opentelemetry-0.167.0/invalid.json";
         let (negative, _, _) = docker(
             &[
                 "run",
@@ -2179,7 +2179,7 @@ fn telemetry_suite(root: &Path, image: &str) -> Result<TelemetryEvidence, PrismE
                 "--header",
                 "Content-Type: application/json",
                 "--data-binary",
-                "@/opt/prismpm/share/standards/corpora/opentelemetry-0.136.0/traces.json",
+                "@/opt/prismpm/share/standards/corpora/opentelemetry-0.167.0/traces.json",
                 "http://collector:4318/v1/planted-unknown-signal",
             ],
             Duration::from_secs(20),
@@ -2217,7 +2217,7 @@ fn telemetry_suite(root: &Path, image: &str) -> Result<TelemetryEvidence, PrismE
             accepted_signals: vec!["logs", "metrics", "traces"],
             negative: 1,
             planted_rejections: 1,
-            runner: "otelcol-contrib/0.136.0",
+            runner: "otelcol-contrib/0.167.0",
         })
     })();
     let _ = docker(
