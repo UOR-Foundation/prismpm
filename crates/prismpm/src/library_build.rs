@@ -663,7 +663,7 @@ fn generate_in(
                 processes,
                 ..
             } = core;
-            let binding = crate::contracts::CanonicalDocument::from_value(
+            let binding = contract_from_value(
                 "prismpm/library-build-binding/1",
                 json!({
                     "acceptance_roots": library.acceptance_roots, "export_roots": library.export_roots,
@@ -919,6 +919,40 @@ mod tests {
         assert_eq!(
             regular_bytes(&root, "../outside.lean").unwrap_err().code,
             "PP4004"
+        );
+    }
+}
+
+#[cfg(test)]
+mod contract_tests {
+    use serde_json::json;
+
+    /// The binding `generate_in` writes: the owner route admits it, and the
+    /// schema table alone refuses it, so generation must use the owner route.
+    #[test]
+    fn the_native_library_binding_is_built_through_the_owner_route() {
+        let id = "prismpm/library-build-binding/1";
+        let value = json!({
+            "acceptance_roots": ["LibraryProbe.Probe.acceptance"],
+            "export_roots": ["LibraryProbe.Probe.acceptance", "LibraryProbe.Probe.identity"],
+            "model_id": "a".repeat(64),
+            "profile": "prismpm/native-library/1",
+            "schema": id,
+            "scope": "native-library-only"
+        });
+        super::contract_from_value(id, value.clone()).unwrap();
+        assert_eq!(
+            crate::contracts::CanonicalDocument::from_value(id, value.clone())
+                .unwrap_err()
+                .code,
+            "PP9001"
+        );
+        let mut changed = value;
+        changed["acceptance_roots"] = json!(["LibraryProbe.Probe.missing"]);
+        let error = super::contract_from_value(id, changed).unwrap_err();
+        assert_eq!(
+            (error.code.as_str(), error.message.as_str()),
+            ("PP4004", "native-library evidence roots are inconsistent")
         );
     }
 }
