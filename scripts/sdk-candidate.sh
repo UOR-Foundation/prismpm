@@ -25,13 +25,13 @@ case "${1:-}" in
   install-oras)
     directory=${2:?installation directory required}
     case "$(uname -m)" in
-      x86_64) architecture=amd64; checksum=6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64 ;;
-      aarch64) architecture=arm64; checksum=7649738b48fde10542bcc8b0e9b460ba83936c75fb5be01ee6d4443764a14352 ;;
+      x86_64) architecture=amd64; checksum=a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6 ;;
+      aarch64) architecture=arm64; checksum=26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95 ;;
       *) exit 2 ;;
     esac
     mkdir -p "$directory"
     curl --fail --location --silent --show-error \
-      "https://github.com/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_linux_${architecture}.tar.gz" \
+      "https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_${architecture}.tar.gz" \
       --output "$directory/oras.tar.gz"
     printf '%s  %s\n' "$checksum" "$directory/oras.tar.gz" | sha256sum --check --strict
     tar -xzf "$directory/oras.tar.gz" -C "$directory" oras

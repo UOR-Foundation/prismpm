@@ -85,12 +85,12 @@ test('SDK inventory compiler metadata follows the exact authoritative register, 
     'the exact browser-system target descriptor must be measured once in the installed SDK inventory');
 });
 
-test('candidate ORAS native pins match the production SDK and official 1.3.0 release checksums', () => {
+test('candidate ORAS native pins match the production SDK and official 1.5.0 release checksums', () => {
   const helper = readFileSync(new URL('./sdk-candidate.sh', import.meta.url), 'utf8');
   const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
   for (const [machine, architecture, checksum] of [
-    ['x86_64', 'amd64', '6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64'],
-    ['aarch64', 'arm64', '7649738b48fde10542bcc8b0e9b460ba83936c75fb5be01ee6d4443764a14352'],
+    ['x86_64', 'amd64', 'a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6'],
+    ['aarch64', 'arm64', '26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95'],
   ]) {
     assert.ok(helper.includes(`${machine}) architecture=${architecture}; checksum=${checksum}`));
     assert.ok(recipe.includes(`${architecture}) oras_arch=${architecture}; oras_sha=${checksum};`));

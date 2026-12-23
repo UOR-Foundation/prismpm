@@ -32,7 +32,7 @@ RUN node /opt/input-policy/scripts/sdk-image-inputs.mjs stage \
     && chmod -R a+rX,a-w /opt/prismpm/share/vv-inputs \
     && chmod 0444 /opt/prismpm/share/vv-input-policy.json
 
-FROM docker.io/library/docker:28.4.0-cli@sha256:6a73c9433f2ba4279815be1e60f5739288b939dda1e48151d8c393537802de37 AS docker_cli
+FROM docker.io/library/docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker_cli
 FROM input_tools AS registry_qualification_tools
 ARG TARGETARCH
 # The digest-pinned Bookworm base supplies this interpreter. Refuse missing or
@@ -41,11 +41,11 @@ RUN /usr/bin/python3 -I -B -c 'import sys; assert sys.version_info[:3] == (3, 11
 COPY --from=docker_cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker_cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 RUN case "$TARGETARCH" in \
-      amd64) oras_arch=amd64; oras_sha=6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64 ;; \
-      arm64) oras_arch=arm64; oras_sha=7649738b48fde10542bcc8b0e9b460ba83936c75fb5be01ee6d4443764a14352 ;; \
+      amd64) oras_arch=amd64; oras_sha=a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6 ;; \
+      arm64) oras_arch=arm64; oras_sha=26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95 ;; \
       *) exit 64 ;; \
     esac \
-    && curl --fail --location --silent --show-error "https://github.com/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_linux_${oras_arch}.tar.gz" --output /tmp/oras.tar.gz \
+    && curl --fail --location --silent --show-error "https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_${oras_arch}.tar.gz" --output /tmp/oras.tar.gz \
     && echo "${oras_sha}  /tmp/oras.tar.gz" | sha256sum --check --strict \
     && tar --extract --no-same-owner --gzip --file /tmp/oras.tar.gz --directory /usr/local/bin oras \
     && rm /tmp/oras.tar.gz \
@@ -148,11 +148,11 @@ RUN case "$TARGETARCH" in \
     && rm /tmp/cargo-deny.tar.gz
 
 RUN case "$TARGETARCH" in \
-      amd64) oras_arch=amd64; oras_sha=6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64; kind_sha=eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa; kubectl_sha=8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a; cosign_sha=4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71; compose_arch=x86_64; compose_sha=837fd1d35bf6a494f41b5b5988269a7be79de337cf1a1a6ff0e45ab51bb4e9be ;; \
-      arm64) oras_arch=arm64; oras_sha=7649738b48fde10542bcc8b0e9b460ba83936c75fb5be01ee6d4443764a14352; kind_sha=8e1014e87c34901cc422a1445866835d1e666f2a61301c27e722bdeab5a1f7e4; kubectl_sha=0ecf44450ee6063bf19dd166a103ee6df4a9034455c2abce626e6eea657d73fb; cosign_sha=c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a; compose_arch=aarch64; compose_sha=fc5d1371f1ec7987e703da94ede49af3fbfb240b83f22991a98511de7bc4b93b ;; \
+      amd64) oras_arch=amd64; oras_sha=a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6; kind_sha=eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa; kubectl_sha=8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a; cosign_sha=4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71; compose_arch=x86_64; compose_sha=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359 ;; \
+      arm64) oras_arch=arm64; oras_sha=26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95; kind_sha=8e1014e87c34901cc422a1445866835d1e666f2a61301c27e722bdeab5a1f7e4; kubectl_sha=0ecf44450ee6063bf19dd166a103ee6df4a9034455c2abce626e6eea657d73fb; cosign_sha=c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a; compose_arch=aarch64; compose_sha=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce ;; \
       *) exit 64 ;; \
     esac \
-    && curl --fail --location --silent --show-error "https://github.com/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_linux_${oras_arch}.tar.gz" --output /tmp/oras.tar.gz \
+    && curl --fail --location --silent --show-error "https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_${oras_arch}.tar.gz" --output /tmp/oras.tar.gz \
     && echo "${oras_sha}  /tmp/oras.tar.gz" | sha256sum --check --strict \
     && tar --extract --no-same-owner --gzip --file /tmp/oras.tar.gz --directory /usr/local/bin oras \
     && curl --fail --location --silent --show-error "https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-${oras_arch}" --output /usr/local/bin/kind \
@@ -162,15 +162,15 @@ RUN case "$TARGETARCH" in \
     && curl --fail --location --silent --show-error "https://github.com/sigstore/cosign/releases/download/v3.1.3/cosign-linux-${oras_arch}" --output /usr/local/bin/cosign \
     && echo "${cosign_sha}  /usr/local/bin/cosign" | sha256sum --check --strict \
     && mkdir -p /usr/local/libexec/docker/cli-plugins \
-    && curl --fail --location --silent --show-error "https://github.com/docker/compose/releases/download/v5.4.0/docker-compose-linux-${compose_arch}" --output /usr/local/libexec/docker/cli-plugins/docker-compose \
+    && curl --fail --location --silent --show-error "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-${compose_arch}" --output /usr/local/libexec/docker/cli-plugins/docker-compose \
     && echo "${compose_sha}  /usr/local/libexec/docker/cli-plugins/docker-compose" | sha256sum --check --strict \
     && chmod 0755 /usr/local/bin/oras /usr/local/bin/kind /usr/local/bin/kubectl /usr/local/bin/cosign /usr/local/libexec/docker/cli-plugins/docker-compose \
     && ln -s /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/bin/docker-compose \
     && rm /tmp/oras.tar.gz
 
 RUN case "$TARGETARCH" in \
-      amd64) slsa_arch=amd64; slsa_sha=946dbec729094195e88ef78e1734324a27869f03e2c6bd2f61cbc06bd5350339; otel_arch=amd64; otel_sha=e642146998b9559929c34f5b85525e27ca6430585e2951fa88a403ff5ebf9f47; osv_sha=15314940c10d26af9c6649f150b8a47c1262e8fc7e17b1d1029b0e479e8ed8a0 ;; \
-      arm64) slsa_arch=arm64; slsa_sha=5d3b2349ede7bfec19e7a21569f18b9f7410145ad12e9584b175370669e14061; otel_arch=arm64; otel_sha=f768015766c8ace50caf9130ad0f38e4781f76b9abe4380b26c875108bb51899; osv_sha=44e580752910f0ff36ec99aff59af20f65df1e859aa31e5605a8f0d055b496e9 ;; \
+      amd64) slsa_arch=amd64; slsa_sha=946dbec729094195e88ef78e1734324a27869f03e2c6bd2f61cbc06bd5350339; otel_arch=amd64; otel_sha=e642146998b9559929c34f5b85525e27ca6430585e2951fa88a403ff5ebf9f47; osv_sha=57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f ;; \
+      arm64) slsa_arch=arm64; slsa_sha=5d3b2349ede7bfec19e7a21569f18b9f7410145ad12e9584b175370669e14061; otel_arch=arm64; otel_sha=f768015766c8ace50caf9130ad0f38e4781f76b9abe4380b26c875108bb51899; osv_sha=883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc ;; \
       *) exit 64 ;; \
     esac \
     && curl --fail --location --silent --show-error "https://github.com/slsa-framework/slsa-verifier/releases/download/v2.7.1/slsa-verifier-linux-${slsa_arch}" --output /usr/local/bin/slsa-verifier \
@@ -178,7 +178,7 @@ RUN case "$TARGETARCH" in \
     && curl --fail --location --silent --show-error "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.136.0/otelcol-contrib_0.136.0_linux_${otel_arch}.tar.gz" --output /tmp/otelcol.tar.gz \
     && echo "${otel_sha}  /tmp/otelcol.tar.gz" | sha256sum --check --strict \
     && tar --extract --no-same-owner --gzip --file /tmp/otelcol.tar.gz --directory /usr/local/bin otelcol-contrib \
-    && curl --fail --location --silent --show-error "https://github.com/google/osv-scanner/releases/download/v2.4.0/osv-scanner_linux_${slsa_arch}" --output /usr/local/bin/osv-scanner \
+    && curl --fail --location --silent --show-error "https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_${slsa_arch}" --output /usr/local/bin/osv-scanner \
     && echo "${osv_sha}  /usr/local/bin/osv-scanner" | sha256sum --check --strict \
     && chmod 0755 /usr/local/bin/slsa-verifier /usr/local/bin/otelcol-contrib /usr/local/bin/osv-scanner \
     && rm /tmp/otelcol.tar.gz
@@ -360,6 +360,9 @@ COPY --from=source_inputs --chmod=0444 /prepared/source/sdk/runtime-sources/fixt
 # Downstream template gates compile their small repository-specific policy
 # crates inside the SDK. Resolve the native linker exclusively from one
 # immutable Ubuntu archive snapshot; no consumer reaches a floating apt mirror.
+# Every package the base already carries is first moved to the version that
+# same snapshot serves, so the image holds each fix Ubuntu had published at
+# the snapshot instant; the build fails if any package stays behind it.
 # Discard installation logs in this same layer: their contents contain wall
 # clock times that OCI rewrite-timestamp cannot normalize. Keep the package lock.
 RUN set -eu; \
@@ -373,13 +376,16 @@ RUN set -eu; \
     && test "$(find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name ubuntu.sources -print -quit)" = "" \
     && /usr/bin/python3 -I -B /opt/prismpm/runtime-sources/configure.py verify --architecture "$TARGETARCH" --snapshot "${snapshot}" \
     && apt-get --error-on=any -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade --with-new-pkgs --no-install-recommends --yes \
     && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz install --no-install-recommends --yes \
       "build-essential=${build_essential}" \
       "pkg-config=${pkg_config}" \
+    && apt-get --simulate --no-install-recommends dist-upgrade > /tmp/prismpm-runtime-upgrade-check \
+    && test "$(grep -c '^Inst ' /tmp/prismpm-runtime-upgrade-check)" = 0 \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' \
       | LC_ALL=C sort > /usr/local/share/prismpm-runtime-dpkg.lock \
     && install -m 0444 /tmp/prismpm-runtime-os.lock /usr/local/share/prismpm-runtime-os.lock \
-    && rm -rf /var/lib/apt/lists/* /tmp/prismpm-runtime-os.lock \
+    && rm -rf /var/lib/apt/lists/* /tmp/prismpm-runtime-os.lock /tmp/prismpm-runtime-upgrade-check \
     && rm -f /var/log/dpkg.log /var/log/apt/history.log /var/log/apt/term.log /var/log/apt/eipp.log.xz /var/log/alternatives.log /var/cache/ldconfig/aux-cache
 
 COPY --from=build /usr/local/ /usr/local/
