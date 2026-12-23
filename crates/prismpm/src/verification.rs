@@ -2680,6 +2680,120 @@ fn run_application(
     })
 }
 
+/// Hold a LexLean build manifest to the label its attestation gives it.
+///
+/// LexLean 0.4.4 names its own documents by κ-labels, `blake3:` and 64
+/// lowercase hexadecimal digits, under `kappa`. The `sha256` member LexLean
+/// 0.4.3 wrote is not a label and is not read: a record states the LexLean
+/// identity tuple in one representation (SPEC §4).
+fn attested_manifest(attestation: &Value, lex_manifest: &[u8]) -> Result<(), PrismError> {
+    let label = attestation
+        .get("build_manifest")
+        .and_then(|value| value.get("kappa"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| PrismError::new("PP4004", "LexLean manifest hash is absent"))?;
+    let label = lexlean::Kappa::parse(label)
+        .map_err(|_| PrismError::new("PP4004", "invalid LexLean manifest hash"))?;
+    if lexlean::Kappa::of(lex_manifest) != label {
+        return Err(PrismError::new(
+            "PP4001",
+            "LexLean build manifest is not attested",
+        ));
+    }
+    Ok(())
+}
+
+/// The generated Lean modules a LexLean 0.4.4 build manifest attests: each
+/// `modules/**.lean` output with its size and its κ-label.
+fn attested_lean_modules(
+    lex_manifest: &[u8],
+) -> Result<BTreeMap<String, (u64, lexlean::Kappa)>, PrismError> {
+    let lex_manifest_value: Value = serde_json::from_slice(lex_manifest)
+        .map_err(|error| PrismError::new("PP4004", format!("LexLean manifest: {error}")))?;
+    let output_rows = lex_manifest_value
+        .get("outputs")
+        .and_then(Value::as_array)
+        .ok_or_else(|| PrismError::new("PP4004", "LexLean manifest outputs are absent"))?;
+    let mut attested_lean = BTreeMap::new();
+    for row in output_rows {
+        if row.get("kind").and_then(Value::as_str) != Some("lean") {
+            continue;
+        }
+        let path = row
+            .get("path")
+            .and_then(Value::as_str)
+            .ok_or_else(|| PrismError::new("PP4004", "attested Lean path is absent"))?;
+        let relative = Path::new(path);
+        if relative.is_absolute()
+            || relative
+                .components()
+                .any(|component| !matches!(component, std::path::Component::Normal(_)))
+            || !path.starts_with("modules/")
+            || !path.ends_with(".lean")
+        {
+            return Err(PrismError::new(
+                "PP4004",
+                format!("invalid attested Lean path {path}"),
+            ));
+        }
+        let byte_length = row
+            .get("byte_length")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| PrismError::new("PP4004", "attested Lean size is absent"))?;
+        let label = row
+            .get("kappa")
+            .and_then(Value::as_str)
+            .ok_or_else(|| PrismError::new("PP4004", "attested Lean hash is absent"))?;
+        let label = lexlean::Kappa::parse(label).map_err(|_| {
+            PrismError::new("PP4004", format!("invalid attested Lean hash for {path}"))
+        })?;
+        if attested_lean
+            .insert(path.to_owned(), (byte_length, label))
+            .is_some()
+        {
+            return Err(PrismError::new(
+                "PP4004",
+                format!("duplicate attested Lean path {path}"),
+            ));
+        }
+    }
+    if attested_lean.is_empty() {
+        return Err(PrismError::new(
+            "PP4004",
+            "LexLean manifest attests no generated Lean modules",
+        ));
+    }
+    Ok(attested_lean)
+}
+
+/// Read one generated Lean module of a LexLean build and hold it to the size
+/// and the κ-label its manifest row attests.
+fn attested_lean_file(
+    lex_build: &Path,
+    path: &str,
+    expected_size: u64,
+    expected: &lexlean::Kappa,
+) -> Result<Vec<u8>, PrismError> {
+    let source = lex_build.join(path);
+    let metadata = std::fs::symlink_metadata(&source)
+        .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", source.display())))?;
+    if !metadata.file_type().is_file() || metadata.len() != expected_size {
+        return Err(PrismError::new(
+            "PP4001",
+            format!("attested generated Lean file {path} has the wrong type or size"),
+        ));
+    }
+    let bytes = std::fs::read(&source)
+        .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", source.display())))?;
+    if lexlean::Kappa::of(&bytes) != *expected {
+        return Err(PrismError::new(
+            "PP4001",
+            format!("attested generated Lean file {path} has changed"),
+        ));
+    }
+    Ok(bytes)
+}
+
 pub(crate) fn run(
     controller: &Controller,
     request: VerifyRequest,
@@ -2808,75 +2922,8 @@ pub(crate) fn run(
     }
     let lex_manifest = std::fs::read(build_root.join("lexlean/build/manifest.json"))
         .map_err(|error| PrismError::new("PP4002", format!("LexLean manifest: {error}")))?;
-    let attested_manifest = lex_value
-        .get("build_manifest")
-        .and_then(|value| value.get("sha256"))
-        .and_then(Value::as_str)
-        .ok_or_else(|| PrismError::new("PP4004", "LexLean manifest hash is absent"))?;
-    if format!("{:x}", Sha256::digest(&lex_manifest)) != attested_manifest {
-        return Err(PrismError::new(
-            "PP4001",
-            "LexLean build manifest is not attested",
-        ));
-    }
-    let lex_manifest_value: Value = serde_json::from_slice(&lex_manifest)
-        .map_err(|error| PrismError::new("PP4004", format!("LexLean manifest: {error}")))?;
-    let output_rows = lex_manifest_value
-        .get("outputs")
-        .and_then(Value::as_array)
-        .ok_or_else(|| PrismError::new("PP4004", "LexLean manifest outputs are absent"))?;
-    let mut attested_lean = BTreeMap::new();
-    for row in output_rows {
-        if row.get("kind").and_then(Value::as_str) != Some("lean") {
-            continue;
-        }
-        let path = row
-            .get("path")
-            .and_then(Value::as_str)
-            .ok_or_else(|| PrismError::new("PP4004", "attested Lean path is absent"))?;
-        let relative = Path::new(path);
-        if relative.is_absolute()
-            || relative
-                .components()
-                .any(|component| !matches!(component, std::path::Component::Normal(_)))
-            || !path.starts_with("modules/")
-            || !path.ends_with(".lean")
-        {
-            return Err(PrismError::new(
-                "PP4004",
-                format!("invalid attested Lean path {path}"),
-            ));
-        }
-        let byte_length = row
-            .get("byte_length")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| PrismError::new("PP4004", "attested Lean size is absent"))?;
-        let sha256 = row
-            .get("sha256")
-            .and_then(Value::as_str)
-            .ok_or_else(|| PrismError::new("PP4004", "attested Lean hash is absent"))?;
-        if sha256.len() != 64 || !sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err(PrismError::new(
-                "PP4004",
-                format!("invalid attested Lean hash for {path}"),
-            ));
-        }
-        if attested_lean
-            .insert(path.to_owned(), (byte_length, sha256.to_owned()))
-            .is_some()
-        {
-            return Err(PrismError::new(
-                "PP4004",
-                format!("duplicate attested Lean path {path}"),
-            ));
-        }
-    }
-    if attested_lean.is_empty() {
-        return Err(PrismError::new(
-            "PP4004",
-            "LexLean manifest attests no generated Lean modules",
-        ));
-    }
+    attested_manifest(&lex_value, &lex_manifest)?;
+    let attested_lean = attested_lean_modules(&lex_manifest)?;
     if model.program.is_some() {
         return crate::library_verification::binary::run(
             crate::library_verification::LibraryVerification {
@@ -2957,7 +3004,6 @@ pub(crate) fn run(
     drop(build_manifest);
     drop(lex_value);
     drop(canonical_attestation);
-    drop(lex_manifest_value);
     drop(lex_manifest);
     drop(lex_verified);
 
@@ -2985,23 +3031,12 @@ pub(crate) fn run(
     let mut modules = Vec::new();
     let mut generated = Vec::new();
     for (path, (expected_size, expected_hash)) in &attested_lean {
-        let source = build_root.join("lexlean/build").join(path);
-        let metadata = std::fs::symlink_metadata(&source)
-            .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", source.display())))?;
-        if !metadata.file_type().is_file() || metadata.len() != *expected_size {
-            return Err(PrismError::new(
-                "PP4001",
-                format!("attested generated Lean file {path} has the wrong type or size"),
-            ));
-        }
-        let bytes = std::fs::read(&source)
-            .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", source.display())))?;
-        if format!("{:x}", Sha256::digest(&bytes)) != *expected_hash {
-            return Err(PrismError::new(
-                "PP4001",
-                format!("attested generated Lean file {path} has changed"),
-            ));
-        }
+        let bytes = attested_lean_file(
+            &build_root.join("lexlean/build"),
+            path,
+            *expected_size,
+            expected_hash,
+        )?;
         let relative = Path::new(path)
             .strip_prefix("modules")
             .map_err(|_| PrismError::new("PP9001", "generated module path escaped"))?;
@@ -3921,6 +3956,266 @@ mod tests {
             &corpus,
         )
         .expect("an exact, snapshot-bound definition policy is accepted");
+    }
+
+    /// A build manifest as the vendored LexLean writes it (LexLean SPEC §21.6),
+    /// with one output row for each generated Lean module and one other row.
+    fn lexlean_manifest(modules: &[(&str, &[u8])]) -> Vec<u8> {
+        use lexlean::artifact::manifest::{BuildManifest, FileRow, ModuleRow};
+        let source = b"\\begin{lexlean}\\end{lexlean}\n";
+        let map = b"{}\n";
+        let mut outputs = modules
+            .iter()
+            .map(|(path, bytes)| FileRow {
+                kind: "lean".to_owned(),
+                path: (*path).to_owned(),
+                byte_length: bytes.len(),
+                kappa: lexlean::Kappa::of(bytes),
+            })
+            .collect::<Vec<_>>();
+        outputs.push(FileRow {
+            kind: "map".to_owned(),
+            path: "source-map.json".to_owned(),
+            byte_length: map.len(),
+            kappa: lexlean::Kappa::of(map),
+        });
+        let manifest = BuildManifest {
+            language: "1.2".to_owned(),
+            compiler_version: "0.4.4".to_owned(),
+            semantics_id: lexlean::compiler_semantics_id_for("1.2"),
+            project: "fixture".to_owned(),
+            source_id: lexlean::Kappa::of(b"source identity"),
+            semantic_id: lexlean::Kappa::of(b"semantic identity"),
+            build_id: lexlean::Kappa::of(b"build identity"),
+            selection: vec!["Main".to_owned()],
+            modules: vec![ModuleRow {
+                module: "Main".to_owned(),
+                lean_module: "PrismPM.Main".to_owned(),
+                source_path: "src/Main.lex.tex".to_owned(),
+                origin: None,
+            }],
+            inputs: vec![FileRow {
+                kind: "source".to_owned(),
+                path: "src/Main.lex.tex".to_owned(),
+                byte_length: source.len(),
+                kappa: lexlean::Kappa::of(source),
+            }],
+            outputs,
+        };
+        manifest.to_json().to_file_bytes()
+    }
+
+    /// Every way a string is not LexLean's label of `bytes`, with the first
+    /// being the bare SHA-256 that LexLean 0.4.3 wrote in its place.
+    fn not_the_label(bytes: &[u8]) -> Vec<Value> {
+        let label = lexlean::Kappa::of(bytes).label();
+        let digits = &label["blake3:".len()..];
+        vec![
+            json!(format!("{:x}", Sha256::digest(bytes))),
+            json!(digits),
+            json!(format!("sha256:{digits}")),
+            json!(format!("BLAKE3:{digits}")),
+            json!(format!("blake3:{}", &digits[1..])),
+            json!(format!("blake3:{digits}0")),
+            json!(format!("blake3:{}", digits.to_uppercase())),
+            json!(format!("{label} ")),
+            json!(""),
+        ]
+    }
+
+    #[test]
+    fn a_lexlean_0_4_4_attestation_names_its_documents_by_kappa() {
+        // A real record: the attestation the vendored LexLean 0.4.4 wrote for
+        // the certified factory core, with the preservation record it names.
+        let evidence =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prism-factory/certified/evidence");
+        let attestation: Value =
+            serde_json::from_slice(&std::fs::read(evidence.join("attestation.json")).unwrap())
+                .unwrap();
+        assert_eq!(attestation["spec"], "lexlean/attestation/4");
+        assert_eq!(attestation["lexlean"]["version"], "0.4.4");
+        assert!(attestation["build_manifest"].get("sha256").is_none());
+        // Its build manifest is not committed. The descriptor is read as a
+        // complete label, so other bytes are a mismatch and never a malformed
+        // record.
+        let error = attested_manifest(&attestation, b"not the attested manifest\n").unwrap_err();
+        assert_eq!(error.code, "PP4001");
+        assert_eq!(error.message, "LexLean build manifest is not attested");
+        // The preservation record is committed beside it under the same
+        // descriptor form, `byte_length` and `kappa`: the label LexLean wrote
+        // is the label this reader computes for the same bytes.
+        let preservation = std::fs::read(evidence.join("preservation.json")).unwrap();
+        assert_eq!(
+            attestation["preservation"]["byte_length"].as_u64(),
+            Some(preservation.len() as u64)
+        );
+        attested_manifest(
+            &json!({"build_manifest": attestation["preservation"]}),
+            &preservation,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_lexlean_manifest_label_is_one_complete_kappa_label() {
+        let manifest = lexlean_manifest(&[("modules/PrismPM/Main.lean", b"module\n")]);
+        let schema: Value = serde_json::from_slice(
+            &std::fs::read(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../vendor/lexlean/schemas/build-manifest-v2.schema.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let document: Value = serde_json::from_slice(&manifest).unwrap();
+        assert!(
+            jsonschema::validator_for(&schema)
+                .unwrap()
+                .is_valid(&document),
+            "the fixture is a lexlean/build-manifest/2"
+        );
+        let descriptor = |kappa: Value| json!({"build_manifest": {"byte_length": manifest.len(), "kappa": kappa}});
+        attested_manifest(
+            &descriptor(json!(lexlean::Kappa::of(&manifest).label())),
+            &manifest,
+        )
+        .unwrap();
+
+        // LexLean 0.4.3 described the manifest by `sha256`. That member is not
+        // a LexLean 0.4.4 label and is not read.
+        let earlier = json!({"build_manifest": {
+            "byte_length": manifest.len(),
+            "sha256": format!("{:x}", Sha256::digest(&manifest))
+        }});
+        for absent in [
+            earlier,
+            json!({}),
+            descriptor(json!(7)),
+            descriptor(Value::Null),
+        ] {
+            let error = attested_manifest(&absent, &manifest).unwrap_err();
+            assert_eq!(error.code, "PP4004", "{absent}");
+            assert_eq!(error.message, "LexLean manifest hash is absent", "{absent}");
+        }
+        for label in not_the_label(&manifest) {
+            let error = attested_manifest(&descriptor(label.clone()), &manifest).unwrap_err();
+            assert_eq!(error.code, "PP4004", "{label}");
+            assert_eq!(error.message, "invalid LexLean manifest hash", "{label}");
+        }
+        // A complete label of other bytes is a checksum mismatch.
+        let other = descriptor(json!(lexlean::Kappa::of(b"another manifest").label()));
+        let error = attested_manifest(&other, &manifest).unwrap_err();
+        assert_eq!(error.code, "PP4001");
+        assert_eq!(error.message, "LexLean build manifest is not attested");
+        let mut changed = manifest.clone();
+        changed.pop();
+        let error = attested_manifest(
+            &descriptor(json!(lexlean::Kappa::of(&manifest).label())),
+            &changed,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PP4001");
+    }
+
+    #[test]
+    fn attested_lean_modules_are_read_by_their_kappa_labels() {
+        let main = b"module\npublic import Init\n".as_slice();
+        let other = b"module\n".as_slice();
+        let path = "modules/PrismPM/Main.lean";
+        let manifest = lexlean_manifest(&[(path, main), ("modules/PrismPM/Other.lean", other)]);
+        let attested = attested_lean_modules(&manifest).unwrap();
+        assert_eq!(
+            attested,
+            BTreeMap::from([
+                (
+                    path.to_owned(),
+                    (main.len() as u64, lexlean::Kappa::of(main))
+                ),
+                (
+                    "modules/PrismPM/Other.lean".to_owned(),
+                    (other.len() as u64, lexlean::Kappa::of(other))
+                ),
+            ])
+        );
+
+        let changed = |change: &dyn Fn(&mut Value)| {
+            let mut value: Value = serde_json::from_slice(&manifest).unwrap();
+            let row = value["outputs"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|row| row["path"] == path)
+                .unwrap();
+            change(row);
+            attested_lean_modules(&serde_json::to_vec(&value).unwrap()).unwrap_err()
+        };
+        // The row LexLean 0.4.3 wrote: the same bytes under `sha256`.
+        let error = changed(&|row| {
+            let row = row.as_object_mut().unwrap();
+            row.remove("kappa");
+            row.insert(
+                "sha256".to_owned(),
+                json!(format!("{:x}", Sha256::digest(main))),
+            );
+        });
+        assert_eq!(error.code, "PP4004");
+        assert_eq!(error.message, "attested Lean hash is absent");
+        let error = changed(&|row| row["kappa"] = json!(7));
+        assert_eq!(error.message, "attested Lean hash is absent");
+        for label in not_the_label(main) {
+            let error = changed(&|row| row["kappa"] = label.clone());
+            assert_eq!(error.code, "PP4004", "{label}");
+            assert_eq!(
+                error.message,
+                format!("invalid attested Lean hash for {path}"),
+                "{label}"
+            );
+        }
+        // A manifest of LexLean 0.4.3 attests nothing this reader takes.
+        let mut earlier: Value = serde_json::from_slice(&manifest).unwrap();
+        earlier["spec"] = json!("lexlean/build-manifest/1");
+        for row in earlier["outputs"].as_array_mut().unwrap() {
+            let row = row.as_object_mut().unwrap();
+            row.remove("kappa");
+            row.insert("sha256".to_owned(), json!("0".repeat(64)));
+        }
+        let error = attested_lean_modules(&serde_json::to_vec(&earlier).unwrap()).unwrap_err();
+        assert_eq!(error.code, "PP4004");
+        assert_eq!(error.message, "attested Lean hash is absent");
+    }
+
+    #[test]
+    fn an_attested_lean_file_is_held_to_its_size_and_kappa_label() {
+        let build = tempfile::tempdir().unwrap();
+        let path = "modules/PrismPM/Main.lean";
+        let bytes = b"module\npublic import Init\n".as_slice();
+        let file = build.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, bytes).unwrap();
+        let label = lexlean::Kappa::of(bytes);
+        assert_eq!(
+            attested_lean_file(build.path(), path, bytes.len() as u64, &label).unwrap(),
+            bytes
+        );
+
+        let error =
+            attested_lean_file(build.path(), path, bytes.len() as u64 + 1, &label).unwrap_err();
+        assert_eq!(error.code, "PP4001");
+        assert_eq!(
+            error.message,
+            format!("attested generated Lean file {path} has the wrong type or size")
+        );
+        // The same size with one byte changed.
+        std::fs::write(&file, b"module\npublic import Inis\n").unwrap();
+        let error = attested_lean_file(build.path(), path, bytes.len() as u64, &label).unwrap_err();
+        assert_eq!(error.code, "PP4001");
+        assert_eq!(
+            error.message,
+            format!("attested generated Lean file {path} has changed")
+        );
+        std::fs::remove_file(&file).unwrap();
+        let error = attested_lean_file(build.path(), path, bytes.len() as u64, &label).unwrap_err();
+        assert_eq!(error.code, "PP4002");
     }
 
     #[test]
