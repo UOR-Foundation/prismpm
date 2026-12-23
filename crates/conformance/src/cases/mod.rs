@@ -1888,6 +1888,44 @@ fn verify_sdk(id: &str) {
                 content_evidence.clone(),
             )
             .expect("content-compatible evidence preserves separate compiler identities");
+            // The gate's record since LexLean 0.4.4: the prior SDK's SHA-256
+            // identities and the current SDK's kappa labels, one representation
+            // per record, bound pair by pair.
+            let mut bridged_evidence = content_evidence.clone();
+            bridged_evidence["schema"] = serde_json::json!("prismpm/bootstrap-evidence/3");
+            for field in [
+                "compiler_semantics_id",
+                "semantic_id",
+                "snapshot_id",
+                "source_id",
+            ] {
+                bridged_evidence["compatibility_projection"]["current"][field] =
+                    serde_json::json!(format!("blake3:{}", "a".repeat(64)));
+            }
+            bridged_evidence["compatibility_projection"]["identity_bridge"] = serde_json::json!({
+                "digest": format!("sha256:{}", "9".repeat(64)),
+                "pairs": 83,
+                "rule": "common-preimage"
+            });
+            for (field, digit) in [("semantic_id", "2"), ("snapshot_id", "3")] {
+                bridged_evidence["production_model"][field] =
+                    serde_json::json!(format!("blake3:{}", digit.repeat(64)));
+            }
+            prismpm::contracts::CanonicalDocument::from_value(
+                "prismpm/bootstrap-evidence/3",
+                bridged_evidence.clone(),
+            )
+            .expect("bridged evidence binds SHA-256 prior and kappa current identities");
+            bridged_evidence["compatibility_projection"]["current"]["semantic_id"] =
+                serde_json::json!("a".repeat(64));
+            assert!(
+                prismpm::contracts::CanonicalDocument::from_value(
+                    "prismpm/bootstrap-evidence/3",
+                    bridged_evidence,
+                )
+                .is_err(),
+                "a mixed identity tuple is not bootstrap evidence"
+            );
             content_evidence["compatibility_projection"]["current"]
                 .as_object_mut()
                 .unwrap()

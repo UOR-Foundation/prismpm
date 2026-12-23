@@ -631,7 +631,7 @@ mod tests {
             .contracts
             .check(&root)
             .expect("all public data contracts must be registered");
-        assert_eq!(model.contracts.contract.len(), 79);
+        assert_eq!(model.contracts.contract.len(), 80);
         for (schema, path) in [
             (
                 "prismpm/model-document/10",
