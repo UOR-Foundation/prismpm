@@ -402,6 +402,7 @@ fn audit_all(root: &Path) -> Result<(), Fail> {
             "scripts/release-gate-evidence.test.mjs",
             "scripts/refresh-osv.test.mjs",
             "scripts/qualify-osv.test.mjs",
+            "scripts/image-advisory-exceptions.test.mjs",
             "scripts/ci-observe.test.mjs",
             "scripts/ci-disk-components.test.mjs",
             "scripts/vv-assemble.test.mjs",
