@@ -32,7 +32,7 @@ RUN node /opt/input-policy/scripts/sdk-image-inputs.mjs stage \
     && chmod -R a+rX,a-w /opt/prismpm/share/vv-inputs \
     && chmod 0444 /opt/prismpm/share/vv-input-policy.json
 
-FROM docker.io/library/docker:28.4.0-cli@sha256:6a73c9433f2ba4279815be1e60f5739288b939dda1e48151d8c393537802de37 AS docker_cli
+FROM docker.io/library/docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker_cli
 FROM input_tools AS registry_qualification_tools
 ARG TARGETARCH
 # The digest-pinned Bookworm base supplies this interpreter. Refuse missing or
@@ -41,11 +41,11 @@ RUN /usr/bin/python3 -I -B -c 'import sys; assert sys.version_info[:3] == (3, 11
 COPY --from=docker_cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker_cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 RUN case "$TARGETARCH" in \
-      amd64) oras_arch=amd64; oras_sha=6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64 ;; \
-      arm64) oras_arch=arm64; oras_sha=7649738b48fde10542bcc8b0e9b460ba83936c75fb5be01ee6d4443764a14352 ;; \
+      amd64) oras_arch=amd64; oras_sha=a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6 ;; \
+      arm64) oras_arch=arm64; oras_sha=26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95 ;; \
       *) exit 64 ;; \
     esac \
-    && curl --fail --location --silent --show-error "https://github.com/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_linux_${oras_arch}.tar.gz" --output /tmp/oras.tar.gz \
+    && curl --fail --location --silent --show-error "https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_${oras_arch}.tar.gz" --output /tmp/oras.tar.gz \
     && echo "${oras_sha}  /tmp/oras.tar.gz" | sha256sum --check --strict \
     && tar --extract --no-same-owner --gzip --file /tmp/oras.tar.gz --directory /usr/local/bin oras \
     && rm /tmp/oras.tar.gz \
@@ -148,11 +148,11 @@ RUN case "$TARGETARCH" in \
     && rm /tmp/cargo-deny.tar.gz
 
 RUN case "$TARGETARCH" in \
-      amd64) oras_arch=amd64; oras_sha=6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64; kind_sha=eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa; kubectl_sha=8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a; cosign_sha=4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71; compose_arch=x86_64; compose_sha=837fd1d35bf6a494f41b5b5988269a7be79de337cf1a1a6ff0e45ab51bb4e9be ;; \
-      arm64) oras_arch=arm64; oras_sha=7649738b48fde10542bcc8b0e9b460ba83936c75fb5be01ee6d4443764a14352; kind_sha=8e1014e87c34901cc422a1445866835d1e666f2a61301c27e722bdeab5a1f7e4; kubectl_sha=0ecf44450ee6063bf19dd166a103ee6df4a9034455c2abce626e6eea657d73fb; cosign_sha=c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a; compose_arch=aarch64; compose_sha=fc5d1371f1ec7987e703da94ede49af3fbfb240b83f22991a98511de7bc4b93b ;; \
+      amd64) oras_arch=amd64; oras_sha=a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6; kind_sha=eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa; kubectl_sha=8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a; cosign_sha=4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71; compose_arch=x86_64; compose_sha=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359 ;; \
+      arm64) oras_arch=arm64; oras_sha=26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95; kind_sha=8e1014e87c34901cc422a1445866835d1e666f2a61301c27e722bdeab5a1f7e4; kubectl_sha=0ecf44450ee6063bf19dd166a103ee6df4a9034455c2abce626e6eea657d73fb; cosign_sha=c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a; compose_arch=aarch64; compose_sha=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce ;; \
       *) exit 64 ;; \
     esac \
-    && curl --fail --location --silent --show-error "https://github.com/oras-project/oras/releases/download/v1.3.0/oras_1.3.0_linux_${oras_arch}.tar.gz" --output /tmp/oras.tar.gz \
+    && curl --fail --location --silent --show-error "https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_${oras_arch}.tar.gz" --output /tmp/oras.tar.gz \
     && echo "${oras_sha}  /tmp/oras.tar.gz" | sha256sum --check --strict \
     && tar --extract --no-same-owner --gzip --file /tmp/oras.tar.gz --directory /usr/local/bin oras \
     && curl --fail --location --silent --show-error "https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-${oras_arch}" --output /usr/local/bin/kind \
@@ -162,7 +162,7 @@ RUN case "$TARGETARCH" in \
     && curl --fail --location --silent --show-error "https://github.com/sigstore/cosign/releases/download/v3.1.3/cosign-linux-${oras_arch}" --output /usr/local/bin/cosign \
     && echo "${cosign_sha}  /usr/local/bin/cosign" | sha256sum --check --strict \
     && mkdir -p /usr/local/libexec/docker/cli-plugins \
-    && curl --fail --location --silent --show-error "https://github.com/docker/compose/releases/download/v5.4.0/docker-compose-linux-${compose_arch}" --output /usr/local/libexec/docker/cli-plugins/docker-compose \
+    && curl --fail --location --silent --show-error "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-${compose_arch}" --output /usr/local/libexec/docker/cli-plugins/docker-compose \
     && echo "${compose_sha}  /usr/local/libexec/docker/cli-plugins/docker-compose" | sha256sum --check --strict \
     && chmod 0755 /usr/local/bin/oras /usr/local/bin/kind /usr/local/bin/kubectl /usr/local/bin/cosign /usr/local/libexec/docker/cli-plugins/docker-compose \
     && ln -s /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/bin/docker-compose \

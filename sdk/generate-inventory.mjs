@@ -97,7 +97,7 @@ const definitions = [
   ['cloudevents-sdk-conformance', 'oracle', '2.16.2', '/usr/local/bin/cloudevents-sdk-conformance'],
   ['cloudevents-validator', 'oracle', 'sdk-go/2.16.2', '/usr/local/bin/cloudevents-validator'],
   ['contracts', 'schema', '1', 'schemas', 'tree'],
-  ['docker-buildx', 'binary', '0.28.0', '/usr/local/libexec/docker/cli-plugins/docker-buildx'],
+  ['docker-buildx', 'binary', '0.39.1', '/usr/local/libexec/docker/cli-plugins/docker-buildx'],
   ['git-tag-root-akihirosuda', 'trust-root', 'github-key-record-5228653', 'standards/trust/github-akihirosuda-openpgp-49524c6f9f638f1a.asc'],
   ['git-tag-root-hayden-io', 'trust-root', 'github-key-record-682831', 'standards/trust/github-hayden-io-ssh-zjmejzisa.pub'],
   ['git-tag-root-songy23', 'trust-root', 'github-key-record-276780', 'standards/trust/github-songy23-ssh-sfmatr1d.pub'],
