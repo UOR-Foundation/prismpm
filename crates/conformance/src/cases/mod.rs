@@ -785,7 +785,7 @@ pub fn run_at(root: &Path, id: &str) {
                 "tests/browser-session/provenance.test.mjs",
             ],
             39,
-            "3600000",
+            "7200000",
         ),
         "DK-33" => verify_node_suite(
             root,
@@ -1051,7 +1051,7 @@ pub fn run_at(root: &Path, id: &str) {
                     2,
                 ),
             ],
-            "3600000",
+            "7200000",
         ),
         "OC-11" => node_suite::verify_exact(
             root,

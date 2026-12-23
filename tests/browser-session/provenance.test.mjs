@@ -158,7 +158,7 @@ test('source and installed session registration retain the entire original owner
   const owner=suites.find(row=>row.id==='DK-26');
   assert.deepEqual(owner.files,['sdk/browser/session-model-test.mjs',
     'tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
-  assert.equal(owner.minimum,39);assert.equal(owner.deadline,3600000);
+  assert.equal(owner.minimum,39);assert.equal(owner.deadline,7200000);
 });
 
 test('session pins validate the same once-captured bytes at every fresh barrier',()=>{

@@ -212,7 +212,7 @@ test('new installed Node suites retain exact complete owning files and deadlines
  assert.equal(journal?.minimum, 28); assert.equal(journal?.deadline, 3600000);
  const session = suites.find(row => row.id === 'DK-26');
  assert.deepEqual(session?.files, ['sdk/browser/session-model-test.mjs','tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 3600000);
+ assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 7200000);
  const sessionOwner = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([^\]]+)\],\s*(\d+),\s*"([0-9]+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(sessionOwner, 'actual complete registered session owner');
  assert.deepEqual([...sessionOwner[1].matchAll(/"([^"]+)"/g)].map(row=>row[1]), session.files);
@@ -223,7 +223,7 @@ test('installed session kernel preserves its exact registered owner, complete so
  const session = suites.find(row => row.id === 'DK-26');
  assert.ok(session, 'installed DK-26 owner is required');
  assert.deepEqual(session.files, ['sdk/browser/session-model-test.mjs', 'tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session.minimum, 39); assert.equal(session.deadline, 3600000);
+ assert.equal(session.minimum, 39); assert.equal(session.deadline, 7200000);
  const registered = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([\s\S]*?)\],\s*(\d+),\s*"(\d+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(registered, 'actual source owner exists');
  assert.deepEqual([...registered[1].matchAll(/"([^"]+)"/g)].map(row => row[1]), session.files);
@@ -635,7 +635,7 @@ test('semantic registry regression kills owner, minimum and deadline substitutio
  const changes = [row.replace('minimum:29', 'minimum:28'),
   row.replace('wire.test.mjs', 'substitute.test.mjs')];
  const mutated = changes.map(changed => original.replace(row, changed));
- const deadline = "deadline:row.id==='DK-35'?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-26','DK-27','DK-31','DK-32','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
+ const deadline = "deadline:['DK-26','DK-35'].includes(row.id)?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-27','DK-31','DK-32','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
  assert.equal(original.split(deadline).length, 2);
  mutated.push(original.replace(deadline, deadline.replace(", 'DK-38'", '').replace(",'DK-38'", '')));
  for (const source of mutated) {
