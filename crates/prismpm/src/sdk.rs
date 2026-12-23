@@ -16,9 +16,11 @@ use std::path::PathBuf;
 use std::path::{Component, Path};
 
 mod advisory;
+mod advisory_exceptions;
 mod executable_file;
 mod executable_inventory;
 pub(crate) mod process;
+pub(crate) use advisory_exceptions::{fix_state, ExceptionList};
 pub(crate) use executable_file::ExecutableFile;
 
 pub(crate) const STDLIB_SOURCES: &[u8] = include_bytes!("../sdk/stdlib-sources.tar");
