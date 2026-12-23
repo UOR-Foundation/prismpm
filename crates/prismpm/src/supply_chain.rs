@@ -894,7 +894,7 @@ impl OsvScanWorkspace {
 
 fn stage_osv_databases(home: &Path, databases: &[(String, PathBuf)]) -> Result<(), PrismError> {
     for (ecosystem, source) in databases {
-        let directory = home.join(".cache/osv-scanner").join(ecosystem);
+        let directory = home.join(".cache/osv-scalibr").join(ecosystem);
         std::fs::create_dir_all(&directory)
             .map_err(|error| PrismError::new("PP7801", format!("OSV scan cache: {error}")))?;
         let destination = directory.join("all.zip");
@@ -4405,7 +4405,7 @@ mod tests {
             home = workspace.home.path().to_path_buf();
             super::stage_osv_databases(&home, &[("Debian".to_owned(), database.clone())]).unwrap();
             assert_eq!(
-                std::fs::read(home.join(".cache/osv-scanner/Debian/all.zip")).unwrap(),
+                std::fs::read(home.join(".cache/osv-scalibr/Debian/all.zip")).unwrap(),
                 bytes
             );
             let python = crate::sdk::executable("python3").unwrap();
