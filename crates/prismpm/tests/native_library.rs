@@ -507,6 +507,17 @@ fn with_facets(mut value: Value) -> Value {
         value[key] = facets[key].clone();
     }
     value["provenance"]["facet_packages"] = facets["provenance"]["facet_packages"].clone();
+    // The closure is a LexLean 0.4.4 lock's, whose content ids are κ-labels, so the
+    // compiler's identities are κ-labels with it: one record, one representation.
+    for id in [
+        "source_id",
+        "semantic_id",
+        "compiler_semantics_id",
+        "snapshot_id",
+    ] {
+        let bare = value["provenance"][id].as_str().unwrap().to_owned();
+        value["provenance"][id] = json!(format!("blake3:{bare}"));
+    }
     value["schema"] = json!("prismpm/model-document/8");
     value
 }
