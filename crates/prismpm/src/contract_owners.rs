@@ -65,4 +65,50 @@ mod tests {
             }
         }
     }
+
+    /// The schema table refuses an owner-checked contract at run time, so no
+    /// source may ask it for one by name: the request goes to the owner.
+    #[test]
+    fn no_source_asks_the_schema_table_for_an_owner_checked_contract() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut found = Vec::new();
+        let mut sources = 0;
+        for directory in ["src", "tests"] {
+            let directory = root.join(directory);
+            // The packaged crate carries no integration tests.
+            if !directory.is_dir() {
+                continue;
+            }
+            for entry in walkdir::WalkDir::new(directory) {
+                let entry = entry.unwrap();
+                if entry.path().extension().is_none_or(|kind| kind != "rs") {
+                    continue;
+                }
+                sources += 1;
+                let text = std::fs::read_to_string(entry.path()).unwrap();
+                for call in [
+                    "CanonicalDocument::from_value(",
+                    "CanonicalDocument::parse(",
+                ] {
+                    for (at, _) in text.match_indices(call) {
+                        let argument = text[at + call.len()..].trim_start();
+                        for (id, owner) in crate::contracts::OWNER_CHECKED {
+                            if argument
+                                .strip_prefix('"')
+                                .and_then(|rest| rest.strip_prefix(id))
+                                .is_some_and(|rest| rest.starts_with('"'))
+                            {
+                                found.push(format!(
+                                    "{}: {id} belongs to {owner}",
+                                    entry.path().display()
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(sources > 100, "the crate's sources were read: {sources}");
+        assert!(found.is_empty(), "{found:#?}");
+    }
 }
