@@ -142,7 +142,7 @@ export function verificationArguments(record, artifactDigest, trustedRoot, optio
 export function signingArguments(artifactDigest, trustedRoot, bundlePath, options) {
   const policy = transportPolicy(options);
   assert.match(artifactDigest, /^sha256:[0-9a-f]{64}$/);
-  // Cosign 3.1.3 defaults to Sigstore bundles stored as OCI referrers. Its
+  // Cosign 3.1.7 defaults to Sigstore bundles stored as OCI referrers. Its
   // separate legacy-signature referrers flag requires experimental mode and
   // is neither necessary nor used by the default bundle producer/verifier.
   return ['sign', '--yes', '--oidc-provider', 'github-actions', '--trusted-root', trustedRoot,

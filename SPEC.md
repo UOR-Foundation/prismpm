@@ -4296,7 +4296,7 @@ certify a producer, or convert OC-08's integrity receipt into product acceptance
 
 `verify-signature NAME@sha256:DIGEST --bundle PATH --trusted-root PATH
 --policy PATH` verifies a standard Sigstore v0.3 bundle over the canonical local
-root-manifest bytes. The SDK accepts only its pinned Cosign 3.1.3 executable and
+root-manifest bytes. The SDK accepts only its pinned Cosign 3.1.7 executable and
 does not use the insecure SCT, transparency-log, or claim bypasses. The closed
 canonical policy pins the trusted-root digest, Fulcio issuer and SAN identity,
 GitHub repository, workflow and ref, deployment environment, hosted runner,

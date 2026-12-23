@@ -7,7 +7,7 @@ standards resolution. Each build job first removes the hosted runner's .NET,
 Android, GHC and CodeQL toolchains, which no step uses, so that the image and the
 tar the SBOM scan saves of it fit on the amd64 runner's disk. The credentialed
 publisher never executes candidate code.
-Its ORAS 1.3.0 and Cosign 3.1.3 binaries are downloaded independently and checked
+Its ORAS 1.5.0 and Cosign 3.1.7 binaries are downloaded independently and checked
 against fixed upstream SHA-256 values.
 
 The multi-platform SDK index retains GitHub build provenance. Each platform's

@@ -20,10 +20,10 @@ These are schema-oracle cases only. They do not establish runtime startup,
 admission, defaulting, editor, or container-engine behavior.
 
 The Cosign pair is the exact `cosign_checksums.txt` and corresponding Sigstore
-bundle published as release assets for the locked Cosign 3.1.3 release. Their
+bundle published as release assets for the locked Cosign 3.1.7 release. Their
 SHA-256 values are respectively
-`aec2a6f68d307b09ae196e388dc691a146fa8bdba7fcce9ca4ca41b918adfa63`
-and `976bcb216e45ed0274e464e2e16d81e84cc85a69b3ed6e3488c1e7cda116379a`.
+`a993a0ba9c9b2a0dbf20eef97d5a1cd29b969e606c9ba6488ba568025b553a61`
+and `84315d6d9be1da6265460937f8c72dbc53f8dae18295859848015999bb3d0fd3`.
 The certificate identity is
 `keyless@projectsigstore.iam.gserviceaccount.com` and its OIDC issuer is
 `https://accounts.google.com`. The sandbox verifies the pair offline against
@@ -36,7 +36,7 @@ Sigstore bundle at
 SLSA verifier 2.7.1 source. Their SHA-256 values are respectively
 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
 and `1c6e77e49058e35519a875964231581defb7ee1eb461d5c043051601f5b688a3`.
-The offline wrapper uses Cosign 3.1.3 to verify the bundle against the pinned
+The offline wrapper uses Cosign 3.1.7 to verify the bundle against the pinned
 root, then enforces the SLSA v1 subject, source, and builder fields. This is an
 intentional scoped replacement for the upstream 2.7.1 CLI path, which always
 refreshes TUF and therefore cannot satisfy the no-network oracle contract.
@@ -48,7 +48,7 @@ acquisition metadata. Verification independently replays each signature in the
 network-denied SDK sandbox against the exact public key named by that authority
 row. The OpenPGP keys are records `2155637` (`sudo-bmitch`) and `5228653`
 (`AkihiroSuda`) from the respective GitHub `gpg_keys` endpoints. The SSH keys
-are records `682831` (`Hayden-IO`) and `276780` (`songy23`) from the respective
+are records `276780` (`songy23`) and `1059955` (`steiza`) from the respective
 `ssh_signing_keys` endpoints. Each modeled trust-root binding records the
 packaged-byte SHA-256 and full signing fingerprint.
 
