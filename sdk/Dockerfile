@@ -360,6 +360,9 @@ COPY --from=source_inputs --chmod=0444 /prepared/source/sdk/runtime-sources/fixt
 # Downstream template gates compile their small repository-specific policy
 # crates inside the SDK. Resolve the native linker exclusively from one
 # immutable Ubuntu archive snapshot; no consumer reaches a floating apt mirror.
+# Every package the base already carries is first moved to the version that
+# same snapshot serves, so the image holds each fix Ubuntu had published at
+# the snapshot instant; the build fails if any package stays behind it.
 # Discard installation logs in this same layer: their contents contain wall
 # clock times that OCI rewrite-timestamp cannot normalize. Keep the package lock.
 RUN set -eu; \
@@ -373,13 +376,16 @@ RUN set -eu; \
     && test "$(find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name ubuntu.sources -print -quit)" = "" \
     && /usr/bin/python3 -I -B /opt/prismpm/runtime-sources/configure.py verify --architecture "$TARGETARCH" --snapshot "${snapshot}" \
     && apt-get --error-on=any -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade --with-new-pkgs --no-install-recommends --yes \
     && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz install --no-install-recommends --yes \
       "build-essential=${build_essential}" \
       "pkg-config=${pkg_config}" \
+    && apt-get --simulate --no-install-recommends dist-upgrade > /tmp/prismpm-runtime-upgrade-check \
+    && test "$(grep -c '^Inst ' /tmp/prismpm-runtime-upgrade-check)" = 0 \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' \
       | LC_ALL=C sort > /usr/local/share/prismpm-runtime-dpkg.lock \
     && install -m 0444 /tmp/prismpm-runtime-os.lock /usr/local/share/prismpm-runtime-os.lock \
-    && rm -rf /var/lib/apt/lists/* /tmp/prismpm-runtime-os.lock \
+    && rm -rf /var/lib/apt/lists/* /tmp/prismpm-runtime-os.lock /tmp/prismpm-runtime-upgrade-check \
     && rm -f /var/log/dpkg.log /var/log/apt/history.log /var/log/apt/term.log /var/log/apt/eipp.log.xz /var/log/alternatives.log /var/cache/ldconfig/aux-cache
 
 COPY --from=build /usr/local/ /usr/local/

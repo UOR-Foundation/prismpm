@@ -116,7 +116,7 @@ asyncapi_parser = "3.6.3"
 asyncapi_official_harness_parser = "3.6.0"
 
 [sdk-runtime-os]
-snapshot = "https://snapshot.ubuntu.com/ubuntu/20260901T000000Z/"
+snapshot = "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/"
 build_essential = "12.10ubuntu1"
 pkg_config = "1.8.1-2build1"
 
