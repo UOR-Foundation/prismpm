@@ -169,8 +169,8 @@ RUN case "$TARGETARCH" in \
     && rm /tmp/oras.tar.gz
 
 RUN case "$TARGETARCH" in \
-      amd64) slsa_arch=amd64; slsa_sha=946dbec729094195e88ef78e1734324a27869f03e2c6bd2f61cbc06bd5350339; otel_arch=amd64; otel_sha=e642146998b9559929c34f5b85525e27ca6430585e2951fa88a403ff5ebf9f47; osv_sha=15314940c10d26af9c6649f150b8a47c1262e8fc7e17b1d1029b0e479e8ed8a0 ;; \
-      arm64) slsa_arch=arm64; slsa_sha=5d3b2349ede7bfec19e7a21569f18b9f7410145ad12e9584b175370669e14061; otel_arch=arm64; otel_sha=f768015766c8ace50caf9130ad0f38e4781f76b9abe4380b26c875108bb51899; osv_sha=44e580752910f0ff36ec99aff59af20f65df1e859aa31e5605a8f0d055b496e9 ;; \
+      amd64) slsa_arch=amd64; slsa_sha=946dbec729094195e88ef78e1734324a27869f03e2c6bd2f61cbc06bd5350339; otel_arch=amd64; otel_sha=e642146998b9559929c34f5b85525e27ca6430585e2951fa88a403ff5ebf9f47; osv_sha=57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f ;; \
+      arm64) slsa_arch=arm64; slsa_sha=5d3b2349ede7bfec19e7a21569f18b9f7410145ad12e9584b175370669e14061; otel_arch=arm64; otel_sha=f768015766c8ace50caf9130ad0f38e4781f76b9abe4380b26c875108bb51899; osv_sha=883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc ;; \
       *) exit 64 ;; \
     esac \
     && curl --fail --location --silent --show-error "https://github.com/slsa-framework/slsa-verifier/releases/download/v2.7.1/slsa-verifier-linux-${slsa_arch}" --output /usr/local/bin/slsa-verifier \
@@ -178,7 +178,7 @@ RUN case "$TARGETARCH" in \
     && curl --fail --location --silent --show-error "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.136.0/otelcol-contrib_0.136.0_linux_${otel_arch}.tar.gz" --output /tmp/otelcol.tar.gz \
     && echo "${otel_sha}  /tmp/otelcol.tar.gz" | sha256sum --check --strict \
     && tar --extract --no-same-owner --gzip --file /tmp/otelcol.tar.gz --directory /usr/local/bin otelcol-contrib \
-    && curl --fail --location --silent --show-error "https://github.com/google/osv-scanner/releases/download/v2.4.0/osv-scanner_linux_${slsa_arch}" --output /usr/local/bin/osv-scanner \
+    && curl --fail --location --silent --show-error "https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_${slsa_arch}" --output /usr/local/bin/osv-scanner \
     && echo "${osv_sha}  /usr/local/bin/osv-scanner" | sha256sum --check --strict \
     && chmod 0755 /usr/local/bin/slsa-verifier /usr/local/bin/otelcol-contrib /usr/local/bin/osv-scanner \
     && rm /tmp/otelcol.tar.gz
