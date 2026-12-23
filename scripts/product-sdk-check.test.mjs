@@ -383,6 +383,17 @@ test('actual shell starts all three stages, checks exit status, and sends only O
  assert.match(child.stdout,/installed product CLI gate passed/);
 });
 
+test('a refused acquisition keeps its advisory scan records as evidence and runs nothing further',t=>{
+ const kept=row=>row[0]==='docker'&&row[1]==='container'&&row[2]==='cp'&&row[3].endsWith(':/tmp/prismpm-product-cli/first/.prism/cache/advisory-scans');
+ for(const refusal of [{RECORD_FAIL:'acquire'},{RECORD_EXIT:'7'}]){
+  const context=shellFixture(t);Object.assign(context.env,refusal);const {child,calls}=shellRun(context);assert.notEqual(child.status,0);
+  const copies=calls.filter(kept);assert.equal(copies.length,1);assert(copies[0][4].endsWith('/evidence/refused-advisory-scans'));
+  assert.equal(calls.filter(row=>row[0]==='docker'&&row[1]==='container'&&row[2]==='create').length,2,'no stage follows a refused acquisition');
+  assert.doesNotMatch(child.stdout,/gate passed/);
+ }
+ const context=shellFixture(t),{child,calls}=shellRun(context);assert.equal(child.status,0,child.stderr);assert.equal(calls.filter(kept).length,0);
+});
+
 test('actual shell rejects acquisition/build/receiver failures, absent JSON and bad terminal status',t=>{
  for(const phase of ['acquire','build','receive']){const context=shellFixture(t);context.env.RECORD_FAIL=phase;const {child}=shellRun(context);assert.notEqual(child.status,0);assert.doesNotMatch(child.stdout,/gate passed/);}
  for(const invalid of ['', '{}', JSON.stringify({...completed(),status:'pending'})]){const context=shellFixture(t);context.env.RECORD_RESULT=invalid;const {child}=shellRun(context);assert.notEqual(child.status,0);assert.doesNotMatch(child.stdout,/gate passed/);}

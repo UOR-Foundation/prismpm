@@ -30,6 +30,11 @@ decides whether an entry holds; this gate repeats what the record can show. The
 acquisition output and `acquisition.json` list every excepted finding, and the
 release policy evidence must name the same list digest and count.
 
+When acquisition is refused, the gate fails and copies the scan records the
+refusal was judged on to `refused-advisory-scans/` in the evidence directory.
+They are there to be read, for example by
+`scripts/image-advisory-exceptions.mjs propose`; no check accepts them.
+
 The public `check` command selects the fixture's default B system; A and B must
 both bind that checked application. Acquisition is online. Construction/replay
 is network-isolated. Timed-out or oversized commands terminate their private

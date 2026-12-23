@@ -67,6 +67,10 @@ node scripts/image-advisory-exceptions.mjs propose \
   .prism/cache/advisory-scans/sha256/<sdk image digest>/linux-arm64.json
 ```
 
+A release or qualification run that the gate refused keeps the same two
+records in its evidence, under `refused-advisory-scans/sha256/<sdk image digest>/`
+(see [the installed product CLI gate](product-sdk-check.md)).
+
 The script checks each record's result against its digest, derives every
 finding from that result again, and refuses a record whose own findings
 disagree. It prints JSON with four lists of rejected findings:
