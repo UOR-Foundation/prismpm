@@ -1,5 +1,5 @@
 spec = "prismpm/emitter-inputs/1"
-digest = "fe436c3c80d35507b400931c31d94b4317c06f2c21c91782561b6d448ee21770"
+digest = "6363582fa76aea220498739274087e6615edbf630103ae080a180feede315818"
 inputs = [
     "crates/prismpm/src/application_build.rs",
     "crates/prismpm/src/brand.rs",
