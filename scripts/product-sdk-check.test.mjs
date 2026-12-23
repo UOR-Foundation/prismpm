@@ -214,6 +214,17 @@ test('actual image scan validation requires both immutable SDK children and meas
   v=>{v[0].findings.push(coveredRow());v[0].finding_count=3;v[0].excepted_count=2;},v=>{v[1].findings.push(coveredRow());v[1].finding_count=2;v[1].excepted_count=1;}]){
   const value=structuredClone(excepted);mutation(value);assert.throws(()=>validateScans(value,lock,inventory,list));
  }
+ // Each reason is accepted only with the fix state and source the gate requires for it.
+ const held={'no-fixed-version':['no-fixed-version','artifact'],'no-fix-in-archive':['pro-only-fix','os'],'no-upstream-release':['fix-stated','artifact']};
+ for(const reason of [...Object.keys(held),'other']){
+  for(const [fixState,sourceType] of [...Object.values(held),['pro-only-fix','artifact'],['fix-stated','os'],['unverifiable','artifact']]){
+   const reasoned={...entry,reason},reasonedList={exceptions:[reasoned],schema:none.schema};
+   const value=record(reasonedList,platform=>platform==='linux/amd64'?[{...coveredRow(),exception:reasoned,fix_state:fixState,source_type:sourceType}]:[]);
+   const holds=held[reason]&&held[reason][0]===fixState&&(reason==='no-fixed-version'||held[reason][1]===sourceType);
+   if(holds)assert.equal(validateScans(value,lock,inventory,reasonedList)[0].reason,reason);
+   else assert.throws(()=>validateScans(value,lock,inventory,reasonedList),/exception reason/);
+  }
+ }
  // An entry outside its dates is refused even if the record still shows it.
  for(const [approved,expires] of [[day(-31),day(-1)],[day(-30),day(0)],[day(1),day(31)]]){
   const dated={...entry,approved,expires},datedList={exceptions:[dated],schema:none.schema};

@@ -157,7 +157,10 @@ export function validateScans(scans,lock,inventory,exceptions=shippedExceptions(
    for(const key of ['ecosystem','package','version','location'])assert.equal(row[key],entry[key],'exception names this finding: '+key);
    assert([row.id,...(row.ids??[]),...(row.aliases??[])].includes(entry.advisory),'exception names this advisory');
    assert.match(entry.approved,exceptionDate);assert.match(entry.expires,exceptionDate);assert(entry.approved<=today&&today<entry.expires,'exception in date');
-   assert.equal(row.fix_state,entry.reason==='no-fixed-version'?'no-fixed-version':'fix-stated');
+   // What the gate re-checked for each reason, as its record shows it; the gate itself is the authority.
+   const held={'no-fixed-version':['no-fixed-version'],'no-fix-in-archive':['pro-only-fix','os'],'no-upstream-release':['fix-stated','artifact']}[entry.reason];
+   assert(held,'exception reason is one the gate allows');assert.equal(row.fix_state,held[0],'exception reason holds for the recorded fix state');
+   if(held[1])assert.equal(row.source_type,held[1],'exception reason holds for the recorded source');
    excepted.push({platform:scan.platform,advisory:entry.advisory,ecosystem:row.ecosystem,package:row.package,version:row.version,location:row.location,reason:entry.reason,expires:entry.expires,tracking:entry.tracking});
   }
  }
