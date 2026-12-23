@@ -1175,7 +1175,7 @@ fn oci_image_suite(root: &Path, image: &str) -> Result<CorpusEvidence, PrismErro
         positive: passes + 5,
         negative: 2,
         planted_rejections: 2,
-        runner: "opencontainers/image-spec/1.1.1+oras/1.3.0",
+        runner: "opencontainers/image-spec/1.1.1+oras/1.5.0",
     })
 }
 
@@ -2508,7 +2508,7 @@ exit "$status"
         assert_eq!(evidence.planted_rejections, 2);
         assert_eq!(
             evidence.runner,
-            "opencontainers/image-spec/1.1.1+oras/1.3.0"
+            "opencontainers/image-spec/1.1.1+oras/1.5.0"
         );
     }
 
