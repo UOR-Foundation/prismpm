@@ -10,10 +10,12 @@ import {REPOSITORY, REVISION_SITES, VERSION_SITES, pin, registered} from './lexl
 // which scripts/reconcile-lexlean.mjs rewrites. The lean-prover engine lock is the
 // sealed engine's record of the LexLean it was built with, by bytes and labels: a
 // re-seal moves it, never a text rewrite, which would leave its labels false.
+// migration-history/ lists the refs of a folded repository as they were; a
+// branch named after a LexLean version is that repository's name, not a pin.
 const HISTORY = [
   /^CHANGELOG\.md$/, /^RELEASE_NOTES\.md$/, /^VERIFICATION\.md$/, /\/VERIFICATION\.md$/, /^docs\/release\//,
   /^vendor\//, /^tests\/golden\//, /^model\/dependencies\.toml$/, /\.inspect\.(json|txt)$/,
-  /^sdk\/npm\/lean-prover\/engine\.lock\.json$/,
+  /^sdk\/npm\/lean-prover\/engine\.lock\.json$/, /^migration-history\//,
 ];
 // Tracked files, outside the history, that contain any of the needles.
 const carriers = needles => [...new Set(needles.flatMap(needle => {
