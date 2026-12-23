@@ -103,7 +103,10 @@ function validateWorkflow(workflow) {
     for (const part of vvParts) assert(!assetNames().includes(`sdk-${arch}-full-sdk-vv-${part}.tar`));
     download(`browser-sdk-sdk-${arch}`, 'release');
     download(`library-sdk-sdk-${arch}`, `.sdk-gate-evidence/library-sdk-sdk-${arch}`);
-    for (const kind of ['browser', 'library']) assert(assetNames().includes(`sdk-${arch}-${kind}-sdk.log`));
+    // The binary-package artifact carries a proof directory beside its
+    // transcript, so it never lands in release/ whole.
+    download(`binary-sdk-sdk-${arch}`, `.sdk-gate-evidence/binary-sdk-sdk-${arch}`);
+    for (const kind of ['binary', 'browser', 'library']) assert(assetNames().includes(`sdk-${arch}-${kind}-sdk.log`));
     assert(assetNames().includes(`sdk-${arch}-native-metadata.tar`));
   }
   assert.equal(pack.shell, 'bash');
@@ -145,7 +148,32 @@ function validateWorkflow(workflow) {
     SOURCE_RUN_ID: '${{ needs.gate.outputs.source-run-id }}', SOURCE_RUN_ATTEMPT: '${{ needs.gate.outputs.source-run-attempt }}',
     BUILD_REVISION: build('revision', 'sha'), BUILD_RUN_ID: build('run-id', 'run_id'), BUILD_RUN_ATTEMPT: build('run-attempt', 'run_attempt')});
   for (const arch of ['amd64', 'arm64']) download(`sdk-equivalence-${arch}`, `.sdk-gate-evidence/native-equivalence-sdk-${arch}`);
-  assert(steps.indexOf(pack) < steps.findIndex(step => step.run?.includes('checksums=$(mktemp)')));
+  const checksums = steps.findIndex(step => step.run?.includes('checksums=$(mktemp)'));
+  assert(steps.indexOf(pack) < checksums);
+  const transcripts = steps.filter(step => step.run?.includes('-binary-sdk.log'));
+  assert.equal(transcripts.length, 1, 'one step retains the binary-package transcripts');
+  assert.equal(transcripts[0].shell, 'bash');
+  assert(transcripts[0].if === undefined && transcripts[0]['continue-on-error'] === undefined);
+  assert.equal(transcripts[0].run, ['set -euo pipefail', 'for architecture in amd64 arm64; do',
+    '  cp ".sdk-gate-evidence/binary-sdk-sdk-$architecture/sdk-$architecture-binary-sdk.log" release/', 'done', ''].join('\n'));
+  assert(steps.indexOf(transcripts[0]) < checksums, 'the transcripts are in SHA256SUMS');
+  // publish-oci refuses anything in release/ that is not a regular file of the
+  // closed asset list, and it runs only outside a rehearsal. So an artifact
+  // downloaded whole into release/ must be exactly one listed file here.
+  const uploads = Object.values(workflow.jobs).flatMap(job => job.steps ?? [])
+    .filter(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const whole = steps.filter(step => step.uses?.startsWith('actions/download-artifact@') && step.with?.path === 'release' && step.with.name);
+  assert(whole.length >= 3);
+  for (const step of whole) {
+    const paths = uploads.flatMap(upload => {
+      const match = new RegExp('^' + upload.with.name.split('${{ matrix.name }}').map(literal).join('(.+)') + '$').exec(step.with.name);
+      return match ? [upload.with.path.replaceAll('${{ matrix.name }}', match[1] ?? '')] : [];
+    });
+    assert.equal(paths.length, 1, `one upload produces ${step.with.name}`);
+    assert(!/[\n*?[\]{}]/.test(paths[0]) && !paths[0].endsWith('/'), `${step.with.name} must be one regular file to land in release/`);
+    assert(assetNames().includes(paths[0].split('/').at(-1)), `${step.with.name} is not in the publication asset closure`);
+  }
   assert.deepEqual(workflow.jobs['oci-native'].needs, ['gate', 'factory', 'images', 'native', 'reproducibility', 'installed-sdk']);
   assert(workflow.jobs.release.needs.includes('crates'));
 }
@@ -198,6 +226,18 @@ test('OCI publication retains both native gate closures without granting SDK acc
     value => {const record = pack(value); steps(value).splice(steps(value).indexOf(record), 1); steps(value).push(record);},
     value => {value.jobs['oci-native'].needs.pop();},
     value => {value.jobs.release.needs = value.jobs.release.needs.filter(name => name !== 'crates');},
+    // The defect this pins: the binary-package artifact (a transcript and a
+    // proof directory) downloaded whole into release/.
+    value => {const step = steps(value).find(step => step.with?.name === 'binary-sdk-sdk-amd64'); step.with = {name: step.with.name, path: 'release'};},
+    value => {steps(value).find(step => step.with?.name === 'binary-sdk-sdk-arm64').with.path = 'release';},
+    value => {delete steps(value).find(step => step.with?.name === 'binary-sdk-sdk-arm64').with['run-id'];},
+    value => {steps(value).splice(steps(value).findIndex(step => step.run?.includes('-binary-sdk.log')), 1);},
+    value => {const step = steps(value).find(step => step.run?.includes('-binary-sdk.log')); step.run = step.run.replace('amd64 arm64', 'amd64');},
+    value => {const record = steps(value).find(step => step.run?.includes('-binary-sdk.log')); steps(value).splice(steps(value).indexOf(record), 1); steps(value).push(record);},
+    // Any artifact that lands in release/ whole must stay one listed file.
+    value => {value.jobs.reproducibility.steps.find(step => step.with?.name === 'browser-sdk-${{ matrix.name }}').with.path = '${{ matrix.name }}-browser-sdk.log\n${{ matrix.name }}-browser-sdk/\n';},
+    value => {value.jobs.reproducibility.steps.find(step => step.with?.name === 'browser-sdk-${{ matrix.name }}').with.path = '${{ matrix.name }}-browser-sdk/';},
+    value => {value.jobs.reproducibility.steps.find(step => step.with?.name === 'browser-sdk-${{ matrix.name }}').with.path = '${{ matrix.name }}-browser.log';},
   ]) {
     const changed = structuredClone(workflow); mutate(changed); assert.throws(() => validateWorkflow(changed));
   }

@@ -1204,11 +1204,17 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: binary-sdk-sdk-amd64
-          path: release
+          path: .sdk-gate-evidence/binary-sdk-sdk-amd64
+          # A token selects the build receipt's run; without one, this run.
+          run-id: ${{ needs.factory.outputs.build-run-id || github.run_id }}
+          github-token: ${{ needs.factory.outputs.build-route == 'proved' && github.token || '' }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: binary-sdk-sdk-arm64
-          path: release
+          path: .sdk-gate-evidence/binary-sdk-sdk-arm64
+          # A token selects the build receipt's run; without one, this run.
+          run-id: ${{ needs.factory.outputs.build-run-id || github.run_id }}
+          github-token: ${{ needs.factory.outputs.build-route == 'proved' && github.token || '' }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: source-vv
@@ -1269,6 +1275,16 @@ jobs:
             node scripts/sdk-release-evidence.mjs native-equivalence \
               ".sdk-gate-evidence/native-equivalence-sdk-$architecture" "release/sdk-$architecture-native-equivalence.tar" \
               "$image" "$BUILD_REVISION" "$architecture" "$BUILD_RUN_ID" "$BUILD_RUN_ATTEMPT"
+          done
+      # The binary-package artifact is a transcript and a proof directory. Only
+      # the transcript is a release asset; the proof stays with the run that
+      # established it, since a release holds regular files only.
+      - name: Retain each binary-package gate transcript as one release asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          for architecture in amd64 arm64; do
+            cp ".sdk-gate-evidence/binary-sdk-sdk-$architecture/sdk-$architecture-binary-sdk.log" release/
           done
       - shell: bash
         run: |
