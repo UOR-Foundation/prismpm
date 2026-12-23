@@ -21,6 +21,15 @@ installed inventory and source archive/toolchain; cold fallback is rejected.
 This gate grants neither SDK release acceptance nor deployment authorization.
 Unit boundary fixtures do not count as installed-image execution.
 
+Both SDK image scans must be `prismpm/image-advisory-scan/2` records with no
+rejected finding. A finding may be excepted only by an entry of the image's own
+`model/image-advisory-exceptions.json`: each record must carry exactly that
+list and its digest, every excepted finding must show the in-date entry that
+names it, and every entry must be used once on each platform it names. The CLI
+decides whether an entry holds; this gate repeats what the record can show. The
+acquisition output and `acquisition.json` list every excepted finding, and the
+release policy evidence must name the same list digest and count.
+
 The public `check` command selects the fixture's default B system; A and B must
 both bind that checked application. Acquisition is online. Construction/replay
 is network-isolated. Timed-out or oversized commands terminate their private

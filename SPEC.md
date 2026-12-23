@@ -4482,6 +4482,46 @@ by `prismpm authority resolve`. Validation remains offline. Acquisition does
 not authorize redistribution, preserve deleted historical generations, or
 establish a successful vulnerability scan.
 
+An image finding rated high or critical, by a vendor's word or by a CVSS base
+score of 7.0 or above, is rejected, and a release with a rejected finding is
+refused with `PP7801`. The only exceptions are the entries of
+`model/image-advisory-exceptions.json`. That list is compiled into the product
+and applies to the SDK image named by `prismpm.lock` alone: a project cannot
+add an entry, and a component image is never excepted, whatever kind its system
+model gives it. An entry names one finding exactly, by advisory identifier or
+alias, ecosystem, package, version, the path OSV-Scanner reports as the
+package's source, and the platforms. It also carries a reason, an evidence
+link, an approver, an approval date, an expiry date and a tracking issue.
+
+There are three reasons. `no-fixed-version` is checked at every judgement from
+the scan result the record binds by digest: every advisory record of the
+finding must state only open ranges for the package in its ecosystem and
+release, so the entry is void as soon as a record states a fixed, last affected
+or limit version, or cannot be read. `no-fix-in-archive` is checked in part:
+the finding must be an operating-system package whose records state a fix for
+Ubuntu Pro alone, in an entry whose ecosystem has the `Pro` component and whose
+fixed versions carry the `esm` marker, with every other entry open; that no
+archive the image build reaches serves that version is the approver's
+statement. `no-upstream-release` is the approver's statement that a module
+linked into a shipped file has a fix which no release of that file contains;
+the gate checks only that the finding is a Go or crates.io module from an
+`artifact` source whose record does state a fix. The first two reasons expire
+at most 90 days after approval and the third at most 30.
+
+A list that does not describe the scan exactly refuses it. An entry that is
+malformed, duplicated, out of order, approved on a future date, expired, valid
+for longer than its reason allows, unused on a platform it names, matched by
+more than one finding, void, or naming a finding that is not rejected fails
+with `PP7801`; there is no warning state. Dates are read from the clock that
+decides database freshness, and an entry is already expired on its expiry
+date. The scan record `prismpm/image-advisory-scan/2` and the release's policy
+evidence carry the list, its digest and the number of excepted findings, and
+each excepted finding carries the entry that covers it; rejected, excepted and
+accepted are separate dispositions. A cached record written under another
+record schema or judged under another list is refused; the image must be
+scanned again. `node scripts/image-advisory-exceptions.mjs propose` sorts the
+rejected findings of scan records by these reasons; it approves nothing.
+
 Image and source vulnerability scans stage the same verified locked databases
 in a private, invocation-owned directory under the project cache. Their child
 processes receive explicit `HOME`, `XDG_CACHE_HOME` and `TMPDIR` paths inside
