@@ -506,8 +506,20 @@ mod document {
         serde_json::from_slice(FIXTURE).unwrap()
     }
 
+    /// The fixture as a LexLean 0.4.4 build records it. The facet closure is
+    /// a 0.4.4 lock's, whose `tree_kappa` is a κ-label, so the compiler's
+    /// identities are κ-labels with it: one record, one representation.
     fn with_facets() -> ModelDocument {
         let mut doc = plain();
+        let provenance = &mut doc.provenance;
+        for id in [
+            &mut provenance.source_id,
+            &mut provenance.semantic_id,
+            &mut provenance.compiler_semantics_id,
+            &mut provenance.snapshot_id,
+        ] {
+            *id = format!("blake3:{id}");
+        }
         let records = project(&declarations()).unwrap().unwrap();
         doc.provenance.facet_packages =
             application_closure(&closure(&["prism.arch", "prism.qual", "prism.sec"]))
@@ -576,6 +588,52 @@ mod document {
         let mut doc = with_facets();
         doc.provenance.facet_packages[0].version = "2.0.0".to_owned();
         assert_eq!(validate(&doc).unwrap_err().code, "PP2001");
+    }
+
+    #[test]
+    fn facet_content_ids_share_the_representation_of_the_compiler_identities() {
+        let earlier = plain().provenance;
+        // A record of LexLean 0.4.3 and earlier: bare SHA-256 throughout.
+        let mut doc = with_facets();
+        doc.provenance.source_id = earlier.source_id.clone();
+        doc.provenance.semantic_id = earlier.semantic_id.clone();
+        doc.provenance.compiler_semantics_id = earlier.compiler_semantics_id.clone();
+        doc.provenance.snapshot_id = earlier.snapshot_id.clone();
+        for package in &mut doc.provenance.facet_packages {
+            package.content_id = "a".repeat(64);
+        }
+        validate(&doc).unwrap();
+        assert!(schema_accepts(&doc));
+        // A 0.4.4 lock's facet labels beside those bare identities.
+        let labels = with_facets().provenance.facet_packages;
+        for (index, label) in labels.iter().enumerate() {
+            let mut mixed = doc.clone();
+            mixed.provenance.facet_packages[index].content_id = label.content_id.clone();
+            let error = validate(&mixed).unwrap_err();
+            assert_eq!(error.code, "PP4004");
+            assert_eq!(
+                error.message,
+                "facet content_id is not a lowercase SHA-256 digest"
+            );
+            assert!(!schema_accepts(&mixed));
+        }
+        // Bare facet digests beside the identities of a 0.4.4 build.
+        for index in 0..labels.len() {
+            let mut mixed = with_facets();
+            mixed.provenance.facet_packages[index].content_id = "a".repeat(64);
+            let error = validate(&mixed).unwrap_err();
+            assert_eq!(error.code, "PP4004");
+            assert_eq!(
+                error.message,
+                "invalid LexLean identity for facet content_id"
+            );
+            assert!(!schema_accepts(&mixed));
+        }
+        // One compiler identity in the other representation.
+        let mut mixed = with_facets();
+        mixed.provenance.semantic_id = earlier.semantic_id;
+        assert_eq!(validate(&mixed).unwrap_err().code, "PP4004");
+        assert!(!schema_accepts(&mixed));
     }
 
     #[test]
