@@ -1,0 +1,7 @@
+receipt 97a148e9ccbd214ee1d510049ba9a1908aa2473209c2145f2da719624b2853f5 fail
+obligation vv-gates
+revision 7f723b4b6944da0cbec0a2b124448d93a0172e59
+sandbox prism/1 @devcontainer 1000:1000 0022 tmp/prismpm-home tmp daemon
+peer runner
+workflow UOR-Foundation/prismpm/.github/workflows/prism-delegation.yml@refs/heads/main
+run 51604112041-1
