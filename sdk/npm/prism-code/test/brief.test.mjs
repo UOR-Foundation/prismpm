@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { saidOf } from '../src/brief-cli.mjs';
 import { checkBrief, holdsLiteral, readBrief, renderBrief } from '../src/brief.mjs';
-import { guaranteeKey, rowFacts } from '../src/journey/report-facts.mjs';
+import { asKey, guaranteeKey, rowFacts, shortKey } from '../src/journey/report-facts.mjs';
 
 function workspace(t, brief, files = {}) {
   const root = mkdtempSync(join(tmpdir(), 'prism-brief-'));
@@ -138,7 +138,10 @@ test('a guarantee key changes with any theorem key or name, and rowFacts hands t
   const k = (c) => `blake3:${c.repeat(64)}`;
   const keys = new Map([['A.one', k('1')], ['A.two', k('2')]]);
   const base = guaranteeKey(['A.one', 'A.two'], (n) => keys.get(n));
-  assert.match(base, /^blake3:[0-9a-f]{64}$/);
+  assert.match(base, /^statement-key:[0-9a-f]{64}$/, 'a derived key, never written in a κ\'s form');
+  assert.equal(asKey(`blake3:${base.slice(14)}`), base, 'the form 0.11.17 wrote reads as the same key');
+  assert.equal(asKey('blake3:short'), null);
+  assert.equal(shortKey(base), base.slice(14, 26));
   assert.equal(guaranteeKey(['A.two', 'A.one'], (n) => keys.get(n)), base, 'order of the register does not matter');
   assert.notEqual(guaranteeKey(['A.one', 'A.two'], (n) => (n === 'A.two' ? k('3') : keys.get(n))), base);
   assert.notEqual(guaranteeKey(['A.one'], (n) => keys.get(n)), base);

@@ -3,6 +3,7 @@
 // rows, so a change to either that the other does not share is refused.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { SCOPE, STATUS, judged, scope, status } from '../src/journey/report-rules.mjs';
 import { definitions, evaluator } from './support/lexlean-eval.mjs';
@@ -70,4 +71,16 @@ test('the gap follows reach alone, whatever the status', () => {
     assert.equal(SCOPE[scope({ ...r, reachesEntry: 0 })], "about a rule, not the app's answer");
     assert.equal(SCOPE[scope({ ...r, reachesEntry: 1 })], "names the app's answer");
   }
+});
+
+// The lock is the model's own, not another project's: it names this lexlean.toml by its bytes (as git stores them,
+// with LF line endings) and the toolchain the project pins. prism-code lock writes it; nobody edits it.
+test('the lock names this project\'s own lexlean.toml and the toolchain it pins', () => {
+  const lf = (file) => read(file).replace(/\r\n/g, '\n');
+  const lock = lf('lexlean.lock');
+  const field = (name) => new RegExp(`^${name} = "([^"]*)"$`, 'm').exec(lock)?.[1];
+  assert.equal(field('project_config_sha256'), createHash('sha256').update(lf('lexlean.toml')).digest('hex'));
+  const pinned = new RegExp('^lean_toolchain = "([^"]*)"$', 'm').exec(lf('lexlean.toml'))[1];
+  assert.equal(field('lean_toolchain'), pinned);
+  assert.equal(lf('lean-toolchain').trim(), pinned);
 });
