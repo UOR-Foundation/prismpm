@@ -142,6 +142,16 @@ capability = "SE-09"
 statement = "prism.auth reads and writes Docker's credential stores, which this build of prism-code leaves out; use it in Node."
 
 [[error]]
+code = "brief.accept-unknown"
+capability = "DK-59"
+statement = "prism-code brief --accept named an ID that no row of model/ids.toml has."
+
+[[error]]
+code = "brief.accept-unproved"
+capability = "DK-59"
+statement = "prism-code brief --accept named a row that no build of the model as it is now proved, or whose theorems that build kept no statement key for: there is no judged statement to accept."
+
+[[error]]
 code = "brief.defect-missed"
 capability = "DK-41"
 statement = "A defect model/brief.toml names was planted in a copy of the workspace, and the model still checked and answered every stated example as before: the guarantee it names does not catch it."

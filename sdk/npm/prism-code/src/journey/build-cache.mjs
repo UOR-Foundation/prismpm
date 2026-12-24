@@ -73,7 +73,8 @@ export function buildKeys(root, dir, { salt = '' } = {}) {
   const under = (p) => (model === '' ? p : `${model}/${p}`);
   const page = (f) => f.startsWith(under('view/')) || f.startsWith(under('design/')) || f === under('DESIGN.md');
   // The brief (model/brief.toml) is judged on every check, beside the kernel's verdicts, and changes none of them.
-  const brief = (f) => f === 'model/brief.toml';
+  // So is what was accepted (model/accepted.toml): it names a judged statement and changes no verdict.
+  const brief = (f) => f === 'model/brief.toml' || f === 'model/accepted.toml';
   return { build: keyOf(root, files, salt), model: keyOf(root, files.filter((f) => !page(f) && !brief(f)), salt) };
 }
 

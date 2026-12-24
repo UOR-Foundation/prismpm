@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { saidOf } from '../src/brief-cli.mjs';
 import { checkBrief, holdsLiteral, readBrief, renderBrief } from '../src/brief.mjs';
+import { guaranteeKey, rowFacts } from '../src/journey/report-facts.mjs';
 
 function workspace(t, brief, files = {}) {
   const root = mkdtempSync(join(tmpdir(), 'prism-brief-'));
@@ -93,16 +94,62 @@ test('the brief page marks each guarantee proved, stated or open, and each defec
     { id: 'RT-03', level: 'open', statement: 'The entropy is fair' },
     { id: 'RT-04', level: 'build', statement: 'Refused', theorems: ['Bets.edge'], failure: 'over the limit' },
   ];
-  const text = renderBrief({ name: 'Roulette', brief, ids, proved: new Set(['Bets.edge']), defectsRun: { results: [{ defect: 'a split pays 18', caught: true, by: ['contract.theorem-unproved RT-01'] }, { defect: 'a bet after close', caught: false, by: [] }] } });
+  const kept = [{ theorem: 'edge', qualified: 'Bets.edge', status: 'proved', key: `blake3:${'a'.repeat(64)}` }];
+  const text = renderBrief({ name: 'Roulette', brief, ids, kept, statements: { entry: null, theorems: new Map() }, defectsRun: { results: [{ defect: 'a split pays 18', caught: true, by: ['contract.theorem-unproved RT-01'] }, { defect: 'a bet after close', caught: false, by: [] }] } });
   assert.match(text, /^# Roulette: its brief/);
   assert.match(text, /\*\*Thesis\.\*\* Check the proof\./);
-  assert.match(text, /\| RT-01 \| proved \|/);
+  // Proved by the kernel is not yet `proved`: nobody accepted the statement.
+  assert.match(text, /\| RT-01 \| proved, statement not accepted \| about a rule, not the app's answer \| [0-9a-f]{12} \|/);
   assert.match(text, /\| RT-02 \| stated, not proved \|/);
   assert.match(text, /\| RT-03 \| open \|/);
-  assert.match(text, /## Refusals[\s\S]*\| RT-04 \| proved \| over the limit \|/);
+  assert.match(text, /## Refusals[\s\S]*\| RT-04 \| proved, statement not accepted \| over the limit \|/);
   assert.match(text, /a split pays 18 \| caught by contract\.theorem-unproved RT-01/);
   assert.match(text, /a bet after close \| \*\*missed\*\*/);
-  assert.match(renderBrief({ ids, proved: null }), /\| RT-01 \| stated, not checked yet \|/);
+  assert.match(renderBrief({ ids, kept: null }), /\| RT-01 \| stated, not checked yet \|/);
+});
+
+test('proved is said only of the accepted statement the kernel judged now, and the gap is printed whatever the status', () => {
+  const key = (c) => `blake3:${c.repeat(64)}`;
+  const kept = (c) => [{ qualified: 'Bets.edge', status: 'proved', key: key(c) }, { qualified: 'Bets.entry_pays', status: 'proved', key: key('e') }];
+  const statements = { entry: 'Bets::handle', theorems: new Map([
+    ['Bets.edge', { parameters: [{ name: 'stake', type: 'nat' }], reaches: new Set(['Bets::payout']) }],
+    ['Bets.entry_pays', { parameters: [{ name: 'request', type: 'bytes' }], reaches: new Set(['Bets::handle', 'Bets::payout']) }],
+  ]) };
+  const rule = { id: 'RT-01', level: 'build', statement: 'The edge is 1/37', theorems: ['Bets.edge'] };
+  const answer = { id: 'RT-02', level: 'build', statement: 'Every request is paid by the rule', theorems: ['Bets.entry_pays'] };
+  const accepted = guaranteeKey(['Bets.edge'], () => key('a'));
+  const line = (rows, c) => renderBrief({ ids: rows, kept: kept(c), statements });
+
+  assert.match(line([rule], 'a'), /\| RT-01 \| proved, statement not accepted \| about a rule, not the app's answer \|/);
+  const signed = { ...rule, accepted, accepted_by: 'Ada' };
+  assert.match(line([signed], 'a'), /\| RT-01 \| proved \| about a rule, not the app's answer \|/);
+  assert.match(line([signed], 'a'), /RT-01: Bets\.edge: for every stake \(nat\)\. Accepted by Ada at key /);
+  // The same row after a definition its theorem reaches changed: the kernel still proves it, and it is no longer `proved`.
+  assert.match(line([signed], 'b'), /\| RT-01 \| proved, statement changed since accepted \| about a rule, not the app's answer \|/);
+  // A row whose theorem reaches the entry names the answer; nothing more is claimed of it.
+  assert.match(line([answer], 'a'), /\| RT-02 \| proved, statement not accepted \| names the app's answer \|/);
+  // A kernel that did not prove the theorem is never outvoted by an acceptance.
+  assert.match(renderBrief({ ids: [signed], kept: [{ qualified: 'Bets.edge', status: 'not proved: no proof found', key: key('a') }], statements }), /\| RT-01 \| stated, not proved \|/);
+  // A verdict kept with no statement key is never plain `proved`, accepted or not.
+  assert.doesNotMatch(renderBrief({ ids: [signed], kept: [{ qualified: 'Bets.edge', status: 'proved', key: null }], statements }), /\| RT-01 \| proved \|/);
+});
+
+test('a guarantee key changes with any theorem key or name, and rowFacts hands the model its row', () => {
+  const k = (c) => `blake3:${c.repeat(64)}`;
+  const keys = new Map([['A.one', k('1')], ['A.two', k('2')]]);
+  const base = guaranteeKey(['A.one', 'A.two'], (n) => keys.get(n));
+  assert.match(base, /^blake3:[0-9a-f]{64}$/);
+  assert.equal(guaranteeKey(['A.two', 'A.one'], (n) => keys.get(n)), base, 'order of the register does not matter');
+  assert.notEqual(guaranteeKey(['A.one', 'A.two'], (n) => (n === 'A.two' ? k('3') : keys.get(n))), base);
+  assert.notEqual(guaranteeKey(['A.one'], (n) => keys.get(n)), base);
+  assert.equal(guaranteeKey(['A.one', 'A.missing'], (n) => keys.get(n)), null);
+  const statements = { entry: 'A::handle', theorems: new Map([['A.one', { parameters: [], reaches: new Set(['A::handle']) }], ['A.two', { parameters: [], reaches: new Set(['A::rule']) }]]) };
+  const kept = [{ qualified: 'A.one', status: 'proved', key: k('1') }, { qualified: 'A.two', status: 'proved', key: k('2') }];
+  assert.deepEqual(rowFacts({ theorems: ['A.one'] }, kept, statements).facts, { hasTheorem: 1, kernelProved: 1, hasAccepted: 0, keyNow: guaranteeKey(['A.one'], (n) => keys.get(n)), keyAccepted: '', reachesEntry: 1 });
+  // Every theorem of the row must reach the entry, or the row is about a rule.
+  assert.equal(rowFacts({ theorems: ['A.one', 'A.two'] }, kept, statements).facts.reachesEntry, 0);
+  assert.equal(rowFacts({ theorems: ['A.one'], accepted: 'not a key' }, kept, statements).facts.hasAccepted, 0);
+  assert.equal(rowFacts({ theorems: ['A.one'] }, null, null).facts.kernelProved, 0);
 });
 
 test('a check that met no memory is no finding on the model, so it catches no planted defect', () => {
