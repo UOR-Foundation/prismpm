@@ -243,6 +243,11 @@ test('MNIST runs offline as the SDK user before inventory and propagates each fa
   const gate = recipe.split('\nRUN ').find(step => step.startsWith('--network=none ') && step.includes(check));
   assert.ok(gate?.includes('&& setpriv --reuid=1000 --regid=1000 --clear-groups /bin/sh /opt/prismpm/share/conformance-root/' + check));
   assert.ok(gate.indexOf(check) < gate.indexOf('node /opt/prismpm/generate-inventory.mjs'));
+  // Cargo's last-use database differs between two builds of one source: the
+  // step that ran Cargo removes it before anything else reads the Cargo home.
+  const bookkeeping = ['', '-journal', '-wal', '-shm'].map(suffix => '/home/vscode/.cargo/.global-cache' + suffix);
+  const cleanup = gate.indexOf('/' + check + ' \\\n    && rm -f ' + bookkeeping.join(' ') + ' \\\n');
+  assert.ok(cleanup > 0, 'the MNIST step leaves Cargo bookkeeping in the image');
 
   const scratch = mkdtempSync(join(tmpdir(), 'mnist-sdk-gate-'));
   t.after(() => {
