@@ -1048,7 +1048,7 @@ pub fn run_at(root: &Path, id: &str) {
                 ("tests/publication-context-linkage/owner.test.mjs", 65),
                 (
                     "tests/publication-context-linkage/capture-guard.test.mjs",
-                    2,
+                    3,
                 ),
             ],
             "7200000",
