@@ -22,6 +22,10 @@ const OSV_ECOSYSTEMS: [&str; 5] = ["crates.io", "Debian", "Go", "npm", "Ubuntu"]
 const IMAGE_PLATFORMS: [(&str, &str); 2] = [("linux/amd64", "amd64"), ("linux/arm64", "arm64")];
 const IMAGE_SCAN_SCHEMA: &str = "prismpm/image-advisory-scan/2";
 const IMAGE_SCAN_POLICY: &str = "reject-vendor-high-or-critical; except-only-sdk-image-findings-named-by-the-publisher; retain all rated and unrated findings";
+/// What OSV-Scanner may print for one image platform. Its result repeats every
+/// advisory record in full for each installed package the record matches, and
+/// one Ubuntu record can enumerate the binary packages of every release.
+const IMAGE_SCAN_OUTPUT_LIMIT: usize = 1024 * 1024 * 1024;
 const INTOTO_STATEMENT_V1: &str = "https://in-toto.io/Statement/v1";
 const GITHUB_ACTIONS_ISSUER: &str = "https://token.actions.githubusercontent.com";
 const SIGSTORE_TRUSTED_ROOT: &[u8] =
@@ -1049,6 +1053,47 @@ fn vulnerability_ratings(vulnerability: &Value) -> Vec<String> {
     ratings
 }
 
+/// Remove from a scan result the two enumerations no rule of this gate reads:
+/// the `versions` of each `affected` entry and the `binaries` of its
+/// `ecosystem_specific`. They are most of what a large result holds. Every
+/// package, group, identifier, alias, rating and version range stays as the
+/// scanner wrote it, so the findings derived from the result are the same.
+fn drop_unread_enumerations(result: &mut Value) {
+    let Some(sources) = result.get_mut("results").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for source in sources {
+        let Some(packages) = source.get_mut("packages").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for package in packages {
+            let Some(records) = package
+                .get_mut("vulnerabilities")
+                .and_then(Value::as_array_mut)
+            else {
+                continue;
+            };
+            for record in records {
+                let Some(entries) = record.get_mut("affected").and_then(Value::as_array_mut) else {
+                    continue;
+                };
+                for entry in entries {
+                    let Some(entry) = entry.as_object_mut() else {
+                        continue;
+                    };
+                    entry.remove("versions");
+                    if let Some(specific) = entry
+                        .get_mut("ecosystem_specific")
+                        .and_then(Value::as_object_mut)
+                    {
+                        specific.remove("binaries");
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn finding_rows(result: &Value) -> (Vec<Value>, u64, u64) {
     let mut findings = Vec::new();
     let mut package_count = 0_u64;
@@ -1529,11 +1574,14 @@ pub(crate) fn fetch_image_advisories(
                 &scan_workspace.replacements(root, Some(&archive_path)),
                 "PP7801",
                 "900s",
-                64 * 1024 * 1024,
+                IMAGE_SCAN_OUTPUT_LIMIT,
                 &[0, 1],
             )?;
-            let result: Value = serde_json::from_str(&scan.stdout)
+            let mut result: Value = serde_json::from_str(&scan.stdout)
                 .map_err(|error| PrismError::new("PP7801", format!("OSV image result: {error}")))?;
+            // The record binds the result as it is kept, which is what every
+            // later judgement reads.
+            drop_unread_enumerations(&mut result);
             let judged = judged_findings(&result, &image, platform, &exceptions, now_unix)?;
             if judged.package_count == 0 {
                 return Err(PrismError::new(
@@ -4980,6 +5028,67 @@ mod tests {
         assert_eq!(rejected_count, 1);
         assert!(findings.iter().any(|finding| finding["id"] == "GO-2"
             && finding["ratings"].as_array().is_some_and(Vec::is_empty)));
+    }
+
+    /// The shape that outgrew the scanner's output allowance: one Ubuntu record
+    /// repeated for each binary package of a source, enumerating versions and
+    /// binary packages of every release.
+    #[test]
+    fn scan_result_drops_only_the_enumerations_no_rule_reads() {
+        let package = |binary: &str| {
+            json!({
+                "package":{"ecosystem":"Ubuntu:24.04","name":"gcc-14","os_package_name":binary,"version":"14.2.0-4ubuntu2~24.04"},
+                "vulnerabilities":[{
+                    "id":"UBUNTU-CVE-0000-0001",
+                    "severity":[{"type":"Ubuntu","score":"medium"}],
+                    "affected":[
+                        {
+                            "package":{"ecosystem":"Ubuntu:24.04:LTS","name":"gcc-14"},
+                            "ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"}]}],
+                            "versions":["14.2.0-4ubuntu2~24.04"],
+                            "ecosystem_specific":{
+                                "binaries":[{"binary_name":binary,"binary_version":"14.2.0-4ubuntu2~24.04"}],
+                                "urgency":"high"
+                            }
+                        },
+                        {
+                            "package":{"ecosystem":"Ubuntu:22.04:LTS","name":"gcc-12"},
+                            "versions":["12.3.0-1ubuntu1~22.04"],
+                            "ecosystem_specific":{
+                                "binaries":[{"binary_name":"cpp-12","binary_version":"12.3.0-1ubuntu1~22.04"}]
+                            }
+                        }
+                    ]
+                }],
+                "groups":[{"aliases":["CVE-0000-0001"],"ids":["UBUNTU-CVE-0000-0001"],"max_severity":"5.5"}]
+            })
+        };
+        let mut result = json!({
+            "results":[{
+                "source":{"path":"/var/lib/dpkg/status","type":"os"},
+                "packages":[package("cpp-14"),package("libstdc++6")]
+            }]
+        });
+        let judged = finding_rows(&result);
+        assert_eq!((judged.0.len(), judged.1, judged.2), (1, 2, 1));
+        assert_eq!(judged.0[0]["fix_state"], "no-fixed-version");
+        super::drop_unread_enumerations(&mut result);
+        assert_eq!(finding_rows(&result), judged);
+        let record = &result["results"][0]["packages"][1]["vulnerabilities"][0];
+        for entry in record["affected"].as_array().expect("affected entries") {
+            assert!(entry.get("versions").is_none());
+            assert!(entry.pointer("/ecosystem_specific/binaries").is_none());
+        }
+        assert_eq!(record["affected"][0]["ecosystem_specific"]["urgency"], "high");
+        assert_eq!(record["affected"][0]["ranges"][0]["events"][0]["introduced"], "0");
+        assert_eq!(record["affected"][1]["ecosystem_specific"], json!({}));
+        // A result of another shape is left as it is.
+        let mut other = json!({
+            "results":[{"packages":[{"vulnerabilities":[{"affected":["x"]}]}]},7]
+        });
+        let before = other.clone();
+        super::drop_unread_enumerations(&mut other);
+        assert_eq!(other, before);
     }
 
     /// One package in the shape OSV-Scanner 2.4.0 writes: `max_severity` is the
