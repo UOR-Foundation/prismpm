@@ -6,6 +6,13 @@ Version 0.1.0 was a canonicalization library with no entry here; its API lives o
 
 To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.md).
 
+## [0.11.18](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.17...prism-code-v0.11.18) (2026-12-24)
+
+
+### Bugs Fixed
+
+* **prism-code:** give the report-honesty model its own lock, and write a statement key in its own form ([#1017](https://github.com/UOR-Foundation/prismpm/issues/1017)) ([a0f1d62](https://github.com/UOR-Foundation/prismpm/commit/a0f1d626610af12794cff232bb7a135f1e74f379))
+
 ## [0.11.17](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.16...prism-code-v0.11.17) (2026-12-24)
 
 ### Features Added

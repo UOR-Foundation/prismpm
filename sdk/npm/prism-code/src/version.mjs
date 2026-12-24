@@ -4,4 +4,4 @@
  * `release-please-config.json`).
  * A constant, because `package.json` cannot be imported in a browser.
  */
-export const VERSION = '0.11.17'; // x-release-please-version
+export const VERSION = '0.11.18'; // x-release-please-version
