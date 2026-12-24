@@ -81,8 +81,12 @@ RUN retry() { n=1; until "$@"; do test "$n" -lt 4 || return 1; sleep $((n * 10))
     && retry env CGO_ENABLED=0 go build -trimpath -o /intoto-statement-validator .
 FROM docker.io/library/maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237 AS openid_oracle
 COPY --from=source_inputs /prepared/source/standards/oracles/openid-conformance-suite-3e09b13b /src/openid
-RUN cd /src/openid \
-    && mvn --batch-mode --quiet \
+# Maven Central answers 429 under load. Only the whole resolver run is retried
+# (4 attempts, 10 s then 20 s then 30 s apart); artifacts already in the local
+# repository are kept between attempts and the tests still have to pass.
+RUN retry() { n=1; until "$@"; do test "$n" -lt 4 || return 1; sleep $((n * 10)); n=$((n + 1)); done; } \
+    && cd /src/openid \
+    && retry mvn --batch-mode --quiet \
       -Dmaven.gitcommitid.skip=true \
       -Djacoco.skip=true \
       -Dtest=ValidateIdTokenSignature_UnitTest,OIDCCValidateRequestObjectExp_UnitTest,CheckDiscEndpointIssuer_UnitTest,CheckDiscEndpointIssuerIsValidUrl_UnitTest \
