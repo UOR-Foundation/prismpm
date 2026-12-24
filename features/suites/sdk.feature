@@ -378,6 +378,13 @@ Feature: sdk
     Then the kept bundle proves every theorem with the same verdicts and the same proof record, and nothing is found again
     And every altered bundle is set aside by its reason and the proofs are found again, proving every theorem
 
+  @DK-59 @build
+  Scenario: The brief of prism-code follows model/report-honesty, which Lean proves: a guarantee is said proved only when the last build's kernel proved every theorem it names, someone accepted its statement, and the statement key accepted is the key judged now; a statement changed since it was accepted and a statement nobody accepted are each said so and never plain proved; what the kernel did not accept is stated, not proved; and a guarantee none of whose theorems reaches the definition that answers a request is said to be about a rule and not the app's answer, whatever its status. A statement key is the kernel path's Merkle key of a theorem, over its statement and every declaration it reaches, and a guarantee's key is the BLAKE3 label of its theorems' names and keys. prism-code brief --accept records an acceptance in model/accepted.toml, outside the model's build key, only for a row a build of the model as it is now proved; an unknown row is brief.accept-unknown and an unproved one brief.accept-unproved.
+    Given the report-honesty model and the JavaScript that follows it, and theorem records as a build keeps them
+    When status and scope are evaluated from the model's own text and by the JavaScript on generated rows, and the brief is rendered before acceptance, after it, and after a statement key changed
+    Then the two agree on every row and no theorem's counterexample occurs
+    And the brief says proved only for the accepted statement judged now, and says about a rule for a row whose theorems do not reach the entry
+
   @DK-44 @build
   Scenario: The prism-code system and auth command groups are the CLI of prism.system and prism.auth: system info and version name the package, the holo format, the runtime and the toolchain and builder image the project's prismpm.lock pins, events replays and follows create, start, die and destroy from the container store with since, until and filters, df counts every record and prune removes exited containers only and asks first unless forced; auth login checks the credential with the registry before storing it where Docker would, refuses a password on the command line, and no password reaches stdout, stderr or an error in any spelling, and logout names an ambient token it cannot clear.
     Given a PRISM_HOME with containers, a project with a prismpm.lock, a Docker config folder and an in-process registry

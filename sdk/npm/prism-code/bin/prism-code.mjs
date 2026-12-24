@@ -222,7 +222,12 @@ Usage:
   prism-code brief [<dir>] [--print] [--json]       write BRIEF.md from the registers and model/brief.toml: the thesis,
                                                     each guarantee marked proved, stated or open, each refusal, each
                                                     limit with its examples below, at and above it, the facts the page
-                                                    never holds, and each defect with what caught it when last run
+                                                    never holds, and each defect with what caught it when last run.
+                                                    A guarantee is marked proved only for a statement someone accepted
+                                                    and whose key is the one the last build's kernel judged; each says
+                                                    whether it is about a rule and not the app's answer
+                      --accept <ID> [--by <name>]  record in model/ids.toml that the row's statement, as the last build
+                                                    proved it, was read and accepted, by its statement key
   prism-code defects [<dir>] [--json]               plant each defect model/brief.toml names in a copy of the workspace,
                                                     run check and every stated example there, and require the model to
                                                     refuse it; exit 1 when one is missed: that guarantee does not bite
@@ -327,6 +332,8 @@ function usage(message) {
 
 // Options that take a value. `--subject` also repeats, and collects into an array.
 const VALUE_OPTIONS = [
+  'accept',
+  'by',
   'timeout',
   'theorem-ms',
   'port',
@@ -1110,11 +1117,22 @@ async function commandEval(positional, options) {
 
 /** `brief` and `defects` (brief-cli.mjs): the brief as a page, and the defects the model must catch. */
 async function commandBrief(verb, positional, options) {
-  const allowed = verb === 'brief' ? ['print', 'json'] : ['json'];
+  const allowed = verb === 'brief' ? ['print', 'json', 'accept', 'by'] : ['json'];
   const unknown = Object.keys(options).find((name) => !allowed.includes(name));
   if (unknown) return usage(`${verb} has no option --${unknown}`);
   if (positional.length > 1) return usage(`${verb} takes at most one workspace folder`);
+  if (Object.hasOwn(options, 'accept') && (typeof options.accept !== 'string' || options.accept === '')) return usage('--accept takes the ID of a row of model/ids.toml');
+  if (Object.hasOwn(options, 'by') && (typeof options.by !== 'string' || !Object.hasOwn(options, 'accept'))) return usage('--by takes a name, and goes with --accept');
   const cli = await import('../src/brief-cli.mjs');
+  if (verb === 'brief' && options.accept) {
+    const accepted = await cli.acceptRow(positional[0] ?? '.', options.accept, options.by ?? '');
+    if (accepted.code !== 0) {
+      if (options.json) process.stdout.write(`${JSON.stringify(accepted.report, null, 2)}\n`);
+      else process.stdout.write(`${[`failed   brief, in ${accepted.report.durationMs} ms`, ...accepted.report.diagnostics.flatMap((d) => [`  error   ${d.file}: ${d.code}: ${d.message}`, `          ${d.remediation}`])].join('\n')}\n`);
+      return accepted.code;
+    }
+    if (!options.json) process.stdout.write(`  accepted   ${accepted.report.summary.accepted.id} at statement key ${accepted.report.summary.accepted.key}${accepted.report.summary.accepted.by ? `, by ${accepted.report.summary.accepted.by}` : ''}\n`);
+  }
   const result = verb === 'brief'
     ? await cli.modelBrief(positional[0] ?? '.', { print: options.print === true })
     : await cli.modelDefects(positional[0] ?? '.', { log: options.json ? () => {} : (line) => process.stderr.write(`  ${line}\n`) });
@@ -1125,7 +1143,8 @@ async function commandBrief(verb, positional, options) {
     if (verb === 'brief') {
       if (options.print) process.stdout.write(s.text);
       lines.push(`  brief      ${options.print ? 'printed above' : `written to ${s.brief}`}${s.hasBrief ? '' : '; there is no model/brief.toml yet, so it shows the registers alone'}`);
-      lines.push(`  rows       ${s.guarantees} guarantees and ${s.refusals} refusals; ${s.proved === null ? 'not checked yet: run prism-code build' : `${s.proved} of ${s.guarantees + s.refusals} proved by the last build's kernel`}`);
+      lines.push(`  rows       ${s.guarantees} guarantees and ${s.refusals} refusals; ${s.proved === null ? 'not checked yet: run prism-code build' : `${s.proved} of ${s.guarantees + s.refusals} proved by the last build's kernel for a statement someone accepted; ${s.notAccepted} proved and not accepted; ${s.changed} proved with a statement changed since it was accepted`}`);
+      if (s.ruleOnly) lines.push(`  gap        ${s.ruleOnly} proved row${s.ruleOnly === 1 ? ' is' : 's are'} about a rule, not the app's answer: no theorem of ${s.ruleOnly === 1 ? 'it' : 'theirs'} reaches the definition that answers a request`);
       if (s.hasBrief) lines.push(`  brief      ${s.limits} limits, ${s.defects} defects${s.defectsCaught === null ? ' (not run: prism-code defects)' : `, ${s.defectsCaught} caught when last run`}`);
     } else {
       for (const r of s.results) lines.push(`  ${r.caught ? 'caught ' : 'MISSED '}  ${r.guarantee}: ${r.defect}${r.caught ? ` (by ${r.by.join(', ')})` : ''}`);

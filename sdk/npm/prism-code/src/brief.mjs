@@ -22,6 +22,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrismCodeError } from './errors.mjs';
 import { parseRegister } from './contract.mjs';
+import { SCOPE, STATUS, status as statusRule, scope as scopeRule } from './journey/report-rules.mjs';
+import { rowFacts } from './journey/report-facts.mjs';
 
 const coded = (error) => ({ code: error.code, message: error.message });
 
@@ -100,7 +102,7 @@ export function checkBrief(root, brief, { requests = [], viewDir = null } = {}) 
 }
 
 /** The text of the brief, as `prism-code brief` writes it: what is proved, stated, tested and open, row by row. */
-export function renderBrief({ name, brief, ids = [], claims = [], proved = null, defectsRun = null }) {
+export function renderBrief({ name, brief, ids = [], claims = [], kept = null, statements = null, defectsRun = null }) {
   const lines = [`# ${name ?? 'The app'}: its brief`, '', 'Written by `prism-code brief` from the registers in `model/`. Edit those, not this file.', ''];
   if (brief?.thesis) lines.push(`**Thesis.** ${brief.thesis}`, '');
   if (brief?.audience) lines.push(`**For.** ${brief.audience}`, '');
@@ -109,15 +111,26 @@ export function renderBrief({ name, brief, ids = [], claims = [], proved = null,
     if (row.level === 'some-true') return 'cited';
     const theorems = Array.isArray(row.theorems) ? row.theorems : [];
     if (!theorems.length) return 'stated, no theorem';
-    if (proved === null) return 'stated, not checked yet';
-    return theorems.every((t) => proved.has(t)) ? 'proved' : 'stated, not proved';
+    if (kept === null) return 'stated, not checked yet';
+    // The words are the model's (report-rules.mjs): `proved` only for the accepted statement judged now.
+    return STATUS[statusRule(rowFacts(row, kept, statements).facts)];
   };
+  const built = (row) => row.level !== 'open' && row.level !== 'some-true' && Array.isArray(row.theorems) && row.theorems.length > 0 && kept !== null;
+  const about = (row) => (built(row) ? SCOPE[scopeRule(rowFacts(row, kept, statements).facts)] : '');
+  const keyOf = (row) => (built(row) ? (rowFacts(row, kept, statements).key ?? 'blake3:none').slice(7, 19) : '');
+  const ranges = (row) => rowFacts(row, kept, statements).parameters.map((t) => `${t.theorem}: ${t.parameters === null ? 'not read' : t.parameters.length ? `for every ${t.parameters.map((p) => `${p.name}${p.type ? ` (${p.type})` : ''}`).join(', ')}` : 'no parameters'}`).join('; ');
   const guarantees = ids.filter((r) => !r.failure);
   const refusals = ids.filter((r) => r.failure);
   if (guarantees.length) {
-    lines.push('## Guarantees', '', '| ID | Status | Statement | Theorems |', '|---|---|---|---|');
-    for (const r of guarantees) lines.push(`| ${r.id} | ${statusOf(r)} | ${String(r.statement ?? '').replace(/\|/g, '\\|')} | ${(r.theorems ?? []).join(', ')} |`);
+    lines.push('## Guarantees', '', '| ID | Status | About | Statement key | Statement | Theorems |', '|---|---|---|---|---|---|');
+    for (const r of guarantees) lines.push(`| ${r.id} | ${statusOf(r)} | ${about(r)} | ${keyOf(r)} | ${String(r.statement ?? '').replace(/\|/g, '\\|')} | ${(r.theorems ?? []).join(', ')} |`);
     lines.push('');
+    const shown = guarantees.filter(built);
+    if (shown.length) {
+      lines.push('What each theorem ranges over, and who accepted its statement:', '');
+      for (const r of shown) lines.push(`- ${r.id}: ${ranges(r)}. ${typeof r.accepted === 'string' ? `Accepted${r.accepted_by ? ` by ${r.accepted_by}` : ''} at key ${r.accepted.slice(7, 19)}.` : 'Not accepted: prism-code brief --accept ' + r.id + ' --by "<name>" records that someone read the statement.'}`);
+      lines.push('', 'A statement key names the theorems\' statements and every definition they reach: it changes when any of them changes. "About a rule, not the app\'s answer" means no theorem of the row reaches the definition that answers a request, so the row says nothing of how a request is read or answered.', '');
+    }
   }
   if (refusals.length) {
     lines.push('## Refusals', '', '| ID | Status | Refused with |', '|---|---|---|');

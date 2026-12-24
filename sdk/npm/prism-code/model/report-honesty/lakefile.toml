@@ -1,0 +1,6 @@
+name = "PrismReportHonesty"
+version = "0.1.0"
+defaultTargets = ["PrismReportHonesty"]
+
+[[lean_lib]]
+name = "PrismReportHonesty"

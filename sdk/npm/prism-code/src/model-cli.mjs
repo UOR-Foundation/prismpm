@@ -247,7 +247,7 @@ export async function modelCheck(path, { project: explicit = null, env = process
   // LLC0102 already says so, whose remedy names lock and build.
   const stale = !engine && !gated.diagnostics.some((d) => d.code === 'LLC0102') && (await lockIsStale(project.dir));
   const diagnostics = stale ? [...gated.diagnostics, diagnostic({ ...coded(new PrismCodeError('lock.stale', 'lexlean.lock is not the lock of the project as it is: lexlean.toml, a workspace file or a lexicon changed since it was written.')), file: 'lexlean.lock', remediation: 'prism-code build writes it again first, and keeps it only when LexLean accepts it; check writes nothing.' })] : gated.diagnostics;
-  return answer('check', started, gated.code ?? EXIT.OK, kept ? { ...gated.summary, reused: { model: key } } : gated.summary, diagnostics);
+  return answer('check', started, gated.code ?? EXIT.OK, kept ? { ...gated.summary, reused: { model: key }, guarantees: await guaranteesOf(project) } : gated.summary, diagnostics);
 }
 
 /** Bytes as the text they are, or as hex when they are not UTF-8. */
@@ -514,6 +514,7 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
   const done = { ...summary, ...holospaceMember(built, forward(relative(process.cwd(), artifact) || artifact)), artifact: forward(relative(process.cwd(), artifact) || artifact), address: built.address, bytes: built.bytes ?? statSync(written).size, ...(weight ? { weight } : {}), site: built.site ? forward(relative(process.cwd(), built.site) || built.site) : null };
   if (keys) {
     if (built.kept) cache.keepModel(project.dir, keys.model, built.kept);
+    done.guarantees = await guaranteesOf(project);
     cache.keepBuild(project.dir, keys.build, { holo: resolve(written), address: built.address, summary: done, diagnostics: gated.diagnostics });
   }
   return answer('build', started, EXIT.OK, kept ? { ...done, reused: { model: keys.model } } : done, gated.diagnostics);
@@ -665,11 +666,21 @@ export async function modelVerify(target, { project: explicit = null, policy = n
 }
 
 /** The report as a person reads it. */
+/** The guarantees' standing for a project, as brief-cli.mjs counts it; null where there is no register or no kept build, or it cannot be read. */
+async function guaranteesOf(project) {
+  try {
+    return await (await import('./brief-cli.mjs')).guaranteeCounts(project.root, project.dir);
+  } catch {
+    return null;
+  }
+}
+
 export function formatReport(r) {
   const lines = [`${r.ok ? 'ok      ' : r.checked === false ? 'not checked' : 'failed  '} ${r.command}, in ${r.durationMs} ms`];
   const s = r.summary;
   if (s.lockfile) lines.push(`  lock       ${s.lockfile}: ${s.written ? 'written again, and checked by LexLean' : s.current ? 'current, as LexLean checks it' : 'not current'}; ${s.packages} package${s.packages === 1 ? '' : 's'}`);
   if (s.modulesChecked !== undefined) lines.push(`  model      ${s.modulesChecked} module${s.modulesChecked === 1 ? '' : 's'}; ${s.theoremsVerified} of ${s.theoremsDeclared} theorems proved by Lean's kernel${s.reused ? ', in the earlier build named below' : ' in this process'}`);
+  if (s.guarantees) lines.push(`  guarantees ${s.guarantees.accepted} proved for a statement someone accepted, ${s.guarantees.notAccepted} proved and not accepted, ${s.guarantees.changed} proved with a statement changed since it was accepted${s.guarantees.ruleOnly ? `; ${s.guarantees.ruleOnly} about a rule, not the app's answer` : ''} (prism-code brief)`);
   if (s.idsRegistered !== undefined) lines.push(`  contract   ${s.idsRegistered} IDs, ${s.scenarios} scenarios, ${s.authorities} authorities, ${s.claims} claims; ${s.contractViolations} violation${s.contractViolations === 1 ? '' : 's'}`);
   if (s.artifact) lines.push(`  artifact   ${s.artifact}${s.address ? ` (${s.address})` : ''}`);
   if (s.weight) lines.push(`  size       ${weightLine(s.weight)}`);
