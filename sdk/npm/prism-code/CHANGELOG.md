@@ -8,10 +8,13 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 
 ## [0.11.17](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.16...prism-code-v0.11.17) (2026-12-24)
 
-
 ### Features Added
 
 * **prism-code:** say proved only for an accepted statement, and print the gap ([#1015](https://github.com/UOR-Foundation/prismpm/issues/1015)) ([7f723b4](https://github.com/UOR-Foundation/prismpm/commit/7f723b4b6944da0cbec0a2b124448d93a0172e59))
+
+### Breaking Changes
+
+None.
 
 ## [0.11.16](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.15...prism-code-v0.11.16) (2026-12-21)
 
