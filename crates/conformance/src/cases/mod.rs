@@ -975,7 +975,7 @@ pub fn run_at(root: &Path, id: &str) {
             root,
             id,
             &[
-                ("sdk/npm/prism-code/test/report-honesty-model.test.mjs", 4),
+                ("sdk/npm/prism-code/test/report-honesty-model.test.mjs", 5),
                 ("sdk/npm/prism-code/test/brief.test.mjs", 9),
             ],
             "600000",

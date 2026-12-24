@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import { PrismCodeError } from './errors.mjs';
 import { parseRegister } from './contract.mjs';
 import { SCOPE, STATUS, status as statusRule, scope as scopeRule } from './journey/report-rules.mjs';
-import { rowFacts } from './journey/report-facts.mjs';
+import { rowFacts, shortKey } from './journey/report-facts.mjs';
 
 const coded = (error) => ({ code: error.code, message: error.message });
 
@@ -120,7 +120,7 @@ export function renderBrief({ name, brief, ids = [], claims = [], kept = null, s
   };
   const built = (row) => row.level !== 'open' && row.level !== 'some-true' && Array.isArray(row.theorems) && row.theorems.length > 0 && kept !== null;
   const about = (row) => (built(row) ? SCOPE[scopeRule(rowFacts(row, kept, statements).facts)] : '');
-  const keyOf = (row) => (built(row) ? (rowFacts(row, kept, statements).key ?? 'blake3:none').slice(7, 19) : '');
+  const keyOf = (row) => (built(row) ? shortKey(rowFacts(row, kept, statements).key) : '');
   const ranges = (row) => rowFacts(row, kept, statements).parameters.map((t) => `${t.theorem}: ${t.parameters === null ? 'not read' : t.parameters.length ? `for every ${t.parameters.map((p) => `${p.name}${p.type ? ` (${p.type})` : ''}`).join(', ')}` : 'no parameters'}`).join('; ');
   const guarantees = ids.filter((r) => !r.failure);
   const refusals = ids.filter((r) => r.failure);
@@ -131,7 +131,7 @@ export function renderBrief({ name, brief, ids = [], claims = [], kept = null, s
     const shown = guarantees.filter(built);
     if (shown.length) {
       lines.push('What each theorem ranges over, and who accepted its statement:', '');
-      for (const r of shown) lines.push(`- ${r.id}: ${ranges(r)}. ${typeof r.accepted === 'string' ? `Accepted${r.accepted_by ? ` by ${r.accepted_by}` : ''} at key ${r.accepted.slice(7, 19)}.` : 'Not accepted: prism-code brief --accept ' + r.id + ' --by "<name>" records that someone read the statement.'}`);
+      for (const r of shown) lines.push(`- ${r.id}: ${ranges(r)}. ${typeof r.accepted === 'string' ? `Accepted${r.accepted_by ? ` by ${r.accepted_by}` : ''} at key ${shortKey(r.accepted)}.` : 'Not accepted: prism-code brief --accept ' + r.id + ' --by "<name>" records that someone read the statement.'}`);
       lines.push('', 'A statement key names the theorems\' statements and every definition they reach: it changes when any of them changes. "About a rule, not the app\'s answer" means no theorem of the row reaches the definition that answers a request, so the row says nothing of how a request is read or answered.', '');
     }
   }

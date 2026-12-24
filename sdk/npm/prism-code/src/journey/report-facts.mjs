@@ -4,14 +4,26 @@
  * here; these functions only hand the model its `Row`.
  *
  * A theorem's statement key is the prover's Merkle key (vendor/kernel-path/lower.mjs): the label of its statement
- * and of every declaration it reaches. A guarantee's key is the κ of its theorems' names and keys, so it changes
- * when any of them does. What a theorem reaches is walked from its statement alone, never from its proof.
+ * and of every declaration it reaches. A guarantee's key is a BLAKE3 hash of its theorems' names and keys, so it
+ * changes when any of them does. It is a derived key and not a κ: it names no stored bytes and nothing is fetched by
+ * it, so it is written `statement-key:<hex>` and never in a κ's form. What a theorem reaches is walked from its
+ * statement alone, never from its proof.
  */
 import { kappa } from '../blake3.mjs';
 import { modelProgram } from './model-eval.mjs';
 
 const enc = new TextEncoder();
 const LABEL = /^blake3:[0-9a-f]{64}$/;
+const KEY = /^(?:statement-key|blake3):([0-9a-f]{64})$/;
+
+/**
+ * A guarantee's key in its one written form, `statement-key:<hex>`, or null for anything else. The `blake3:` form
+ * prism-code 0.11.17 wrote to model/accepted.toml reads as the same key.
+ */
+export const asKey = (text) => (typeof text === 'string' && KEY.test(text) ? `statement-key:${KEY.exec(text)[1]}` : null);
+
+/** The first twelve hex digits of a guarantee's key, as the brief's table shows it; empty for no key. */
+export const shortKey = (text) => (asKey(text) ?? '').slice(14, 26);
 
 /** `Module.name`, as a register and a kept verdict name a theorem, for the snapshot's `Module::name`. */
 const qualified = (name) => name.replace('::', '.');
@@ -62,11 +74,11 @@ export function statementsOf(snapshot) {
   return { entry: program?.entry ?? null, theorems };
 }
 
-/** The key of a guarantee: the κ of its theorems' names and statement keys, in name order; null when one has no key. */
+/** The key of a guarantee: a BLAKE3 hash of its theorems' names and statement keys, in name order; null when one has no key. */
 export function guaranteeKey(names, keyOf) {
   const pairs = [...names].sort().map((n) => [n, keyOf(n) ?? null]);
   if (!pairs.length || pairs.some(([, key]) => !LABEL.test(key ?? ''))) return null;
-  return kappa(enc.encode(JSON.stringify(['prism-code/guarantee-key/1', pairs])));
+  return asKey(kappa(enc.encode(JSON.stringify(['prism-code/guarantee-key/1', pairs]))));
 }
 
 /**
@@ -79,7 +91,7 @@ export function rowFacts(row, kept, statements) {
   const byName = new Map((kept ?? []).map((t) => [t.qualified ?? t.name, t]));
   const proved = (n) => String(byName.get(n)?.status ?? '').startsWith('proved');
   const key = kept ? guaranteeKey(names, (n) => byName.get(n)?.key) : null;
-  const accepted = typeof row.accepted === 'string' && LABEL.test(row.accepted) ? row.accepted : null;
+  const accepted = asKey(row.accepted);
   const entry = statements?.entry ?? null;
   const reaches = names.length > 0 && entry !== null && names.every((n) => statements.theorems.get(n)?.reaches.has(entry));
   return {

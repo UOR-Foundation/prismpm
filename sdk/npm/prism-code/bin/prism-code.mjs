@@ -1131,7 +1131,7 @@ async function commandBrief(verb, positional, options) {
       else process.stdout.write(`${[`failed   brief, in ${accepted.report.durationMs} ms`, ...accepted.report.diagnostics.flatMap((d) => [`  error   ${d.file}: ${d.code}: ${d.message}`, `          ${d.remediation}`])].join('\n')}\n`);
       return accepted.code;
     }
-    if (!options.json) process.stdout.write(`  accepted   ${accepted.report.summary.accepted.id} at statement key ${accepted.report.summary.accepted.key}${accepted.report.summary.accepted.by ? `, by ${accepted.report.summary.accepted.by}` : ''}\n`);
+    if (!options.json) process.stdout.write(`  accepted   ${accepted.report.summary.accepted.id} at ${accepted.report.summary.accepted.key}${accepted.report.summary.accepted.by ? `, by ${accepted.report.summary.accepted.by}` : ''}\n`);
   }
   const result = verb === 'brief'
     ? await cli.modelBrief(positional[0] ?? '.', { print: options.print === true })
