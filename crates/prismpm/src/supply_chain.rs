@@ -5079,8 +5079,14 @@ mod tests {
             assert!(entry.get("versions").is_none());
             assert!(entry.pointer("/ecosystem_specific/binaries").is_none());
         }
-        assert_eq!(record["affected"][0]["ecosystem_specific"]["urgency"], "high");
-        assert_eq!(record["affected"][0]["ranges"][0]["events"][0]["introduced"], "0");
+        assert_eq!(
+            record["affected"][0]["ecosystem_specific"]["urgency"],
+            "high"
+        );
+        assert_eq!(
+            record["affected"][0]["ranges"][0]["events"][0]["introduced"],
+            "0"
+        );
         assert_eq!(record["affected"][1]["ecosystem_specific"], json!({}));
         // A result of another shape is left as it is.
         let mut other = json!({
