@@ -60,6 +60,8 @@ const prerequisites = (names, route = 'establish') => Object.fromEntries(names.m
   name === 'factory' ? {result: 'success', outputs: {'build-route': route}}
     : {result: route === 'proved' && buildStages.includes(name) ? 'skipped' : 'success'}]));
 const ociNeeds = ['gate', 'factory', ...buildStages];
+// The Buildx the release jobs install on the runner.
+const runnerBuildx = 'v0.28.0';
 const buildkit = 'moby/buildkit@sha256:de10faf919fc71ba4eb1dd7bd6449566d012b0c9436b1c61bfee21d621b009aa';
 const workspace = workspaceVersion();
 const workspaceMinor = workspace.split('.').slice(0, 2).join('.');
@@ -271,7 +273,7 @@ function validateWorkflow(value) {
   }
   for (const name of ['image-platforms', 'images', 'native', 'reproducibility', 'installed-sdk', 'release']) {
     const builder = value.jobs[name].steps.find(step => step.uses?.startsWith('docker/setup-buildx-action'));
-    assert.equal(builder.with.version, 'v0.28.0');
+    assert.equal(builder.with.version, runnerBuildx);
     assert.equal(builder.with['driver-opts'], `image=${buildkit}`);
   }
   assert.ok(!value.jobs.images.steps.some(step => step.uses?.startsWith('actions/attest-sbom')),
@@ -850,10 +852,15 @@ test('pinned Buildx pushes each platform by digest and the assembled two-platfor
   const docker = args => execFileSync('docker', args, {encoding: 'utf8', timeout: 90_000, maxBuffer: 8 * 1024 * 1024});
   let registryCreated = false, builderCreated = false;
   try {
-    // This is the Docker client of the image the test runs in (tools.lock
-    // docker_buildx), which the SDK image shares. The release jobs' own builder
-    // on the runner is pinned separately, above.
-    assert.match(docker(['buildx', 'version']), /github\.com\/docker\/buildx v0\.39\.1 /);
+    // This exercise runs under two pinned Docker clients and no other: the one
+    // of the image this commit builds (tools.lock docker_buildx, shared by the
+    // devcontainer and the SDK image), and the one of the golden development
+    // SDK the delegation factory pins, which carries the Buildx the release
+    // jobs pin on the runner (asserted above).
+    const lockedBuildx = readFileSync(new URL('../tools.lock', import.meta.url), 'utf8')
+      .match(/^docker_buildx = "(\d+\.\d+\.\d+)"$/m)[1];
+    const clientBuildx = docker(['buildx', 'version']).match(/^github\.com\/docker\/buildx (v\d+\.\d+\.\d+) /)?.[1];
+    assert.ok([`v${lockedBuildx}`, runnerBuildx].includes(clientBuildx), `unpinned Buildx client: ${clientBuildx}`);
     const cached = JSON.parse(docker(['image', 'inspect', buildkit]))[0].RepoDigests;
     assert.ok(cached.includes(`docker.io/${buildkit}`) || cached.includes(buildkit),
     'run scripts/fetch.sh before offline exporter verification');
