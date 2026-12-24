@@ -144,6 +144,24 @@ test('propose refuses records it cannot bind to their result or to the SDK image
  assert.throws(()=>propose([]),/at least one scan record/);
 });
 
+test('the scanner output allowance and the kept result are stated once and change no finding',()=>{
+ const source=readFileSync(join(root,'crates/prismpm/src/supply_chain.rs'),'utf8'),spec=readFileSync(join(root,'SPEC.md'),'utf8').replace(/\s+/g,' ');
+ assert(source.includes('const IMAGE_SCAN_OUTPUT_LIMIT: usize = 1024 * 1024 * 1024;'));
+ assert.equal(source.match(/IMAGE_SCAN_OUTPUT_LIMIT/g).length,2,'one definition and one use');
+ assert.match(source,/"osv-image-scan",[\s\S]{0,900}"900s",\s+IMAGE_SCAN_OUTPUT_LIMIT,/);
+ assert(spec.includes('PrismPM accepts at most 1 GiB of scanner output for one image platform.'));
+ // Exactly two members are removed, and only after the scanner result is parsed.
+ const body=source.slice(source.indexOf('fn drop_unread_enumerations('),source.indexOf('\nfn finding_rows('));
+ assert.deepEqual(body.match(/\.remove\("[a-z_]+"\)/g),['.remove("versions")','.remove("binaries")']);
+ assert.match(source,/let mut result: Value = serde_json::from_str\(&scan\.stdout\)[\s\S]{0,400}drop_unread_enumerations\(&mut result\);/);
+ assert(spec.includes('the `versions` of each `affected` entry and the `binaries` of its `ecosystem_specific`'));
+ // Neither enumeration decides a finding: with or without them the fixture's findings are the same.
+ const scan=fixture(),before=canonical(findingRows(scan.result));let entries=0;
+ for(const source of scan.result.results)for(const row of source.packages)for(const record of row.vulnerabilities??[])for(const affected of record.affected??[]){
+  entries+=1;affected.versions=['0','1'];affected.ecosystem_specific={...affected.ecosystem_specific,binaries:[{binary_name:'x',binary_version:'1'}]};}
+ assert(entries>0);assert.equal(canonical(findingRows(scan.result)),before);
+});
+
 test('the command prints the proposal and fails closed on a bad record',t=>{
  const directory=workspace(t),run=(...args)=>spawnSync(process.execPath,[script,...args],{encoding:'utf8'});
  const good=run('propose',fixturePath);assert.equal(good.status,0,good.stderr);

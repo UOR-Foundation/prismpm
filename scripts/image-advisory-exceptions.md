@@ -71,6 +71,11 @@ A release or qualification run that the gate refused keeps the same two
 records in its evidence, under `refused-advisory-scans/sha256/<sdk image digest>/`
 (see [the installed product CLI gate](product-sdk-check.md)).
 
+A record's `result` is the scanner's result without two enumerations that no
+rule reads: the `versions` of each `affected` entry and the `binaries` of its
+`ecosystem_specific`. Ratings, version ranges, identifiers and aliases are kept
+as the scanner wrote them, so the findings are those of the full result.
+
 The script checks each record's result against its digest, derives every
 finding from that result again, and refuses a record whose own findings
 disagree. It prints JSON with four lists of rejected findings:

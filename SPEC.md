@@ -4522,6 +4522,16 @@ record schema or judged under another list is refused; the image must be
 scanned again. `node scripts/image-advisory-exceptions.mjs propose` sorts the
 rejected findings of scan records by these reasons; it approves nothing.
 
+OSV-Scanner writes every advisory record in full once for each installed
+package the record matches, and one record can enumerate the binary packages of
+every release of a distribution. PrismPM accepts at most 1 GiB of scanner
+output for one image platform. The result a scan record keeps omits two
+enumerations that no rule reads: the `versions` of each `affected` entry and
+the `binaries` of its `ecosystem_specific`. Every package, group, identifier,
+alias, rating and version range is kept as the scanner wrote it, the findings
+derived from the kept result are those of the full one, and `result_digest`
+binds the result as kept.
+
 Image and source vulnerability scans stage the same verified locked databases
 in a private, invocation-owned directory under the project cache. Their child
 processes receive explicit `HOME`, `XDG_CACHE_HOME` and `TMPDIR` paths inside
