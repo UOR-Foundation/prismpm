@@ -101,6 +101,9 @@ export function checkBrief(root, brief, { requests = [], viewDir = null } = {}) 
   return diagnostics;
 }
 
+/** A value as one cell of a Markdown table: a backslash and a bar each escaped, so neither ends the cell. */
+const cell = (value) => String(value ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+
 /** The text of the brief, as `prism-code brief` writes it: what is proved, stated, tested and open, row by row. */
 export function renderBrief({ name, brief, ids = [], claims = [], kept = null, statements = null, defectsRun = null }) {
   const lines = [`# ${name ?? 'The app'}: its brief`, '', 'Written by `prism-code brief` from the registers in `model/`. Edit those, not this file.', ''];
@@ -123,7 +126,7 @@ export function renderBrief({ name, brief, ids = [], claims = [], kept = null, s
   const refusals = ids.filter((r) => r.failure);
   if (guarantees.length) {
     lines.push('## Guarantees', '', '| ID | Status | About | Statement key | Statement | Theorems |', '|---|---|---|---|---|---|');
-    for (const r of guarantees) lines.push(`| ${r.id} | ${statusOf(r)} | ${about(r)} | ${keyOf(r)} | ${String(r.statement ?? '').replace(/\|/g, '\\|')} | ${(r.theorems ?? []).join(', ')} |`);
+    for (const r of guarantees) lines.push(`| ${r.id} | ${statusOf(r)} | ${about(r)} | ${keyOf(r)} | ${cell(r.statement)} | ${(r.theorems ?? []).join(', ')} |`);
     lines.push('');
     const shown = guarantees.filter(built);
     if (shown.length) {
