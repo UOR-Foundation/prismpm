@@ -1,7 +1,7 @@
 weight policy 1
 weight factory-model 1
-weight plumbing 3
-weight vv-sdk 3
+weight plumbing 2
+weight vv-sdk 2
 weight source-vv 16
 weight build 16
 weight gate 4
