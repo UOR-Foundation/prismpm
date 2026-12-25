@@ -973,6 +973,15 @@ pub fn run_at(root: &Path, id: &str) {
             &[("sdk/npm/prism-code/test/proof-cache.test.mjs", 6)],
             "600000",
         ),
+        "DK-59" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/report-honesty-model.test.mjs", 5),
+                ("sdk/npm/prism-code/test/brief.test.mjs", 9),
+            ],
+            "600000",
+        ),
         "DK-50" => node_suite::verify_exact(
             root,
             id,

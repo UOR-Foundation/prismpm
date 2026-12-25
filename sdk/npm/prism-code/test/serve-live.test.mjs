@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { kappa } from '../src/blake3.mjs';
@@ -72,4 +73,17 @@ test('a live server says whether the page changed, so a change to the model alon
   const script = await (await fetch(new URL(LIVE_SCRIPT_PATH, served.url))).text();
   assert.match(script, /said\.page/);
   assert.match(script, /holospace\.replace/);
+});
+
+test('close drops the connections pages hold open, so a run stops at once', { timeout: 10000 }, async () => {
+  const served = await serve(appWith('one'), { live: true });
+  // A request that never ends, which close alone would wait for.
+  const socket = connect(Number(new URL(served.url).port), '127.0.0.1');
+  socket.on('error', () => {});
+  await new Promise((done) => socket.once('connect', done));
+  const dropped = new Promise((done) => socket.once('close', done));
+  socket.write('GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n');
+  await new Promise((done) => setTimeout(done, 100));
+  await served.close();
+  await dropped;
 });

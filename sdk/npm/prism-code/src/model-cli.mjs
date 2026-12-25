@@ -28,6 +28,7 @@ import { holospaceOf } from './holospace-link.mjs';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { holoWeight, weightLine } from './journey/weight.mjs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { kappa } from './blake3.mjs';
 import { PrismCodeError, PrismError } from './errors.mjs';
 import { lexleanProjectDir } from './tiers.mjs';
 import { checkContract, checkRefusals, checkTheorems, contractRoot, isContract2, lexiconEntries, writeConformance } from './contract.mjs';
@@ -247,7 +248,7 @@ export async function modelCheck(path, { project: explicit = null, env = process
   // LLC0102 already says so, whose remedy names lock and build.
   const stale = !engine && !gated.diagnostics.some((d) => d.code === 'LLC0102') && (await lockIsStale(project.dir));
   const diagnostics = stale ? [...gated.diagnostics, diagnostic({ ...coded(new PrismCodeError('lock.stale', 'lexlean.lock is not the lock of the project as it is: lexlean.toml, a workspace file or a lexicon changed since it was written.')), file: 'lexlean.lock', remediation: 'prism-code build writes it again first, and keeps it only when LexLean accepts it; check writes nothing.' })] : gated.diagnostics;
-  return answer('check', started, gated.code ?? EXIT.OK, kept ? { ...gated.summary, reused: { model: key } } : gated.summary, diagnostics);
+  return answer('check', started, gated.code ?? EXIT.OK, kept ? { ...gated.summary, reused: { model: key }, guarantees: await guaranteesOf(project) } : gated.summary, diagnostics);
 }
 
 /** Bytes as the text they are, or as hex when they are not UTF-8. */
@@ -355,9 +356,10 @@ export async function modelLock(path, { project: explicit = null, check = false,
   if (toolchain) return moveLock(project, started, env);
   const { lockCandidate } = await import('./journey/relock.mjs');
   const { projectFiles, runLexleanWasm } = await import('./journey/lexlean-wasm.mjs');
+  const { templateToolchain } = await import('./journey/template.mjs');
   let candidate;
   try {
-    candidate = lockCandidate(projectFiles(project.dir));
+    candidate = lockCandidate(projectFiles(project.dir), { seed: () => templateToolchain().lock });
   } catch (error) {
     if (!(error instanceof PrismCodeError)) throw error;
     return answer('lock', started, EXIT.REFUSED, {}, [...project.diagnostics, diagnostic({ code: error.code, message: error.message, file: 'lexlean.toml', remediation: 'Change what the message names, then run prism-code lock again; never edit the lock by hand.' })]);
@@ -427,9 +429,10 @@ async function moveLock(project, started, env) {
 async function lockIsStale(dir) {
   const { lockCandidate } = await import('./journey/relock.mjs');
   const { projectFiles } = await import('./journey/lexlean-wasm.mjs');
+  const { templateToolchain } = await import('./journey/template.mjs');
   let candidate;
   try {
-    candidate = lockCandidate(projectFiles(dir));
+    candidate = lockCandidate(projectFiles(dir), { seed: () => templateToolchain().lock });
   } catch {
     return false;
   }
@@ -445,6 +448,9 @@ function builtOf(session) {
   if (rule?.path) return { kind: 'rule-app', path: rule.path, source: session.status.lastBuild?.source ?? session.status.kernelChecked?.source ?? null, address: rule.address };
   return null;
 }
+
+/** Whether the holo on disk is still the bytes the build named, by their label. */
+const isAsBuilt = (built) => kappa(new Uint8Array(readFileSync(built.path))) === built.address;
 
 /** `{ holospace }` for a built holo: the link to its own holospace and the file that page asks for; else nothing. */
 function holospaceMember(built, file) {
@@ -501,7 +507,7 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
   const built = await build(project.dir, session, { env, log, sources, root: project.root, ...(kept ? { reuse: kept } : {}) });
   if (built.ok) session.status.lastBuild = { source: sourceDigest(project.dir), result: { ok: true, address: built.address } };
   writeSession(project.dir, session);
-  const summary = { ...gated.summary, vectorsPassed: built.vectors?.passed ?? 0, vectorsTotal: built.vectors?.total ?? 0, ...(built.carries ? { carries: built.carries } : {}), ...(built.page ? { page: built.page } : {}), ...(built.design ? { design: { components: built.design.components.length, sheet: built.design.sheet, runtime: built.design.runtime } } : {}) };
+  const summary = { ...gated.summary, ...(built.vectors ? { vectorsPassed: built.vectors.passed, vectorsTotal: built.vectors.total } : {}), ...(built.carries ? { carries: built.carries } : {}), ...(built.page ? { page: built.page } : {}), ...(built.design ? { design: { components: built.design.components.length, sheet: built.design.sheet, runtime: built.design.runtime } } : {}) };
   if (!built.ok) return answer('build', started, EXIT.FAILED, summary, [...gated.diagnostics, ...stepDiagnostics(built, new PrismCodeError('build.failed', ''))]);
   const written = built.holo ?? built.app;
   let artifact = written;
@@ -514,6 +520,7 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
   const done = { ...summary, ...holospaceMember(built, forward(relative(process.cwd(), artifact) || artifact)), artifact: forward(relative(process.cwd(), artifact) || artifact), address: built.address, bytes: built.bytes ?? statSync(written).size, ...(weight ? { weight } : {}), site: built.site ? forward(relative(process.cwd(), built.site) || built.site) : null };
   if (keys) {
     if (built.kept) cache.keepModel(project.dir, keys.model, built.kept);
+    done.guarantees = await guaranteesOf(project);
     cache.keepBuild(project.dir, keys.build, { holo: resolve(written), address: built.address, summary: done, diagnostics: gated.diagnostics });
   }
   return answer('build', started, EXIT.OK, kept ? { ...done, reused: { model: keys.model } } : done, gated.diagnostics);
@@ -534,7 +541,7 @@ export async function modelBuilt(path, { project: explicit = null } = {}) {
   if (last?.result?.ok !== true || last.result.address !== built.address) return null;
   const source = sourceDigest(project.dir);
   if (built.source !== source || last.source !== source) return null;
-  if (built.kind === 'holo' && (built.page ?? null) !== pageDigest(project.dir)) return null;
+  if (built.kind === 'holo' && ((built.page ?? null) !== pageDigest(project.dir) || !isAsBuilt(built))) return null;
   return { kind: built.kind, path: built.path, address: built.address };
 }
 
@@ -661,15 +668,29 @@ export async function modelVerify(target, { project: explicit = null, policy = n
     return answer('verify', started, EXIT.FAILED, gated.summary, [...gated.diagnostics, diagnostic({ ...coded(new PrismCodeError('verify.stale', "What is built carries an earlier page: the files under view/ changed since.")), remediation: 'Run prism-code build, then verify again.' })]);
   }
   const replayed = await replay(built.kind, built.path, { policy, env, log });
+  // A holo that verifies and is not the one this project's build wrote is another app: never reported as this one.
+  if ((replayed.code ?? EXIT.OK) === EXIT.OK && built.kind === 'holo' && !isAsBuilt(built)) {
+    return answer('verify', started, EXIT.FAILED, gated.summary, [...gated.diagnostics, diagnostic({ ...coded(new PrismCodeError('verify.stale', `The file at ${forward(relative(process.cwd(), built.path))} is not the holo this project's build wrote, ${built.address}.`)), remediation: 'Run prism-code build, then verify.' })]);
+  }
   return answer('verify', started, replayed.code ?? EXIT.OK, { ...gated.summary, ...replayed.summary, address: built.address ?? null, ...(built.kind === 'holo' ? { page: built.pageKind } : {}) }, [...gated.diagnostics, ...replayed.diagnostics]);
 }
 
 /** The report as a person reads it. */
+/** The guarantees' standing for a project, as brief-cli.mjs counts it; null where there is no register or no kept build, or it cannot be read. */
+async function guaranteesOf(project) {
+  try {
+    return await (await import('./brief-cli.mjs')).guaranteeCounts(project.root, project.dir);
+  } catch {
+    return null;
+  }
+}
+
 export function formatReport(r) {
   const lines = [`${r.ok ? 'ok      ' : r.checked === false ? 'not checked' : 'failed  '} ${r.command}, in ${r.durationMs} ms`];
   const s = r.summary;
   if (s.lockfile) lines.push(`  lock       ${s.lockfile}: ${s.written ? 'written again, and checked by LexLean' : s.current ? 'current, as LexLean checks it' : 'not current'}; ${s.packages} package${s.packages === 1 ? '' : 's'}`);
   if (s.modulesChecked !== undefined) lines.push(`  model      ${s.modulesChecked} module${s.modulesChecked === 1 ? '' : 's'}; ${s.theoremsVerified} of ${s.theoremsDeclared} theorems proved by Lean's kernel${s.reused ? ', in the earlier build named below' : ' in this process'}`);
+  if (s.guarantees) lines.push(`  guarantees ${s.guarantees.accepted} proved for a statement someone accepted, ${s.guarantees.notAccepted} proved and not accepted, ${s.guarantees.changed} proved with a statement changed since it was accepted${s.guarantees.ruleOnly ? `; ${s.guarantees.ruleOnly} about a rule, not the app's answer` : ''} (prism-code brief)`);
   if (s.idsRegistered !== undefined) lines.push(`  contract   ${s.idsRegistered} IDs, ${s.scenarios} scenarios, ${s.authorities} authorities, ${s.claims} claims; ${s.contractViolations} violation${s.contractViolations === 1 ? '' : 's'}`);
   if (s.artifact) lines.push(`  artifact   ${s.artifact}${s.address ? ` (${s.address})` : ''}`);
   if (s.weight) lines.push(`  size       ${weightLine(s.weight)}`);
