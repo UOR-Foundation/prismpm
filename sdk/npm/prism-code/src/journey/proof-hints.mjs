@@ -25,7 +25,7 @@ export function theoremPlace(files, name) {
 /** What to try when the kernel finds no proof, by what it said: the forms it covers, never a weaker theorem. */
 export function proofRemedy(status) {
   const keep = 'Repair the definition or the theorem in the model; never weaken the theorem to make it pass.';
-  if (/unsupported: this form of goal/.test(status)) return `The kernel's search does not cover this statement's form. State it as a breaks definition equal to false, ((breaksName …) = false), and prove it by linear_arithmetic. ${keep}`;
+  if (/unsupported: this form of goal/.test(status)) return `This is no verdict: the kernel's search does not cover this statement's form, so the theorem may be true or false of the model. Compare it with what the model answers first (prism-code eval). If it is true, state it as a breaks definition equal to false, ((breaksName …) = false), and prove it by linear_arithmetic. ${keep}`;
   if (/no certificate found/.test(status)) return `No proof was found: either the theorem is false of the model, or the search cannot see it. List every definition the proof unfolds, and give the theorem Nat parameters (1 and 0 for a Bool), which the search covers. ${keep}`;
   return keep;
 }
@@ -40,9 +40,9 @@ export function withProofHints(theorems, files) {
 }
 
 /**
- * Codes that say no verdict was reached, so nothing is said of the model: LexLean was refused its memory, or Lean's
- * kernel could not run.
+ * Codes that say no verdict was reached, so nothing is said of the model: LexLean was refused its memory, Lean's
+ * kernel could not run, or the prover does not cover a form the model uses, so no theorem was put to the kernel.
  */
-const NOT_CHECKED = new Set(['lexlean.wasm-memory', 'kernel.unavailable']);
+const NOT_CHECKED = new Set(['lexlean.wasm-memory', 'kernel.unavailable', 'proof.not-judged']);
 /** `{ checked: false, reason }` for such a code, and nothing for any other: a result without `checked` claims nothing by it. */
 export const notChecked = (code, reason) => (NOT_CHECKED.has(code) ? { checked: false, reason: String(reason) } : {});

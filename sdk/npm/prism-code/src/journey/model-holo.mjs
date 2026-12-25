@@ -62,6 +62,17 @@ export const NO_CAPABILITIES_OBJECT = (() => {
 })();
 
 const refuse = (code, message) => { throw new ModelEvalRefused(code, message); };
+
+/** Bytes as a person reads them: quoted text when they are UTF-8, else hex; the first 80 of a long one. */
+function shownBytes(bytes) {
+  const some = bytes.slice(0, 80);
+  const more = bytes.length > some.length ? ` and ${bytes.length - some.length} more bytes` : '';
+  try {
+    return JSON.stringify(new TextDecoder('utf-8', { fatal: true }).decode(some)) + more;
+  } catch {
+    return `0x${[...some].map((b) => b.toString(16).padStart(2, '0')).join('')}${more}`;
+  }
+}
 const enc = new TextEncoder();
 const snake = (name) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const whole = (n, what) => (n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : refuse('holo.model', `${what} is too large`));
@@ -127,7 +138,12 @@ export async function buildHolo(snapshot, { evaluator, snapshotBytes = null, sou
 
   // The reference evaluator first: a model whose own examples it does not answer is not built.
   const reference = program.acceptance();
-  if (reference.failed.length) refuse('holo.vectors', `${reference.failed.length} of ${reference.total} acceptance vectors are not what the model's own rules answer`);
+  if (reference.failed.length) {
+    const [first] = reference.failed;
+    const { request, response } = app.acceptanceVectors[first.index];
+    const answers = first.fault ? `the rules stop: ${first.fault}` : `the rules answer ${shownBytes(first.got)}`;
+    refuse('holo.vectors', `${reference.failed.length} of ${reference.total} acceptance vectors are not what the model's own rules answer: for the request ${shownBytes(request)} vector ${first.index + 1} states ${shownBytes(response)}, and ${answers}`);
+  }
 
   const guest = linkGuest(admitEvaluator(evaluator), encodeProgram(snapshot).bytes);
   const module = await compileGuest(guest);

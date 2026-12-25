@@ -998,6 +998,11 @@ capability = "CT-12"
 statement = "The base class of every error prism-code throws; a code of its own is set only where no subclass fits."
 
 [[error]]
+code = "proof.not-judged"
+capability = "DK-41"
+statement = "The prover does not cover a form the model uses, so the model was not put to Lean's kernel and no theorem was judged; this says nothing about the app."
+
+[[error]]
 code = "proof.rejected"
 capability = "DK-41"
 statement = "Lean's kernel did not accept a proof of a theorem of the model."
