@@ -43,7 +43,10 @@ export async function openKernelThread({ loader, wasm, baseText, image = null, k
     w.unref();
     return { w, ready };
   };
-  let { w: worker, ready: opened } = await start(keepImage);
+  const starting = start(keepImage);
+  starting.catch(() => {});
+  const library = loadLibrary(baseText);
+  let { w: worker, ready: opened } = await starting;
   // `ms` bounds the wait: past it the thread is stopped, its answer is a trap naming the bound, and `restart` opens
   // the kernel again before the next check (--theorem-ms).
   const check = (text, ms = Infinity) => {
@@ -61,7 +64,7 @@ export async function openKernelThread({ loader, wasm, baseText, image = null, k
   };
   const restart = async () => { if (!worker) worker = (await start(null)).w; };
   return {
-    library: loadLibrary(baseText), baseText, check, restart, resettable: false, resumed: opened.resumed,
+    library, baseText, check, restart, resettable: false, resumed: opened.resumed,
     ...(labels ? { labels } : {}), ...(opened.setAside ? { setAside: opened.setAside } : {}),
     close: () => worker?.terminate(),
   };

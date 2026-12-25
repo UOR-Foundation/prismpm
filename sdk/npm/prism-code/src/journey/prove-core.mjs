@@ -112,7 +112,8 @@ export async function openKernel({ factory, wasm, baseText, image = null, keepIm
     now.set(loaded);
     if (now.length > loaded.length) now.fill(0, loaded.length);
   };
-  return { library: loadLibrary(baseText), baseText, check: (text) => run('check_suffix', text), memory: () => heap().slice(), reset, resettable, resumed, ...(labels ? { labels } : {}), ...(setAside ? { setAside } : {}) };
+  let library = null;
+  return { get library() { return (library ??= loadLibrary(baseText)); }, baseText, check: (text) => run('check_suffix', text), memory: () => heap().slice(), reset, resettable, resumed, ...(labels ? { labels } : {}), ...(setAside ? { setAside } : {}) };
 }
 
 /** A theorem's verdict from the axioms the kernel observed for its accepted proof: the same rule for both paths. */

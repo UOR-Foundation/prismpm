@@ -959,7 +959,7 @@ async function commandRun(positional, options) {
 }
 
 // What a save writes that is not an edit: build output, tools' state, and the files a build writes itself.
-const NOT_AN_EDIT = /(^|[\\/])(\.prism|\.lexlean|\.lake|node_modules|\.git|\.claude|\.agents|\.qortara)([\\/]|$)|(^|[\\/])(session\.json|CONFORMANCE\.md)$/;
+const NOT_AN_EDIT = /(^|[\\/])(\.prism|\.lexlean|\.lake|node_modules|\.git|\.claude|\.agents|\.qortara)([\\/]|$)|(^|[\\/])(session\.json|CONFORMANCE\.md)$|\.partial$/;
 
 /**
  * `run --watch`: build the project again after each save and serve what it built. A build reuses what did not change
@@ -967,11 +967,20 @@ const NOT_AN_EDIT = /(^|[\\/])(\.prism|\.lexlean|\.lake|node_modules|\.git|\.cla
  * runs under a policy that pins it by digest, as the first did, and `swap` tells every open page its label. A save
  * that does not build leaves the last build serving and prints why. Resolves a function that stops watching.
  */
+const REST_AFTER_MS = 60_000;
 async function watchProject(watched, options, swap) {
   const { watch } = await import('node:fs');
   const model = await import('../src/model-cli.mjs');
   const root = resolve(watched.path);
   let timer = null;
+  // Lean's kernel holds about a gigabyte once it has judged a model. After a minute with no save it is given back, and
+  // the next rule change opens it again.
+  let idle = null;
+  const restLater = () => {
+    clearTimeout(idle);
+    idle = setTimeout(async () => { if (!building) await (await import('../src/journey/model-prove.mjs')).restModelKernel(); }, REST_AFTER_MS);
+    idle.unref();
+  };
   let building = false;
   let again = false;
   const rebuild = async () => {
@@ -998,6 +1007,7 @@ async function watchProject(watched, options, swap) {
       process.stderr.write(`watch: ${error?.message ?? error}\n`);
     } finally {
       building = false;
+      restLater();
       if (again) {
         again = false;
         rebuild();
@@ -1010,7 +1020,8 @@ async function watchProject(watched, options, swap) {
     timer = setTimeout(rebuild, 60);
   });
   process.stdout.write(`watch: building ${root} again on every save\n`);
-  return () => watcher.close();
+  restLater();
+  return () => { clearTimeout(idle); watcher.close(); };
 }
 
 async function commandManifest(positional, options) {

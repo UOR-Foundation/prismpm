@@ -20,6 +20,7 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { kappa } from '../blake3.mjs';
 import { PrismCodeError } from '../errors.mjs';
 import { buildFetch } from './hosts.mjs';
 import { PINNED_OBJECTS_CID, fetchFromIpfs, pinnedObjectPath } from './ipfs.mjs';
@@ -207,12 +208,27 @@ export async function wasmCheck(projectDir, options = {}) {
  * `lexlean snapshot --all`: the model's `lexlean/semantic-snapshot/2`, with its
  * exact bytes. A model LexLean refuses
  * resolves `{ ok: false, check }` with the command result of `check`.
+ *
+ * A build asks for it several times over files that did not change between. The answer is a function of LexLean and
+ * of those files alone, so the last one is held in this process under the κ of both, and each caller is given its own
+ * copy, `held: true`. The files are read and hashed every time: one changed byte is another κ, and LexLean runs.
  */
 export async function wasmSnapshot(projectDir, options = {}) {
   const { module, files } = await here(projectDir, options);
+  const of = askedOf(options, files);
+  if (lastSnapshot?.of === of) return { ok: true, bytes: Buffer.from(lastSnapshot.bytes), snapshot: JSON.parse(lastSnapshot.bytes.toString('utf8')), ms: 0, retried: 0, held: true };
   const taken = await lexleanSnapshot(module, files);
-  return taken.ok ? { ...taken, bytes: Buffer.from(taken.bytes) } : taken;
+  if (!taken.ok) return taken;
+  lastSnapshot = { of, bytes: Buffer.from(taken.bytes) };
+  return { ...taken, bytes: Buffer.from(taken.bytes) };
 }
+let lastSnapshot = null;
+
+/** The κ of what LexLean is asked about: its own label, and each file's path and label, in path order. */
+const askedOf = ({ pin = null }, files) => kappa(new TextEncoder().encode(JSON.stringify([pinOf(pin).kappa, [...files].map(([path, bytes]) => [path, kappa(bytes)]).sort((a, b) => (a[0] < b[0] ? -1 : 1))])));
+
+/** The labels of the LexLeans found in this process to have no `declare` command: a fact of the module, asked once. */
+const withoutDeclare = new Set();
 
 export { DECLARE_LIBRARY_PATH };
 
@@ -224,6 +240,10 @@ export { DECLARE_LIBRARY_PATH };
  * command result of `check` when LexLean refuses the model.
  */
 export async function wasmDeclare(projectDir, base, options = {}) {
+  const label = pinOf(options.pin ?? null).kappa;
+  if (withoutDeclare.has(label)) return { ok: false, unsupported: true, ms: 0 };
   const { module, files } = await here(projectDir, options);
-  return lexleanDeclare(module, files, base);
+  const declared = await lexleanDeclare(module, files, base);
+  if (declared.unsupported) withoutDeclare.add(label);
+  return declared;
 }

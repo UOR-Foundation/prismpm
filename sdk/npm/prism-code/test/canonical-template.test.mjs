@@ -240,6 +240,8 @@ test('when no verdict was reached, check says so and calls no named theorem unst
   assert.ok(both.diagnostics.some((d) => d.code === 'kernel.unavailable') && both.diagnostics.some((d) => d.code.startsWith('contract.')));
   assert.match(formatReport(both), /^failed/);
   // Vectors that could not be read hide no rule that needs none: the register still differs from CONFORMANCE.md.
+  // One byte of the model changes, so no answer held from above stands in for LexLean's.
+  edit(dir, 'app/src/App.lex.tex', (text) => `${text}\n`);
   const real = WebAssembly.instantiate;
   WebAssembly.instantiate = async () => { throw new RangeError('Out of memory'); };
   try {
