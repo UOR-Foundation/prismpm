@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { kappa } from '../src/blake3.mjs';
 import { keepBuild, keptBuild } from '../src/journey/build-cache.mjs';
 import { nameFromDirectory } from '../src/init.mjs';
@@ -16,7 +16,7 @@ import { pathInside, readSession, writeSession } from '../src/journey/project.mj
 const bin = fileURLToPath(new URL('../bin/prism-code.mjs', import.meta.url));
 const scratch = () => mkdtempSync(join(tmpdir(), 'prism-first-run-'));
 const run = (args, cwd, ms = 300000) => {
-  const r = spawnSync(process.execPath, [bin, ...args], { cwd, encoding: 'utf8', timeout: ms, env: { ...process.env, CI: '1', PRISM_IPFS_GATEWAYS: '' } });
+  const r = spawnSync(process.execPath, [bin, ...args], { cwd, encoding: 'utf8', timeout: ms, env: { ...process.env, CI: '1', PRISM_IPFS_GATEWAYS: 'http://127.0.0.1:9' } });
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 const json = (args, cwd) => {
@@ -115,6 +115,13 @@ test('a project on disk: its lost lock comes back, a wrong example says what dif
   rmSync(lock);
   assert.equal(json(['build'], one).code, 0);
   assert.equal(readFileSync(lock, 'utf8'), shipped);
+
+  // Served, it stops on one Ctrl+C, whatever is still under way: here a timer that never ends stands for a download.
+  const held = join(at, 'held.mjs');
+  writeFileSync(held, "if (process.argv.includes('run')) { setInterval(() => { if (process.listenerCount('SIGINT') > 0) process.emit('SIGINT'); }, 100); }\n");
+  const served = spawnSync(process.execPath, ['--import', pathToFileURL(held).href, bin, 'run'], { cwd: one, encoding: 'utf8', timeout: 60000, env: { ...process.env, CI: '1', PRISM_IPFS_GATEWAYS: 'http://127.0.0.1:9' } });
+  assert.deepEqual([served.status, served.signal], [0, null], served.stderr);
+  assert.match(served.stdout, /watch: building/);
 
   // One byte of the copy's holo changed: the copy fails, and the project it was copied from still verifies.
   const two = join(at, 'two');

@@ -954,7 +954,8 @@ async function commandRun(positional, options) {
   await new Promise((done) => {
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { stopWatching(); close().then(done); });
   });
-  return 0;
+  // The server is closed and nothing is left to serve. A download or a build still under way would hold the process open.
+  process.exit(0);
 }
 
 // What a save writes that is not an edit: build output, tools' state, and the files a build writes itself.
