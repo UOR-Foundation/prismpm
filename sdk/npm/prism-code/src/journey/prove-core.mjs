@@ -200,7 +200,7 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
       group = group.filter((n) => !file.missed.has(n));
       if (!group.length) break;
       const t0 = performance.now(), r = k.check(file.text, theoremMs ? theoremMs * group.length : undefined), ms = Math.round((performance.now() - t0) / group.length);
-      if (r.timedOut) await k.restart();
+      if (r.timedOut || r.ended) await k.restart();
       if (r.exit === 0) {
         for (const n of group) { const t = named(n); t.axioms = r.axioms[n] ?? null; t.ms = ms; if (t.axioms) known.set(t.key, { axioms: t.axioms, ms }); }
         // A proof of every theorem the prover covers was found in this run and accepted: the model's whole bundle, kept by its key.

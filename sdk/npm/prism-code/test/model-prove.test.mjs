@@ -2,6 +2,7 @@
 // this process. The kernel files come from the lean-prover package beside this one, by PRISM_MODEL_KERNEL_DIR.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -369,4 +370,34 @@ test("--theorem-ms names the theorem the kernel is slow on and proves the rest; 
   // The kernel thread stopped on the slow theorem is opened again: a later check is judged.
   const again = await modelProve(snapshot('png-crc'), { kernel, env: { PRISM_KAPPA_DIR: storeDir() }, fetch: noFetch, proofs: null });
   assert.equal(again.ok, true, JSON.stringify(again.theorems.map((t) => t.status)));
+});
+
+test("the kernel's memory is given back, and the next proof opens it again", { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  const { restModelKernel } = await import('../src/journey/model-prove.mjs');
+  const env = { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() };
+  const before = await openModelKernel({ env });
+  await restModelKernel();
+  await restModelKernel(); // with none open there is nothing to give back
+  assert.notEqual(await openModelKernel({ env }), before);
+  const after = await modelProve(snapshot('loan'), { env: { ...env, PRISM_KAPPA_DIR: storeDir() }, fetch: noFetch, proofs: null });
+  assert.equal(after.ok, true);
+});
+
+test("a kernel thread that ends while it is asked is an answer, never a wait, and the command ends by itself", { timeout: 60000 }, () => {
+  // A stand-in for the kernel: asked 'end' its thread ends, asked 'memory' it runs out of memory. In a process of its own,
+  // since a caller that waits for ever can only be stopped from outside.
+  const at = storeDir();
+  const loader = join(at, 'kernel.mjs');
+  writeFileSync(loader, `export default async (o) => { let text = ''; return { HEAPU8: new Uint8Array(64), FS: { writeFile: (p, t) => { text = t; }, unlink() {} }, ccall: (entry) => {
+    if (entry === 'check_suffix' && text === 'end') process.exit(1);
+    if (entry === 'check_suffix' && text === 'memory') for (const held = []; ;) held.push(new Array(1e6).fill(0.5));
+    return 0; } }; };`);
+  const script = `const { openKernelThread } = await import(${JSON.stringify(new URL('../src/journey/kernel-thread.mjs', import.meta.url).href)});
+    const k = await openKernelThread({ loader: ${JSON.stringify(loader)}, wasm: new Uint8Array(0), baseText: '', stackSizeMb: 4 });
+    const said = [];
+    for (const text of ['', 'end', '', 'memory', '']) { const r = k.check(text); said.push([r.exit, r.ended === true]); await k.restart(); }
+    console.log(JSON.stringify(said));`;
+  const r = spawnSync(process.execPath, ['--max-old-space-size=200', '--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(r.status, 0, `ended by ${r.signal}: ${r.stderr}`);
+  assert.deepEqual(JSON.parse(r.stdout), [[0, false], [3, true], [0, false], [3, true], [0, false]]);
 });
