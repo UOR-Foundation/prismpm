@@ -128,7 +128,7 @@ function accepted(context){
  assert.equal(lstatSync(join(context.root,'.cargo')).mode&0o777,0o555);assert.equal(lstatSync(join(context.root,'.cargo/readonly-nested')).mode&0o777,0o555);assert.equal(lstatSync(join(context.root,'.cargo/readonly-nested/input')).mode&0o777,0o444);
  const {result,calls}=execute(context,true);assert.equal(result.status,0,result.stderr.slice(-2000));
  const created=calls.filter(row=>row[0]==='container'&&row[1]==='create');assert.equal(created.length,2);
- const runtime=created[1];for(const arg of ['--read-only','--network','none','--user','1000:1000','--cap-drop','ALL','--security-opt','no-new-privileges','--tmpfs','/tmp:rw,exec,nosuid,nodev,size=8g','PRISMPM_EPHEMERAL_HOME=1','CARGO_NET_OFFLINE=true'])assert.ok(runtime.includes(arg),arg);
+ const runtime=created[1];for(const arg of ['--read-only','--network','none','--user','1000:1000','--cap-drop','ALL','--security-opt','no-new-privileges','--tmpfs','/tmp:rw,exec,nosuid,nodev,size=8g','PRISMPM_EPHEMERAL_HOME=1','CARGO_NET_OFFLINE=true','CARGO_TARGET_DIR=/tmp/prismpm-binary-target'])assert.ok(runtime.includes(arg),arg);
  assert.ok(!runtime.includes('--mount')&&!runtime.includes('--volume')&&!runtime.includes('--entrypoint'));
  assert.deepEqual(runtime.slice(-9,-6),[image,'/bin/sh','-ec']);assert.match(runtime.at(-6),/node scripts\/binary-sdk-check\.mjs run "\$@" > \/tmp\/binary-result\.json/);assert.match(runtime.at(-6),/exec tar -c -C \/tmp binary-result\.json prismpm-binary-evidence/);assert.equal(runtime.at(-5),'binary-sdk');
  assert.deepEqual(runtime.slice(-4),[image,revision,hash(canonical(capture(context.root,revision))),hash(readFileSync(context.env.RECORDED_INVENTORY))]);

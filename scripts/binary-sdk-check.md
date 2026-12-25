@@ -45,6 +45,14 @@ head on each native architecture, with only runner-local OCI transport and no
 publication credentials. It retains profile evidence while the ordinary source
 CI gates continue independently.
 
+The owning tests and the evidence check read LexLean modules and hash the
+compiler manifest through `prismpm-semantic-source`. On a host with no Cargo
+registry, build it first with `scripts/semantic-source-bootstrap.sh` and name it
+in `PRISMPM_SEMANTIC_SOURCE`; the release reproducibility job does this before
+the binary-package closure. Inside the SDK image the tool is built by cargo,
+whose target is `CARGO_TARGET_DIR=/tmp/prismpm-binary-target` because the
+installed source tree is read-only.
+
 The scope is binary-package-only. Application, browser, Holo, production release
 and deployment remain explicitly unclaimed. Single-platform PR qualification
 also does not establish full SDK release, multi-platform product construction,

@@ -58,9 +58,12 @@ inventory_sha256=$(node "$helper" inventory "$sdk_work/inventory.json" "$revisio
 sdk_owned_retire_container "$container"
 container=''
 # No host source, implementation, dependency or writable mount enters execution.
+# The installed source tree is read-only, so the semantic-source tool that
+# run builds with cargo writes its target below the bounded /tmp instead.
 sdk_owned_container runtime "$image" '' --user 1000:1000 --read-only --network none --cap-drop ALL \
   --security-opt no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev,size=8g \
   --env PRISMPM_EPHEMERAL_HOME=1 --env CARGO_NET_OFFLINE=true \
+  --env CARGO_TARGET_DIR=/tmp/prismpm-binary-target \
   --workdir /opt/prismpm/share/conformance-root "$image" \
   /bin/sh -ec '
     node scripts/binary-sdk-check.mjs run "$@" > /tmp/binary-result.json
