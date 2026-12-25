@@ -1,4 +1,4990 @@
 {
-  "exceptions": [],
+  "exceptions": [
+    {
+      "advisory": "GO-2026-4610",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "github.com/docker/cli",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "27.5.0+incompatible"
+    },
+    {
+      "advisory": "GHSA-7cfq-22r6-qp73",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/docker/buildx/releases/tag/v0.39.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/libexec/docker/cli-plugins/docker-buildx",
+      "package": "github.com/docker/docker",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "28.5.2+incompatible"
+    },
+    {
+      "advisory": "GO-2026-5617",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/docker/buildx/releases/tag/v0.39.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/libexec/docker/cli-plugins/docker-buildx",
+      "package": "github.com/docker/docker",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "28.5.2+incompatible"
+    },
+    {
+      "advisory": "GO-2026-5746",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/docker/buildx/releases/tag/v0.39.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/libexec/docker/cli-plugins/docker-buildx",
+      "package": "github.com/docker/docker",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "28.5.2+incompatible"
+    },
+    {
+      "advisory": "GO-2026-4945",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "github.com/go-jose/go-jose/v4",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "4.0.5"
+    },
+    {
+      "advisory": "GO-2026-6810",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "github.com/go-jose/go-jose/v4",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "4.0.5"
+    },
+    {
+      "advisory": "GO-2026-5841",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "github.com/klauspost/compress",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.17.11"
+    },
+    {
+      "advisory": "GO-2026-6865",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "github.com/klauspost/compress",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.17.11"
+    },
+    {
+      "advisory": "GO-2026-6253",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/docker/buildx/releases/tag/v0.39.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/libexec/docker/cli-plugins/docker-buildx",
+      "package": "github.com/moby/go-archive",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.2.0"
+    },
+    {
+      "advisory": "GO-2025-4193",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "github.com/sigstore/fulcio",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.6.5"
+    },
+    {
+      "advisory": "GO-2026-5853",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "github.com/sigstore/fulcio",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.6.5"
+    },
+    {
+      "advisory": "GO-2026-5778",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "github.com/sigstore/rekor",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.3.8"
+    },
+    {
+      "advisory": "GO-2025-4192",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "github.com/sigstore/timestamp-authority",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.2.2"
+    },
+    {
+      "advisory": "GHSA-x527-x647-q7gg",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "golang.org/x/crypto",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.36.0"
+    },
+    {
+      "advisory": "GO-2026-5005",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "golang.org/x/crypto",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.36.0"
+    },
+    {
+      "advisory": "GO-2026-5006",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "golang.org/x/crypto",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.36.0"
+    },
+    {
+      "advisory": "GO-2026-5013",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "golang.org/x/crypto",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.36.0"
+    },
+    {
+      "advisory": "GO-2026-5017",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "golang.org/x/crypto",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.36.0"
+    },
+    {
+      "advisory": "GO-2026-5018",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "golang.org/x/crypto",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.36.0"
+    },
+    {
+      "advisory": "GO-2026-5019",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "golang.org/x/crypto",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.36.0"
+    },
+    {
+      "advisory": "GO-2026-5020",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "golang.org/x/crypto",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.36.0"
+    },
+    {
+      "advisory": "GO-2026-5021",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "golang.org/x/crypto",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.36.0"
+    },
+    {
+      "advisory": "GO-2026-4762",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "google.golang.org/grpc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.69.4"
+    },
+    {
+      "advisory": "GO-2026-6061",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "google.golang.org/grpc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.69.4"
+    },
+    {
+      "advisory": "GO-2026-6348",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "google.golang.org/grpc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.69.4"
+    },
+    {
+      "advisory": "GO-2026-6443",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/slsa-framework/slsa-verifier/releases/tag/v2.7.1",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/slsa-verifier",
+      "package": "google.golang.org/grpc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-upstream-release",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.69.4"
+    },
+    {
+      "advisory": "GO-2022-0965",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Go",
+      "evidence": "https://github.com/kubernetes/kubernetes/issues/83253",
+      "expires": "2027-01-24",
+      "location": "/usr/local/bin/kubectl",
+      "package": "k8s.io/apimachinery",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "version-not-stated",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "(devel)"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-54369",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-54369",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "acl",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.3.2-1build1.1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-54370",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-54370",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "acl",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.3.2-1build1.1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-16554",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-16554",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "cjson",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.7.17-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-29036",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-29036",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "cjson",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.7.17-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-67215",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-67215",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "cjson",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.7.17-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-67216",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-67216",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "cjson",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.7.17-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-87933",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-87933",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "cjson",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.7.17-1"
+    },
+    {
+      "advisory": "USN-6784-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2024-31755",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "cjson",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.7.17-1"
+    },
+    {
+      "advisory": "USN-7973-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2023-26819",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "cjson",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.7.17-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154195",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154195",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "cryptsetup",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:2.7.0-1ubuntu4.2"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154197",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154197",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "cryptsetup",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:2.7.0-1ubuntu4.2"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154165",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154165",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "expat",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.6.1-2ubuntu0.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2019-5459",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2019-5459",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "faad2",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.11.1-1build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-25467",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-25467",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-52290",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-52290",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-59734",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-59734",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-107695",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-107695",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-107696",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-107696",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125181",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125181",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125196",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125196",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125201",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125201",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125202",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125202",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125203",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125203",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125204",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125204",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125208",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125208",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125209",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125209",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125210",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125210",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125211",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125211",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125212",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125212",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125213",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125213",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125214",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125214",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125218",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125218",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125219",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125219",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125222",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125222",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125227",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125227",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125229",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125229",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125233",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125233",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125235",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125235",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125239",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125239",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125241",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125241",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125244",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125244",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125248",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125248",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125249",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125249",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125250",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125250",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125251",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125251",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125256",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125256",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125257",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125257",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125259",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125259",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125260",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125260",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125262",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125262",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125267",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125267",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125269",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125269",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135706",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135706",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135709",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135709",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135722",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135722",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135723",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135723",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135725",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135725",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135734",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135734",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135736",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135736",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135737",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135737",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135738",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135738",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135739",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135739",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135740",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135740",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135742",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135742",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135743",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135743",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-137907",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-137907",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-145314",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-145314",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151019",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151019",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151021",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151021",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151025",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151025",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151029",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151029",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151034",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151034",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151035",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151035",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151036",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151036",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151040",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151040",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151041",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151041",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-151042",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-151042",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154747",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154747",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154752",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154752",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154754",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154754",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154760",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154760",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154761",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154761",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156392",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156392",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156398",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156398",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156401",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156401",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156402",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156402",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156404",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156404",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156405",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156405",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156408",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156408",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156410",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156410",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156414",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156414",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156416",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156416",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-156417",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-156417",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-30997",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-30997",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-30998",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-30998",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-30999",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-30999",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-52296",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-52296",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-52297",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-52297",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-58049",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-58049",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-73681",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-73681",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-8461",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-8461",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-96611",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-96611",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-6803-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2023-49501",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-6983-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2024-32230",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-7738-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-1594",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-7823-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2024-35365",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-7830-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2023-6605",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-7982-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-59728",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-8469-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-12343",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-8671-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-66036",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-8680-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-70628",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-8716-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-64830",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "USN-8915-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-30754",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "ffmpeg",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "7:6.1.1-3ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-56225",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-56225",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "fluidsynth",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.3.4-1build3"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-68617",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-68617",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "fluidsynth",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.3.4-1build3"
+    },
+    {
+      "advisory": "USN-8885-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-58264",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "fluidsynth",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.3.4-1build3"
+    },
+    {
+      "advisory": "USN-9788-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-111152",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "game-music-emu",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.6.3-7build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2018-1000021",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2018-1000021",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "git",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1:2.43.0-1ubuntu7.5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2016-20013",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2016-20013",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "glibc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.39-0ubuntu8.13"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-146837",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-146837",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "glibc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.39-0ubuntu8.13"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-146838",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-146838",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "glibc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.39-0ubuntu8.13"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2016-5637",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2016-5637",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-libav1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.1-1build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2018-13300",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2018-13300",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-libav1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.1-1build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2018-13302",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2018-13302",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-libav1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.1-1build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2018-13305",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2018-13305",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-libav1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.1-1build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2018-1999010",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2018-1999010",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-libav1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.1-1build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2018-1999011",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2018-1999011",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-libav1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.1-1build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-6663",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-6663",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-125707",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-125707",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135217",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135217",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-145196",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-145196",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-1940",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-1940",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-3081",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-3081",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-3084",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-3084",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-3086",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-3086",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "USN-7558-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-3887",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "USN-8855-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-19387",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "USN-9740-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-12892",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-bad1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu4"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-127014",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-127014",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-good1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu1.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135214",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135214",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-good1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu1.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-135216",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-135216",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-good1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu1.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-145199",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-145199",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-good1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu1.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-150139",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-150139",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "gst-plugins-good1.0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.24.2-1ubuntu1.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-137326",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-137326",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "icu",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "74.2-1ubuntu3.3"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2023-45221",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2023-45221",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "intel-mediasdk",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "22.5.4-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2021-36691",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2021-36691",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "jpeg-xl",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.7.0-10.2ubuntu6.1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-120194",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-120194",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "json-glib",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.8.0-2build2"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-95127",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-95127",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libass",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1:0.17.1-2build1"
+    },
+    {
+      "advisory": "USN-8815-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-61627",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libass",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1:0.17.1-2build1"
+    },
+    {
+      "advisory": "USN-9486-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-48174",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libavif",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.0.4-1ubuntu3"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-63387",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-63387",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libevent",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.1.12-stable-9ubuntu2.3"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-109908",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-109908",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libfontenc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1:1.1.8-1build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-88372",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-88372",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsndfile",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.2.2-1ubuntu5.24.04.3"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-11021",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-11021",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-14523",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-14523",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-32049",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-32049",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-0719",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-0719",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-15709",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-15709",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-15711",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-15711",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-1761",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-1761",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-2436",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-2436",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-3099",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-3099",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-66338",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-66338",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libsoup3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.4.4-5ubuntu0.11"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-11979",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-11979",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libxml2",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.9.14+dfsg-1.3ubuntu3.10"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-7425",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-7425",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "libxslt",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.1.39-0exp1ubuntu0.24.04.3"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2018-1000520",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2018-1000520",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "mbedtls",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.28.8-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-115492",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-115492",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "mbedtls",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.28.8-1"
+    },
+    {
+      "advisory": "USN-8123-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-27810",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "mbedtls",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.28.8-1"
+    },
+    {
+      "advisory": "USN-9281-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2024-45157",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "mbedtls",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.28.8-1"
+    },
+    {
+      "advisory": "USN-9785-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-115489",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "mbedtls",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.28.8-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2024-27983",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2024-27983",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-23166",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-23166",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-55130",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-55130",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-55131",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-55131",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-59464",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-59464",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-59465",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-59465",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-59466",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-59466",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-105482",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-105482",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-105483",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-105483",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-106069",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-106069",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-123863",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-123863",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-123864",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-123864",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-123865",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-123865",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-123866",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-123866",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-123872",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-123872",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-123874",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-123874",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-126051",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-126051",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-143941",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-143941",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-143942",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-143942",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-143943",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-143943",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-143945",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-143945",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-143948",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-143948",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-21637",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-21637",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-21710",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-21710",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-48615",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-48615",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-48617",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-48617",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-48618",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-48618",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-48619",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-48619",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-48930",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-48930",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-48933",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-48933",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-48937",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-48937",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-56846",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-56846",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-56848",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-56848",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-58043",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-58043",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "nodejs",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "24.18.1-1nodesource1"
+    },
+    {
+      "advisory": "USN-8259-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-27622",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "openexr",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.1.5-5.1build3"
+    },
+    {
+      "advisory": "USN-9301-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2023-5841",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "openexr",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.1.5-5.1build3"
+    },
+    {
+      "advisory": "USN-9499-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-27091",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "openh264",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.4.1+dfsg-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-147812",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-147812",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "openjpeg2",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.5.0-2ubuntu0.6"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2018-6952",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2018-6952",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "patch",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.7.6-7ubuntu0.24.04.2"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-5674",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-5674",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "pipewire",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.0.5-1ubuntu3.3"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-142205",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-142205",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "pocketsphinx",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.8.0+real5prealpha+1-15ubuntu5"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-71436",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-71436",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "raptor2",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.0.16-3ubuntu0.1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2023-45927",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2023-45927",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "slang2",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.3.3-3ubuntu0.1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154739",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154739",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "sqlite3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.45.1-1ubuntu2.12"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-154740",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-154740",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "sqlite3",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "3.45.1-1ubuntu2.12"
+    },
+    {
+      "advisory": "USN-8764-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-55868",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "srt",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "1.5.3-1build2"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-78410",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-78410",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "util-linux",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2.39.3-9ubuntu6.7"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2019-2128",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2019-2128",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "vo-amrwbenc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.1.3-2build1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-76808",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-76808",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "wildmidi",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.4.3-1build3"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-76809",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-76809",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "wildmidi",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.4.3-1build3"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2025-25467",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-25467",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "x264",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:0.164.3108+git31e19f9-1"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2022-49737",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2022-49737",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2023-5574",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2023-5574",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-109091",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-109091",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-109092",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-109092",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-109093",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-109093",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-109094",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-109094",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-109903",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-109903",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-33999",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-33999",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-34000",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-34000",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-34001",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-34001",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-34002",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-34002",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-34003",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-34003",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-50256",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-50256",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-50257",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-50257",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-50258",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-50258",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-50259",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-50259",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-50260",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-50260",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-50261",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-50261",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-50264",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-50264",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-55999",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-55999",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-88812",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-88812",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-93517",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-93517",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-93518",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-93518",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-93519",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-93519",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-93520",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-93520",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-93521",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-93521",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-93522",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-93522",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "UBUNTU-CVE-2026-93523",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2026-93523",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "xorg-server",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fixed-version",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "2:21.1.12-1ubuntu1.9"
+    },
+    {
+      "advisory": "USN-7367-1",
+      "approved": "2026-12-25",
+      "approver": "Knapp-Kevin",
+      "ecosystem": "Ubuntu:24.04",
+      "evidence": "https://ubuntu.com/security/CVE-2025-2173",
+      "expires": "2027-03-25",
+      "location": "/var/lib/dpkg/status",
+      "package": "zvbi",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "reason": "no-fix-in-archive",
+      "subject_kind": "sdk-image",
+      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
+      "version": "0.2.42-2"
+    }
+  ],
   "schema": "prismpm/image-advisory-exceptions/1"
 }
