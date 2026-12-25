@@ -1,0 +1,6 @@
+name = "PrismLockRule"
+version = "0.1.0"
+defaultTargets = ["PrismLockRule"]
+
+[[lean_lib]]
+name = "PrismLockRule"

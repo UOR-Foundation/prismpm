@@ -196,7 +196,8 @@ Usage:
   prism-code lock [<dir>] [--project <dir>] [--check] [--toolchain] [--json]
                                                     write the project's lexlean.lock again after lexlean.toml, a workspace
                                                     file or a lexicon of its own changed. LexLean, as WebAssembly, checks
-                                                    the lock byte for byte before it is written; --check only says whether
+                                                    the lock byte for byte before it is written, and a model file with CRLF
+                                                    line ends is saved again without them; --check only says whether
                                                     the lock is current, and exits 1 when it is not
                                                     --toolchain moves the project to the Lean toolchain of the template this
                                                     package carries: lexlean.toml, lean-toolchain and the lock, written only
