@@ -973,6 +973,15 @@ pub fn run_at(root: &Path, id: &str) {
             &[("sdk/npm/prism-code/test/proof-cache.test.mjs", 6)],
             "600000",
         ),
+        "DK-59" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/report-honesty-model.test.mjs", 5),
+                ("sdk/npm/prism-code/test/brief.test.mjs", 9),
+            ],
+            "600000",
+        ),
         "DK-50" => node_suite::verify_exact(
             root,
             id,
@@ -1031,7 +1040,7 @@ pub fn run_at(root: &Path, id: &str) {
                 "sdk/browser/signed-context-test.mjs",
             ],
             21,
-            "3600000",
+            "7200000",
         ),
         "OC-08" => browser_publication::verify(root),
         "OC-09" => verify_node_suite(

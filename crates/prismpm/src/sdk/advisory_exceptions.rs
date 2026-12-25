@@ -7,7 +7,7 @@
 //! of `prismpm.lock` only: a project's own component images are never excepted.
 //!
 //! An entry names one finding exactly (advisory, ecosystem, package, version,
-//! the location the scanner reports, and the platforms) and gives one of three
+//! the location the scanner reports, and the platforms) and gives one of four
 //! reasons.
 //!
 //! `no-fixed-version` is **checked here on every judgement**, from the scan
@@ -32,6 +32,15 @@
 //! the stronger reason is not available. The entry's shorter expiry bounds the
 //! rest.
 //!
+//! `version-not-stated` is **attested by the approver, with its condition
+//! checked**: the file that links the module does not state the module's
+//! version, and the release of that file contains the fix. Checked on every
+//! judgement, from the bound result: the finding is a Go module read from an
+//! `artifact` source, its recorded version is exactly `(devel)`, which the
+//! scanner cannot compare with any range, and its record states a fix. A
+//! stated version voids the entry. Its validity is as short as the other
+//! attested reason's.
+//!
 //! Also attested, for every reason: the approver's identity, the evidence and
 //! tracking links, and the judgement that the finding is tolerable until the
 //! expiry date.
@@ -54,11 +63,12 @@ const PLATFORMS: [&str; 2] = ["linux/amd64", "linux/arm64"];
 const NO_FIXED_VERSION: &str = "no-fixed-version";
 const NO_FIX_IN_ARCHIVE: &str = "no-fix-in-archive";
 const NO_UPSTREAM_RELEASE: &str = "no-upstream-release";
+const VERSION_NOT_STATED: &str = "version-not-stated";
 /// Longest validity, in days from approval, of an entry whose reason the gate
 /// checks again from the scan result at every judgement.
 const CHECKED_MAX_DAYS: i64 = 90;
 /// Longest validity of an attested entry. Nothing re-checks it, so a person must.
-const NO_UPSTREAM_RELEASE_MAX_DAYS: i64 = 30;
+const ATTESTED_MAX_DAYS: i64 = 30;
 /// The ecosystem whose records separate a subscription archive by a component.
 const UBUNTU: &str = "Ubuntu";
 const UBUNTU_PRO: &str = "Pro";
@@ -66,8 +76,12 @@ const UBUNTU_PRO: &str = "Pro";
 const UBUNTU_PRO_VERSION_MARKER: &str = "esm";
 /// Ecosystems whose image findings come from the build information of a linked file.
 const LINKED_MODULE_ECOSYSTEMS: [&str; 2] = ["Go", "crates.io"];
+/// The ecosystem whose linked files may leave a module's version unstated.
+const GO: &str = "Go";
+/// What a Go file records for a module it was built with from its own tree.
+const UNSTATED_VERSION: &str = "(devel)";
 const TRACKING_PREFIX: &str = "https://github.com/UOR-Foundation/";
-const MAX_ENTRIES: usize = 256;
+const MAX_ENTRIES: usize = 512;
 const MAX_TEXT: usize = 512;
 const SECONDS_PER_DAY: u64 = 86_400;
 const ENTRY_KEYS: [&str; 13] = [
@@ -350,8 +364,8 @@ impl Entry {
         }
         let max_days = match entry.reason.as_str() {
             NO_FIXED_VERSION | NO_FIX_IN_ARCHIVE => CHECKED_MAX_DAYS,
-            NO_UPSTREAM_RELEASE => NO_UPSTREAM_RELEASE_MAX_DAYS,
-            _ => return Err(invalid("reason is not one of the three allowed")),
+            NO_UPSTREAM_RELEASE | VERSION_NOT_STATED => ATTESTED_MAX_DAYS,
+            _ => return Err(invalid("reason is not one of the four allowed")),
         };
         let approver = text("approver")?;
         if approver.len() > 39
@@ -559,16 +573,16 @@ impl ExceptionList {
             let fix = finding["fix_state"].as_str().unwrap_or(FIX_UNVERIFIABLE);
             let source = finding["source_type"].as_str().unwrap_or_default();
             // What the scan result itself shows for each reason. The rest of
-            // `no-fix-in-archive` and all else of `no-upstream-release` is
-            // the approver's statement.
+            // `no-fix-in-archive`, and all else of `no-upstream-release` and
+            // of `version-not-stated`, is the approver's statement.
+            let module = fix == FIX_STATED && source == "artifact";
+            let listed = LINKED_MODULE_ECOSYSTEMS.contains(&entry.ecosystem.as_str());
+            let unstated = entry.ecosystem == GO && entry.version == UNSTATED_VERSION;
             let holds = match entry.reason.as_str() {
                 NO_FIXED_VERSION => fix == FIX_NONE_STATED,
                 NO_FIX_IN_ARCHIVE => fix == FIX_PRO_ONLY && source == "os",
-                _ => {
-                    fix == FIX_STATED
-                        && source == "artifact"
-                        && LINKED_MODULE_ECOSYSTEMS.contains(&entry.ecosystem.as_str())
-                }
+                NO_UPSTREAM_RELEASE => module && listed,
+                _ => module && unstated,
             };
             if !holds {
                 return Err(stale(&format!(

@@ -17,6 +17,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { PrismCodeError } from './errors.mjs';
 import { contractRoot, parseRegister } from './contract.mjs';
 import { BRIEF_FILE, readBrief, renderBrief } from './brief.mjs';
+import { rowFacts, statementsOf } from './journey/report-facts.mjs';
+import { STATUS, status as statusRule, scope as scopeRule } from './journey/report-rules.mjs';
 
 const describe = (error) => ({ code: error.code, message: error.message });
 
@@ -37,14 +39,86 @@ const register = (root, file) => {
   return existsSync(path) ? parseRegister(readFileSync(path, 'utf8')) : {};
 };
 
-/** The theorems the last build's kernel proved for the model as it is now, or null when no build judged it. */
-async function provedNow(root, model) {
+/**
+ * What the last build's kernel judged for the model as it is now: `{ kept, statements }`, the theorems it kept with
+ * their statement keys and what the snapshot it judged says of them (report-facts.mjs); both null when no build did.
+ */
+async function judgedNow(root, model) {
   const cache = await import('./journey/build-cache.mjs');
   for (const salt of ['sources=true', 'sources=false']) {
     const kept = cache.keptModel(model, cache.buildKeys(root, model, { salt }).model);
-    if (kept) return new Set((kept.theorems ?? []).filter((t) => String(t.status ?? 'proved').startsWith('proved')).map((t) => t.qualified ?? t.name));
+    if (kept) return { kept: kept.theorems ?? [], statements: statementsOf(kept.snapshot) };
   }
-  return null;
+  return { kept: null, statements: null };
+}
+
+/** Where acceptances are kept: beside the registers, and outside the model's build key, as the brief is. */
+export const ACCEPTED_FILE = 'model/accepted.toml';
+
+/** The acceptances of the workspace at `root`, by row ID: `{ key, by }`. A file that does not read holds none. */
+export function readAccepted(root) {
+  const path = join(root, ACCEPTED_FILE);
+  const out = new Map();
+  if (!existsSync(path)) return out;
+  try {
+    for (const r of parseRegister(readFileSync(path, 'utf8')).accepted ?? []) if (typeof r.id === 'string' && typeof r.key === 'string') out.set(r.id, { key: r.key, by: typeof r.by === 'string' ? r.by : null });
+  } catch { /* an unreadable file accepts nothing: every row reads as not accepted */ }
+  return out;
+}
+
+const acceptedText = (all) => [
+  '# Written by `prism-code brief --accept <ID> --by <name>`. Each row says that someone read the statement the',
+  '# kernel proved for a guarantee of model/ids.toml, named by its statement key. A key that no longer matches the',
+  '# model is reported as a changed statement; nothing here is proved, and no build reads it.',
+  'schema = "prism/accepted/1"',
+  ...[...all].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).flatMap(([id, a]) => ['', '[[accepted]]', `id = ${JSON.stringify(id)}`, `key = "${a.key}"`, ...(a.by ? [`by = "${a.by}"`] : [])]),
+  '',
+].join('\n');
+
+/** The register's rows with what was accepted for each, as the report's facts read them. */
+const withAccepted = (rows, all) => rows.map((r) => (all.has(r.id) ? { ...r, accepted: all.get(r.id).key, accepted_by: all.get(r.id).by } : r));
+
+const diagnosticOf = (error, remediation) => ({ ...describe(error), file: 'model/ids.toml', line: null, remediation });
+
+/**
+ * `brief --accept <ID> --by <name>`: record in model/accepted.toml the key of the statement the last build's kernel
+ * proved for the row, and who read it. Refused for a row no build proved as the model is now, so a key is never
+ * accepted unseen by the kernel. The file is outside the model's build key, so accepting changes no verdict; it is
+ * written whole, parsed again first, and kept only when it still reads
+ * and holds the key. Resolves `{ code, report }`.
+ */
+export async function acceptRow(path, id, by) {
+  const started = Date.now();
+  const { root, model } = workspaceOf(path);
+  const file = join(root, 'model', 'ids.toml');
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const answer = (diagnostics, summary = {}) => ({ code: diagnostics.length ? 1 : 0, report: { schema: 'prism/report/1', ok: !diagnostics.length, command: 'brief', durationMs: Date.now() - started, summary: { accepted: null, ...summary }, diagnostics } });
+  const row = withAccepted(parseRegister(text).id ?? [], new Map()).find((r) => r.id === id);
+  if (!row) return answer([diagnosticOf(new PrismCodeError('brief.accept-unknown', `model/ids.toml has no row with the ID ${JSON.stringify(id)}.`), 'Name a row of model/ids.toml by its id.')]);
+  const { kept, statements } = await judgedNow(root, model);
+  const { facts, key } = rowFacts(row, kept, statements);
+  if (facts.kernelProved !== 1 || !key) return answer([diagnosticOf(new PrismCodeError('brief.accept-unproved', `${id} is not proved by a build of the model as it is now${kept && !key ? ', or that build kept no statement key for its theorems' : ''}: there is no judged statement to accept.`), 'Run prism-code build, then accept the row: a statement is accepted only once the kernel has proved it.')]);
+  const name = String(by ?? '').replace(/["\\\r\n]/g, ' ').trim();
+  const all = readAccepted(root);
+  all.set(id, { key, by: name || null });
+  const next = acceptedText(all);
+  if ((parseRegister(next).accepted ?? []).find((r) => r.id === id)?.key !== key) return answer([diagnosticOf(new PrismCodeError('brief.schema', `${ACCEPTED_FILE} could not be written for ${id} and still read; nothing was written.`), 'Name the row by an ID of letters, digits and dashes.')]);
+  writeFileSync(join(root, ACCEPTED_FILE), next);
+  return answer([], { accepted: { id, key, by: name || null, status: STATUS[statusRule({ ...facts, hasAccepted: 1, keyAccepted: key })] } });
+}
+
+/**
+ * How the guarantees of the workspace at `root` stand, by the report's rules, for the model in `model` as the last
+ * build judged it: `{ accepted, changed, notAccepted, ruleOnly }`, or null when no build judged the model as it is
+ * or the workspace has no register. What `check` and `build` print beside the kernel's count.
+ */
+export async function guaranteeCounts(root, model) {
+  if (!existsSync(join(root, 'model', 'ids.toml'))) return null;
+  const { kept, statements } = await judgedNow(root, model);
+  if (kept === null) return null;
+  const facts = withAccepted(register(root, 'ids.toml').id ?? [], readAccepted(root)).filter((r) => Array.isArray(r.theorems) && r.theorems.length).map((r) => rowFacts(r, kept, statements).facts);
+  const count = (code) => facts.filter((f) => statusRule(f) === code).length;
+  return { accepted: count(0), changed: count(1), notAccepted: count(2), ruleOnly: facts.filter((f) => statusRule(f) !== 3 && scopeRule(f) === 1).length };
 }
 
 /** `brief`: write BRIEF.md and resolve `{ code, report }` as the other model commands do. */
@@ -57,17 +131,22 @@ export async function modelBrief(path, { print = false } = {}) {
   const defectsPath = join(model, DEFECTS_FILE);
   const defectsRun = existsSync(defectsPath) ? JSON.parse(readFileSync(defectsPath, 'utf8')) : null;
   const name = /^\s*name\s*=\s*"([^"]*)"/m.exec(existsSync(join(root, 'prism.toml')) ? readFileSync(join(root, 'prism.toml'), 'utf8') : '')?.[1] ?? null;
-  const proved = await provedNow(root, model);
-  const text = renderBrief({ name, brief: read.brief, ids: ids.id ?? [], claims: ledger.claim ?? [], proved, defectsRun });
+  const { kept, statements } = await judgedNow(root, model);
+  const rows = withAccepted(ids.id ?? [], readAccepted(root));
+  const text = renderBrief({ name, brief: read.brief, ids: rows, claims: ledger.claim ?? [], kept, statements, defectsRun });
   const file = join(root, 'BRIEF.md');
   if (!print) writeFileSync(file, text);
-  const rows = ids.id ?? [];
+  const judgedRows = kept === null ? [] : rows.filter((r) => Array.isArray(r.theorems) && r.theorems.length).map((r) => rowFacts(r, kept, statements).facts);
+  const count = (code) => (kept === null ? null : judgedRows.filter((f) => statusRule(f) === code).length);
   const summary = {
     brief: relative(process.cwd(), file).split('\\').join('/') || 'BRIEF.md',
     hasBrief: read.brief !== null,
     guarantees: rows.filter((r) => !r.failure).length,
     refusals: rows.filter((r) => r.failure).length,
-    proved: proved === null ? null : rows.filter((r) => Array.isArray(r.theorems) && r.theorems.length && r.theorems.every((t) => proved.has(t))).length,
+    proved: count(0),
+    changed: count(1),
+    notAccepted: count(2),
+    ruleOnly: kept === null ? null : judgedRows.filter((f) => statusRule(f) !== 3 && scopeRule(f) === 1).length,
     limits: read.brief?.limits.length ?? 0,
     defects: read.brief?.defects.length ?? 0,
     defectsCaught: defectsRun ? defectsRun.results.filter((r) => r.caught).length : null,

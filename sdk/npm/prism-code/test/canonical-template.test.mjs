@@ -222,7 +222,7 @@ test('when no verdict was reached, check says so and calls no named theorem unst
   const dir = written();
   const ran = (proved) => ({ check: async () => ({ ok: true }), prove: async () => proved });
   const none = (code) => ({ ok: false, where: 'kernel', code, message: 'no verdict' });
-  for (const code of ['lexlean.wasm-memory', 'kernel.unavailable']) {
+  for (const code of ['lexlean.wasm-memory', 'kernel.unavailable', 'proof.not-judged']) {
     const { code: exit, report } = await modelCheck(dir, { engine: ran(none(code)) });
     assert.deepEqual([exit, report.ok, report.checked, report.reason], [1, false, false, 'no verdict'], JSON.stringify(report.diagnostics));
     assert.deepEqual(report.diagnostics.map((d) => d.code), [code]);

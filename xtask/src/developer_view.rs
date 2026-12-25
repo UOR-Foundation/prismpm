@@ -195,7 +195,7 @@ mod tests {
             json!({ "kind": "verb", "place": "prism-code frobnicate", "name": "frobnicate" }),
         );
         names.push(json!({ "kind": "flag", "place": "--holo-file", "name": "holo-file" }));
-        names.push(json!({ "kind": "verb", "place": "prism-code ps", "name": "ps" }));
+        names.push(json!({ "kind": "verb", "place": "prism-code stop", "name": "stop" }));
         names.push(
             json!({ "kind": "method", "place": "prism.containers.instance", "name": "instance" }),
         );
@@ -205,7 +205,7 @@ mod tests {
             [
                 "prism-code frobnicate is not a word of the developer view; declare it in the glossary or rename it",
                 "--holo-file uses the canonical term holo, which the developer view calls image",
-                "prism-code ps takes a Docker word before Prism has its behaviour, which #350 builds",
+                "prism-code stop takes a Docker word before Prism has its behaviour, which #350 builds",
                 "prism.containers.instance is not a word of the developer view; declare it in the glossary or rename it",
                 "prism.containers.instance uses the canonical term instance, which the developer view calls container",
             ]

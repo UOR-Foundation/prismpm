@@ -20,9 +20,12 @@ const write=(directory,name,scan)=>{const path=join(directory,name);writeFileSyn
 const rebind=scan=>{const findings=findingRows(scan.result).map(row=>row.finding);
  return Object.assign(scan,{findings,finding_count:findings.length,rejected_count:findings.filter(row=>row.rejected).length,result_digest:sha(canonical(scan.result))});};
 
-test('the shipped exception list is empty, in normal form, and compiled into the product',()=>{
+test('the shipped exception list is in normal form, within its cap, and compiled into the product',()=>{
  const bytes=readFileSync(join(root,'model/image-advisory-exceptions.json'),'utf8'),value=JSON.parse(bytes);
- assert.deepEqual(value,{exceptions:[],schema:'prismpm/image-advisory-exceptions/1'});
+ assert.deepEqual(Object.keys(value),['exceptions','schema']);assert.equal(value.schema,'prismpm/image-advisory-exceptions/1');
+ // The gate's cap, the list schema and the scan record's copy of the list agree, and the list is within it.
+ const cap=Number(/const MAX_ENTRIES: usize = ([0-9]+);/.exec(readFileSync(join(root,'crates/prismpm/src/sdk/advisory_exceptions.rs'),'utf8'))?.[1]);
+ assert(Array.isArray(value.exceptions)&&value.exceptions.length<=cap);
  assert.equal(bytes.replace(/\s/g,''),canonical(value),'sorted members, no duplicates');
  assert(readFileSync(join(root,'crates/prismpm/Cargo.toml'),'utf8').includes('"model/**"'));
  assert(readFileSync(join(root,'crates/prismpm/src/sdk/advisory_exceptions.rs'),'utf8').includes('include_bytes!("../../model/image-advisory-exceptions.json")'));
@@ -30,6 +33,7 @@ test('the shipped exception list is empty, in normal form, and compiled into the
  const listSchema=JSON.parse(readFileSync(join(root,'schemas/image-advisory-exceptions.schema.json'),'utf8'));
  const fetchSchema=JSON.parse(readFileSync(join(root,'schemas/fetch-result.schema.json'),'utf8'));
  assert.deepEqual(listSchema.$defs.exception,fetchSchema.$defs.exception);
+ assert.equal(listSchema.properties.exceptions.maxItems,cap);assert.equal(fetchSchema.$defs.exceptionList.properties.exceptions.maxItems,cap);
  assert.equal(fetchSchema.$defs.imageAdvisory.properties.schema.const,scanSchema);
  assert.equal(fetchSchema.$defs.imageAdvisory.properties.policy.const,fixture().policy);
  // This file runs with the repository's other script tests.

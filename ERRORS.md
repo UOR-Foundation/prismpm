@@ -949,6 +949,8 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `attestation.subject` |  | `AL-07` | A statement subject has no digest set, or its digests are not exactly blake3 and sha256 as 64 lowercase hex characters (ADR-015). |
 | `attestation_not_found` | `AttestationNotFoundError` | `CT-12` | Verify-attestation found no attestation bundle for the holo. |
 | `auth.unavailable` |  | `SE-09` | prism.auth reads and writes Docker's credential stores, which this build of prism-code leaves out; use it in Node. |
+| `brief.accept-unknown` |  | `DK-59` | prism-code brief --accept named an ID that no row of model/ids.toml has. |
+| `brief.accept-unproved` |  | `DK-59` | prism-code brief --accept named a row that no build of the model as it is now proved, or whose theorems that build kept no statement key for: there is no judged statement to accept. |
 | `brief.defect-missed` |  | `DK-41` | A defect model/brief.toml names was planted in a copy of the workspace, and the model still checked and answered every stated example as before: the guarantee it names does not catch it. |
 | `brief.defect-unplantable` |  | `DK-41` | A defect model/brief.toml names cannot be planted: its file is not in the workspace, or its find text does not occur exactly once. |
 | `brief.limit-untested` |  | `DK-41` | A limit model/brief.toml names has no stated acceptance vector for its request below, at or above the threshold. |
@@ -1116,6 +1118,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `policy_evaluation_failed` | `PolicyEvaluationError` | `CT-12` | A policy file could not be evaluated, so no verdict was reached. |
 | `policy_parse_failed` | `PolicyParseError` | `CT-12` | A policy file could not be parsed, so no verdict was reached. |
 | `prism_error` | `PrismError` | `CT-12` | The base class of every error prism-code throws; a code of its own is set only where no subclass fits. |
+| `proof.not-judged` |  | `DK-41` | The prover does not cover a form the model uses, so the model was not put to Lean's kernel and no theorem was judged; this says nothing about the app. |
 | `proof.rejected` |  | `DK-41` | Lean's kernel did not accept a proof of a theorem of the model. |
 | `proof_mismatch` | `ProofMismatchError` | `CT-12` | A proof.* check of a verdict failed. |
 | `provenance.archive` |  | `OC-11` | The archive does not verify, so no provenance statement is made about it. |

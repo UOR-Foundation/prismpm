@@ -18,9 +18,10 @@
  * full build.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { kappa } from '../blake3.mjs';
 import { VERSION } from '../version.mjs';
+import { pathInside } from './project.mjs';
 
 export const CACHE_FOLDER = join('.prism', 'cache');
 
@@ -73,7 +74,8 @@ export function buildKeys(root, dir, { salt = '' } = {}) {
   const under = (p) => (model === '' ? p : `${model}/${p}`);
   const page = (f) => f.startsWith(under('view/')) || f.startsWith(under('design/')) || f === under('DESIGN.md');
   // The brief (model/brief.toml) is judged on every check, beside the kernel's verdicts, and changes none of them.
-  const brief = (f) => f === 'model/brief.toml';
+  // So is what was accepted (model/accepted.toml): it names a judged statement and changes no verdict.
+  const brief = (f) => f === 'model/brief.toml' || f === 'model/accepted.toml';
   return { build: keyOf(root, files, salt), model: keyOf(root, files.filter((f) => !page(f) && !brief(f)), salt) };
 }
 
@@ -111,20 +113,23 @@ export function keptModel(dir, key) {
 /** Keep a passing build's report under its build key, with the holo it names and that holo's label. */
 export function keepBuild(dir, key, { holo, address, summary, diagnostics }) {
   mkdirSync(folder(dir), { recursive: true });
-  writeFileSync(join(folder(dir), `build-${hex(key)}.json`), JSON.stringify({ holo, address, summary, diagnostics }));
+  writeFileSync(join(folder(dir), `build-${hex(key)}.json`), JSON.stringify({ holo: pathInside(dir, holo), address, summary, diagnostics }));
 }
 
 /**
- * The kept report of a build with this key, when the holo it names (an absolute path) is still the bytes of its
- * label; else null.
+ * The kept report of a build with this key, when the holo it names, a file of this project, is still the bytes of its
+ * label; else null. `holo` is returned as an absolute path.
  */
 export function keptBuild(dir, key) {
   const file = join(folder(dir), `build-${hex(key)}.json`);
   if (!existsSync(file)) return null;
   try {
     const kept = JSON.parse(readFileSync(file, 'utf8'));
-    if (!existsSync(kept.holo) || kappa(new Uint8Array(readFileSync(kept.holo))) !== kept.address) return null;
-    return kept;
+    const inside = pathInside(dir, kept.holo);
+    if (inside === null) return null;
+    const holo = resolve(dir, inside);
+    if (!existsSync(holo) || kappa(new Uint8Array(readFileSync(holo))) !== kept.address) return null;
+    return { ...kept, holo };
   } catch {
     return null;
   }

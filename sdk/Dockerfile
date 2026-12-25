@@ -81,8 +81,12 @@ RUN retry() { n=1; until "$@"; do test "$n" -lt 4 || return 1; sleep $((n * 10))
     && retry env CGO_ENABLED=0 go build -trimpath -o /intoto-statement-validator .
 FROM docker.io/library/maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237 AS openid_oracle
 COPY --from=source_inputs /prepared/source/standards/oracles/openid-conformance-suite-3e09b13b /src/openid
-RUN cd /src/openid \
-    && mvn --batch-mode --quiet \
+# Maven Central answers 429 under load. Only the whole resolver run is retried
+# (4 attempts, 10 s then 20 s then 30 s apart); artifacts already in the local
+# repository are kept between attempts and the tests still have to pass.
+RUN retry() { n=1; until "$@"; do test "$n" -lt 4 || return 1; sleep $((n * 10)); n=$((n + 1)); done; } \
+    && cd /src/openid \
+    && retry mvn --batch-mode --quiet \
       -Dmaven.gitcommitid.skip=true \
       -Djacoco.skip=true \
       -Dtest=ValidateIdTokenSignature_UnitTest,OIDCCValidateRequestObjectExp_UnitTest,CheckDiscEndpointIssuer_UnitTest,CheckDiscEndpointIssuerIsValidUrl_UnitTest \
@@ -420,10 +424,14 @@ ENV CARGO_HOME=/home/vscode/.cargo \
     PRISMPM_SDK_INVENTORY=/opt/prismpm/share/inventory.json \
     PATH=/usr/local/elan/bin:/usr/local/cargo/bin:/usr/local/bin:/usr/bin:/bin
 
+# The MNIST check runs Cargo in the image's Cargo home. Cargo then records when
+# it last used each cache entry in .global-cache, a database that differs
+# between two builds of one source, so the same step removes it.
 RUN --network=none --mount=type=tmpfs,target=/tmp,size=805306368 \
     setpriv --reuid=1000 --regid=1000 --clear-groups \
       node --test /opt/prismpm/share/conformance-root/scripts/sdk-runtime-stack.test.mjs \
     && setpriv --reuid=1000 --regid=1000 --clear-groups /bin/sh /opt/prismpm/share/conformance-root/scripts/sdk-mnist-check.sh \
+    && rm -f /home/vscode/.cargo/.global-cache /home/vscode/.cargo/.global-cache-journal /home/vscode/.cargo/.global-cache-wal /home/vscode/.cargo/.global-cache-shm \
     && node /opt/prismpm/exporter-seed.mjs /opt/prismpm/share/conformance-root /opt/prismpm/share/exporter-seed \
     && PRISMPM_ARTIFACT_INVENTORY=/opt/prismpm/artifact-inventory.json \
       node /opt/prismpm/generate-inventory.mjs /opt/prismpm/share/inventory.json \
