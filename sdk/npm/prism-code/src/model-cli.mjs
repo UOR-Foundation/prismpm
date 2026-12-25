@@ -33,10 +33,14 @@ import { PrismCodeError, PrismError } from './errors.mjs';
 import { lexleanProjectDir } from './tiers.mjs';
 import { checkContract, checkRefusals, checkTheorems, contractRoot, isContract2, lexiconEntries, writeConformance } from './contract.mjs';
 import { pageDigest, readSession, sourceDigest, sourceFiles, writeSession } from './journey/project.mjs';
-import { notChecked, proofRemedy, theoremPlace } from './journey/proof-hints.mjs';
+import { explained, notChecked, theoremPlace } from './journey/proof-hints.mjs';
+import { WHEN, counted, cutShort } from './journey/verdict.mjs';
+import { LOCK, choice, writes } from './journey/lock-rule.mjs';
 
 export const REPORT_SCHEMA = 'prism/report/1';
 export const EXIT = Object.freeze({ OK: 0, FAILED: 1, REFUSED: 2 });
+/** The most proved theorems a report names one by one; more are counted. */
+const PROVED_LISTED = 8;
 
 const forward = (path) => path.split('\\').join('/');
 
@@ -67,7 +71,7 @@ const modelTexts = (dir) => (dir ? sourceFiles(dir).map((file) => [file, readFil
 function stepDiagnostics(result, fallback, dir = null) {
   // A title is a phrase of a lexicon the module uses, never free text: say so, since the diagnostic names only the word.
   // A stale lock names a command prism-code does not ship; this one does the same, and LexLean checks what it writes.
-  const relock = (d) => (d.code === 'LLC0102' ? 'Run prism-code lock, or prism-code build, which does it first: either writes lexlean.lock again for the project as it is, and keeps it only when LexLean accepts it. Never edit the lock by hand.' : null);
+  const relock = (d) => (/carriage return|byte-order mark/.test(d.message ?? '') ? 'Run prism-code build: it saves the file again with the line endings LexLean reads, and changes nothing else in it. If this comes back, another program holds the file open: close it there first.' : d.code === 'LLC0102' ? 'Run prism-code lock, or prism-code build, which does it first: either writes lexlean.lock again for the project as it is, and keeps it only when LexLean accepts it. Never edit the lock by hand.' : null);
   const titled = (d) => (/^\\title\{/.test(d.line ?? '') ? 'A \\title is a phrase a lexicon of the module defines (language/*/entries), not free text. Keep the title the module had, or add the phrase as a lexicon entry.' : null);
   const own = (result.diagnostics ?? []).map((d) => diagnostic({ code: d.code, message: d.message, at: d.at, remediation: relock(d) ?? titled(d) ?? (d.notation ? `Write ${d.notation}.` : null) ?? (d.near ? `The problem is at ⟨here⟩ in \`${d.near}\`.` : null) ?? (d.didYouMean?.length ? `Write ${d.didYouMean.map((n) => `\`${n}\``).join(' or ')} instead.` : null) }));
   if (own.length > 0) {
@@ -76,7 +80,13 @@ function stepDiagnostics(result, fallback, dir = null) {
   }
   const missed = (result.theorems ?? []).filter((t) => !String(t.status).startsWith('proved'));
   const texts = missed.length > 0 ? modelTexts(dir) : [];
-  if (missed.length > 0) return missed.map((t) => diagnostic({ ...coded(new PrismCodeError('proof.rejected', `${t.theorem}: ${t.status}`)), ...theoremPlace(texts, t.theorem), remediation: proofRemedy(String(t.status)) }));
+  // Each says its answer, why, and what to do next (proof-hints.mjs), so nothing else has to be read to repair it.
+  if (missed.length > 0) {
+    return missed.map((t) => {
+      const a = explained(t);
+      return diagnostic({ ...coded(new PrismCodeError('proof.rejected', `${t.theorem} is ${a.verdict === 'no verdict' ? 'given no verdict' : a.verdict}.\n${a.reason.join('\n')}`)), ...theoremPlace(texts, t.theorem), remediation: a.next });
+    });
+  }
   return [diagnostic({ code: result.code ?? fallback.code, message: result.message, remediation: result.next ?? null })];
 }
 
@@ -143,6 +153,43 @@ async function vectorsOf(snapshot) {
   }
 }
 
+/** How many unreached branches a report names; the rest are counted. */
+const BRANCHES_NAMED = 5;
+
+/**
+ * The model's examples as its rules answer them now (journey/examples.mjs), for the report. With a proof that failed,
+ * an example that fails too is an error beside it: it says what the app now answers. With every theorem proved, a
+ * build replays the examples through the holo it writes, so here they are only told by `check`, as a warning.
+ */
+async function exampleReport(project, reused, { proved, write, env }) {
+  let snapshot = reused?.snapshot ?? null;
+  if (!snapshot) {
+    const taken = await (await import('./journey/lexlean-wasm.mjs')).wasmSnapshot(project.dir, { env });
+    if (!taken.ok) return null;
+    snapshot = taken.snapshot;
+  }
+  const { hasExamples, runExamples } = await import('./journey/examples.mjs');
+  const ran = runExamples(snapshot);
+  // A build that goes on replays every example through the app, so there nothing is left unsaid.
+  const replayed = proved && write;
+  const unread = (message) => diagnostic({ code: 'examples.unread', severity: 'warning', message, remediation: 'Nothing is known here of the examples not run; build replays every one through the app.' });
+  if (!ran) return hasExamples(snapshot) && !replayed ? { summary: null, diagnostics: [unread('The examples were not run here: this model uses a form the quick evaluator does not cover')] } : null;
+  const diagnostics = replayed ? [] : ran.failed.map((v) => diagnostic({
+    code: 'eval.vector', severity: proved ? 'warning' : 'error',
+    message: `Example ${v.index}, ${v.request}: the model states ${v.stated}, and its rules now answer ${v.answered ?? `nothing (${v.fault})`}`,
+    remediation: 'Correct the rule, or the example if the new answer is the one you mean.',
+  }));
+  for (const b of (ran.branches ?? []).slice(0, BRANCHES_NAMED)) diagnostics.push(diagnostic({
+    code: 'examples.branch', severity: 'warning',
+    message: `No example reaches ${b.definition} where ${b.when}: a mistake there can go unseen unless a theorem states it`,
+    remediation: 'Add an acceptance vector whose request gets there, or a theorem that says what must hold.',
+  }));
+  if (ran.run < ran.total && !replayed) diagnostics.push(unread(`${ran.total - ran.run} of ${ran.total} examples were not run here: together they pass the quick evaluator's limit`));
+  const more = (ran.branches?.length ?? 0) - BRANCHES_NAMED;
+  if (more > 0) diagnostics.push(diagnostic({ code: 'examples.branch', severity: 'warning', message: `${more} more branch${more === 1 ? '' : 'es'} no example reaches`, remediation: 'summary.examples.branches in --json lists them all.' }));
+  return { summary: { total: ran.total, run: ran.run, passed: ran.passed, branches: ran.branches }, diagnostics };
+}
+
 /** Check then prove, on `session`. Resolves `{ code, summary, diagnostics }`; `code` is null when both passed. */
 async function gate(project, session, { env, log, engine, write = false, reused = null }) {
   const { check, prove } = engine ?? (await import('./journey/engine.mjs'));
@@ -181,10 +228,29 @@ async function gate(project, session, { env, log, engine, write = false, reused 
   const judged = proved.theorems ?? proved.guarantees ?? [];
   summary.theoremsDeclared = judged.length;
   summary.theoremsVerified = proved.ok ? judged.length : judged.filter((t) => String(t.status).startsWith('proved')).length;
+  // Each theorem's answer with what it rests on. A long list of proved ones is only counted: a reader needs the others.
+  const theorems = proved.theorems ?? [];
+  if (theorems.length > 0) {
+    summary.verdicts = counted(theorems);
+    if (cutShort(theorems) > 0) summary.limitReached = cutShort(theorems);
+    const few = summary.verdicts.proved <= PROVED_LISTED;
+    summary.theorems = theorems.filter((t) => few || !String(t.status).startsWith('proved')).map((t) => ({ theorem: t.theorem ?? t.name, ...explained(t, { kept: reused !== null }) }));
+    if (!few) summary.provedNotListed = summary.verdicts.proved;
+  }
   // --theorem-ms: each theorem's search and judging time, the slowest first.
   if (env.PRISM_THEOREM_MS) summary.theoremTimes = judged.map((t) => ({ name: t.name, searchMs: t.searchMs ?? null, kernelMs: t.ms ?? null, status: t.status })).sort((a, b) => (b.searchMs ?? 0) + (b.kernelMs ?? 0) - (a.searchMs ?? 0) - (a.kernelMs ?? 0));
   // R3 (template/2): every theorem a build ID names is stated by the model and proved, in this same check.
   const last = proved.ok ? [] : stepDiagnostics(proved, new PrismCodeError('proof.rejected', ''), project.dir);
+  // Only of a model that was judged: with no verdict reached, the report says that and no more.
+  const examples = engine || (!proved.ok && judged.length === 0) ? null : await exampleReport(project, reused, { proved: proved.ok, write, env }).catch((error) => {
+    if (error.code !== 'lexlean.wasm-memory') throw error;
+    return null;
+  });
+  if (examples) {
+    summary.examples = examples.summary;
+    last.push(...examples.diagnostics.filter((d) => !proved.ok && d.severity === 'error'));
+    diagnostics.push(...examples.diagnostics.filter((d) => d.severity === 'warning'));
+  }
   let vectorsUnread = false;
   if (contract.applies) {
     // With no theorem judged and no verdict reached, nothing is known of the theorems the rows name.
@@ -354,25 +420,39 @@ export async function modelLock(path, { project: explicit = null, check = false,
   const project = await openProject(path, explicit);
   if (project.refused) return answer('lock', started, EXIT.REFUSED, {}, project.diagnostics);
   if (toolchain) return moveLock(project, started, env);
-  const { lockCandidate } = await import('./journey/relock.mjs');
-  const { projectFiles, runLexleanWasm } = await import('./journey/lexlean-wasm.mjs');
-  const { templateToolchain } = await import('./journey/template.mjs');
+  const { runLexleanWasm } = await import('./journey/lexlean-wasm.mjs');
+  const saved = check ? [] : await savedAsRead(project.dir);
   let candidate;
   try {
-    candidate = lockCandidate(projectFiles(project.dir), { seed: () => templateToolchain().lock });
+    candidate = await proposedLock(project.dir);
   } catch (error) {
     if (!(error instanceof PrismCodeError)) throw error;
     return answer('lock', started, EXIT.REFUSED, {}, [...project.diagnostics, diagnostic({ code: error.code, message: error.message, file: 'lexlean.toml', remediation: 'Change what the message names, then run prism-code lock again; never edit the lock by hand.' })]);
   }
   const file = join(project.dir, candidate.lockfile);
   const held = existsSync(file) ? readFileSync(file, 'utf8') : null;
-  const summary = { lockfile: forward(relative(process.cwd(), file) || file), current: held === candidate.text, written: false, packages: (candidate.text.match(/^\[\[package\]\]$/gm) ?? []).length };
-  if (!summary.current && check) {
-    return answer('lock', started, EXIT.FAILED, summary, [...project.diagnostics, diagnostic({ ...coded(new PrismCodeError('lock.stale', `${candidate.lockfile} is not the lock of the project as it is: lexlean.toml, a workspace file or a lexicon changed since it was written.`)), file: summary.lockfile, remediation: 'Run prism-code lock, which writes it again and has LexLean check it.' })]);
-  }
+  const summary = { lockfile: forward(relative(process.cwd(), file) || file), current: held === candidate.text, written: false, ...(saved.length > 0 ? { lineEndings: saved } : {}), packages: (candidate.text.match(/^\[\[package\]\]$/gm) ?? []).length };
+  const staleLock = () => answer('lock', started, EXIT.FAILED, summary, [...project.diagnostics, diagnostic({ ...coded(new PrismCodeError('lock.stale', `${candidate.lockfile} is not the lock of the project as it is: lexlean.toml, a workspace file or a lexicon changed since it was written.`)), file: summary.lockfile, remediation: 'Run prism-code lock, which writes it again and has LexLean check it.' })]);
+  if (!summary.current && check) return staleLock();
   // LexLean is the judge of a lock, the one on disk as much as one proposed here.
-  const judged = await runLexleanWasm(project.dir, ['--diagnostic-format', 'json', 'lock', '--check'], { env, files: [[`/${candidate.lockfile}`, new TextEncoder().encode(candidate.text)]] });
-  if (judged.exit !== 0) {
+  const judge = (c) => runLexleanWasm(project.dir, ['--diagnostic-format', 'json', 'lock', '--check'], { env, files: [...(c.files ?? []), [`/${c.lockfile}`, new TextEncoder().encode(c.text)]] });
+  let judged = await judge(candidate);
+  // Which lock is kept, and whether it is written, is model/lock-rule's to say. A lock can be damaged and still read, by
+  // one wrong character in a hash LexLean alone writes; then the one proposed anew is judged too.
+  const first = one(judged.exit === 0);
+  const facts = { ...(candidate.files ? { heldAccepted: 0, sameToolchain: 1, anewAccepted: first } : { heldAccepted: first, sameToolchain: 0, anewAccepted: 0 }), current: one(summary.current), checkOnly: one(check) };
+  if (choice(facts) === LOCK.REFUSED && !candidate.files) {
+    const anew = await lockAnew(project.dir);
+    const again = anew && anew.text !== candidate.text ? await judge(anew) : null;
+    Object.assign(facts, { sameToolchain: one(anew), anewAccepted: one(again?.exit === 0) });
+    if (choice(facts) === LOCK.ANEW) {
+      candidate = anew;
+      judged = again;
+      summary.current = held === candidate.text;
+      facts.current = one(summary.current);
+    }
+  }
+  if (choice(facts) === LOCK.REFUSED) {
     let said = [];
     try {
       said = JSON.parse(judged.stdout.toString()).diagnostics ?? [];
@@ -382,7 +462,8 @@ export async function modelLock(path, { project: explicit = null, check = false,
     const why = said.map((d) => `${d.code}: ${d.message}`).join('; ') || `LexLean exited ${judged.exit}`;
     return answer('lock', started, EXIT.REFUSED, summary, [...project.diagnostics, diagnostic({ ...coded(new PrismCodeError('lock.refused', `LexLean does not accept the lock this command would write (${why}), so nothing was written.`)), file: summary.lockfile, remediation: 'The project needs something this command does not lock; the message says what LexLean found.' })]);
   }
-  if (!summary.current) {
+  if (check && !summary.current) return staleLock();
+  if (writes(facts)) {
     writeFileSync(file, candidate.text);
     summary.written = true;
   }
@@ -425,14 +506,65 @@ async function moveLock(project, started, env) {
   return answer('lock', started, EXIT.OK, summary, project.diagnostics);
 }
 
-/** Whether the project's lock differs from the one its files give now; false when no lock can be proposed here. */
-async function lockIsStale(dir) {
+const one = (x) => (x ? 1 : 0);
+
+/** Save the project's text as LexLean reads it (journey/line-endings.mjs); the paths that were not so. */
+async function savedAsRead(dir) {
+  const { projectFiles } = await import('./journey/lexlean-wasm.mjs');
+  const { saveAsLexLeanReads } = await import('./journey/line-endings.mjs');
+  return saveAsLexLeanReads(dir, projectFiles(dir));
+}
+
+/** The same for the files beside the model, before the manifest among them is read. */
+async function rootSavedAsRead(path) {
+  const { rootFiles, saveAsLexLeanReads } = await import('./journey/line-endings.mjs');
+  const root = resolve(path ?? '.');
+  return existsSync(join(root, 'prism.toml')) ? saveAsLexLeanReads(root, rootFiles(root)) : [];
+}
+
+/**
+ * The lock for the project as if it had none, proposed from the one this package ships: `{ lockfile, text, files }`,
+ * `files` the project with that lock's shipped lexicon among them; or null when none can be proposed so. Only for a
+ * project on the toolchain of the shipped lock: moving to it is `lock --toolchain`, which the caller asks for.
+ */
+async function lockAnew(dir) {
+  const { lockCandidate, withShippedLexicon } = await import('./journey/relock.mjs');
+  const { projectFiles } = await import('./journey/lexlean-wasm.mjs');
+  const { shippedLexicon, templateToolchain } = await import('./journey/template.mjs');
+  const { lock, toolchain } = templateToolchain();
+  const read = projectFiles(dir);
+  const here = read.get('/lean-toolchain');
+  if (!here || new TextDecoder().decode(here).trim() !== toolchain) return null;
+  read.set('/lexlean.lock', new TextEncoder().encode(lock));
+  const files = withShippedLexicon(read, shippedLexicon);
+  try {
+    const candidate = lockCandidate(files);
+    return candidate.lockfile === 'lexlean.lock' ? { ...candidate, files } : null;
+  } catch (error) {
+    if (!(error instanceof PrismCodeError)) throw error;
+    return null;
+  }
+}
+
+/** The lock the project's files call for (journey/relock.mjs): from the lock it holds, else, when that one cannot be read as a lock, anew. */
+async function proposedLock(dir) {
   const { lockCandidate } = await import('./journey/relock.mjs');
   const { projectFiles } = await import('./journey/lexlean-wasm.mjs');
   const { templateToolchain } = await import('./journey/template.mjs');
+  try {
+    return lockCandidate(projectFiles(dir), { seed: () => templateToolchain().lock });
+  } catch (error) {
+    const anew = error instanceof PrismCodeError ? await lockAnew(dir) : null;
+    if (!anew) throw error;
+    return anew;
+  }
+}
+
+/** Whether the project's lock differs from the one its files give now; false when no lock can be proposed here. */
+async function lockIsStale(dir) {
   let candidate;
   try {
-    candidate = lockCandidate(projectFiles(dir), { seed: () => templateToolchain().lock });
+    candidate = await proposedLock(dir);
   } catch {
     return false;
   }
@@ -449,6 +581,9 @@ function builtOf(session) {
   return null;
 }
 
+/** A kept build's summary, its answers said to be kept: nothing was judged in this run. */
+const asKept = (summary) => (summary.theorems ? { ...summary, theorems: summary.theorems.map((t) => ({ ...t, when: t.when && WHEN[2] })) } : summary);
+
 /** Whether the holo on disk is still the bytes the build named, by their label. */
 const isAsBuilt = (built) => kappa(new Uint8Array(readFileSync(built.path))) === built.address;
 
@@ -462,15 +597,22 @@ function holospaceMember(built, file) {
  * `build`: check, then write the app. `out` also copies what was written into that folder. A holo carries the
  * files that decide its model unless `sources` is false (`--no-sources`).
  */
-export async function modelBuild(path, { project: explicit = null, out = null, sources = true, env = process.env, log = () => {}, engine = null } = {}) {
+export async function modelBuild(path, { project: explicit = null, out = null, sources = true, env = process.env, log = () => {}, engine = null, mended = null } = {}) {
   const started = Date.now();
+  // A lock this build wrote again is said in its report: `lock` as { lockfile, written, packages }.
+  let lock = mended;
+  const wrote = ({ summary: { lockfile, written, packages } }) => (written ? { lockfile, written, packages } : null);
+  const beside = engine ? [] : await rootSavedAsRead(path);
   const project = await openProject(path, explicit);
   if (project.refused) return answer('build', started, EXIT.REFUSED, {}, project.diagnostics);
+  const saved = engine ? [] : [...beside, ...(await savedAsRead(project.dir))];
+  if (saved.length > 0) log(`${saved.join(', ')}: saved again with the line endings LexLean reads; nothing else in ${saved.length === 1 ? 'it' : 'them'} changed.`);
   // A lock that is not the project's as it is now is written again first, as `prism-code lock` writes it: proposed
   // here, kept only when LexLean accepts it. A lock LexLean refuses stops the build with LexLean's reason.
   if (!engine && (await lockIsStale(project.dir))) {
     const relocked = await modelLock(path, { project: explicit, env });
     if (relocked.code !== EXIT.OK) return answer('build', started, relocked.code, relocked.report.summary, relocked.report.diagnostics);
+    lock = wrote(relocked.report);
     log(`${relocked.report.summary.lockfile} was not the lock of the project as it is; it is written again, and LexLean accepted it.`);
   }
   const session = readSession(project.dir);
@@ -498,17 +640,27 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
     }
     session.status.lastBuild = { source: sourceDigest(project.dir), result: { ok: true, address: hit.address } };
     writeSession(project.dir, session);
-    return answer('build', started, EXIT.OK, { ...hit.summary, artifact: forward(relative(process.cwd(), artifact) || artifact), reused: { build: keys.build } }, hit.diagnostics);
+    return answer('build', started, EXIT.OK, { ...lock, ...asKept(hit.summary), artifact: forward(relative(process.cwd(), artifact) || artifact), reused: { build: keys.build } }, hit.diagnostics);
   }
   const kept = keys ? cache.keptModel(project.dir, keys.model) : null;
   const gated = await gate(project, session, { env, log, engine, write: true, reused: kept });
-  if (gated.code !== null) return answer('build', started, gated.code, gated.summary, gated.diagnostics);
+  if (gated.code !== null) {
+    // A lock can read and still hold a wrong hash, which only LexLean sees. It is mended once, as `lock` mends it.
+    if (!engine && !mended && gated.diagnostics.some((d) => d.code === 'LLC0102' || /lexlean\.lock$/.test(d.file ?? ''))) {
+      const relocked = await modelLock(path, { project: explicit, env });
+      if (relocked.report.summary.written) {
+        log(`${relocked.report.summary.lockfile} was not a lock LexLean accepts; it is written again, and LexLean accepted it.`);
+        return modelBuild(path, { project: explicit, out, sources, env, log, mended: wrote(relocked.report) });
+      }
+    }
+    return answer('build', started, gated.code, { ...lock, ...gated.summary }, gated.diagnostics);
+  }
   const { build } = engine ?? (await import('./journey/engine.mjs'));
   const built = await build(project.dir, session, { env, log, sources, root: project.root, ...(kept ? { reuse: kept } : {}) });
   if (built.ok) session.status.lastBuild = { source: sourceDigest(project.dir), result: { ok: true, address: built.address } };
   writeSession(project.dir, session);
   const summary = { ...gated.summary, ...(built.vectors ? { vectorsPassed: built.vectors.passed, vectorsTotal: built.vectors.total } : {}), ...(built.carries ? { carries: built.carries } : {}), ...(built.page ? { page: built.page } : {}), ...(built.design ? { design: { components: built.design.components.length, sheet: built.design.sheet, runtime: built.design.runtime } } : {}) };
-  if (!built.ok) return answer('build', started, EXIT.FAILED, summary, [...gated.diagnostics, ...stepDiagnostics(built, new PrismCodeError('build.failed', ''))]);
+  if (!built.ok) return answer('build', started, EXIT.FAILED, { ...lock, ...summary }, [...gated.diagnostics, ...stepDiagnostics(built, new PrismCodeError('build.failed', ''))]);
   const written = built.holo ?? built.app;
   let artifact = written;
   if (out) {
@@ -523,7 +675,8 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
     done.guarantees = await guaranteesOf(project);
     cache.keepBuild(project.dir, keys.build, { holo: resolve(written), address: built.address, summary: done, diagnostics: gated.diagnostics });
   }
-  return answer('build', started, EXIT.OK, kept ? { ...done, reused: { model: keys.model } } : done, gated.diagnostics);
+  // Not kept with the build: a later run that reuses it writes no lock.
+  return answer('build', started, EXIT.OK, { ...lock, ...done, ...(kept ? { reused: { model: keys.model } } : {}) }, gated.diagnostics);
 }
 
 /**
@@ -675,7 +828,13 @@ export async function modelVerify(target, { project: explicit = null, policy = n
   return answer('verify', started, replayed.code ?? EXIT.OK, { ...gated.summary, ...replayed.summary, address: built.address ?? null, ...(built.kind === 'holo' ? { page: built.pageKind } : {}) }, [...gated.diagnostics, ...replayed.diagnostics]);
 }
 
-/** The report as a person reads it. */
+/** How the model's theorems stand, in one line: a count of each answer, or that none was reached. */
+function theoremsLine(s, ok) {
+  if (s.theoremsDeclared === 0) return ok ? 'it states no theorem' : 'no theorem was judged, so nothing is known of them yet';
+  const others = Object.entries(s.verdicts ?? {}).filter(([word, n]) => word !== 'proved' && n > 0).map(([word, n]) => `, ${n} ${word}`).join('');
+  return `${s.theoremsVerified} of ${s.theoremsDeclared} theorems proved by Lean's kernel${s.reused ? ', in the earlier build named below' : ' in this process'}${others}`;
+}
+
 /** The guarantees' standing for a project, as brief-cli.mjs counts it; null where there is no register or no kept build, or it cannot be read. */
 async function guaranteesOf(project) {
   try {
@@ -685,11 +844,15 @@ async function guaranteesOf(project) {
   }
 }
 
+/** The report as a person reads it. */
 export function formatReport(r) {
   const lines = [`${r.ok ? 'ok      ' : r.checked === false ? 'not checked' : 'failed  '} ${r.command}, in ${r.durationMs} ms`];
   const s = r.summary;
   if (s.lockfile) lines.push(`  lock       ${s.lockfile}: ${s.written ? 'written again, and checked by LexLean' : s.current ? 'current, as LexLean checks it' : 'not current'}; ${s.packages} package${s.packages === 1 ? '' : 's'}`);
-  if (s.modulesChecked !== undefined) lines.push(`  model      ${s.modulesChecked} module${s.modulesChecked === 1 ? '' : 's'}; ${s.theoremsVerified} of ${s.theoremsDeclared} theorems proved by Lean's kernel${s.reused ? ', in the earlier build named below' : ' in this process'}`);
+  if (s.lineEndings) lines.push(`  saved      ${s.lineEndings.join(', ')}: again, with the line endings LexLean reads; nothing else in them changed`);
+  if (s.modulesChecked !== undefined) lines.push(`  model      ${s.modulesChecked} module${s.modulesChecked === 1 ? '' : 's'}; ${theoremsLine(s, r.ok)}`);
+  // Those not proved are the report's errors below, each with its explanation; here are the ones that hold.
+  for (const t of (s.theorems ?? []).filter((x) => x.verdict === 'proved')) lines.push(`  proved     ${t.theorem}: ${t.when}. ${t.reason.join(' ')}`);
   if (s.guarantees) lines.push(`  guarantees ${s.guarantees.accepted} proved for a statement someone accepted, ${s.guarantees.notAccepted} proved and not accepted, ${s.guarantees.changed} proved with a statement changed since it was accepted${s.guarantees.ruleOnly ? `; ${s.guarantees.ruleOnly} about a rule, not the app's answer` : ''} (prism-code brief)`);
   if (s.idsRegistered !== undefined) lines.push(`  contract   ${s.idsRegistered} IDs, ${s.scenarios} scenarios, ${s.authorities} authorities, ${s.claims} claims; ${s.contractViolations} violation${s.contractViolations === 1 ? '' : 's'}`);
   if (s.artifact) lines.push(`  artifact   ${s.artifact}${s.address ? ` (${s.address})` : ''}`);

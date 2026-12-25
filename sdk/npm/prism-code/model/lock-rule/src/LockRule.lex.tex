@@ -1,0 +1,153 @@
+\begin{lexlean}{LockRule}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\title{Boolean}
+\begin{semanticmodule}
+definition{
+  name: refused,
+  parameters: [],
+  result: Nat,
+  body: 0
+}
+
+definition{
+  name: fromHeld,
+  parameters: [],
+  result: Nat,
+  body: 1
+}
+
+definition{
+  name: anew,
+  parameters: [],
+  result: Nat,
+  body: 2
+}
+
+structure{
+  name: Facts,
+  type_parameters: [],
+  parameters: [],
+  fields: [{name: heldAccepted, type: Nat}, {name: sameToolchain, type: Nat}, {name: anewAccepted, type: Nat}, {name: current, type: Nat}, {name: checkOnly, type: Nat}]
+}
+
+definition{
+  name: choice,
+  parameters: [f : Facts],
+  result: Nat,
+  body: (if ((project f heldAccepted) =? 1) then (fromHeld) else (if (((project f sameToolchain) =? 1) && ((project f anewAccepted) =? 1)) then (anew) else (refused)))
+}
+
+definition{
+  name: writes,
+  parameters: [f : Facts],
+  result: Bool,
+  body: ((not ((choice f) =? (refused))) && ((not ((project f current) =? 1)) && (not ((project f checkOnly) =? 1))))
+}
+
+definition{
+  name: breaksWrittenOnlyWhenAccepted,
+  parameters: [f : Facts],
+  result: Bool,
+  body: ((writes f) && (not (((project f heldAccepted) =? 1) || ((project f anewAccepted) =? 1))))
+}
+
+theorem{
+  name: writtenOnlyWhenAccepted,
+  parameters: [f : Facts],
+  statement: ((breaksWrittenOnlyWhenAccepted f) = false),
+  proof: linear_arithmetic{definitions: [anew, breaksWrittenOnlyWhenAccepted, choice, fromHeld, refused, writes]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksCheckNeverWrites,
+  parameters: [f : Facts],
+  result: Bool,
+  body: ((writes f) && ((project f checkOnly) =? 1))
+}
+
+theorem{
+  name: checkNeverWrites,
+  parameters: [f : Facts],
+  statement: ((breaksCheckNeverWrites f) = false),
+  proof: linear_arithmetic{definitions: [anew, breaksCheckNeverWrites, choice, fromHeld, refused, writes]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksAcceptedLockIsKept,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((project f heldAccepted) =? 1) && (not ((choice f) =? (fromHeld))))
+}
+
+theorem{
+  name: acceptedLockIsKept,
+  parameters: [f : Facts],
+  statement: ((breaksAcceptedLockIsKept f) = false),
+  proof: linear_arithmetic{definitions: [anew, breaksAcceptedLockIsKept, choice, fromHeld, refused]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksToolchainNeverMovedUnasked,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((choice f) =? (anew)) && (not ((project f sameToolchain) =? 1)))
+}
+
+theorem{
+  name: toolchainNeverMovedUnasked,
+  parameters: [f : Facts],
+  statement: ((breaksToolchainNeverMovedUnasked f) = false),
+  proof: linear_arithmetic{definitions: [anew, breaksToolchainNeverMovedUnasked, choice, fromHeld, refused]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksRefusedOnlyWhenNoneAccepted,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((choice f) =? (refused)) && (((project f heldAccepted) =? 1) || (((project f sameToolchain) =? 1) && ((project f anewAccepted) =? 1))))
+}
+
+theorem{
+  name: refusedOnlyWhenNoneAccepted,
+  parameters: [f : Facts],
+  statement: ((breaksRefusedOnlyWhenNoneAccepted f) = false),
+  proof: linear_arithmetic{definitions: [anew, breaksRefusedOnlyWhenNoneAccepted, choice, fromHeld, refused]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksHeldChosenWasAccepted,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((choice f) =? (fromHeld)) && (not ((project f heldAccepted) =? 1)))
+}
+
+theorem{
+  name: heldChosenWasAccepted,
+  parameters: [f : Facts],
+  statement: ((breaksHeldChosenWasAccepted f) = false),
+  proof: linear_arithmetic{definitions: [anew, breaksHeldChosenWasAccepted, choice, fromHeld, refused]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksAnewChosenWasAccepted,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((choice f) =? (anew)) && (not ((project f anewAccepted) =? 1)))
+}
+
+theorem{
+  name: anewChosenWasAccepted,
+  parameters: [f : Facts],
+  statement: ((breaksAnewChosenWasAccepted f) = false),
+  proof: linear_arithmetic{definitions: [anew, breaksAnewChosenWasAccepted, choice, fromHeld, refused]},
+  axioms: [Quot.sound, propext]
+}
+\end{semanticmodule}
+\end{lexlean}

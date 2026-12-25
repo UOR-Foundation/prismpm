@@ -16,7 +16,7 @@ const file = fileURLToPath(new URL('../developer-surface.json', import.meta.url)
 
 // Only node on the PATH, so no prism-<plugin> adds to the help.
 const help = () => {
-  const r = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8', env: { PATH: dirname(process.execPath) } });
+  const r = spawnSync(process.execPath, [bin, '--help', '--all'], { encoding: 'utf8', env: { PATH: dirname(process.execPath) } });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 };

@@ -246,15 +246,25 @@ const MAX_INTENT_OUTPUTS = 16;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
 
+const portRefused = (error, port) => (error.code === 'EADDRINUSE' ? new PrismCodeError('edit.port', `port ${port} is in use; name another with --port, or leave --port out and a free one is taken`) : error);
+
+/** Resolves when `port` can be served on now, and rejects as `serve` would when it cannot. */
+export const portFree = (port, host) => new Promise((done, reject) => {
+  const probe = createServer();
+  probe.once('error', (error) => reject(portRefused(error, port)));
+  probe.listen(port, host, () => probe.close(() => done()));
+});
+
 function readBody(request, limit) {
   return new Promise((resolveBody, reject) => {
     const chunks = [];
     let size = 0;
     request.on('data', (chunk) => {
       size += chunk.length;
+      // Over the limit, nothing more is kept, and the connection stays open long enough to say so.
       if (size > limit) {
-        reject(new Error('body too large'));
-        request.destroy();
+        chunks.length = 0;
+        reject(Object.assign(new Error(`the request is over the ${limit} bytes this server reads`), { status: 413 }));
         return;
       }
       chunks.push(chunk);
@@ -636,7 +646,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
       asked = JSON.parse((await readBody(request, 1024 + 2 * WORKSPACE_WRITE_LIMIT)).toString('utf8'));
       if (typeof asked?.path !== 'string' || typeof asked.text !== 'string') throw new Error('the body is not { path, text }');
     } catch (error) {
-      refused(400, new PrismCodeError('workspace.write', `The write was not read: ${error.message}.`));
+      refused(error.status ?? 400, new PrismCodeError('workspace.write', `The write was not read: ${error.message}.`));
       return;
     }
     try {
@@ -713,7 +723,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
         const result = await current.dispatch(encoder.encode(body.payload));
         outputs = [decoder.decode(result)].slice(0, MAX_INTENT_OUTPUTS);
       } catch (error) {
-        response.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+        response.writeHead(error.status ?? 400, { 'content-type': 'application/json; charset=utf-8', ...(error.status === 413 ? { connection: 'close' } : {}) });
         response.end(JSON.stringify({ version: INTENT_VERSION, error: String(error.message ?? error) }));
         return;
       }
@@ -741,7 +751,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     response.end(request.method === 'HEAD' ? undefined : Buffer.from(content));
   });
   await new Promise((resolveListen, reject) => {
-    server.once('error', reject);
+    server.once('error', (error) => reject(portRefused(error, port)));
     server.listen(port, host, resolveListen);
   });
   const address = server.address();

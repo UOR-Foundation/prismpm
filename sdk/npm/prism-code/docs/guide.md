@@ -34,8 +34,8 @@ and nothing is fetched. Run again in a folder that holds a model, it leaves
 the model as it is and writes only the skill, so it is safe to repeat.
 `npm create prism-code my-app` runs the same code.
 
-There is one template, [UOR-Foundation/template](https://github.com/UOR-Foundation/template),
-which the package carries, and every app starts from it, simple or complex,
+There is one template, kept in this package at `templates/canonical`,
+and every app starts from it, simple or complex,
 stateless or stateful; `init` takes no `--template`. Its LexLean app is in
 `app/src/`, a working model to replace with your own, under module names of
 your own. `--name` names the application, `--no-skill` leaves the skill out,

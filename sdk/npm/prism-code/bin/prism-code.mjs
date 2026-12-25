@@ -120,7 +120,7 @@ Usage:
                                                     outcome: exit 0 unchanged, 1 diverged, 2 could not replay
   prism-code init [<dir>] [--name <name>] [--no-skill] [--force]
                                                     start a Prism app, the one command it begins with: npx prism-code@latest init.
-                                                    Writes the canonical template, UOR-Foundation/template, which this package
+                                                    Writes the canonical template, which this package
                                                     carries and admits by BLAKE3 label, prism.toml naming the app, and the Prism
                                                     skill for an agent, all inside the folder. A folder that holds a model keeps
                                                     it and gets only the skill. Nothing outside the folder is written or
@@ -196,7 +196,8 @@ Usage:
   prism-code lock [<dir>] [--project <dir>] [--check] [--toolchain] [--json]
                                                     write the project's lexlean.lock again after lexlean.toml, a workspace
                                                     file or a lexicon of its own changed. LexLean, as WebAssembly, checks
-                                                    the lock byte for byte before it is written; --check only says whether
+                                                    the lock byte for byte before it is written, and a model file with CRLF
+                                                    line ends is saved again without them; --check only says whether
                                                     the lock is current, and exits 1 when it is not
                                                     --toolchain moves the project to the Lean toolchain of the template this
                                                     package carries: lexlean.toml, lean-toolchain and the lock, written only
@@ -208,7 +209,9 @@ Usage:
                                                     proved or the template contract is broken, 2 the manifest or the model
                                                     does not check. --theorem-ms <n> bounds each theorem's proof search
                                                     and its judging by n ms, names one that passes it, and reports each
-                                                    theorem's times with --json
+                                                    theorem's times with --json. Without it a proof has no bound, and
+                                                    a very long one shows nothing until it ends; the kernel's check
+                                                    of a refutation always has one, 10000 ms without it
   prism-code eval [<request>...] [--project <dir>] [--vectors] [--as-vector] [--json]
                                                     what the model on disk answers each request, before anything is
                                                     built: LexLean as WebAssembly reads the model and its own program
@@ -324,9 +327,29 @@ Options for closures: --model <model.prism.json>   the model document (numeric-p
 // The built-in verbs are the ones the usage text names and the delegated ones, so a new verb shadows a plugin of its name.
 const BUILTINS = new Set([...[...USAGE.matchAll(/^ {2}prism-code ([a-z][a-z-]*)/gm)].map((m) => m[1]), ...Object.keys(TOP_LEVEL), ...Object.keys(MODULE_ALIASES), 'help', 'version']);
 
+// What `--help` prints: the commands an app is made with. Everything else is one word further, `--help --all`.
+const SHORT = `prism-code ${version}
+
+Usage:
+  prism-code init [<dir>]            start an app here: its rules, its page, and the skill for your agent
+  prism-code run [<dir>]             build it, open it, and build again on every save
+  prism-code check [<dir>]           is the model right: every theorem, judged by Lean's kernel
+  prism-code build [<dir>]           check, then write the app as one holo and replay its examples
+  prism-code verify [<dir>|<holo>]   judge what was built again, from the file alone
+  prism-code eval <request>...       what the rules answer now, before anything is built
+  prism-code lock [<dir>]            write lexlean.lock again after the project changed
+
+  prism-code <command> --help        everything one command takes
+  prism-code --help --all            every command
+
+Add --json to check, build, verify, eval or lock for a report a program reads.
+`;
+
 function usage(message) {
   if (message) process.stderr.write(`${message}\n\n`);
-  process.stderr.write(USAGE);
+  // The usage of the command that was misused, which the message starts with; never the whole list.
+  const command = /^[a-z][a-z-]*/.exec(message ?? '')?.[0];
+  process.stderr.write((command && command !== 'unknown' && commandHelp(command)) || SHORT);
   return 64;
 }
 
@@ -856,6 +879,8 @@ async function commandRun(positional, options) {
   delete options['no-open'];
   const watched = { path: positional[0] ?? '.', project: options.project ?? null };
   delete options.watch;
+  // A port someone else holds is said before anything is built.
+  if (serving && /^[1-9][0-9]{0,4}$/.test(String(options.port ?? ''))) await (await import('../src/node.mjs')).portFree(Number(options.port), options.host ?? '127.0.0.1');
   // No artifact, or a project folder: build the project and run what it built.
   if (watching && positional.length > 0 && !isProject(positional[0], options.project ?? null)) return usage('--watch builds a project as it changes; name a project folder, or run it in one, not a holo');
   if (positional.length === 0 || isProject(positional[0], options.project ?? null)) {
@@ -959,7 +984,7 @@ async function commandRun(positional, options) {
 }
 
 // What a save writes that is not an edit: build output, tools' state, and the files a build writes itself.
-const NOT_AN_EDIT = /(^|[\\/])(\.prism|\.lexlean|\.lake|node_modules|\.git|\.claude|\.agents|\.qortara)([\\/]|$)|(^|[\\/])(session\.json|CONFORMANCE\.md)$/;
+const NOT_AN_EDIT = /(^|[\\/])(\.prism|\.lexlean|\.lake|node_modules|\.git|\.claude|\.agents|\.qortara)([\\/]|$)|(^|[\\/])(session\.json|CONFORMANCE\.md)$|\.partial$/;
 
 /**
  * `run --watch`: build the project again after each save and serve what it built. A build reuses what did not change
@@ -967,11 +992,20 @@ const NOT_AN_EDIT = /(^|[\\/])(\.prism|\.lexlean|\.lake|node_modules|\.git|\.cla
  * runs under a policy that pins it by digest, as the first did, and `swap` tells every open page its label. A save
  * that does not build leaves the last build serving and prints why. Resolves a function that stops watching.
  */
+const REST_AFTER_MS = 60_000;
 async function watchProject(watched, options, swap) {
   const { watch } = await import('node:fs');
   const model = await import('../src/model-cli.mjs');
   const root = resolve(watched.path);
   let timer = null;
+  // Lean's kernel holds about a gigabyte once it has judged a model. After a minute with no save it is given back, and
+  // the next rule change opens it again.
+  let idle = null;
+  const restLater = () => {
+    clearTimeout(idle);
+    idle = setTimeout(async () => { if (!building) await (await import('../src/journey/model-prove.mjs')).restModelKernel(); }, REST_AFTER_MS);
+    idle.unref();
+  };
   let building = false;
   let again = false;
   const rebuild = async () => {
@@ -998,6 +1032,7 @@ async function watchProject(watched, options, swap) {
       process.stderr.write(`watch: ${error?.message ?? error}\n`);
     } finally {
       building = false;
+      restLater();
       if (again) {
         again = false;
         rebuild();
@@ -1010,7 +1045,8 @@ async function watchProject(watched, options, swap) {
     timer = setTimeout(rebuild, 60);
   });
   process.stdout.write(`watch: building ${root} again on every save\n`);
-  return () => watcher.close();
+  restLater();
+  return () => { clearTimeout(idle); watcher.close(); };
 }
 
 async function commandManifest(positional, options) {
@@ -1201,7 +1237,7 @@ async function main(argv) {
   // The container tool's singular management commands name the plural groups: `image ls` is `images ls` (#347).
   const command = moduleOf(word);
   if (!command || command === '--help' || command === '-h' || command === 'help') {
-    process.stdout.write(command ? USAGE + pluginHelp(listPlugins({ builtins: BUILTINS })) : USAGE);
+    process.stdout.write((rest.includes('--all') ? USAGE : SHORT) + (command ? pluginHelp(listPlugins({ builtins: BUILTINS })) : ''));
     return command ? 0 : 64;
   }
   if (command === '--version' || command === '-v' || command === 'version') {
@@ -1344,16 +1380,23 @@ const argv = process.argv.slice(2);
 const pinned = (await import('../src/version-pin.mjs'));
 const pin = pinned.handOffTarget(version, { argv });
 const start = pin ? Promise.resolve(pinned.handOff(version, pin, argv)) : main(argv);
+let threw = false;
 start.then(
   (code) => {
     process.exitCode = code;
   },
   (error) => {
+    threw = true;
     if (error instanceof PrismCodeError) {
       process.stderr.write(`${error.code}: ${error.message}\n`);
     } else if (error instanceof PrismError) {
       process.stderr.write(`${error.code}: ${error.message}\n`);
       if (error.check) process.stderr.write(`check: ${error.check}\n`);
+    } else if (error?.code === 'ENOSPC' && !error.path) {
+      // A write to an open file names no path; the reason is the whole answer.
+      process.stderr.write('ENOSPC: the disk is full. Free some space, then run the same command again.\n');
+    } else if (error?.syscall === 'listen') {
+      process.stderr.write(`${error.code}: ${error.address ?? 'this address'}${error.port ? `:${error.port}` : ''} cannot be served on; name another with --port or --host\n`);
     } else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error?.code) && error.path) {
       // The folder's doing, not a fault of prism-code: the file and the reason, no trace.
       process.stderr.write(`${error.code}: ${error.path} cannot be ${error.syscall === 'open' || error.syscall === 'mkdir' ? 'opened or written' : 'changed'}: ${error.code === 'ENOSPC' ? 'the disk is full' : 'this user has no permission, or the folder is read-only'}.\n`);
@@ -1365,7 +1408,9 @@ start.then(
   },
 ).then(() => {
   // A plugin may have something to say about a verb that failed, as the container tool's error-hooks do.
-  if (!ran || !process.exitCode) return;
-  const messages = errorHookMessages({ command: ran, args: argv.slice(1), exitCode: process.exitCode, builtins: BUILTINS });
+  const messages = ran && process.exitCode ? errorHookMessages({ command: ran, args: argv.slice(1), exitCode: process.exitCode, builtins: BUILTINS }) : [];
   if (messages.length > 0) process.stderr.write(`\nWhat's next:\n${messages.map((m) => `  ${m}\n`).join('')}`);
+  // A command that threw has nothing left to do, and a download it began would hold the process open: once what it said
+  // is written, it ends.
+  if (threw) process.stdout.write('', () => process.stderr.write('', () => process.exit()));
 });

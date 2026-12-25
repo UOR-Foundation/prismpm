@@ -45,7 +45,13 @@ test('usage errors exit 64 and name the problem', () => {
   assert.equal(run([]).code, 64);
   assert.equal(run(['frobnicate']).code, 64);
   assert.equal(run(['vectors']).code, 64);
-  assert.match(run(['--help']).out, /Usage:/);
+  const short = run(['--help']).out;
+  assert.match(short, /Usage:/);
+  // What a newcomer needs, and where the rest is.
+  for (const verb of ['init', 'run', 'check', 'build', 'verify', 'eval', 'lock']) assert.match(short, new RegExp(`^ {2}prism-code ${verb} `, 'm'));
+  assert.match(short, /prism-code --help --all/);
+  assert.ok(short.length < 2000, `${short.length} characters`);
+  assert.ok(run(['--help', '--all']).out.length > 5 * short.length);
   assert.match(run(['--version']).out, /^\d+\.\d+\.\d+/);
 });
 

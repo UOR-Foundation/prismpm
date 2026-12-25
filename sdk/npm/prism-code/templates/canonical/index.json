@@ -1,7 +1,11 @@
 {
   "schema": "prism/template-bundle/1",
-  "repository": "UOR-Foundation/template",
-  "commit": "a53f7fbf3caf550b03956a8794f2fcbdef21eae6",
+  "repository": "UOR-Foundation/prismpm",
+  "path": "sdk/npm/prism-code/templates/canonical",
+  "began": {
+    "repository": "UOR-Foundation/template",
+    "commit": "a53f7fbf3caf550b03956a8794f2fcbdef21eae6"
+  },
   "label": "blake3:557130ab6ff58fc4180f8fe0a61fac7448660f2c26983d9920739553b0660e2d",
   "files": {
     ".gitattributes": "blake3:d542a5f258efab7fbab10dd0d63e808b2687e9588034aebc5f5e3a9fc7f144c6",

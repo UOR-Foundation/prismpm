@@ -17,8 +17,8 @@ test('the committed skill follows every rule and its generated blocks are curren
   assert.deepEqual(checkSkill(), []);
 });
 
-test('the verbs cli.json lists for prism-code are the verbs the command prints in --help', () => {
-  const help = spawnSync(process.execPath, [join(PRISM_CODE_DIR, 'bin', 'prism-code.mjs'), '--help'], { encoding: 'utf8' });
+test('the verbs cli.json lists for prism-code are the verbs the command prints in --help --all', () => {
+  const help = spawnSync(process.execPath, [join(PRISM_CODE_DIR, 'bin', 'prism-code.mjs'), '--help', '--all'], { encoding: 'utf8' });
   assert.equal(help.status, 0);
   const printed = [...help.stdout.matchAll(/^ {2}prism-code ([a-z][a-z-]*)\b/gm)].map((m) => m[1]);
   assert.deepEqual([...cli.prismCode.verbs.map((v) => v.name)].sort(), [...new Set(printed)].sort());

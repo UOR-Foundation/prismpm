@@ -156,13 +156,16 @@ export async function modelBrief(path, { print = false } = {}) {
 }
 
 /**
- * What a check says of the model: its diagnostics by name, the brief's own left out. A check that met no memory says
- * nothing of the model, so it is thrown: counted, it would be a defect caught by a full machine.
+ * What a check says of the model: its errors by name, the brief's own left out. A warning judges nothing, so it catches
+ * no defect, and neither does a form the prover does not cover. A check that met no memory or no kernel, or a theorem with
+ * no verdict or whose search ran out of the time allowed (the report's `verdicts` and `limitReached`), says nothing of the model, so it is thrown: counted, it would be a defect caught by a full machine or a short limit.
  */
-export function saidOf(diagnostics) {
-  const unread = diagnostics.find((x) => x.code === 'lexlean.wasm-memory');
+export function saidOf(diagnostics, { verdicts, limitReached = 0 } = {}) {
+  const unread = diagnostics.find((x) => x.code === 'lexlean.wasm-memory' || x.code === 'kernel.unavailable');
   if (unread) throw new PrismCodeError(unread.code, unread.message);
-  return new Set(diagnostics.filter((x) => !String(x.code).startsWith('brief.')).map((x) => (x.id ? `${x.code} ${x.id}` : x.code)));
+  const open = (verdicts?.['no verdict'] ?? 0) + limitReached;
+  if (open > 0) throw new PrismCodeError('kernel.unavailable', `${open} of the theorems had no verdict or ran out of time, so no defect can be judged. Close other programs, raise PRISM_THEOREM_MS if you set it, and run the same command again.`);
+  return new Set(diagnostics.filter((x) => x.severity !== 'warning' && x.code !== 'proof.not-judged' && !String(x.code).startsWith('brief.')).map((x) => (x.id ? `${x.code} ${x.id}` : x.code)));
 }
 
 /** `defects`: plant each defect in a copy, judge it there, and keep what caught each. */
@@ -178,7 +181,7 @@ export async function modelDefects(path, { log = () => {} } = {}) {
     const checked = await modelCheck(at, {});
     const evaluated = await modelEval(at, { vectors: true });
     return {
-      said: saidOf(checked.report.diagnostics),
+      said: saidOf(checked.report.diagnostics, checked.report.summary),
       differ: new Set(evaluated.report.diagnostics.filter((x) => x.code === 'eval.vector').map((x) => x.message)),
       faults: evaluated.code,
     };

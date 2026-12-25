@@ -1,0 +1,4 @@
+{
+  "kib": 51,
+  "reason": "Each theorem's answer with its reason (journey/verdict.mjs, refute.mjs, examples.mjs, proof-hints.mjs), the lock rule and line endings that repair a project's files (lock-rule.mjs, line-endings.mjs), objects held by their label, the kernel's memory given back and its waits ended (kernel-thread.mjs, model-prove.mjs, build-cache.mjs), and the short help: about 51 KiB."
+}

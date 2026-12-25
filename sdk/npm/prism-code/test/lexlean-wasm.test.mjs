@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureLexleanWasm, hasLexleanWasm, lexleanWasmFile, projectFiles, wasmCheck, wasmSnapshot } from '../src/journey/lexlean-wasm.mjs';
+import { ensureLexleanWasm, hasLexleanWasm, lexleanWasmFile, projectFiles, runLexleanWasm, wasmCheck, wasmSnapshot } from '../src/journey/lexlean-wasm.mjs';
 import { modelFiles } from '../src/journey/model-files.mjs';
 import { withShippedLexicon } from '../src/journey/relock.mjs';
 import { shippedLexicon, writeTemplate } from '../src/journey/template.mjs';
@@ -123,11 +123,32 @@ test('planted defects: a shipped copy the lock does not pin, a folder with a fil
 
 test('LexLean gives the same snapshot, byte for byte, with the folder of the shipped lexicon and without it', { skip: !hasLexleanWasm({}) && 'LexLean as WebAssembly is not on this machine', timeout: 300000 }, async () => {
   const { whole, without } = withAndWithout();
-  const [a, b] = [await wasmSnapshot(whole), await wasmSnapshot(without)];
-  assert.equal(a.ok, true);
-  assert.equal(b.ok, true, JSON.stringify(b.diagnostics));
-  assert.ok(a.snapshot.semantic_id);
-  assert.deepEqual(b, { ...a, ms: b.ms });
+  // LexLean itself runs on both: wasmSnapshot would answer the second from the first, since their files are the same.
+  const run = (dir) => runLexleanWasm(dir, ['snapshot', '--all']);
+  const [a, b] = [await run(whole), await run(without)];
+  assert.equal(a.exit, 0, a.stderr);
+  assert.equal(b.exit, 0, b.stderr);
+  assert.ok(JSON.parse(a.stdout.toString()).semantic_id);
+  assert.ok(a.stdout.equals(b.stdout));
+});
+
+test('a snapshot asked again of the same files is the held one, and one changed byte asks LexLean again', { skip: !hasLexleanWasm({}) && 'LexLean as WebAssembly is not on this machine', timeout: 300000 }, async () => {
+  const { whole } = withAndWithout();
+  const readme = join(whole, 'held-test.txt');
+  writeFileSync(readme, 'one');
+  const first = await wasmSnapshot(whole);
+  assert.equal(first.ok, true);
+  assert.notEqual(first.held, true);
+  // A caller that changes what it was given changes nobody else's.
+  const expected = JSON.stringify(first.snapshot);
+  first.snapshot.modules = [];
+  first.bytes.fill(0);
+  const again = await wasmSnapshot(whole);
+  assert.equal(again.held, true);
+  assert.equal(JSON.stringify(again.snapshot), expected);
+  assert.equal(JSON.stringify(JSON.parse(again.bytes.toString())), expected);
+  writeFileSync(readme, 'two');
+  assert.notEqual((await wasmSnapshot(whole)).held, true);
 });
 
 const REAL = process.env.PRISM_LEXLEAN_WASM && existsSync(process.env.PRISM_LEXLEAN_WASM) ? process.env.PRISM_LEXLEAN_WASM : null;

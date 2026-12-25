@@ -80,9 +80,9 @@ test('init takes -- before a folder that starts with a dash, and a long name giv
   assert.ok(existsSync(join(at, '--demo', 'prism.toml')));
 });
 
-test('a form the search does not cover is said to be no verdict, never that the theorem is false', () => {
+test('a form the search does not cover is said to be undecided, never that the theorem is false', () => {
   const said = proofRemedy('not proved: unsupported: this form of goal');
-  assert.match(said, /^This is no verdict/);
+  assert.match(said, /^This is undecided/);
   assert.match(said, /may be true or false/);
   assert.match(said, /never weaken the theorem/);
 });

@@ -891,7 +891,7 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-47" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 4)],
+            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 8)],
             "600000",
         ),
         // The WebGPU bridge's proved rules (step S5d); the headless GPU run is test/webgpu-headless.test.mjs.
@@ -913,7 +913,7 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-51" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/canonical-template.test.mjs", 11)],
+            &[("sdk/npm/prism-code/test/canonical-template.test.mjs", 14)],
             "600000",
         ),
         // An app's own page (view/), carried as its holo's View with prism.js, served under the page policy.
@@ -977,6 +977,17 @@ pub fn run_at(root: &Path, id: &str) {
             &[
                 ("sdk/npm/prism-code/test/report-honesty-model.test.mjs", 5),
                 ("sdk/npm/prism-code/test/brief.test.mjs", 9),
+            ],
+            "600000",
+        ),
+        // The four answers a theorem is given, each with its reason, and the examples beside them.
+        "DK-60" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/verdict-model.test.mjs", 4),
+                ("sdk/npm/prism-code/test/refute.test.mjs", 12),
+                ("sdk/npm/prism-code/test/examples.test.mjs", 3),
             ],
             "600000",
         ),

@@ -17,10 +17,14 @@
  * alone, as it would any other. The cache is the project's (`.prism/cache/`), never shared, and deleting it costs one
  * full build.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { kappa } from '../blake3.mjs';
 import { VERSION } from '../version.mjs';
+import { isBlake3 } from './kappa-opfs.mjs';
+import { reuseAdmits } from './kappa-rules.mjs';
+import { writeAtomic } from './kappa-store.mjs';
+import { MODEL_KERNEL_FILES } from './model-kernel-pins.mjs';
 import { pathInside } from './project.mjs';
 
 export const CACHE_FOLDER = join('.prism', 'cache');
@@ -82,38 +86,55 @@ export function buildKeys(root, dir, { salt = '' } = {}) {
 const hex = (label) => label.slice('blake3:'.length);
 const folder = (dir) => join(dir, CACHE_FOLDER);
 
-/** Keep what a build of this model judged: its snapshot's exact bytes, its proof record and its theorems. */
-export function keepModel(dir, key, { snapshotBytes, proof, theorems }) {
-  if (!snapshotBytes || !proof) return false;
-  const at = join(folder(dir), `model-${hex(key)}`);
-  mkdirSync(at, { recursive: true });
-  writeFileSync(join(at, 'snapshot.json'), snapshotBytes);
-  writeFileSync(join(at, 'proof.json'), JSON.stringify(proof));
-  writeFileSync(join(at, 'theorems.json'), JSON.stringify(theorems ?? []));
-  return true;
+const KERNEL = MODEL_KERNEL_FILES['lean-kernel.wasm.gz'].kappa;
+const LIBRARY = MODEL_KERNEL_FILES['base.ndjson.gz'].kappa;
+const objectFile = (dir, label) => join(folder(dir), 'objects', hex(label));
+const derivedFile = (dir, kind, key) => join(folder(dir), `${kind}-${hex(key)}.json`);
+
+/**
+ * Keep `value` as one object, named by the κ of its bytes, and under `key` a record naming that object and the kernel
+ * and library it was judged with. The object is written first, so a record never names bytes that were not written.
+ */
+function keepObject(dir, kind, key, value) {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const object = kappa(bytes);
+  writeAtomic(objectFile(dir, object), bytes);
+  writeFileSync(derivedFile(dir, kind, key), JSON.stringify({ key, kernel: KERNEL, library: LIBRARY, object }));
 }
 
-/** What `keepModel` kept for `key`, with the snapshot read back from its bytes; null when nothing was. */
-export function keptModel(dir, key) {
-  const at = join(folder(dir), `model-${hex(key)}`);
-  if (!existsSync(join(at, 'theorems.json'))) return null;
+/**
+ * The object kept under `key`, or null. Whether it may stand in for the work is `reuseAdmits`, stated in LexLean and
+ * proved by Lean (model/rule-app): the same key, kernel and library, and bytes that are still their label.
+ */
+function keptObject(dir, kind, key) {
   try {
-    const snapshotBytes = new Uint8Array(readFileSync(join(at, 'snapshot.json')));
-    return {
-      snapshotBytes,
-      snapshot: JSON.parse(new TextDecoder().decode(snapshotBytes)),
-      proof: JSON.parse(readFileSync(join(at, 'proof.json'), 'utf8')),
-      theorems: JSON.parse(readFileSync(join(at, 'theorems.json'), 'utf8')),
-    };
+    const kept = JSON.parse(readFileSync(derivedFile(dir, kind, key), 'utf8'));
+    if (!isBlake3(kept.object)) return null;
+    const bytes = new Uint8Array(readFileSync(objectFile(dir, kept.object)));
+    const facts = { present: 1, storedKey: kept.key, computedKey: key, storedKernel: kept.kernel, kernelPinned: KERNEL, storedLibrary: kept.library, libraryPinned: LIBRARY, storedBytes: kept.object, derivedBytes: kappa(bytes) };
+    return reuseAdmits(facts) ? JSON.parse(new TextDecoder().decode(bytes)) : null;
   } catch {
     return null;
   }
 }
 
+/** Keep what a build of this model judged: its snapshot's exact text, its proof record and its theorems. */
+export function keepModel(dir, key, { snapshotBytes, proof, theorems }) {
+  if (!snapshotBytes || !proof) return false;
+  keepObject(dir, 'model', key, { snapshot: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(snapshotBytes), proof, theorems: theorems ?? [] });
+  return true;
+}
+
+/** What `keepModel` kept for `key`, with the snapshot read back from its text; null when nothing may be reused. */
+export function keptModel(dir, key) {
+  const kept = keptObject(dir, 'model', key);
+  if (!kept) return null;
+  return { snapshotBytes: new TextEncoder().encode(kept.snapshot), snapshot: JSON.parse(kept.snapshot), proof: kept.proof, theorems: kept.theorems };
+}
+
 /** Keep a passing build's report under its build key, with the holo it names and that holo's label. */
 export function keepBuild(dir, key, { holo, address, summary, diagnostics }) {
-  mkdirSync(folder(dir), { recursive: true });
-  writeFileSync(join(folder(dir), `build-${hex(key)}.json`), JSON.stringify({ holo: pathInside(dir, holo), address, summary, diagnostics }));
+  keepObject(dir, 'build', key, { holo: pathInside(dir, holo), address, summary, diagnostics });
 }
 
 /**
@@ -121,10 +142,9 @@ export function keepBuild(dir, key, { holo, address, summary, diagnostics }) {
  * label; else null. `holo` is returned as an absolute path.
  */
 export function keptBuild(dir, key) {
-  const file = join(folder(dir), `build-${hex(key)}.json`);
-  if (!existsSync(file)) return null;
+  const kept = keptObject(dir, 'build', key);
+  if (!kept) return null;
   try {
-    const kept = JSON.parse(readFileSync(file, 'utf8'));
     const inside = pathInside(dir, kept.holo);
     if (inside === null) return null;
     const holo = resolve(dir, inside);

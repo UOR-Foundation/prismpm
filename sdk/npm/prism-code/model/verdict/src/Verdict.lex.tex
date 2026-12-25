@@ -1,0 +1,460 @@
+\begin{lexlean}{Verdict}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\title{Boolean}
+\begin{semanticmodule}
+definition{
+  name: noState,
+  parameters: [],
+  result: Nat,
+  body: 0
+}
+
+definition{
+  name: proved,
+  parameters: [],
+  result: Nat,
+  body: 1
+}
+
+definition{
+  name: refuted,
+  parameters: [],
+  result: Nat,
+  body: 2
+}
+
+definition{
+  name: undecided,
+  parameters: [],
+  result: Nat,
+  body: 3
+}
+
+definition{
+  name: noCause,
+  parameters: [],
+  result: Nat,
+  body: 0
+}
+
+definition{
+  name: noProofFound,
+  parameters: [],
+  result: Nat,
+  body: 41
+}
+
+definition{
+  name: formNotCovered,
+  parameters: [],
+  result: Nat,
+  body: 42
+}
+
+definition{
+  name: axiomsNotDeclared,
+  parameters: [],
+  result: Nat,
+  body: 43
+}
+
+definition{
+  name: limitReached,
+  parameters: [],
+  result: Nat,
+  body: 44
+}
+
+definition{
+  name: noSearch,
+  parameters: [],
+  result: Nat,
+  body: 0
+}
+
+definition{
+  name: breakFoundNotProved,
+  parameters: [],
+  result: Nat,
+  body: 51
+}
+
+definition{
+  name: notTried,
+  parameters: [],
+  result: Nat,
+  body: 52
+}
+
+definition{
+  name: noBreak,
+  parameters: [],
+  result: Nat,
+  body: 53
+}
+
+definition{
+  name: cutShort,
+  parameters: [],
+  result: Nat,
+  body: 54
+}
+
+definition{
+  name: noTime,
+  parameters: [],
+  result: Nat,
+  body: 0
+}
+
+definition{
+  name: judgedNow,
+  parameters: [],
+  result: Nat,
+  body: 1
+}
+
+definition{
+  name: keptFromBefore,
+  parameters: [],
+  result: Nat,
+  body: 2
+}
+
+structure{
+  name: Facts,
+  type_parameters: [],
+  parameters: [],
+  fields: [{name: judged, type: Nat}, {name: accepted, type: Nat}, {name: declared, type: Nat}, {name: covered, type: Nat}, {name: finished, type: Nat}, {name: opposite, type: Nat}, {name: searchStarted, type: Nat}, {name: searchEnded, type: Nat}, {name: breakFound, type: Nat}, {name: kept, type: Nat}]
+}
+
+definition{
+  name: state,
+  parameters: [f : Facts],
+  result: Nat,
+  body: (if (not ((project f judged) =? 1)) then (noState) else (if (((project f accepted) =? 1) && ((project f opposite) =? 1)) then (noState) else (if (((project f accepted) =? 1) && ((project f declared) =? 1)) then (proved) else (if ((project f opposite) =? 1) then (refuted) else (undecided)))))
+}
+
+definition{
+  name: cause,
+  parameters: [f : Facts],
+  result: Nat,
+  body: (if (not ((state f) =? (undecided))) then (noCause) else (if ((project f accepted) =? 1) then (axiomsNotDeclared) else (if (not ((project f covered) =? 1)) then (formNotCovered) else (if ((project f finished) =? 1) then (noProofFound) else (limitReached)))))
+}
+
+definition{
+  name: searchResult,
+  parameters: [f : Facts],
+  result: Nat,
+  body: (if (not ((state f) =? (undecided))) then (noSearch) else (if ((project f breakFound) =? 1) then (breakFoundNotProved) else (if (not ((project f searchStarted) =? 1)) then (notTried) else (if ((project f searchEnded) =? 1) then (noBreak) else (cutShort)))))
+}
+
+definition{
+  name: when,
+  parameters: [f : Facts],
+  result: Nat,
+  body: (if ((state f) =? (noState)) then (noTime) else (if ((project f kept) =? 1) then (keptFromBefore) else (judgedNow)))
+}
+
+definition{
+  name: breaksProvedNeedsAcceptedProof,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((state f) =? (proved)) && (not (((project f judged) =? 1) && (((project f accepted) =? 1) && (((project f declared) =? 1) && (not ((project f opposite) =? 1)))))))
+}
+
+theorem{
+  name: provedNeedsAcceptedProof,
+  parameters: [f : Facts],
+  statement: ((breaksProvedNeedsAcceptedProof f) = false),
+  proof: linear_arithmetic{definitions: [breaksProvedNeedsAcceptedProof, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksRefutedNeedsAcceptedOpposite,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((state f) =? (refuted)) && (not (((project f judged) =? 1) && (((project f opposite) =? 1) && (not ((project f accepted) =? 1))))))
+}
+
+theorem{
+  name: refutedNeedsAcceptedOpposite,
+  parameters: [f : Facts],
+  statement: ((breaksRefutedNeedsAcceptedOpposite f) = false),
+  proof: linear_arithmetic{definitions: [breaksRefutedNeedsAcceptedOpposite, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksNoStateOnlyWhenUnjudgedOrBoth,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((state f) =? (noState)) && (((project f judged) =? 1) && (not (((project f accepted) =? 1) && ((project f opposite) =? 1)))))
+}
+
+theorem{
+  name: noStateOnlyWhenUnjudgedOrBoth,
+  parameters: [f : Facts],
+  statement: ((breaksNoStateOnlyWhenUnjudgedOrBoth f) = false),
+  proof: linear_arithmetic{definitions: [breaksNoStateOnlyWhenUnjudgedOrBoth, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksUnjudgedOrBothHasNoState,
+  parameters: [f : Facts],
+  result: Bool,
+  body: ((not ((state f) =? (noState))) && (not (((project f judged) =? 1) && (not (((project f accepted) =? 1) && ((project f opposite) =? 1))))))
+}
+
+theorem{
+  name: unjudgedOrBothHasNoState,
+  parameters: [f : Facts],
+  statement: ((breaksUnjudgedOrBothHasNoState f) = false),
+  proof: linear_arithmetic{definitions: [breaksUnjudgedOrBothHasNoState, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksAcceptedOppositeIsNeverUndecided,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((state f) =? (undecided)) && ((project f opposite) =? 1))
+}
+
+theorem{
+  name: acceptedOppositeIsNeverUndecided,
+  parameters: [f : Facts],
+  statement: ((breaksAcceptedOppositeIsNeverUndecided f) = false),
+  proof: linear_arithmetic{definitions: [breaksAcceptedOppositeIsNeverUndecided, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksUndecidedHasACause,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((state f) =? (undecided)) && ((cause f) =? (noCause)))
+}
+
+theorem{
+  name: undecidedHasACause,
+  parameters: [f : Facts],
+  statement: ((breaksUndecidedHasACause f) = false),
+  proof: linear_arithmetic{definitions: [axiomsNotDeclared, breaksUndecidedHasACause, cause, formNotCovered, limitReached, noCause, noProofFound, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksNoProofFoundNeedsAFinishedCheck,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((cause f) =? (noProofFound)) && (not ((project f finished) =? 1)))
+}
+
+theorem{
+  name: noProofFoundNeedsAFinishedCheck,
+  parameters: [f : Facts],
+  statement: ((breaksNoProofFoundNeedsAFinishedCheck f) = false),
+  proof: linear_arithmetic{definitions: [axiomsNotDeclared, breaksNoProofFoundNeedsAFinishedCheck, cause, formNotCovered, limitReached, noCause, noProofFound, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksUndecidedSaysWhatTheSearchDid,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((state f) =? (undecided)) && ((searchResult f) =? (noSearch)))
+}
+
+theorem{
+  name: undecidedSaysWhatTheSearchDid,
+  parameters: [f : Facts],
+  statement: ((breaksUndecidedSaysWhatTheSearchDid f) = false),
+  proof: linear_arithmetic{definitions: [breakFoundNotProved, breaksUndecidedSaysWhatTheSearchDid, cutShort, noBreak, noSearch, noState, notTried, proved, refuted, searchResult, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksNoBreakNeedsAnEndedSearch,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((searchResult f) =? (noBreak)) && (not (((project f searchStarted) =? 1) && (((project f searchEnded) =? 1) && (not ((project f breakFound) =? 1))))))
+}
+
+theorem{
+  name: noBreakNeedsAnEndedSearch,
+  parameters: [f : Facts],
+  statement: ((breaksNoBreakNeedsAnEndedSearch f) = false),
+  proof: linear_arithmetic{definitions: [breakFoundNotProved, breaksNoBreakNeedsAnEndedSearch, cutShort, noBreak, noSearch, noState, notTried, proved, refuted, searchResult, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksUndecidedNamesAFoundBreak,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((state f) =? (undecided)) && (((project f breakFound) =? 1) && (not ((searchResult f) =? (breakFoundNotProved)))))
+}
+
+theorem{
+  name: undecidedNamesAFoundBreak,
+  parameters: [f : Facts],
+  statement: ((breaksUndecidedNamesAFoundBreak f) = false),
+  proof: linear_arithmetic{definitions: [breakFoundNotProved, breaksUndecidedNamesAFoundBreak, cutShort, noBreak, noSearch, noState, notTried, proved, refuted, searchResult, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksOnlyUndecidedHasACause,
+  parameters: [f : Facts],
+  result: Bool,
+  body: ((not ((state f) =? (undecided))) && (not ((cause f) =? (noCause))))
+}
+
+theorem{
+  name: onlyUndecidedHasACause,
+  parameters: [f : Facts],
+  statement: ((breaksOnlyUndecidedHasACause f) = false),
+  proof: linear_arithmetic{definitions: [axiomsNotDeclared, breaksOnlyUndecidedHasACause, cause, formNotCovered, limitReached, noCause, noProofFound, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksKeptIsNeverSaidJudgedNow,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((when f) =? (judgedNow)) && ((project f kept) =? 1))
+}
+
+theorem{
+  name: keptIsNeverSaidJudgedNow,
+  parameters: [f : Facts],
+  statement: ((breaksKeptIsNeverSaidJudgedNow f) = false),
+  proof: linear_arithmetic{definitions: [breaksKeptIsNeverSaidJudgedNow, judgedNow, keptFromBefore, noState, noTime, proved, refuted, state, undecided, when]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksNothingJudgedHasNoTime,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((state f) =? (noState)) && (not ((when f) =? (noTime))))
+}
+
+theorem{
+  name: nothingJudgedHasNoTime,
+  parameters: [f : Facts],
+  statement: ((breaksNothingJudgedHasNoTime f) = false),
+  proof: linear_arithmetic{definitions: [breaksNothingJudgedHasNoTime, judgedNow, keptFromBefore, noState, noTime, proved, refuted, state, undecided, when]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksAcceptedAndDeclaredIsProved,
+  parameters: [f : Facts],
+  result: Bool,
+  body: ((((project f judged) =? 1) && (((project f accepted) =? 1) && (((project f declared) =? 1) && (not ((project f opposite) =? 1))))) && (not ((state f) =? (proved))))
+}
+
+theorem{
+  name: acceptedAndDeclaredIsProved,
+  parameters: [f : Facts],
+  statement: ((breaksAcceptedAndDeclaredIsProved f) = false),
+  proof: linear_arithmetic{definitions: [breaksAcceptedAndDeclaredIsProved, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksSaidKeptOnlyOfKept,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((when f) =? (keptFromBefore)) && (not ((project f kept) =? 1)))
+}
+
+theorem{
+  name: saidKeptOnlyOfKept,
+  parameters: [f : Facts],
+  statement: ((breaksSaidKeptOnlyOfKept f) = false),
+  proof: linear_arithmetic{definitions: [breaksSaidKeptOnlyOfKept, judgedNow, keptFromBefore, noState, noTime, proved, refuted, state, undecided, when]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksAxiomsCauseNeedsAnUndeclaredProof,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((cause f) =? (axiomsNotDeclared)) && (not (((project f accepted) =? 1) && (not ((project f declared) =? 1)))))
+}
+
+theorem{
+  name: axiomsCauseNeedsAnUndeclaredProof,
+  parameters: [f : Facts],
+  statement: ((breaksAxiomsCauseNeedsAnUndeclaredProof f) = false),
+  proof: linear_arithmetic{definitions: [axiomsNotDeclared, breaksAxiomsCauseNeedsAnUndeclaredProof, cause, formNotCovered, limitReached, noCause, noProofFound, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksFormCauseNeedsAnUncoveredForm,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((cause f) =? (formNotCovered)) && ((project f covered) =? 1))
+}
+
+theorem{
+  name: formCauseNeedsAnUncoveredForm,
+  parameters: [f : Facts],
+  statement: ((breaksFormCauseNeedsAnUncoveredForm f) = false),
+  proof: linear_arithmetic{definitions: [axiomsNotDeclared, breaksFormCauseNeedsAnUncoveredForm, cause, formNotCovered, limitReached, noCause, noProofFound, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksLimitCauseNeedsAnUnfinishedCheck,
+  parameters: [f : Facts],
+  result: Bool,
+  body: (((cause f) =? (limitReached)) && ((project f finished) =? 1))
+}
+
+theorem{
+  name: limitCauseNeedsAnUnfinishedCheck,
+  parameters: [f : Facts],
+  statement: ((breaksLimitCauseNeedsAnUnfinishedCheck f) = false),
+  proof: linear_arithmetic{definitions: [axiomsNotDeclared, breaksLimitCauseNeedsAnUnfinishedCheck, cause, formNotCovered, limitReached, noCause, noProofFound, noState, proved, refuted, state, undecided]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksKeptIsSaidKept,
+  parameters: [f : Facts],
+  result: Bool,
+  body: ((not ((state f) =? (noState))) && (((project f kept) =? 1) && (not ((when f) =? (keptFromBefore)))))
+}
+
+theorem{
+  name: keptIsSaidKept,
+  parameters: [f : Facts],
+  statement: ((breaksKeptIsSaidKept f) = false),
+  proof: linear_arithmetic{definitions: [breaksKeptIsSaidKept, judgedNow, keptFromBefore, noState, noTime, proved, refuted, state, undecided, when]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksNotKeptIsSaidJudgedNow,
+  parameters: [f : Facts],
+  result: Bool,
+  body: ((not ((state f) =? (noState))) && ((not ((project f kept) =? 1)) && (not ((when f) =? (judgedNow)))))
+}
+
+theorem{
+  name: notKeptIsSaidJudgedNow,
+  parameters: [f : Facts],
+  statement: ((breaksNotKeptIsSaidJudgedNow f) = false),
+  proof: linear_arithmetic{definitions: [breaksNotKeptIsSaidJudgedNow, judgedNow, keptFromBefore, noState, noTime, proved, refuted, state, undecided, when]},
+  axioms: [Quot.sound, propext]
+}
+\end{semanticmodule}
+\end{lexlean}
