@@ -28,6 +28,7 @@ import { holospaceOf } from './holospace-link.mjs';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { holoWeight, weightLine } from './journey/weight.mjs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { kappa } from './blake3.mjs';
 import { PrismCodeError, PrismError } from './errors.mjs';
 import { lexleanProjectDir } from './tiers.mjs';
 import { checkContract, checkRefusals, checkTheorems, contractRoot, isContract2, lexiconEntries, writeConformance } from './contract.mjs';
@@ -355,9 +356,10 @@ export async function modelLock(path, { project: explicit = null, check = false,
   if (toolchain) return moveLock(project, started, env);
   const { lockCandidate } = await import('./journey/relock.mjs');
   const { projectFiles, runLexleanWasm } = await import('./journey/lexlean-wasm.mjs');
+  const { templateToolchain } = await import('./journey/template.mjs');
   let candidate;
   try {
-    candidate = lockCandidate(projectFiles(project.dir));
+    candidate = lockCandidate(projectFiles(project.dir), { seed: () => templateToolchain().lock });
   } catch (error) {
     if (!(error instanceof PrismCodeError)) throw error;
     return answer('lock', started, EXIT.REFUSED, {}, [...project.diagnostics, diagnostic({ code: error.code, message: error.message, file: 'lexlean.toml', remediation: 'Change what the message names, then run prism-code lock again; never edit the lock by hand.' })]);
@@ -427,9 +429,10 @@ async function moveLock(project, started, env) {
 async function lockIsStale(dir) {
   const { lockCandidate } = await import('./journey/relock.mjs');
   const { projectFiles } = await import('./journey/lexlean-wasm.mjs');
+  const { templateToolchain } = await import('./journey/template.mjs');
   let candidate;
   try {
-    candidate = lockCandidate(projectFiles(dir));
+    candidate = lockCandidate(projectFiles(dir), { seed: () => templateToolchain().lock });
   } catch {
     return false;
   }
@@ -445,6 +448,9 @@ function builtOf(session) {
   if (rule?.path) return { kind: 'rule-app', path: rule.path, source: session.status.lastBuild?.source ?? session.status.kernelChecked?.source ?? null, address: rule.address };
   return null;
 }
+
+/** Whether the holo on disk is still the bytes the build named, by their label. */
+const isAsBuilt = (built) => kappa(new Uint8Array(readFileSync(built.path))) === built.address;
 
 /** `{ holospace }` for a built holo: the link to its own holospace and the file that page asks for; else nothing. */
 function holospaceMember(built, file) {
@@ -501,7 +507,7 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
   const built = await build(project.dir, session, { env, log, sources, root: project.root, ...(kept ? { reuse: kept } : {}) });
   if (built.ok) session.status.lastBuild = { source: sourceDigest(project.dir), result: { ok: true, address: built.address } };
   writeSession(project.dir, session);
-  const summary = { ...gated.summary, vectorsPassed: built.vectors?.passed ?? 0, vectorsTotal: built.vectors?.total ?? 0, ...(built.carries ? { carries: built.carries } : {}), ...(built.page ? { page: built.page } : {}), ...(built.design ? { design: { components: built.design.components.length, sheet: built.design.sheet, runtime: built.design.runtime } } : {}) };
+  const summary = { ...gated.summary, ...(built.vectors ? { vectorsPassed: built.vectors.passed, vectorsTotal: built.vectors.total } : {}), ...(built.carries ? { carries: built.carries } : {}), ...(built.page ? { page: built.page } : {}), ...(built.design ? { design: { components: built.design.components.length, sheet: built.design.sheet, runtime: built.design.runtime } } : {}) };
   if (!built.ok) return answer('build', started, EXIT.FAILED, summary, [...gated.diagnostics, ...stepDiagnostics(built, new PrismCodeError('build.failed', ''))]);
   const written = built.holo ?? built.app;
   let artifact = written;
@@ -535,7 +541,7 @@ export async function modelBuilt(path, { project: explicit = null } = {}) {
   if (last?.result?.ok !== true || last.result.address !== built.address) return null;
   const source = sourceDigest(project.dir);
   if (built.source !== source || last.source !== source) return null;
-  if (built.kind === 'holo' && (built.page ?? null) !== pageDigest(project.dir)) return null;
+  if (built.kind === 'holo' && ((built.page ?? null) !== pageDigest(project.dir) || !isAsBuilt(built))) return null;
   return { kind: built.kind, path: built.path, address: built.address };
 }
 
@@ -662,6 +668,10 @@ export async function modelVerify(target, { project: explicit = null, policy = n
     return answer('verify', started, EXIT.FAILED, gated.summary, [...gated.diagnostics, diagnostic({ ...coded(new PrismCodeError('verify.stale', "What is built carries an earlier page: the files under view/ changed since.")), remediation: 'Run prism-code build, then verify again.' })]);
   }
   const replayed = await replay(built.kind, built.path, { policy, env, log });
+  // A holo that verifies and is not the one this project's build wrote is another app: never reported as this one.
+  if ((replayed.code ?? EXIT.OK) === EXIT.OK && built.kind === 'holo' && !isAsBuilt(built)) {
+    return answer('verify', started, EXIT.FAILED, gated.summary, [...gated.diagnostics, diagnostic({ ...coded(new PrismCodeError('verify.stale', `The file at ${forward(relative(process.cwd(), built.path))} is not the holo this project's build wrote, ${built.address}.`)), remediation: 'Run prism-code build, then verify.' })]);
+  }
   return answer('verify', started, replayed.code ?? EXIT.OK, { ...gated.summary, ...replayed.summary, address: built.address ?? null, ...(built.kind === 'holo' ? { page: built.pageKind } : {}) }, [...gated.diagnostics, ...replayed.diagnostics]);
 }
 

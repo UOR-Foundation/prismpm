@@ -16,7 +16,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { PrismCodeError } from '../errors.mjs';
 import { templateFiles } from '../init.mjs';
 import { kappa } from '../blake3.mjs';
@@ -45,10 +45,30 @@ const write = (dir, path, content) => {
 /** The model folder's record of what prism-code last did there: written by the build, no file of the project's own. */
 export const SESSION_FILE = 'session.json';
 
+/** `path`, a file under `dir`, as a record kept in `dir` names it: from `dir`, with `/`. Null for one outside it. */
+export function pathInside(dir, path) {
+  if (typeof path !== 'string' || path === '') return null;
+  const from = relative(resolve(dir), resolve(dir, path));
+  return from === '' || from === '..' || /^\.\.[\\/]/.test(from) || isAbsolute(from) ? null : from.replaceAll('\\', '/');
+}
+
+/** The session's status with every path it holds passed through `each`. The record names files of its own folder only. */
+function withPaths(status, each) {
+  const out = { ...status };
+  if (out.holo) out.holo = each(out.holo);
+  for (const name of ['built', 'ruleApp']) if (out[name]) out[name] = { ...out[name], path: each(out[name].path), site: each(out[name].site) };
+  return out;
+}
+
+/**
+ * The record, its paths absolute in `dir` as it is now. A project copied or moved is answered from its own files: a
+ * path that leads out of `dir`, as an earlier prism-code wrote of the folder it was copied from, is read as none.
+ */
 export function readSession(dir) {
+  const here = (path) => { const inside = pathInside(dir, path); return inside === null ? null : resolve(dir, inside); };
   try {
     const session = JSON.parse(readFileSync(join(dir, SESSION_FILE), 'utf8'));
-    if (session.schema === SESSION_SCHEMA) return session;
+    if (session.schema === SESSION_SCHEMA) return { ...session, status: withPaths(session.status ?? {}, here) };
   } catch {
     // No session yet, or one of an earlier prism-code: either way the record starts empty.
   }
@@ -56,7 +76,7 @@ export function readSession(dir) {
 }
 
 export function writeSession(dir, session) {
-  write(dir, SESSION_FILE, `${JSON.stringify(session, null, 2)}\n`);
+  write(dir, SESSION_FILE, `${JSON.stringify({ ...session, status: withPaths(session.status ?? {}, (path) => pathInside(dir, path)) }, null, 2)}\n`);
 }
 
 /** The starters this package carries: `{ name: { module, shape, files } }`. */

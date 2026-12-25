@@ -837,7 +837,11 @@ async function reprovedToRun(path) {
 // The holospace link flag that opens the page with the IDE shown, as the shell reads it.
 const IDE_SHOWN = 'edit';
 
+const RUN_OPTIONS = ['input', 'rm', 'port', 'host', 'watch', 'no-watch', 'no-open', 'policy', 'allow-unverified', 'capabilities', 'capability-set', 'record', 'project', 'model'];
+
 async function commandRun(positional, options) {
+  const unknown = Object.keys(options).find((name) => !RUN_OPTIONS.includes(name));
+  if (unknown) return usage(`run has no option --${unknown}`);
   if (positional.length > 2) return usage('run takes one artifact and at most one input');
   // `--watch` keeps a project running as it changes: every save is built again (only what changed, build-cache.mjs),
   // and every open page, the app's own and its holospace, opens the new holo.
@@ -950,7 +954,8 @@ async function commandRun(positional, options) {
   await new Promise((done) => {
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { stopWatching(); close().then(done); });
   });
-  return 0;
+  // The server is closed and nothing is left to serve. A download or a build still under way would hold the process open.
+  process.exit(0);
 }
 
 // What a save writes that is not an edit: build output, tools' state, and the files a build writes itself.
@@ -1212,17 +1217,25 @@ async function main(argv) {
     return 0;
   }
   // `prism-code <module> <verb>` (#441): a module's verb, or the flat verb it names.
+  const own = rest.includes('--') ? rest.slice(0, rest.indexOf('--')) : rest;
+  const helps = own.includes('--help') || own.includes('-h');
+  // `--help` after a group's own verb, or its top-level name (`ps`, `tag`, `login`), prints that verb's usage and runs nothing.
+  const alias = Object.hasOwn(TOP_LEVEL, command) && !Object.hasOwn(GROUPS, command) ? TOP_LEVEL[command] : null;
+  const asked = helps ? groupVerb(alias ? alias[0] : command, alias ? alias.slice(1) : rest) : null;
+  const askedHelp = asked?.verb.run ? commandHelp(`${asked.module} ${asked.name}`) : null;
+  if (askedHelp !== null) {
+    process.stdout.write(askedHelp);
+    return 0;
+  }
   const group = groupVerb(command, rest);
   if (group !== null) return group.verb.run ? group.verb.run(rest.slice(1)) : main([group.verb.flat, ...rest.slice(1)]);
   // A top-level alias that is also a module (`images` for `images ls`) applies only when no group verb follows.
-  const helps = rest.includes('--help') || rest.includes('-h');
   if (Object.hasOwn(TOP_LEVEL, command) && !(Object.hasOwn(GROUPS, command) && helps)) return main([...TOP_LEVEL[command], ...rest]);
   if (Object.hasOwn(GROUPS, command) && !helps) {
     return usage(`${command} takes one of ${Object.keys(GROUPS[command]).join(', ')}`);
   }
   // `--help` after a built-in verb prints that verb's usage and runs nothing.
-  const own = rest.includes('--') ? rest.slice(0, rest.indexOf('--')) : rest;
-  if (BUILTINS.has(command) && (own.includes('--help') || own.includes('-h'))) {
+  if (BUILTINS.has(command) && helps) {
     const help = commandHelp(command);
     if (help !== null) {
       process.stdout.write(help);
@@ -1341,6 +1354,9 @@ start.then(
     } else if (error instanceof PrismError) {
       process.stderr.write(`${error.code}: ${error.message}\n`);
       if (error.check) process.stderr.write(`check: ${error.check}\n`);
+    } else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error?.code) && error.path) {
+      // The folder's doing, not a fault of prism-code: the file and the reason, no trace.
+      process.stderr.write(`${error.code}: ${error.path} cannot be ${error.syscall === 'open' || error.syscall === 'mkdir' ? 'opened or written' : 'changed'}: ${error.code === 'ENOSPC' ? 'the disk is full' : 'this user has no permission, or the folder is read-only'}.\n`);
     } else {
       process.stderr.write(`${error?.stack ?? error}\n`);
     }

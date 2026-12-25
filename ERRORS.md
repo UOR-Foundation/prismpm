@@ -1118,6 +1118,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `policy_evaluation_failed` | `PolicyEvaluationError` | `CT-12` | A policy file could not be evaluated, so no verdict was reached. |
 | `policy_parse_failed` | `PolicyParseError` | `CT-12` | A policy file could not be parsed, so no verdict was reached. |
 | `prism_error` | `PrismError` | `CT-12` | The base class of every error prism-code throws; a code of its own is set only where no subclass fits. |
+| `proof.not-judged` |  | `DK-41` | The prover does not cover a form the model uses, so the model was not put to Lean's kernel and no theorem was judged; this says nothing about the app. |
 | `proof.rejected` |  | `DK-41` | Lean's kernel did not accept a proof of a theorem of the model. |
 | `proof_mismatch` | `ProofMismatchError` | `CT-12` | A proof.* check of a verdict failed. |
 | `provenance.archive` |  | `OC-11` | The archive does not verify, so no provenance statement is made about it. |
