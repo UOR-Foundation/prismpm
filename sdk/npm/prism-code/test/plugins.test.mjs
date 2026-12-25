@@ -107,7 +107,7 @@ test('a built-in verb wins over a plugin of the same name', () => {
   const vectors = run(['vectors'], env);
   assert.equal(vectors.code, 64);
   assert.match(vectors.err, /vectors takes one artifact/);
-  const help = run(['--help'], env);
+  const help = run(['--help', '--all'], env);
   assert.equal(help.code, 0);
   assert.doesNotMatch(help.out, /Plugins/);
 });
@@ -124,12 +124,12 @@ test('arguments and the exit code pass through to the plugin untouched', () => {
   assert.equal(run(['echo', 'exit', '0'], env).code, 0);
 });
 
-test('--help lists plugins under their own heading, and an invalid plugin is named but never runs', () => {
+test('--help --all lists plugins under their own heading, and an invalid plugin is named but never runs', () => {
   const dir = pathDir();
   plugin(dir, 'echo', ECHO);
   plugin(dir, 'broken', 'process.stdout.write("not json");');
   const env = withPath([dir]);
-  const help = run(['--help'], env);
+  const help = run(['--help', '--all'], env);
   assert.equal(help.code, 0);
   const [, plugins] = help.out.split(/^Plugins .*:$/m);
   assert.match(plugins, /^ {2}echo {4}Print the arguments \(test, 1\.0\.0\)$/m);

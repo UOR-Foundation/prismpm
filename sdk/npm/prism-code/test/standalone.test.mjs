@@ -106,7 +106,7 @@ test('setup, mcp and open are not verbs, and the model verbs refuse the flags th
     assert.equal(r.code, 64, verb);
     assert.match(r.err, new RegExp(`^unknown command ${verb}`), verb);
   }
-  const help = run(['--help'], { cwd }).out;
+  const help = run(['--help', '--all'], { cwd }).out;
   for (const verb of ['init', 'manifest', 'check', 'build', 'verify', 'vectors', 'generate', 'skill']) assert.match(help, new RegExp(`^  prism-code ${verb} `, 'm'), verb);
   assert.doesNotMatch(help, /prism-code (setup|mcp|open) /);
   for (const flag of ['--local', '--hosted', '--remote=github']) {

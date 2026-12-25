@@ -325,9 +325,29 @@ Options for closures: --model <model.prism.json>   the model document (numeric-p
 // The built-in verbs are the ones the usage text names and the delegated ones, so a new verb shadows a plugin of its name.
 const BUILTINS = new Set([...[...USAGE.matchAll(/^ {2}prism-code ([a-z][a-z-]*)/gm)].map((m) => m[1]), ...Object.keys(TOP_LEVEL), ...Object.keys(MODULE_ALIASES), 'help', 'version']);
 
+// What `--help` prints: the commands an app is made with. Everything else is one word further, `--help --all`.
+const SHORT = `prism-code ${version}
+
+Usage:
+  prism-code init [<dir>]            start an app here: its rules, its page, and the skill for your agent
+  prism-code run [<dir>]             build it, open it, and build again on every save
+  prism-code check [<dir>]           is the model right: every theorem, judged by Lean's kernel
+  prism-code build [<dir>]           check, then write the app as one holo and replay its examples
+  prism-code verify [<dir>|<holo>]   judge what was built again, from the file alone
+  prism-code eval <request>...       what the rules answer now, before anything is built
+  prism-code lock [<dir>]            write lexlean.lock again after the project changed
+
+  prism-code <command> --help        everything one command takes
+  prism-code --help --all            every command
+
+Add --json to check, build, verify, eval or lock for a report a program reads.
+`;
+
 function usage(message) {
   if (message) process.stderr.write(`${message}\n\n`);
-  process.stderr.write(USAGE);
+  // The usage of the command that was misused, which the message starts with; never the whole list.
+  const command = /^[a-z][a-z-]*/.exec(message ?? '')?.[0];
+  process.stderr.write((command && command !== 'unknown' && commandHelp(command)) || SHORT);
   return 64;
 }
 
@@ -1215,7 +1235,7 @@ async function main(argv) {
   // The container tool's singular management commands name the plural groups: `image ls` is `images ls` (#347).
   const command = moduleOf(word);
   if (!command || command === '--help' || command === '-h' || command === 'help') {
-    process.stdout.write(command ? USAGE + pluginHelp(listPlugins({ builtins: BUILTINS })) : USAGE);
+    process.stdout.write((rest.includes('--all') ? USAGE : SHORT) + (command ? pluginHelp(listPlugins({ builtins: BUILTINS })) : ''));
     return command ? 0 : 64;
   }
   if (command === '--version' || command === '-v' || command === 'version') {

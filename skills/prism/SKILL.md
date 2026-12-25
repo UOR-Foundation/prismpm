@@ -153,7 +153,7 @@ npx prism-code generate <AppName>.holo --out src/client
 
 ## Reference
 
-Every command prism-code ships, and what each exit code means. Run `npx prism-code --help` for the list your installed version has.
+Every command prism-code ships, and what each exit code means. Run a command with `--help` for its own usage, or `npx prism-code --help --all` for the list your installed version has.
 
 <!-- generated:commands:begin -->
 | Command | What it does |

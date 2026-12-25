@@ -52,9 +52,9 @@ export function modelLabel(dir = GATE_DIR) {
   return kappa(new Uint8Array(Buffer.concat(parts)));
 }
 
-/** The verbs this CLI ships, read from its own --help. */
+/** The verbs this CLI ships, read from its own `--help --all`. */
 export function shippedVerbs({ run = spawnSync } = {}) {
-  const r = run(process.execPath, [BIN, '--help'], { encoding: 'utf8' });
+  const r = run(process.execPath, [BIN, '--help', '--all'], { encoding: 'utf8' });
   return new Set([...String(r.stdout).matchAll(/^\s+prism-code ([a-z][a-z-]*)/gm)].map((m) => m[1]));
 }
 

@@ -15,7 +15,7 @@ npm install prism-code
 
 Offline quickstart/API map; [complete guide][guide] for detailed examples,
 output and design references. Source, TypeScript types, templates and
-Calculator fixtures ship here. `prism-code --help` lists CLI arguments.
+Calculator fixtures ship here. `prism-code --help` lists the everyday commands, and `prism-code --help --all` every one.
 Experimental APIs remain experimental; repository `SPEC.md` is normative.
 
 ## Build a verified app
