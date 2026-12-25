@@ -6,7 +6,7 @@
  *   init [<dir>] [--name <name>] [--no-skill] [--force]
  *
  * `npx prism-code@latest init` is the one command a Prism app starts with. It
- * writes the canonical template, UOR-Foundation/template, which this package
+ * writes the canonical template, which this package
  * carries and admits by BLAKE3 label (journey/template.mjs): the app's LexLean
  * model in `app/`, its registers in `model/`, its scenarios in
  * `features/suites/`, and the universal policy `check` holds it to, with its app
@@ -33,7 +33,7 @@ import { pinLine } from './version-pin.mjs';
 import { VERSION } from './version.mjs';
 import { sourceFiles } from './journey/project.mjs';
 import { PAGE_FOLDER } from './journey/app-view.mjs';
-import { APP_FOLDER, appNames, canonicalTemplate, writeTemplate } from './journey/template.mjs';
+import { APP_FOLDER, appNames, writeTemplate } from './journey/template.mjs';
 
 /** Where the skill goes in a project: the folders agents read project skills from. */
 export const SKILL_FOLDERS = Object.freeze(['.claude/skills/prism', '.agents/skills/prism']);
@@ -45,7 +45,7 @@ export const INIT_USAGE = `Usage: init [<dir>] [--name <name>] [--no-skill] [--f
   --no-skill          do not write the Prism skill into ${SKILL_FOLDERS.join(' and ')}
   --force             overwrite files that already exist
 
-Every app starts from the canonical template, UOR-Foundation/template, which this package carries.
+Every app starts from the canonical template, which this package carries.
 `;
 
 const VALUE_OPTIONS = ['name'];
@@ -188,14 +188,13 @@ export async function runInit(argv, { out = process.stdout, err = process.stderr
   }
   writeFileSync(join(directory, 'prism.toml'), manifest);
   const page = writeStarterPage(join(directory, APP_FOLDER));
-  const template = canonicalTemplate();
   out.write(`Creating ${name} in ${directory}\n`);
   // Which prism-code made it, by the BLAKE3 label of the package that is running (self-label.mjs): the one to compare
   // with the label published for this version away from npm.
   const { packageLabel } = await import('./self-label.mjs');
   out.write(`  prism-code ${VERSION.padEnd(11)} ${packageLabel().blake3}, the package that is running\n`);
   out.write(`  prism.toml             application ${name} 0.1.0, no capabilities granted\n`);
-  out.write(`  the canonical template ${made.written.length + made.kept.length} files of ${template.repository}, ${made.label}\n`);
+  out.write(`  the canonical template ${made.written.length + made.kept.length} files, each checked by its label, ${made.label}\n`);
   out.write(`  ${`${APP_FOLDER}/src/`.padEnd(22)} the model to edit, module ${appNames(name).module}: grow its one claim into your app\n`);
   out.write(`  ${''.padEnd(22)} build names the holo for the app: ${name}.holo\n`);
   if (page.length > 0) out.write(`  ${`${APP_FOLDER}/view/`.padEnd(22)} the app's own page: replace it with the app's interface; it asks the model through prism.js\n`);

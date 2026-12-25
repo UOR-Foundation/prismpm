@@ -135,7 +135,7 @@ test('init: --name, a name in words, an unknown template, usage errors', () => {
   assert.match(gone.err, /^init no longer takes --sdk-image/);
   assert.equal(run(bin, ['init', 'a', 'b']).code, 64);
   assert.equal(run(bin, ['init', '--frobnicate']).code, 64);
-  assert.ok(run(bin, ['init', '--help']).out.includes('Writes the canonical template, UOR-Foundation/template'));
+  assert.ok(run(bin, ['init', '--help']).out.includes('Writes the canonical template, which this package'));
 });
 
 test('one entry point: every page a user starts from names npx prism-code@latest init, and none starts an app another way', () => {
@@ -173,7 +173,7 @@ test('init is the one command an app starts with: the canonical template, named 
   const dir = join(scratch(), 'fee-tier');
   const r = run(bin, ['init', dir]);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /the canonical template \d+ files of UOR-Foundation\/template, blake3:[0-9a-f]{64}/);
+  assert.match(r.out, /the canonical template \d+ files, each checked by its label, blake3:[0-9a-f]{64}/);
   assert.match(readFileSync(join(dir, 'prism.toml'), 'utf8'), /^name = "fee-tier"$/m);
   assert.ok(existsSync(join(dir, 'app', 'src', 'App.lex.tex')));
   assert.match(readFileSync(join(dir, 'app', 'lexlean.toml'), 'utf8'), /^module_prefix = "PrismFeeTier"$/m, 'the template\'s app is named for the folder');

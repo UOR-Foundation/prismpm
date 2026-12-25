@@ -1,9 +1,10 @@
-// DK-51: every Prism app starts from one canonical template, UOR-Foundation/template, which this package carries and
+// DK-51: every Prism app starts from one canonical template, which this package keeps and
 // admits by BLAKE3 label, and a template/2 workspace is held to contract 2 by check: R3 by named theorems, R5 by
 // registered refusals, and the universal policy by template.lock. Nothing here reaches the network or the kernel; the
 // kernel's part is the standalone journeys (standalone.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { sha256HexSync } from '../src/sha256.mjs';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -39,8 +40,9 @@ const codes = (r) => r.diagnostics.map((d) => d.code);
 
 test('the package carries the canonical template, every file by its BLAKE3 label, and the template by the label of its index', () => {
   const t = canonicalTemplate();
-  assert.equal(t.repository, 'UOR-Foundation/template');
-  assert.match(t.commit, /^[0-9a-f]{40}$/);
+  assert.deepEqual([t.repository, t.path], ['UOR-Foundation/prismpm', 'sdk/npm/prism-code/templates/canonical']);
+  const held = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/pin-template.mjs', import.meta.url)), '--check'], { encoding: 'utf8' });
+  assert.equal(held.status, 0, held.stderr);
   assert.equal(t.label, kappa(new TextEncoder().encode(JSON.stringify(t.files))));
   for (const must of ['app/lexlean.toml', 'app/src/App.lex.tex', 'model/ids.toml', 'features/suites/app.feature', 'AGENTS.md', 'VERIFICATION.md', 'template-contract.json', 'template.lock', 'CONFORMANCE.md']) assert.ok(Object.hasOwn(t.files, must), must);
   for (const gone of ['prismpm.lock', '.devcontainer/devcontainer.json', '.github/workflows/bootstrap.yml', 'Cargo.toml', 'Justfile']) assert.ok(!Object.hasOwn(t.files, gone), `${gone} is not in the standalone frame`);

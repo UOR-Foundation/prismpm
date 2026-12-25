@@ -1,9 +1,9 @@
 /**
- * Every Prism app starts from one canonical template, UOR-Foundation/template (`uor/template-contract/2`, the
+ * Every Prism app starts from one canonical template, kept in this package (`uor/template-contract/2`, the
  * standalone frame): its LexLean app in `app/`, its registers in `model/`, its scenarios in `features/suites/`, the
  * universal policy and the lock that binds it. This package carries it, so starting an app reads nothing from the
  * network: templates/canonical/index.json names every file by its path and the BLAKE3 label of its bytes, and
- * templates/canonical/objects/ holds each distinct file once under that label (scripts/pin-template.mjs writes both).
+ * templates/canonical/objects/ holds each distinct file once under that label (scripts/pin-template.mjs checks and writes both).
  *
  * `writeTemplate` admits every file by its label before it writes any, so a package whose bytes were altered writes
  * nothing; it keeps a file already there with the same bytes, and refuses before writing anything when a file holds
@@ -20,12 +20,12 @@ import { SHIPPED_LEXICON } from './relock.mjs';
 const BUNDLE = fileURLToPath(new URL('../../templates/canonical/', import.meta.url));
 export const BUNDLE_SCHEMA = 'prism/template-bundle/1';
 
-/** The template this package carries: `{ repository, commit, label, files: { path: label } }`. */
+/** The template this package keeps: `{ repository, path, label, files: { path: label } }`. */
 export function canonicalTemplate({ bundle = BUNDLE } = {}) {
   const index = JSON.parse(readFileSync(join(bundle, 'index.json'), 'utf8'));
   if (index.schema !== BUNDLE_SCHEMA) throw new PrismCodeError('template.altered', `templates/canonical/index.json is not ${BUNDLE_SCHEMA}`);
   if (kappa(new TextEncoder().encode(JSON.stringify(index.files))) !== index.label) throw new PrismCodeError('template.altered', `the template's index is not the one its label ${index.label} names`);
-  return Object.freeze({ repository: index.repository, commit: index.commit, label: index.label, files: Object.freeze({ ...index.files }) });
+  return Object.freeze({ repository: index.repository, path: index.path, label: index.label, files: Object.freeze({ ...index.files }) });
 }
 
 /** Where the template's app is: its LexLean project, model under `app/src/`. */

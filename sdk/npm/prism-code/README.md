@@ -41,8 +41,7 @@ carried snapshot and LexLean on the carried sources, offline, and reports four s
 `npx prism-code@latest init` is the one command every Prism app starts with;
 `npm create prism-code@latest` runs the same code. It writes only inside the
 folder, and fetches nothing. Every app, simple or complex, starts from one
-canonical template, [`UOR-Foundation/template`](https://github.com/UOR-Foundation/template)
-(contract 2, the standalone frame), which this package carries in
+canonical template (contract 2, the standalone frame), kept in this package in
 `templates/canonical`: every file under the BLAKE3 label of its bytes, each
 admitted by that label before any is written. There is no other template to
 choose. It writes:

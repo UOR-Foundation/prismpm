@@ -67,7 +67,7 @@ test('init, check, build and verify fetch Lean and LexLean from IPFS alone, with
     mkdirSync(env.PRISM_HOME, { recursive: true });
     const init = await cli(['init', 'offline-app'], { cwd: where, env });
     assert.equal(init.code, 0, init.stderr);
-    assert.match(init.stdout, /the canonical template \d+ files of UOR-Foundation\/template, blake3:[0-9a-f]{64}/);
+    assert.match(init.stdout, /the canonical template \d+ files, each checked by its label, blake3:[0-9a-f]{64}/);
     assert.match(init.stdout, /push ipfs/);
     assert.deepEqual(init.network.filter((n) => n.fetch), [], 'init writes the template the package carries and fetches nothing');
     const app = join(where, 'offline-app');

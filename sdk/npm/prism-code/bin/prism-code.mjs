@@ -120,7 +120,7 @@ Usage:
                                                     outcome: exit 0 unchanged, 1 diverged, 2 could not replay
   prism-code init [<dir>] [--name <name>] [--no-skill] [--force]
                                                     start a Prism app, the one command it begins with: npx prism-code@latest init.
-                                                    Writes the canonical template, UOR-Foundation/template, which this package
+                                                    Writes the canonical template, which this package
                                                     carries and admits by BLAKE3 label, prism.toml naming the app, and the Prism
                                                     skill for an agent, all inside the folder. A folder that holds a model keeps
                                                     it and gets only the skill. Nothing outside the folder is written or
