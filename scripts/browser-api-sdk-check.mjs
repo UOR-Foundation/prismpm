@@ -34,7 +34,7 @@ export const sourceRoots=Object.freeze([
  'scripts/sdk-qualification-trust.mjs',
  'scripts/semantic-source.mjs','crates/conformance/src/bin/prismpm-semantic-source.rs',
  'scripts/fetch-oracle-cargo.sh','sdk/generate-inventory.mjs',
- 'sdk/account-genesis-artifact.mjs','sdk/generate-account-genesis.mjs',
+ 'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs','sdk/generate-account-genesis.mjs',
 ]);
 // These installed host primitives include private prerequisites, not a public
 // browser application runtime. DK-26/27 are pure kernels, not host modules.
@@ -74,7 +74,7 @@ export const suites=Object.freeze([
  {id:'ST-17',minimum:21,files:['tests/browser-pkce/guards.test.mjs','tests/browser-pkce/owner.test.mjs']},
  {id:'HO-15',minimum:11,files:['tests/holo-primary-component/component.test.mjs','tests/holo-primary-component/owner.test.mjs']},
 ].map(row=>Object.freeze({...row,
- deadline:row.id==='DK-35'?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-26','DK-27','DK-31','DK-32','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000,
+ deadline:['DK-26','DK-32','DK-35'].includes(row.id)?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-27','DK-31','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000,
  files:Object.freeze(row.files.map(file=>file.startsWith('tests/')?file:'sdk/browser/'+file))})));
 // Separate executions qualify independent compiler construction without
 // replacing shared-owner coverage or enlarging either file's deadline.

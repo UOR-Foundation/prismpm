@@ -28,6 +28,18 @@ impl crate::exporter::ProductEvidence for GeneratedBinary {
     }
 }
 
+/// The program a binary build binding or acceptance record carries is the
+/// typed, valid package profile. The build binding has no other semantic rule.
+pub(crate) fn check_program(
+    value: &serde_json::Value,
+) -> Result<crate::holo::binary_program::BinaryProgram, PrismError> {
+    let program: crate::holo::binary_program::BinaryProgram =
+        serde_json::from_value(value["program"].clone())
+            .map_err(|error| PrismError::new("PP4004", error.to_string()))?;
+    crate::holo::binary_program::validate(&program)?;
+    Ok(program)
+}
+
 /// Generate unaccepted native artifacts; verification owns acceptance evidence.
 pub(crate) fn export_arguments(
     modules: &BTreeSet<String>,
@@ -266,7 +278,7 @@ fn generate_in(
             artifacts.push(("binary/core.wasm".into(), wasm));
             artifacts.push((
                 "binary/model-binding.json".to_owned(),
-                crate::contracts::CanonicalDocument::from_value(
+                super::contract_from_value(
                     "prismpm/binary-build-binding/1",
                     json!({
                         "program": program,

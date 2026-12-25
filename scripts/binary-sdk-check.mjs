@@ -1,5 +1,6 @@
 // DK-36 installed binary-package qualification. Never full SDK/product acceptance.
 import assert from 'node:assert/strict';
+import {manifestKappa} from './semantic-source.mjs';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {cpSync,existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,chmodSync,writeFileSync} from 'node:fs';
@@ -71,7 +72,10 @@ export function checkAccepted(project,receipt,sourceAuthority){
  const acceptanceBytes=regularBytes(join(verified,'binary-acceptance.json')),acceptance=document(join(verified,'binary-acceptance.json'));
  keys(manifest,['acceptance_sha256','artifacts','build_id','exporter_owner','lexlean_attestation_sha256','model_sha256','processes','schema','scope']);
  assert.equal(hash(manifestBytes),receipt.attestation_id);assert.equal(manifest.schema,'prismpm/binary-verification-manifest/2');assert.equal(manifest.scope,'binary-package-only');assert.equal(manifest.build_id,receipt.build_id);
- const lexBytes=regularBytes(join(verified,'lexlean-attestation.json')),lexAttestation=JSON.parse(lexBytes);hex(lexAttestation.attestation_id);
+ const lexBytes=regularBytes(join(verified,'lexlean-attestation.json')),lexAttestation=JSON.parse(lexBytes);const tagged=lexAttestation.spec==='lexlean/attestation/3';
+ assert.ok(tagged||lexAttestation.spec==='lexlean/attestation/1','unsupported binary fixture attestation');
+ const compilerId=value=>tagged?assert.match(value,/^blake3:[0-9a-f]{64}$/):hex(value);
+ compilerId(lexAttestation.attestation_id);
  assert.equal(manifest.acceptance_sha256,hash(acceptanceBytes));assert.equal(manifest.lexlean_attestation_sha256,hash(lexBytes));
  const modelBytes=regularBytes(join(build,'model.prism.json')),model=document(join(build,'model.prism.json'));
  keys(model,['architecture','program','provenance','quality','schema','security','standards_profile']);assert.equal(model.schema,'prismpm/model-document/10');
@@ -79,7 +83,7 @@ export function checkAccepted(project,receipt,sourceAuthority){
  same(model.quality,{characteristics:[],measures:[],requirements:[],subcharacteristics:[]},'no application quality claim');
  same(model.security,{activities:[],assets:[],controls:[],impacts:[],likelihoods:[],measurements:[],risks:[],threats:[]},'no application security claim');same(model.standards_profile,[]);
  keys(model.provenance,['compiler_semantics_id','emitter_semantics_id','facet_packages','semantic_id','snapshot_id','source_id']);same(model.provenance.facet_packages,[]);
- for(const [key,value] of Object.entries(model.provenance))if(key!=='facet_packages')hex(value);
+ for(const [key,value] of Object.entries(model.provenance))if(key!=='facet_packages')(key==='emitter_semantics_id'?hex:compilerId)(value);
  same(model.program,fixtureProgram,'exact whole fixture program descriptor');assert.equal(manifest.model_sha256,hash(modelBytes));
  same(acceptance,{build_id:receipt.build_id,io_coverage:{platform:'linux',output_write:'passed'},executions:modes.map(mode=>({mode,vector_count:fixtureProgram.acceptance_vectors.length,status:'passed'})),program:fixtureProgram,lexlean_attestation_id:lexAttestation.attestation_id,model_id:hash(modelBytes),profile:'prismpm/binary-program/1',regeneration:'byte-identical',schema:'prismpm/binary-acceptance/1',scope:'binary-package-only',status:'passed',unclaimed},'binary acceptance scope or execution differs');
  assert.ok(Array.isArray(manifest.processes));same(manifest.processes.map(row=>row.tool),processTools,'complete ordered binary verification processes');
@@ -97,7 +101,7 @@ export function checkAccepted(project,receipt,sourceAuthority){
  const artifacts=tree(build).filter(row=>row.kind==='file');assert.ok(artifacts.every(row=>!row.path.endsWith('.holo')&&!row.path.startsWith('application/')));
  const buildManifest=document(join(build,'manifest.json'));keys(buildManifest,['files','inputs','schema']);assert.equal(buildManifest.schema,'prismpm/build-manifest/1');
  const inputs=buildManifest.inputs;keys(inputs,['application_generator_sha256','binary_artifacts_sha256','binary_generator_sha256','dependency_register_sha256','emitter_semantics_id','lexlean_build_id','lexlean_semantic_id','lexlean_source_id','model_id','schema','system_id']);assert.equal(inputs.schema,'prismpm/build-inputs/4');assert.equal(inputs.system_id,null);
- for(const [name,value] of Object.entries(inputs))if(!['schema','system_id'].includes(name))hex(value);
+ for(const [name,value] of Object.entries(inputs))if(!['schema','system_id'].includes(name))(name.startsWith('lexlean_')?compilerId:hex)(value);
  assert.equal(hash(canonical(inputs)),receipt.build_id,'artifact-bound build identity');assert.equal(inputs.model_id,hash(modelBytes));assert.equal(inputs.emitter_semantics_id,model.provenance.emitter_semantics_id);assert.equal(inputs.lexlean_semantic_id,model.provenance.semantic_id);assert.equal(inputs.lexlean_source_id,model.provenance.source_id);
  assert.ok(Array.isArray(buildManifest.files));for(const row of buildManifest.files){keys(row,['byte_length','kind','path','sha256']);assert.ok(['lean','latex','source-map','coverage','lexicon-closure','lexlean-manifest','semantic-snapshot','artifact'].includes(row.kind));}
  same(buildManifest.files.map(({kind,...row})=>row),artifacts.filter(row=>row.path!=='manifest.json').map(row=>({path:row.path,byte_length:row.size,sha256:row.sha256})),'complete build manifest file closure');
@@ -109,13 +113,15 @@ export function checkAccepted(project,receipt,sourceAuthority){
  const declarations=snapshot.modules.flatMap(module=>module.declarations.map(declaration=>({name:module.lean_module+'.'+declaration.lean_name,policy:declaration.axiom_policy})));
  const names=[...['AdapterFailure','AdapterFailureResult','BinaryAcceptanceVector','BinaryProgram','PublicationOutcome','RawFileCli','adapterFailureResult','failurePublication'].map(name=>'LibraryProbe.Foundation.Binary.V1.Model.'+name),'LibraryProbe.Probe.identity','LibraryProbe.Probe.probeProgram'].sort();
  same(declarations.map(row=>row.name).sort(),names,'complete selected declaration closure');
- assert.equal(lexAttestation.spec,'lexlean/attestation/1');assert.equal(lexAttestation.status,'verified');assert.equal(lexAttestation.build_id,inputs.lexlean_build_id);assert.equal(lexAttestation.lexlean?.compiler_semantics,model.provenance.compiler_semantics_id);assert.equal(lexAttestation.build_manifest?.sha256,hash(regularBytes(join(build,'lexlean/build/manifest.json'))));assert.equal(lexAttestation.source_id,inputs.lexlean_source_id);assert.equal(lexAttestation.semantic_id,inputs.lexlean_semantic_id);
+ assert.equal(lexAttestation.status,'verified');assert.equal(lexAttestation.build_id,inputs.lexlean_build_id);assert.equal(lexAttestation.lexlean?.compiler_semantics,model.provenance.compiler_semantics_id);assert.equal(lexAttestation.source_id,inputs.lexlean_source_id);assert.equal(lexAttestation.semantic_id,inputs.lexlean_semantic_id);
  assert.ok(Array.isArray(lexAttestation.declarations));same(lexAttestation.declarations.map(row=>row.name).sort(),names,'complete published declaration audit');
  for(const row of lexAttestation.declarations){keys(row,['name','observed','policy','result']);assert.equal(row.result,'ok');same(row.policy,declarations.find(declaration=>declaration.name===row.name).policy);same(row.policy,{axioms:[],kind:'none'});same(row.observed,[],'fixture has no observed axioms');}
  const binary=artifacts.filter(row=>row.path.startsWith('binary/'));same(binary.map(row=>row.path),binaryPaths,'complete fixture binary artifact set');
  same(manifest.artifacts,binary.map(row=>({path:row.path,byte_length:row.size,sha256:row.sha256})),'complete exact binary replay artifacts');
  const owner=validateVerificationOwner(manifest,'binary','cold',undefined,sourceAuthority);
  const leanManifest=regularBytes(join(build,'lexlean/build/manifest.json')),outputs=JSON.parse(leanManifest).outputs;
+ if(tagged) same(lexAttestation.build_manifest,{byte_length:leanManifest.length,kappa:manifestKappa(leanManifest)},'exact LexLean build manifest');
+ else assert.equal(lexAttestation.build_manifest?.sha256,hash(leanManifest));
  assert(Array.isArray(outputs));const modules=outputs.filter(row=>row.kind==='lean').map(row=>{
   assert.match(row.path,/^modules\/[A-Za-z0-9_/]+\.lean$/);return row.path.slice(8,-5).replaceAll('/','.');
  }).sort();assert(modules.length>0&&new Set(modules).size===modules.length);
@@ -242,7 +248,7 @@ export function validateGenerationWorkflow(workflow){
  assert.equal(workflow.split('node scripts/reconcile-lexlean.mjs --validate-generated').length,2,'one complete audit');
  assert.doesNotMatch(workflow.slice(start,audit),/^        if:|\|\| true|\bif false\b|\bset \+e\b/m,'unconditional fail-closed preparation owners');
 }
-export function testOutput(output){assert.equal(output.error,undefined);assert.equal(output.signal,null);assert.equal(output.status,0);assert.equal(verifyTap(output.stdout,20),20,'complete original binary gate tests and added custody controls');}
+export function testOutput(output){assert.equal(output.error,undefined);assert.equal(output.signal,null);assert.equal(output.status,0);assert.equal(verifyTap(output.stdout,21),21,'complete original binary gate tests and added custody controls');}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const [mode,...args]=process.argv.slice(2);
  if(mode==='roots'&&args.length===0)console.log(sourceRoots.join('\n'));

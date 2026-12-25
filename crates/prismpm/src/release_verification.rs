@@ -42,6 +42,25 @@ fn hex(bytes: &[u8]) -> String {
     content_id(bytes)
 }
 
+fn kappa(value: &Value) -> Result<lex_ids::Kappa, PrismError> {
+    lex_ids::Kappa::parse(string(value)?).map_err(invalid)
+}
+
+/// The LexLean identity of retained snapshot bytes: the κ-label the compiler
+/// states as `snapshot_id`, never PrismPM's own SHA-256 of the same bytes.
+fn snapshot_label(bytes: &[u8]) -> String {
+    lex_ids::Kappa::of(bytes).label()
+}
+
+fn lex_descriptor(value: &Value, bytes: &[u8]) -> Result<(), PrismError> {
+    keys(value, &["byte_length", "kappa"])?;
+    ensure(
+        value["byte_length"].as_u64() == u64::try_from(bytes.len()).ok()
+            && kappa(&value["kappa"])? == lex_ids::Kappa::of(bytes),
+        "LexLean descriptor size or content identity differs",
+    )
+}
+
 fn digest(value: &Value) -> Result<&str, PrismError> {
     let text = string(value)?;
     ensure(
@@ -71,20 +90,16 @@ fn array(value: &Value) -> Result<&[Value], PrismError> {
 /// own (`attestation-v2`), earlier languages keep the frozen version 1.
 fn attestation_spec(language: &str) -> &'static str {
     if language == "1.2" {
-        "lexlean/attestation/2"
+        "lexlean/attestation/4"
     } else {
-        "lexlean/attestation/1"
+        "lexlean/attestation/3"
     }
 }
 
-/// The build-manifest spec LexLean emits for a language. LexLean 0.4 keeps
-/// `lexlean/build-manifest/1` for languages 1.1 and 1.2 (BuildManifest::to_json
-/// in vendor/lexlean/src/artifact/manifest.rs; the 1.1/1.2 shape is
-/// build-manifest-v2.schema.json, whose `spec` const is the same id). Any other
-/// language has no manifest spec and is refused.
+/// Only accept the Kappa manifest emitted by the selected compiler.
 fn build_manifest_spec(language: &str) -> Result<&'static str, PrismError> {
     match language {
-        "1.1" | "1.2" => Ok("lexlean/build-manifest/1"),
+        "1.1" | "1.2" => Ok("lexlean/build-manifest/2"),
         _ => Err(invalid("LexLean evidence language is unsupported")),
     }
 }
@@ -203,13 +218,15 @@ fn exact_files(
 }
 
 fn file_rows(
+    lexlean: bool,
     value: &Value,
     files: &BTreeMap<String, Vec<u8>>,
     prefix: &str,
 ) -> Result<BTreeSet<String>, PrismError> {
     let mut expected = BTreeSet::new();
     for row in array(value)? {
-        keys(row, &["byte_length", "kind", "path", "sha256"])?;
+        let field = if lexlean { "kappa" } else { "sha256" };
+        keys(row, &["byte_length", "kind", "path", field])?;
         let path = string(&row["path"])?;
         safe_path(path)?;
         ensure(
@@ -221,11 +238,10 @@ fn file_rows(
             expected.insert(name.clone()),
             "verification file declaration is duplicated",
         )?;
-        descriptor(
-            &json!({"byte_length":row["byte_length"],"sha256":row["sha256"]}),
-            file(files, &name)?,
-        )
-        .map_err(|error| invalid(format!("{name}: {}", error.message)))?;
+        let record = json!({"byte_length":row["byte_length"],(field):row[field]});
+        let verify = if lexlean { lex_descriptor } else { descriptor };
+        verify(&record, file(files, &name)?)
+            .map_err(|error| invalid(format!("{name}: {}", error.message)))?;
     }
     Ok(expected)
 }
@@ -243,7 +259,7 @@ pub(crate) fn validate(
         build["schema"] == "prismpm/build-manifest/1",
         "unknown build evidence schema",
     )?;
-    let declared = file_rows(&build["files"], build_files, "")?;
+    let declared = file_rows(false, &build["files"], build_files, "")?;
     exact_files(build_files, &declared)?;
     let order = array(&build["files"])?;
     ensure(
@@ -298,12 +314,16 @@ pub(crate) fn validate(
         "application_generator_sha256",
         "dependency_register_sha256",
         "emitter_semantics_id",
-        "lexlean_build_id",
-        "lexlean_semantic_id",
-        "lexlean_source_id",
         "model_id",
     ] {
         digest(&inputs[key])?;
+    }
+    for key in [
+        "lexlean_build_id",
+        "lexlean_semantic_id",
+        "lexlean_source_id",
+    ] {
+        kappa(&inputs[key])?;
     }
     if model.application.is_some() {
         ensure(
@@ -430,7 +450,7 @@ fn attestation_shape(
     let language_12 = language == "1.2";
     if language_12 {
         // Language 1.2 attestations carry optional source-package origins and
-        // the compiler-input and preservation rows (attestation-v2 schema).
+        // the compiler-input and preservation rows (attestation-v4 schema).
         for optional in ["compiler_input", "origins", "preservation"] {
             if lex.get(optional).is_some() {
                 fields.push(optional);
@@ -448,8 +468,8 @@ fn attestation_shape(
     )?;
     for row in ["compiler_input", "preservation"] {
         if let Some(value) = lex.get(row) {
-            keys(value, &["byte_length", "sha256"])?;
-            digest(&value["sha256"])?;
+            keys(value, &["byte_length", "kappa"])?;
+            kappa(&value["kappa"])?;
             ensure(
                 value["byte_length"]
                     .as_u64()
@@ -516,12 +536,12 @@ fn lexlean_binding(
     let typed: lexlean::artifact::snapshot::SemanticSnapshot =
         serde_json::from_value(snapshot.clone())
             .map_err(|error| invalid(format!("LexLean snapshot: {error}")))?;
-    descriptor(&lex["build_manifest"], lex_manifest_bytes)?;
+    lex_descriptor(&lex["build_manifest"], lex_manifest_bytes)?;
     let p = &model.provenance;
     for key in ["source_id", "semantic_id"] {
-        let expected = digest(&build["inputs"][format!("lexlean_{key}")])?;
+        let expected = kappa(&build["inputs"][format!("lexlean_{key}")])?.label();
         ensure(
-            digest(&lex[key])? == expected
+            kappa(&lex[key])?.label() == expected
                 && manifest[key] == expected
                 && snapshot[key] == expected,
             "LexLean source or semantic identity differs",
@@ -534,11 +554,9 @@ fn lexlean_binding(
             && build["inputs"]["emitter_semantics_id"] == p.emitter_semantics_id,
         "LexLean compiler or snapshot identity differs",
     )?;
-    let source =
-        lex_ids::Sha256Digest::from_hex(digest(&snapshot["source_id"])?).map_err(invalid)?;
-    let semantic =
-        lex_ids::Sha256Digest::from_hex(digest(&snapshot["semantic_id"])?).map_err(invalid)?;
-    let lex_build_id = lex_ids::build_id(source, semantic).to_hex();
+    let source = kappa(&snapshot["source_id"])?;
+    let semantic = kappa(&snapshot["semantic_id"])?;
+    let lex_build_id = lex_ids::build_id(source, semantic).label();
     ensure(
         lex["build_id"] == lex_build_id
             && manifest["build_id"] == lex_build_id
@@ -552,11 +570,11 @@ fn lexlean_binding(
     let body_bytes = encode_value(&body).map_err(|error| invalid(error.message))?;
     let body_text = std::str::from_utf8(&body_bytes).map_err(|error| invalid(error.to_string()))?;
     ensure(
-        digest(&lex["attestation_id"])? == lex_ids::attestation_id(body_text).to_hex(),
+        kappa(&lex["attestation_id"])?.label() == lex_ids::attestation_id(body_text).label(),
         "LexLean attestation identity differs",
     )?;
 
-    let mut output_files = file_rows(&manifest["outputs"], files, "lexlean/build/")?;
+    let mut output_files = file_rows(true, &manifest["outputs"], files, "lexlean/build/")?;
     output_files.insert("lexlean/build/manifest.json".to_owned());
     ensure(
         output_files
@@ -611,7 +629,7 @@ fn lexlean_binding(
         ensure(
             snapshot["source_id"] == p.source_id
                 && snapshot["semantic_id"] == p.semantic_id
-                && p.snapshot_id == hex(file(files, "lexlean/snapshot.json")?),
+                && p.snapshot_id == snapshot_label(file(files, "lexlean/snapshot.json")?),
             "native model snapshot identity differs",
         )?;
     } else {
@@ -711,9 +729,9 @@ fn language_closure(
                 .map_err(|error| invalid(error.message))?
                 .modules,
         );
-        let semantic = string(&lex["semantic_id"])?;
+        let semantic = kappa(&lex["semantic_id"])?;
         for (index, rows) in targets.iter().enumerate() {
-            let module = format!("LexLeanPreserve.C{}.R{index}", &semantic[..32]);
+            let module = format!("LexLeanPreserve.C{}.R{index}", &semantic.hex()[..32]);
             for target in rows {
                 for base in [module.clone(), format!("{module}.Compose")] {
                     certificates.insert(
@@ -759,8 +777,7 @@ fn snapshot_semantics(snapshot: &Value) -> Result<(), PrismError> {
         "LexLean snapshot module order differs",
     )?;
     let linked = json!({"modules":modules.iter().map(|module| module["linked_ir"].clone()).collect::<Vec<_>>(),"spec":"lexlean/linked-ir/1"});
-    let compiler = lex_ids::Sha256Digest::from_hex(digest(&snapshot["compiler_semantics_id"])?)
-        .map_err(invalid)?;
+    let compiler = kappa(&snapshot["compiler_semantics_id"])?;
     let linked = String::from_utf8(encode_value(&linked).map_err(|error| invalid(error.message))?)
         .map_err(|error| invalid(error.to_string()))?;
     let closure = String::from_utf8(
@@ -769,8 +786,8 @@ fn snapshot_semantics(snapshot: &Value) -> Result<(), PrismError> {
     .map_err(|error| invalid(error.to_string()))?;
     ensure(
         lex_ids::semantic_id_for(compiler, string(&snapshot["language"])?, &linked, &closure)
-            .to_hex()
-            == digest(&snapshot["semantic_id"])?,
+            .label()
+            == kappa(&snapshot["semantic_id"])?.label(),
         "LexLean snapshot semantic recipe differs",
     )?;
     Ok(())
@@ -789,7 +806,7 @@ fn selected_application_snapshot(
     snapshot_semantics(&snapshot)?;
     let p = &model.provenance;
     ensure(
-        p.snapshot_id == hex(bytes)
+        p.snapshot_id == snapshot_label(bytes)
             && snapshot["source_id"] == p.source_id
             && snapshot["semantic_id"] == p.semantic_id
             && snapshot["compiler_semantics_id"] == p.compiler_semantics_id,
@@ -842,10 +859,10 @@ fn selected_application_snapshot(
             && manifest["project"] == full_manifest["project"],
         "application selected build identity differs",
     )?;
-    let source = lex_ids::Sha256Digest::from_hex(&p.source_id).map_err(invalid)?;
-    let semantic = lex_ids::Sha256Digest::from_hex(&p.semantic_id).map_err(invalid)?;
+    let source = lex_ids::Kappa::parse(&p.source_id).map_err(invalid)?;
+    let semantic = lex_ids::Kappa::parse(&p.semantic_id).map_err(invalid)?;
     ensure(
-        manifest["build_id"] == lex_ids::build_id(source, semantic).to_hex(),
+        manifest["build_id"] == lex_ids::build_id(source, semantic).label(),
         "application selected build recipe differs",
     )?;
     let modules = array(&snapshot["modules"])?;
@@ -895,7 +912,12 @@ fn selected_application_snapshot(
     // Source maps carry selection-specific identities, so retain and validate
     // the actual selected closure separately. Only Lean code must be byte-
     // identical to the modules covered by the full build's kernel replay.
-    let selected_files = file_rows(&manifest["outputs"], files, "application/lexlean-build/")?;
+    let selected_files = file_rows(
+        true,
+        &manifest["outputs"],
+        files,
+        "application/lexlean-build/",
+    )?;
     ensure(
         selected_files
             == files
@@ -937,7 +959,7 @@ fn selected_application_snapshot(
             true,
         )?;
         ensure(
-            map["spec"] == "lexlean/source-map/1"
+            map["spec"] == "lexlean/source-map/2"
                 && map["source_id"] == p.source_id
                 && map["semantic_id"] == p.semantic_id
                 && map["module"] == name,
@@ -1062,14 +1084,18 @@ pub(crate) fn process_records(value: &Value, lexlean: bool) -> Result<&[Value], 
     for row in rows {
         let mut fields = vec![
             "argv",
-            "executable_sha256",
+            if lexlean {
+                "executable_kappa"
+            } else {
+                "executable_sha256"
+            },
             "exit_code",
             "stderr",
             "stdout",
             "tool",
         ];
         if lexlean {
-            fields.extend(["stderr_sha256", "stdout_sha256"]);
+            fields.extend(["stderr_kappa", "stdout_kappa"]);
             if row.get("module").is_some() {
                 fields.push("module");
             }
@@ -1085,7 +1111,11 @@ pub(crate) fn process_records(value: &Value, lexlean: bool) -> Result<&[Value], 
             row["exit_code"].as_i64() == Some(0),
             "verification process did not succeed",
         )?;
-        digest(&row["executable_sha256"])?;
+        if lexlean {
+            kappa(&row["executable_kappa"])?;
+        } else {
+            digest(&row["executable_sha256"])?;
+        }
         ensure(
             !string(&row["tool"])?.is_empty(),
             "verification process tool is absent",
@@ -1099,7 +1129,7 @@ pub(crate) fn process_records(value: &Value, lexlean: bool) -> Result<&[Value], 
             )?;
             if lexlean {
                 ensure(
-                    digest(&row[format!("{stream}_sha256")])? == hex(bytes),
+                    kappa(&row[format!("{stream}_kappa")])? == lex_ids::Kappa::of(bytes),
                     "LexLean process output digest differs",
                 )?;
             }
@@ -1213,17 +1243,17 @@ fn lexlean_processes(lex: &Value, closure: &Closure) -> Result<(), PrismError> {
     for name in ["lake", "lean", "leanchecker"] {
         keys(
             &lex["toolchain"][name],
-            &["executable_sha256", "version_output"],
+            &["executable_kappa", "version_output"],
         )?;
-        digest(&lex["toolchain"][name]["executable_sha256"])?;
+        kappa(&lex["toolchain"][name]["executable_kappa"])?;
         ensure(
             !string(&lex["toolchain"][name]["version_output"])?.is_empty(),
             "LexLean toolchain evidence is absent",
         )?;
     }
     let processes = process_records(&lex["processes"], true)?;
-    let semantic = string(&lex["semantic_id"])?;
-    let prefix = &semantic[..32];
+    let semantic = kappa(&lex["semantic_id"])?;
+    let prefix = &semantic.hex()[..32];
     let modules = &closure.modules;
     // The processes a verification runs, by tool and module, each once.
     let compile = |source: &str, objects: &str, module: &str| {
@@ -1301,15 +1331,15 @@ fn lexlean_processes(lex: &Value, closure: &Closure) -> Result<(), PrismError> {
             "LexLean verification process identity differs",
         )?;
         ensure(
-            row["executable_sha256"] == lex["toolchain"][tool]["executable_sha256"],
+            row["executable_kappa"] == lex["toolchain"][tool]["executable_kappa"],
             "LexLean process executable identity differs",
         )?;
     }
     ensure(expected.is_empty(), "LexLean process closure is incomplete")?;
     let mut oleans = BTreeSet::new();
     for row in array(&lex["oleans"])? {
-        keys(row, &["byte_length", "module", "sha256"])?;
-        digest(&row["sha256"])?;
+        keys(row, &["byte_length", "module", "kappa"])?;
+        kappa(&row["kappa"])?;
         ensure(
             row["byte_length"].as_u64().is_some_and(|length| length > 0)
                 && oleans.insert(string(&row["module"])?.to_owned()),
@@ -1325,13 +1355,13 @@ fn lexlean_processes(lex: &Value, closure: &Closure) -> Result<(), PrismError> {
                     "byte_length",
                     "compile",
                     "module",
-                    "pdf_sha256",
+                    "pdf_kappa",
                     "recipe_id",
                     "version",
                 ],
             )?;
-            digest(&row["pdf_sha256"])?;
-            digest(&row["recipe_id"])?;
+            kappa(&row["pdf_kappa"])?;
+            kappa(&row["recipe_id"])?;
             ensure(
                 row["byte_length"].as_u64().is_some_and(|length| length > 0)
                     && modules.contains(string(&row["module"])?),

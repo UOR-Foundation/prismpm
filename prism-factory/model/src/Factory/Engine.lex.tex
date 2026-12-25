@@ -30,7 +30,12 @@ inductive{
   name: Route,
   type_parameters: [],
   parameters: [],
-  constructors: [{name: proved, fields: []}, {name: observe, fields: []}, {name: refuted, fields: []}, {name: blocked, fields: []}]
+  constructors: [
+    {name: proved, fields: []},
+    {name: observe, fields: []},
+    {name: refuted, fields: []},
+    {name: blocked, fields: []}
+  ]
 }
 
 inductive{
@@ -107,9 +112,7 @@ definition{
   name: kindName,
   parameters: [kind : Kind],
   result: String,
-  body: (match kind
-    | Kind.hermetic => "hermetic"
-    | Kind.fetch => "fetch"),
+  body: (match kind | Kind.hermetic => "hermetic" | Kind.fetch => "fetch"),
   executable: true
 }
 
@@ -347,9 +350,7 @@ definition{
   parameters: [left : (List String), right : (List String)],
   result: Bool,
   body: (match left
-    | List.nil => (match right
-      | List.nil => true
-      | List.cons head tail => false)
+    | List.nil => (match right | List.nil => true | List.cons head tail => false)
     | List.cons head tail => (match right
       | List.nil => false
       | List.cons other rest => ((prim equal head other : Bool) && (sameStrings tail rest)))),
@@ -379,8 +380,8 @@ definition{
   parameters: [kappa : String, receipts : (List (String * Bool))],
   result: (Option Bool),
   body: (prim list_fold (fun [kappa] (sofar : (Option Bool)) (receipt : (String * Bool)) => (if (prim equal (first receipt) kappa : Bool) then (match sofar
-      | Option.some passed => (ctor Option.some [Bool] (passed || (second receipt)))
-      | Option.none => (ctor Option.some [Bool] (second receipt))) else sofar)) (ctor Option.none [Bool]) receipts : (Option Bool)),
+    | Option.some passed => (ctor Option.some [Bool] (passed || (second receipt)))
+    | Option.none => (ctor Option.some [Bool] (second receipt))) else sofar)) (ctor Option.none [Bool]) receipts : (Option Bool)),
   executable: true
 }
 
@@ -394,7 +395,12 @@ definition{
 
 definition{
   name: routeFor,
-  parameters: [kind : Kind, kappa : String, receipts : (List (String * Bool)), upstream : (List Route)],
+  parameters: [
+    kind : Kind,
+    kappa : String,
+    receipts : (List (String * Bool)),
+    upstream : (List Route)
+  ],
   result: Route,
   body: (if (allProved upstream) then (match (verdictOf kappa receipts)
     | Option.some passed => (if passed then (ctor Route.proved) else (match kind
@@ -417,8 +423,8 @@ definition{
   parameters: [needs : (List String), planned : (List Planned)],
   result: (List Planned),
   body: (prim list_fold (fun [planned] (sofar : (List Planned)) (need : String) => (match (lookup need planned)
-      | Option.some entry => (prim append sofar (cons entry (nil Planned)) : (List Planned))
-      | Option.none => sofar)) (nil Planned) needs : (List Planned)),
+    | Option.some entry => (prim append sofar (cons entry (nil Planned)) : (List Planned))
+    | Option.none => sofar)) (nil Planned) needs : (List Planned)),
   executable: true
 }
 
@@ -427,8 +433,8 @@ definition{
   parameters: [needs : (List String), planned : (List Planned)],
   result: Bool,
   body: (prim list_fold (fun [planned] (sofar : Bool) (need : String) => (match (lookup need planned)
-      | Option.some entry => sofar
-      | Option.none => false)) true needs : Bool),
+    | Option.some entry => sofar
+    | Option.none => false)) true needs : Bool),
   executable: true
 }
 
@@ -442,18 +448,27 @@ definition{
 
 definition{
   name: planOne,
-  parameters: [tree : (List (Bytes * Bytes)), receipts : (List (String * Bool)), state : ((List Planned) * (List ((List String) * String))), obligation : Obligation],
+  parameters: [
+    tree : (List (Bytes * Bytes)),
+    receipts : (List (String * Bool)),
+    state : ((List Planned) * (List ((List String) * String))),
+    obligation : Obligation
+  ],
   result: ((List Planned) * (List ((List String) * String))),
   body: (let planned : (List Planned) := (first state); (let cache : (List ((List String) * String)) := (second state); (let inputs : (List String) := (project obligation inputs); (let digest : String := (match (cachedDigest inputs cache)
-      | Option.some known => known
-      | Option.none => (closureDigest inputs tree)); (let upstream : (List Planned) := (upstreamOf (project obligation needs) planned); (let kappa : String := (identity obligation digest upstream); (let gates : (List Route) := (if (allFound (project obligation needs) planned) then (verdictsOf upstream) else (cons (ctor Route.blocked) (nil Route))); ((prim append planned (cons (record Planned {obligation := obligation, kappa := kappa, verdict := (routeFor (project obligation kind) kappa receipts gates)}) (nil Planned)) : (List Planned)), (cons (inputs, digest) cache))))))))),
+    | Option.some known => known
+    | Option.none => (closureDigest inputs tree)); (let upstream : (List Planned) := (upstreamOf (project obligation needs) planned); (let kappa : String := (identity obligation digest upstream); (let gates : (List Route) := (if (allFound (project obligation needs) planned) then (verdictsOf upstream) else (cons (ctor Route.blocked) (nil Route))); ((prim append planned (cons (record Planned {obligation := obligation, kappa := kappa, verdict := (routeFor (project obligation kind) kappa receipts gates)}) (nil Planned)) : (List Planned)), (cons (inputs, digest) cache))))))))),
   axioms: [Classical.choice, Quot.sound, propext],
   executable: true
 }
 
 definition{
   name: planAll,
-  parameters: [graph : (List Obligation), tree : (List (Bytes * Bytes)), receipts : (List (String * Bool))],
+  parameters: [
+    graph : (List Obligation),
+    tree : (List (Bytes * Bytes)),
+    receipts : (List (String * Bool))
+  ],
   result: (List Planned),
   body: (first (prim list_fold (fun [receipts, tree] (state : ((List Planned) * (List ((List String) * String)))) (obligation : Obligation) => (planOne tree receipts state obligation)) ((nil Planned), (nil ((List String) * String))) graph : ((List Planned) * (List ((List String) * String))))),
   axioms: [Classical.choice, Quot.sound, propext],
@@ -480,9 +495,7 @@ definition{
   name: nonEmpty,
   parameters: [values : (List String)],
   result: Bool,
-  body: (match values
-    | List.nil => false
-    | List.cons head tail => true),
+  body: (match values | List.nil => false | List.cons head tail => true),
   executable: true
 }
 

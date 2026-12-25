@@ -589,7 +589,7 @@ pub struct ProjectionProvenance {
     pub semantic_id: String,
     /// LexLean compiler-semantics identity.
     pub compiler_semantics_id: String,
-    /// SHA-256 identity of the semantic snapshot bytes.
+    /// LexLean identity of the semantic snapshot bytes.
     pub snapshot_id: String,
     /// Prism Holo emitter-semantics identity.
     pub emitter_semantics_id: String,

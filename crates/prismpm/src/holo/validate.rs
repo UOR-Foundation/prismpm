@@ -37,6 +37,17 @@ pub(super) fn identifier(value: &str, field: &str) -> Result<(), PrismError> {
     Ok(())
 }
 
+// A projection binds one compiler identity format throughout. The emitter
+// is PrismPM-owned and remains SHA-256 in both formats.
+pub(super) fn compiler_identity(value: &str, field: &str, tagged: bool) -> Result<(), PrismError> {
+    if !tagged {
+        return digest(value, field);
+    }
+    lexlean::Kappa::parse(value)
+        .map(|_| ())
+        .map_err(|_| PrismError::new("PP4004", format!("invalid LexLean identity for {field}")))
+}
+
 /// Validate a model-document DTO before encoding or after strict decoding.
 pub fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
     let expected_schema = if doc.program.is_some() {
@@ -70,13 +81,16 @@ pub fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
             "unsupported model-document schema",
         ));
     }
-    digest(&doc.provenance.source_id, "source_id")?;
-    digest(&doc.provenance.semantic_id, "semantic_id")?;
-    digest(
-        &doc.provenance.compiler_semantics_id,
-        "compiler_semantics_id",
-    )?;
-    digest(&doc.provenance.snapshot_id, "snapshot_id")?;
+    let provenance = &doc.provenance;
+    let tagged = provenance.source_id.starts_with("blake3:");
+    for (value, field) in [
+        (&provenance.source_id, "source_id"),
+        (&provenance.semantic_id, "semantic_id"),
+        (&provenance.compiler_semantics_id, "compiler_semantics_id"),
+        (&provenance.snapshot_id, "snapshot_id"),
+    ] {
+        compiler_identity(value, field, tagged)?;
+    }
     digest(&doc.provenance.emitter_semantics_id, "emitter_semantics_id")?;
     if let Some(program) = &doc.program {
         if doc.application.is_some()

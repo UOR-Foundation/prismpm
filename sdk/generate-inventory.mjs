@@ -97,11 +97,11 @@ const definitions = [
   ['cloudevents-sdk-conformance', 'oracle', '2.16.2', '/usr/local/bin/cloudevents-sdk-conformance'],
   ['cloudevents-validator', 'oracle', 'sdk-go/2.16.2', '/usr/local/bin/cloudevents-validator'],
   ['contracts', 'schema', '1', 'schemas', 'tree'],
-  ['docker-buildx', 'binary', '0.28.0', '/usr/local/libexec/docker/cli-plugins/docker-buildx'],
+  ['docker-buildx', 'binary', '0.39.1', '/usr/local/libexec/docker/cli-plugins/docker-buildx'],
   ['git-tag-root-akihirosuda', 'trust-root', 'github-key-record-5228653', 'standards/trust/github-akihirosuda-openpgp-49524c6f9f638f1a.asc'],
-  ['git-tag-root-hayden-io', 'trust-root', 'github-key-record-682831', 'standards/trust/github-hayden-io-ssh-zjmejzisa.pub'],
-  ['git-tag-root-songy23', 'trust-root', 'github-key-record-276780', 'standards/trust/github-songy23-ssh-sfmatr1d.pub'],
+  ['git-tag-root-steiza', 'trust-root', 'github-key-record-1059955', 'standards/trust/github-steiza-ssh-opqvdzqi.pub'],
   ['git-tag-root-sudo-bmitch', 'trust-root', 'github-key-record-2155637', 'standards/trust/github-sudo-bmitch-openpgp-6e0ff28c767a8bee.asc'],
+  ['git-tag-root-tylerhelmuth', 'trust-root', 'github-key-record-5065673', 'standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc'],
   ['lean', 'binary', '4.32.2', '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2/bin/lean'],
   ['lean4-prod', 'crate', null, 'vendor/lean4-prod/crates/prod-codegen-0.1.0.crate'],
   ['leanchecker', 'binary', '4.32.2', '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2/bin/leanchecker'],
@@ -126,7 +126,7 @@ const definitions = [
   ['prismpm-platform-equivalence', 'binary', '0.5.0', '/usr/local/bin/prismpm-platform-equivalence'], // x-release-please-version
   ['prism-stdlib', 'crate', '0.2.0', 'stdlib/generated/prism-stdlib-0.2.0.crate'],
   ['runtime-base', 'base-image', 'playwright-v1.62.1-noble', null, 'sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e'],
-  ['runtime-os-lock', 'dependency-lock', 'ubuntu-noble@20260901T000000Z', 'sdk/runtime-os.lock'],
+  ['runtime-os-lock', 'dependency-lock', 'ubuntu-noble@20261223T000000Z', 'sdk/runtime-os.lock'],
   ['sigstore-trusted-root', 'trust-root', 'cosign-3.1.3-default-services', 'standards/trust/sigstore-trusted-root-cosign-3.1.3.json'],
   ['spdx-3.0.1-fixtures', 'test-corpus', '3.0.1', 'standards/corpora/spdx-3.0.1', 'tree'],
   ['spdx-3.0.1-model', 'test-corpus', 'a745f63e8643d5ae0f0851fcfa6836085308f80b', 'standards/oracles/spdx-3.0.1-model', 'tree'],
@@ -136,7 +136,7 @@ const definitions = [
   ['stdlib-sources', 'crate', '0.2.0-sources', 'sdk/stdlib-sources.tar'],
   ['timeout', 'binary', 'coreutils-9.4', '/usr/bin/timeout'],
   ['unicode-17.0.0-normalization-corpus', 'test-corpus', '17.0.0', 'standards/corpora/unicode-17.0.0', 'tree'],
-  ['opentelemetry-0.136.0-signal-corpus', 'test-corpus', '0.136.0', 'standards/corpora/opentelemetry-0.136.0', 'tree'],
+  ['opentelemetry-0.167.0-signal-corpus', 'test-corpus', '0.167.0', 'standards/corpora/opentelemetry-0.167.0', 'tree'],
   ['workflow-reusable-sdk', 'workflow', '0.5.0', '.github/workflows/sdk.yml'], // x-release-please-version
 ];
 const inputRoot = '/opt/prismpm/share/vv-inputs';

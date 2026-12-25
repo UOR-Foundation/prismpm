@@ -4,13 +4,24 @@
 beside it, selected through this fixture's LexLean configuration (which also
 declares the `prism.arch` lexicon the stdlib modules title themselves from).
 Both models and manifests bind
-`sha256:4abf3927060a4fc777a184d610a81750381d98246a8638e0fb6ca40847ef34d8`.
+`sha256:5d046a897a1baee01444e5c591db16acd3cb24a09f3cc767dc059b8899469e59`.
 
-The installed SDK reported this digest in a genuine PP2101 refusal when the
-installed product check first assembled this fixture with its own Calculator
-(the earlier binding named the language-1.1 example's model). The four bindings
-were explicitly updated; verification never repairs stale source or removes
-negative controls.
+This is the application model that LexLean 0.4.4 and emitter
+`6363582fa76aea220498739274087e6615edbf630103ae080a180feede315818`
+(`model/emitter-inputs.toml`) project for this Calculator. The digest was read
+from the PP2101 refusal of `prismpm check` and `prismpm build --release A`,
+run from a `prismpm` built from these sources outside the SDK image, on a
+project assembled as `scripts/product-sdk-check.mjs` assembles it. An installed
+SDK has not reported this value; the installed product check of the next
+release run is its first installed confirmation. The digest changes whenever
+the compiler semantics, an emitter input, this Calculator, this LexLean
+configuration, the `prism.arch` lexicon or the Calculator example's Lake
+workspace files change.
+
+The binding before it, `sha256:4abf3927...f34d8`, was reported by an installed
+SDK under LexLean 0.4.3 in a genuine PP2101 refusal. The four bindings were
+explicitly updated each time; verification never repairs stale source or
+removes negative controls.
 
 Run in a Docker-enabled devcontainer with the immutable imported-oracle image
 available to its daemon (no image pull is performed by the oracle runner):

@@ -1,6 +1,6 @@
 // Synthetic parser/boundary tests are not installed CLI acceptance evidence.
 import assert from 'node:assert/strict';
-import {readSemantic,writeSemantic} from './semantic-source.mjs';
+import {manifestKappa,readSemantic,writeSemantic} from './semantic-source.mjs';
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,rmSync,renameSync,symlinkSync,linkSync,cpSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -149,14 +149,19 @@ test('outer result requires current image inventory source and every non-skipped
  const sourceSha='1'.repeat(64),inventorySha='2'.repeat(64),args=[image,revision,'amd64',sourceSha,inventorySha];
  const value={schema:'prismpm/installed-binary-check/1',scope:'installed-binary-package-only',status:'passed',sdk_image:image,source_revision:revision,source_sha256:sourceSha,inventory_sha256:inventorySha,architecture:'amd64',build_id:'3'.repeat(64),attestation_id:'4'.repeat(64),checks:[...completedChecks],unclaimed:[...unclaimed]};verifyResult(value,...args);
  for(const change of [v=>v.checks.pop(),v=>v.checks.reverse(),v=>v.extra=true,v=>v.scope='production-release',v=>v.inventory_sha256='9'.repeat(64),v=>v.source_revision='9'.repeat(40),v=>v.architecture='arm64']){const bad=structuredClone(value);change(bad);assert.throws(()=>verifyResult(bad,...args));}
- const tap='TAP version 13\n'+Array.from({length:20},(_,i)=>'ok '+(i+1)+' - gate '+i+'\n').join('')+'1..20\n# tests 20\n# suites 0\n# pass 20\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';testOutput({status:0,signal:null,stdout:tap});for(const stdout of ['',tap.replace('# skipped 0','# skipped 1'),tap.replace('# tests 20','# tests 18')])assert.throws(()=>testOutput({status:0,signal:null,stdout}));
+ const tap='TAP version 13\n'+Array.from({length:21},(_,i)=>'ok '+(i+1)+' - gate '+i+'\n').join('')+'1..21\n# tests 21\n# suites 0\n# pass 21\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';testOutput({status:0,signal:null,stdout:tap});for(const stdout of ['',tap.replace('# skipped 0','# skipped 1'),tap.replace('# tests 21','# tests 20')])assert.throws(()=>testOutput({status:0,signal:null,stdout}));
 });
 test('release retains existing mandatory gates and adds binary on both native platforms',()=>{
  const workflow=readFileSync(new URL('../.github/workflows/release.yml',import.meta.url),'utf8');
  for(const name of ['browser-api','library','binary','product'])assert.ok(workflow.includes('/scripts/'+name+'-sdk-check.sh'));
  assert.match(workflow,/name: Verify exact current SDK binary-package closure offline and read-only\n\s+if: matrix.image == 'sdk'/);assert.match(workflow,/os: ubuntu-24.04-arm/);assert.match(workflow,/name: binary-sdk-\$\{\{ matrix.name \}\}/);
  assert.match(workflow,/name: binary-sdk-sdk-amd64/);assert.match(workflow,/name: binary-sdk-sdk-arm64/);assert.match(workflow,/\$\{\{ matrix.name \}\}-binary-sdk\/\n          include-hidden-files: true/);
- const wrapper=readFileSync(new URL('./binary-sdk-check.sh',import.meta.url),'utf8');for(const required of ['--user 1000:1000 --read-only --network none','--cap-drop ALL','--security-opt no-new-privileges','--tmpfs /tmp:rw,exec,nosuid,nodev,size=8g','PRISMPM_EPHEMERAL_HOME=1','node scripts/binary-sdk-check.mjs run'])assert.ok(wrapper.includes(required));assert.ok(!wrapper.includes('--volume')&&!wrapper.includes('--mount'));
+ // A hosted runner holds no Cargo registry: the helper is built from this source before the owning tests, and both they and the evidence check use it.
+ const helper=workflow.indexOf('          bash root-a/scripts/semantic-source-bootstrap.sh "$GITHUB_SHA" \\\n            "$RUNNER_TEMP/binary-helper-target" "$RUNNER_TEMP/binary-helper-evidence" \\\n'),closure=workflow.indexOf('      - name: Verify exact current SDK binary-package closure offline and read-only\n');
+ assert.ok(helper>0&&helper<closure,'the semantic helper is built before the binary-package closure');assert.equal(workflow.split('scripts/semantic-source-bootstrap.sh').length,2,'one helper bootstrap');
+ const step=workflow.slice(closure,workflow.indexOf('      - uses:',closure));
+ for(const required of ['          PRISMPM_SEMANTIC_SOURCE: ${{ runner.temp }}/binary-helper-target/debug/prismpm-semantic-source\n','          CARGO_NET_OFFLINE: "true"\n','          node root-a/scripts/binary-sdk-check.mjs tests\n','          bash root-a/scripts/binary-sdk-check.sh '])assert.equal(step.split(required).length,2,required);
+ const wrapper=readFileSync(new URL('./binary-sdk-check.sh',import.meta.url),'utf8');for(const required of ['--user 1000:1000 --read-only --network none','--cap-drop ALL','--security-opt no-new-privileges','--tmpfs /tmp:rw,exec,nosuid,nodev,size=8g','PRISMPM_EPHEMERAL_HOME=1','--env CARGO_TARGET_DIR=/tmp/prismpm-binary-target','node scripts/binary-sdk-check.mjs run'])assert.ok(wrapper.includes(required));assert.ok(!wrapper.includes('--volume')&&!wrapper.includes('--mount'));
  const qualification=readFileSync(new URL('../.github/workflows/binary-sdk-qualification.yml',import.meta.url),'utf8');
  for(const required of ['branches: [main]','branches: [main, work/compression-m0-reconcile]','runner: ubuntu-24.04','runner: ubuntu-24.04-arm','contents: read','persist-credentials: false','needs: source-format','bash scripts/binary-sdk-format.sh','include-hidden-files: true','ref: ${{ github.event.pull_request.head.sha || github.sha }}','node scripts/binary-sdk-check.mjs tests','node scripts/sdk-image-inputs.mjs build','bash scripts/binary-sdk-qualify.sh'])assert.ok(qualification.includes(required),required);
  for(const forbidden of ['packages: write','contents: write','--push','push: true','continue-on-error'])assert.ok(!qualification.includes(forbidden),forbidden);
@@ -328,4 +333,33 @@ test('owning parser tests kill an omitted process-exit guard',t=>{
  for(const name of ['library-sdk-fixture.mjs','installed-exporter-concurrency.mjs','sdk-command-owner.mjs','sdk-command-owner.py','semantic-source.mjs'])put(root,'scripts/'+name,readFileSync(new URL('./'+name,import.meta.url)));
  cpSync(new URL('../sdk',import.meta.url),join(root,'sdk'),{recursive:true});
  const env={...process.env};delete env.NODE_TEST_CONTEXT;const output=spawnSync(process.execPath,['--test','--test-reporter=tap','--test-name-pattern=closed binary parser rejects',join(root,'scripts/binary-sdk-check.test.mjs')],{encoding:'utf8',env,timeout:15000,maxBuffer:1024*1024});assert.equal(output.error,undefined);assert.equal(output.status,1);assert.match(output.stdout,/Missing expected exception/);
+});
+
+
+test('binary evidence binds tagged identities and exact compiler manifest bytes',t=>{
+ const project=(root,mutate)=>parserFixture(root,fixture=>{
+  const {lex,inputs,model,acceptance,leanManifest}=fixture;
+  lex.spec='lexlean/attestation/3';
+  for(const field of ['semantic_id','source_id','compiler_semantics_id','snapshot_id']){
+   model.provenance[field]='blake3:'+model.provenance[field];
+  }
+  lex.lexlean.compiler_semantics=model.provenance.compiler_semantics_id;
+  lex.attestation_id=acceptance.lexlean_attestation_id='blake3:'+lex.attestation_id;
+  lex.build_id=inputs.lexlean_build_id='blake3:'+lex.build_id;
+  lex.source_id=inputs.lexlean_source_id=model.provenance.source_id;
+  lex.semantic_id=inputs.lexlean_semantic_id=model.provenance.semantic_id;
+  lex.build_manifest={byte_length:leanManifest.length,kappa:manifestKappa(leanManifest)};
+  mutate(fixture);
+ });
+ const root=temporary(t);
+ checkAccepted(root,project(root,()=>{}));
+ for(const mutation of [
+  ({lex})=>{lex.build_manifest.byte_length++;},
+  ({lex})=>{lex.build_manifest.kappa='blake3:'+'b'.repeat(64);},
+  ({model})=>{model.provenance.snapshot_id='c'.repeat(64);},
+  ({lex})=>{lex.spec='lexlean/attestation/1';},
+ ]){
+  const bad=temporary(t), receipt=project(bad,mutation);
+  assert.throws(()=>checkAccepted(bad,receipt));
+ }
 });

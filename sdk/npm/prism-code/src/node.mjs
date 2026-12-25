@@ -777,6 +777,8 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     close: () => new Promise((resolveClose) => {
       for (const listener of listeners) listener.end();
       server.close(() => resolveClose());
+      // An open page keeps its connections alive, and `close` waits for each: they are dropped, so stopping is at once.
+      server.closeAllConnections();
     }),
   };
 }

@@ -223,9 +223,9 @@ test('candidate signature policy is exact and never disables identity or transpa
   assert.throws(() => verificationArguments(record, 'latest', '/root'));
   const shell = readFileSync(new URL('./sdk-candidate.sh', import.meta.url), 'utf8');
   const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
-  const checksums = readFileSync(new URL('../standards/corpora/cosign-3.1.3/cosign_checksums.txt', import.meta.url), 'utf8');
-  for (const [architecture, hash] of [['amd64', '4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71'],
-    ['arm64', 'c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a']]) {
+  const checksums = readFileSync(new URL('../standards/corpora/cosign-3.1.7/cosign_checksums.txt', import.meta.url), 'utf8');
+  for (const [architecture, hash] of [['amd64', '51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe'],
+    ['arm64', 'c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977']]) {
     assert.ok(shell.includes(`architecture=${architecture}; checksum=${hash}`));
     assert.ok(recipe.includes(`cosign_sha=${hash};`));
     assert.ok(checksums.includes(`${hash}  cosign-linux-${architecture}\n`));
@@ -245,7 +245,7 @@ test('pinned real Sigstore verification rejects wrong identity, issuer, digest a
   // separately exercised only by the actual protected publication workflow.
   const directory = mkdtempSync(join(tmpdir(), 'prismpm-sbom-signature-'));
   try {
-    const corpus = new URL('../standards/corpora/cosign-3.1.3/', import.meta.url);
+    const corpus = new URL('../standards/corpora/cosign-3.1.7/', import.meta.url);
     const root = new URL('../standards/trust/sigstore-trusted-root-cosign-3.1.3.json', import.meta.url).pathname;
     assert.equal(digest(readFileSync(root)), trustRootDigest);
     const blob = new URL('cosign_checksums.txt', corpus).pathname;

@@ -63,9 +63,10 @@ function lockedPackages(lock) {
 /**
  * The lock the project's files call for, as text. `files` is the project: a Map, pairs or an object of path to
  * bytes or text, paths relative to the folder that holds `lexlean.toml`. Throws `lock.unresolved` when the lock
- * cannot be written here; the message says what stands in the way.
+ * cannot be written here; the message says what stands in the way. `seed` gives the text of a lock to start from when
+ * the project has none, the carried template's; LexLean judges what is made from it like any other.
  */
-export function lockCandidate(files) {
+export function lockCandidate(files, { seed = null } = {}) {
   const project = relative(files);
   const configBytes = project.get('lexlean.toml');
   if (!configBytes) throw unresolved('The project has no lexlean.toml.');
@@ -80,9 +81,9 @@ export function lockCandidate(files) {
     pdf: blocks.some((b) => b.startsWith('[pdf]')),
   };
   const lockfile = config.lockfile ?? 'lexlean.lock';
-  const held = project.get(lockfile);
+  const held = project.get(lockfile) ?? seed?.();
   if (!held) throw unresolved(`The project has no ${lockfile} to write again: a lock starts from the one the template ships, which holds LexLean's own hashes of its embedded packages.`);
-  const lock = text(held).replace(/\r\n/g, '\n');
+  const lock = (typeof held === 'string' ? held : text(held)).replace(/\r\n/g, '\n');
   if (/^\[\[source_package\]\]$|^\[pdf\]$/m.test(lock) || config.source_package || config.pdf) throw unresolved('The project declares a source package or a PDF provider, which this command does not lock.');
   const head = {};
   for (const name of ['spec', 'language', 'compiler_semantics', 'lean_toolchain']) {

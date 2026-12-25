@@ -218,3 +218,39 @@
             root-a/target/library-sdk-evidence/
           if-no-files-found: error
           retention-days: 30
+      # The owning tests and the evidence check read LexLean modules and hash the
+      # compiler manifest through the semantic helper. A hosted runner holds no
+      # Cargo registry, so the helper is built once from this exact source; only
+      # its acquisition uses the network.
+      - name: Build the same-source semantic helper before the binary-package closure
+        if: matrix.image == 'sdk'
+        shell: bash
+        env:
+          CARGO_HOME: ${{ runner.temp }}/binary-helper-cargo
+          CARGO_NET_OFFLINE: "true"
+        run: |
+          set -euo pipefail
+          bash root-a/scripts/semantic-source-bootstrap.sh "$GITHUB_SHA" \
+            "$RUNNER_TEMP/binary-helper-target" "$RUNNER_TEMP/binary-helper-evidence" \
+            || { cat "$RUNNER_TEMP/binary-helper-evidence/bootstrap.log" >&2; exit 1; }
+      - name: Verify exact current SDK binary-package closure offline and read-only
+        if: matrix.image == 'sdk'
+        shell: bash
+        env:
+          RESULT_NAME: ${{ matrix.name }}
+          PRISMPM_SEMANTIC_SOURCE: ${{ runner.temp }}/binary-helper-target/debug/prismpm-semantic-source
+          CARGO_NET_OFFLINE: "true"
+        run: |
+          set -euo pipefail
+          node root-a/scripts/binary-sdk-check.mjs tests
+          bash root-a/scripts/binary-sdk-check.sh "$(cat .shipped-image/sdk-image.txt)" "$GITHUB_SHA" "$RESULT_NAME-binary-sdk" > "$RESULT_NAME-binary-sdk.log" 2>&1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && matrix.image == 'sdk'
+        with:
+          name: binary-sdk-${{ matrix.name }}
+          path: |
+            ${{ matrix.name }}-binary-sdk.log
+            ${{ matrix.name }}-binary-sdk/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

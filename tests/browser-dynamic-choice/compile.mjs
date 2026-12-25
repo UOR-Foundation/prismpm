@@ -1,3 +1,4 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 import { readSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync} from 'node:fs';
@@ -47,7 +48,7 @@ export function frozenInputs() {
     'model/browser-semantic-presentation-oracles.json', 'model/browser-semantic-presentation-diagnostics.json',
     'scripts/browser-api-sdk-check.mjs', 'scripts/owning-node-reporter.mjs', 'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs',
     'scripts/sdk-command-owner.mjs', 'scripts/sdk-command-owner.py',
-    'sdk/account-genesis-artifact.mjs',
+    'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs',
     'vendor/lean4-prod/lean.tar', 'vendor/lean4-prod/rust/MANIFEST.sha256', 'vendor/lexlean/MANIFEST.sha256',
   ]);
   for (const tree of ['vendor/lexlean', 'vendor/lean4-prod/rust']) {
@@ -180,7 +181,7 @@ function prepareStage(mutation, sourceOnly, baseline, inputs) {
     const attestationBytes = readFileSync(join(verified.root, 'attestation.json'));
     const attestation = JSON.parse(attestationBytes);
     assert.equal(attestation.status, 'verified');
-    assert.equal(attestation.build_manifest.sha256, sha(manifestBytes));
+    assert.equal(attestation.build_manifest.kappa, kappa(manifestBytes));
     assert.equal(attestation.attestation_id, verified.attestation_id);
     const expected = new Map([...sources].flatMap(([module, bytes]) => {
       const semantic = readSemantic(bytes.toString('utf8'));

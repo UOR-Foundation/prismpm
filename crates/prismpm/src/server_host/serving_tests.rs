@@ -474,10 +474,39 @@ fn generated_passed(name: &str) {
 }
 
 /// A running `serve` program, stopped when it goes out of scope.
-type Server = acceptance::Server;
+struct Server(acceptance::Server);
+
+impl std::ops::Deref for Server {
+    type Target = acceptance::Server;
+
+    fn deref(&self) -> &acceptance::Server {
+        &self.0
+    }
+}
+
+impl Server {
+    /// One exchange on a fresh connection. The server keeps a connection's slot
+    /// until it has seen the client close, so a quick run of connections can meet
+    /// the declared maximum before the earlier slots are released. An answer that
+    /// is exactly the `Busy` refusal is asked again, for at most ten seconds. That
+    /// refusal is written before the request is read, so nothing reaches the host
+    /// twice, and a slot that is never released still fails the test.
+    fn exchange(&self, request: &[u8]) -> Result<Vec<u8>, crate::error::PrismError> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let response = self.0.exchange(request)?;
+            let busy = status(&response) == "HTTP/1.1 503 Service Unavailable"
+                && body(&response) == "Busy\n";
+            if !busy || std::time::Instant::now() >= deadline {
+                return Ok(response);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+}
 
 fn server() -> Server {
-    Server::start(&built().program).expect("the program serves")
+    Server(acceptance::Server::start(&built().program).expect("the program serves"))
 }
 
 fn text(response: &[u8]) -> String {

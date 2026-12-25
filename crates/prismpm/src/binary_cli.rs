@@ -268,13 +268,7 @@ mod execution_tests {
     #[test]
     fn raw_cli_failures_match_exact_source_model_and_diagnostic_registry() {
         let source = include_str!("../stdlib/src/Foundation/Binary/V1/Model.lex.tex");
-        let line = source
-            .lines()
-            .find_map(|line| line.strip_prefix("\\semanticdata{"))
-            .unwrap()
-            .strip_suffix('}')
-            .unwrap();
-        let module: Value = serde_json::from_str(line).unwrap();
+        let module: Value = lexlean::sdk::read_module(source).unwrap();
         let declaration = module["declarations"]
             .as_array()
             .unwrap()

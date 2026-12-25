@@ -72,7 +72,7 @@ test('a project name comes from the directory', () => {
   assert.equal(nameFromDirectory('/home/me/My Calculator'), 'my-calculator');
   assert.equal(nameFromDirectory('C:\\work\\2026_app\\'), 'app');
   assert.equal(nameFromDirectory('/'), 'app');
-  assert.equal(nameFromDirectory('/x/' + 'a'.repeat(80)), 'a'.repeat(63));
+  assert.equal(nameFromDirectory('/x/' + 'a'.repeat(80)), 'a'.repeat(57));
 });
 
 test('planInit is the template plus prism.toml and an LF-only .gitattributes; an unknown template is refused', () => {

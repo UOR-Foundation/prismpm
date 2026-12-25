@@ -1978,6 +1978,45 @@ Probe log `target/bootstrap-semantic-probe.log` has SHA-256
 `ef8c80aefb54469c47b76218d1353d1b25a55dd4b49338a0153fafdf613ebd1e`.
 These are component checks, not a full VV or public SDK release receipt.
 
+## Cross-representation bootstrap compatibility
+
+LexLean 0.4.4 writes its identities as kappa labels (`blake3:` and 64
+hexadecimal digits) where 0.4.3 and earlier wrote SHA-256, renames the digest
+members and changes the tree and identity recipes with the hash. The accepted
+0.2.0 bootstrap SDK still writes SHA-256. Closed evidence `/3` preserves the
+`/2` and `/1` contracts and compares the two records without excusing any
+identity: each SHA-256 identity of the prior record and kappa of the current
+record is accepted only where one preimage, read once, has both. The retarget
+of the projection envelope also moves its LexLean project schema name to the
+root's, because LexLean 0.4.4 refuses `lexlean/project/1` with LLC0103.
+
+Component checks on a Windows development host, with no cargo and no container:
+the retained prior capture of the accepted 0.2.0 SDK and the lock and snapshot
+that vendored LexLean 0.4.4 wrote for the same reconstructed 26-module
+projection agreed through 83 exhibited preimages (26 module sources, 2
+workspace files, 6 package manifests, 6 package trees, 43 entry signatures),
+and after those identities the two snapshots were byte-identical. The current
+check, build, manifest and model of that comparison were synthesised from the
+prior model, because the current PrismPM could not be executed there. Changed
+source bytes, a changed embedded package, resealed tampered kappa labels, a
+tampered lock and withheld preimages were each refused.
+
+The Node bootstrap test group ran on that host only through a development shim
+that supplies `base32` and `bash` at the Linux paths the tests name: 17 of its
+24 tests passed, and the other 7 need Linux (`mkfifo`, the pinned Linux SDK and
+a script run as `cargo`). Built there directly with rustc 1.97.1, the `prismpm`
+contract unit tests, DK-05, the reproducible-SDK bootstrap contract test,
+`xtask check-modules` and `xtask validate-contract` on a `/3` record made from
+that comparison passed, and Clippy with warnings denied was clean for
+`prismpm`, `repo-conformance` and `xtask`.
+
+The complete bootstrap gate has not run with this contract, and no current
+PrismPM `check` or `build` of the projection has run under LexLean 0.4.4.
+`xtask validate-model` stops on that host before it compares the generated
+documents, and the `repo-model` tests could not be executed there. These are
+component checks, not a bootstrap receipt, a full VV or a public SDK release
+receipt.
+
 ## Verified semantic compiler integration
 
 LexLean `ee18ad907039a82ff5b11ff2117d6dfe95d80365` passed its complete
@@ -2383,7 +2422,9 @@ environments:
 5. Bootstrap verification: `scripts/bootstrap-verify.sh` executes the two-generation
    bootstrap protocol using prior binary `prismpm-0.2.0-x86_64-unknown-linux-gnu.tar.gz`
    (SHA-256 `f3dd999f5618db154fa06222a06f9de95d86e1dbf683954426ea91c974cbe24c`)
-   and verifies `prismpm/bootstrap-evidence/2` attestation.
+   and verifies its bootstrap evidence attestation: `prismpm/bootstrap-evidence/2`
+   when this was recorded, `prismpm/bootstrap-evidence/3` since the LexLean 0.4.4
+   migration (see "Cross-representation bootstrap compatibility").
 
 ## Controller and CLI lifecycle (Task 7 / Issue #9)
 
@@ -2425,6 +2466,7 @@ asserts full coverage of Task 9 evidence mechanisms:
 - In-toto v1.0 Statement and SLSA Provenance v1 generation (`provenance_statement`) and strict promotion policy verification (`validate_provenance_policy`). Unsigned development evidence, subject mismatches, or builder/commit discrepancies fail closed with `PP7401`.
 - Sigstore short-lived CI identity bundle verification with strict Fulcio certificate claims (issuer, repository, workflow, ref, environment) and transparency log verification.
 - OSV advisory scan coverage and freshness policy (`validate_advisory_coverage`). Enforces complete scan facts across all required subjects, database digest pinning, age bounds, and zero rejected findings; violations fail closed with `PP7801`.
+- Named image advisory exceptions (`sdk::advisory_exceptions`, `judged_findings`, `verify_image_scan`). Unit tests beside the image-scan tests in `crates/prismpm/src/supply_chain.rs` and in `crates/prismpm/src/sdk/advisory_exceptions.rs` assert that an entry clears exactly the finding it names; that `no-fixed-version` is void once a record states a fix or cannot be read; that `no-fix-in-archive` holds only while Ubuntu Pro alone states the fix; that `no-upstream-release` is confined to linked Go and crates.io modules with a stated fix; that `version-not-stated` is confined to linked Go modules of version `(devel)` with a stated fix; that malformed, duplicated, unordered, future-dated, expired, over-long, unused, ambiguous and non-rejected entries each fail with `PP7801`; that only the SDK image of `prismpm.lock` is excepted; that the empty list changes no judgement; and that a cached record of schema `/1`, of another list digest, or relabelled with this list's digest is refused. `scripts/image-advisory-exceptions.test.mjs` holds the proposal script to the same checked-in record (`tests/data/image-advisory-scan.json`) that the gate's test reads, and `scripts/product-sdk-check.test.mjs` covers the installed-product check of excepted findings.
 - OpenTelemetry signal and runtime observation redaction (`operations::redact`) replacing sensitive fields (`authorization`, `token`, `password`, `secret`) with `"[REDACTED]"`.
 - Production SLO model evidence evaluation (`operations::model_evidence`) binding exact deployed release digest across alerts, SLIs, and SLOs.
 - Disaster recovery lifecycle validation across backup and restore paths, ensuring distinct clean targets and fail-closed validation on malformed targets (`PP7101`), unverified references (`PP6101`), and missing dump files (`PP7601`).

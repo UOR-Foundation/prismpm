@@ -16,7 +16,7 @@ permissions:
 env:
   LEXLEAN_REPOSITORY: UOR-Foundation/LexLean
   # The LexLean commit this project's bundle was produced by; dist/result.json names it.
-  LEXLEAN_COMMIT: 8d3ab0a55a3d4ac6357403c03760e79c5d22f64a
+  LEXLEAN_COMMIT: a94aa0be5d5a84576ea4ddacf54e762859204806
 
 jobs:
   model:
@@ -27,6 +27,7 @@ jobs:
       - name: Check out the exact event revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Check out LexLean at the pinned commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -34,6 +35,7 @@ jobs:
           repository: ${{ env.LEXLEAN_REPOSITORY }}
           ref: ${{ env.LEXLEAN_COMMIT }}
           path: .lexlean-src
+          fetch-depth: 0
           persist-credentials: false
       - name: Install the Rust toolchain the repository pins
         shell: bash

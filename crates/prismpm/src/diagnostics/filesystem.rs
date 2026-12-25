@@ -119,7 +119,7 @@ Close the goal by reflexivity.
     write(
         root,
         "lexlean.toml",
-        br#"spec = "lexlean/project/1"
+        br#"spec = "lexlean/project/2"
 name = "diagnostic-artifact"
 language = "1.2"
 module_prefix = "Diagnostic"

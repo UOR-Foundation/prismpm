@@ -122,12 +122,23 @@ function referrer(project,digest,type){
 }
 function evidence(project,digest,type){const manifest=referrer(project,digest,type);assert.equal(manifest.layers.length,1);return{descriptor:manifest.layers[0],value:JSON.parse(verifiedBlob(project,manifest.layers[0]))};}
 
-export function validateScans(scans,lock,inventory){
+// The publisher's named exceptions as this source tree states them. The CLI
+// under test carries its own compiled copy; a scan counts only if both agree.
+export const shippedExceptions=()=>JSON.parse(readFileSync(new URL('../model/image-advisory-exceptions.json',import.meta.url),'utf8'));
+const exceptionDate=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+// No finding may remain rejected. A finding is excepted only when the record
+// binds exactly the publisher's list, shows the entry that names it, and every
+// entry for the platform is used once. The CLI decides whether an entry is
+// valid; this repeats only what the record itself can show. Returns the
+// excepted findings so the caller reports them.
+export function validateScans(scans,lock,inventory,exceptions=shippedExceptions()){
  assert.equal(scans.length,2,'both SDK native image scans required');
  equal(scans.map(row=>row.platform).sort(),['linux/amd64','linux/arm64']);
  const scanner=inventory.commands.filter(row=>row.command==='osv-scanner');assert.equal(scanner.length,1);
+ keys(exceptions,['exceptions','schema']);assert.equal(exceptions.schema,'prismpm/image-advisory-exceptions/1');assert(Array.isArray(exceptions.exceptions));
+ const listDigest=sha(canonical(exceptions)),today=new Date().toISOString().slice(0,10),excepted=[];
  for(const scan of scans){
-  assert.equal(scan.schema,'prismpm/image-advisory-scan/1');assert.equal(scan.reference,lock.sdk_image);
+  assert.equal(scan.schema,'prismpm/image-advisory-scan/2');assert.equal(scan.reference,lock.sdk_image);
   assert.equal(scan.subject,lock.sdk_image.split('@')[1]);assert.equal(scan.subject_kind,'sdk-image');
   assert.equal(scan.scanner_digest,'sha256:'+scanner[0].sha256);assert(scan.package_count>0);
   assert.equal(scan.rejected_count,0);assert.equal(sha(canonical(scan.result)),scan.result_digest);
@@ -135,7 +146,26 @@ export function validateScans(scans,lock,inventory){
   assert.equal(scan.index_manifest,lock.sdk_index);
   const platform=lock.platforms.find(row=>row.platform===scan.platform);assert(platform);
   assert.equal(scan.platform_descriptor.digest,platform.manifest_digest);
+  assert.equal(scan.exception_list_digest,listDigest,'scan judged under the published exception list');equal(scan.exception_list,exceptions);
+  assert(Array.isArray(scan.findings));assert.equal(scan.finding_count,scan.findings.length);
+  const covered=scan.findings.filter(row=>row.disposition==='excepted'||Object.hasOwn(row,'exception'));
+  assert.equal(scan.excepted_count,covered.length);
+  for(const row of scan.findings){assert.equal(row.rejected,false,'no rejected finding');if(!covered.includes(row))assert.equal(row.disposition,'accepted');}
+  equal(covered.map(row=>canonical(row.exception)).sort(),exceptions.exceptions.filter(entry=>entry.platforms.includes(scan.platform)).map(canonical).sort());
+  for(const row of covered){
+   const entry=row.exception;assert.equal(row.disposition,'excepted');assert.equal(entry.subject_kind,'sdk-image');
+   for(const key of ['ecosystem','package','version','location'])assert.equal(row[key],entry[key],'exception names this finding: '+key);
+   assert([row.id,...(row.ids??[]),...(row.aliases??[])].includes(entry.advisory),'exception names this advisory');
+   assert.match(entry.approved,exceptionDate);assert.match(entry.expires,exceptionDate);assert(entry.approved<=today&&today<entry.expires,'exception in date');
+   // What the gate re-checked for each reason, as its record shows it; the gate itself is the authority.
+   const held={'no-fixed-version':['no-fixed-version'],'no-fix-in-archive':['pro-only-fix','os'],'no-upstream-release':['fix-stated','artifact'],'version-not-stated':['fix-stated','artifact']}[entry.reason];
+   assert(held,'exception reason is one the gate allows');assert.equal(row.fix_state,held[0],'exception reason holds for the recorded fix state');
+   if(held[1])assert.equal(row.source_type,held[1],'exception reason holds for the recorded source');
+   if(entry.reason==='version-not-stated')assert(row.ecosystem==='Go'&&row.version==='(devel)','exception reason holds for the recorded version');
+   excepted.push({platform:scan.platform,advisory:entry.advisory,ecosystem:row.ecosystem,package:row.package,version:row.version,location:row.location,reason:entry.reason,expires:entry.expires,tracking:entry.tracking});
+  }
  }
+ return excepted;
 }
 function imageEnvironment(lock){
  assert.equal(process.getuid(),1000);assert.equal(process.env.PRISMPM_SDK_INVENTORY,shared+'/inventory.json');
@@ -262,12 +292,12 @@ export async function acquire(){
  const checked=await cli(first,['check'],{schema:'prismpm/check-result/1'});
  const built=await cli(first,['build','--release','A'],{schema:'prismpm/build-result/1'});
  const packageFiles=await generatedPackage(first,built);
- const fetched=await cli(first,['fetch','--locked'],{});const actualScans=scans(first,lock);validateScans(actualScans,lock,inventory);
+ const fetched=await cli(first,['fetch','--locked'],{});const actualScans=scans(first,lock);const excepted=validateScans(actualScans,lock,inventory);
  const second=join(work,'second');await projectSource(second);
  for(const row of packageFiles)put(join(second,row.path),bytes(join(first,row.path)));
  await registry(second);copy(join(first,'.prism/cache'),join(second,'.prism/cache'));copy(join(first,'.prism/sdk'),join(second,'.prism/sdk'));
- record(join(work,'acquisition.json'),{sdk_image:lock.sdk_image,sdk_lock_sha256:sha(bytes(join(inputs,'prismpm.lock'))),inventory_sha256:sha(bytes(shared+'/inventory.json')),checked,fetched,package_files:packageFiles,scans:actualScans});
- return {phase:'acquired',sdk_image:lock.sdk_image,scan_count:actualScans.length};
+ record(join(work,'acquisition.json'),{sdk_image:lock.sdk_image,sdk_lock_sha256:sha(bytes(join(inputs,'prismpm.lock'))),inventory_sha256:sha(bytes(shared+'/inventory.json')),checked,fetched,package_files:packageFiles,scans:actualScans,exception_list_digest:sha(canonical(shippedExceptions())),excepted_findings:excepted});
+ return {phase:'acquired',sdk_image:lock.sdk_image,scan_count:actualScans.length,excepted_count:excepted.length,excepted_findings:excepted};
 }
 function boundRelease(project,result,lock){
  const root=rootBlob(project,result.release_digest),config=JSON.parse(verifiedBlob(project,root.config));
@@ -287,7 +317,13 @@ function boundRelease(project,result,lock){
  assert.equal(policy.value.vulnerability_result.cargo_vulnerability_count,0);assert.equal(policy.value.vulnerability_result.image_rejected_count,0);
  assert.equal(policy.value.vulnerability_input.status,'within-production-policy');assert(policy.value.vulnerability_input.expires_unix>Math.floor(Date.now()/1000));
  equal(policy.value.vulnerability_result.image_scans.map(row=>row.platform).sort(),['linux/amd64','linux/arm64']);
- for(const scan of policy.value.vulnerability_result.image_scans){assert.equal(scan.reference,lock.sdk_image);assert(scan.package_count>0);assert.equal(scan.rejected_count,0);}
+ // The release evidence names the exception list it was judged under and how
+ // many findings that list covered: one per entry and platform, never more.
+ const exceptions=shippedExceptions(),listDigest=sha(canonical(exceptions));let exceptedCount=0;
+ assert.equal(policy.value.vulnerability_result.image_exception_list_digest,listDigest);equal(policy.value.vulnerability_result.image_exception_list,exceptions);
+ for(const scan of policy.value.vulnerability_result.image_scans){assert.equal(scan.reference,lock.sdk_image);assert(scan.package_count>0);assert.equal(scan.rejected_count,0);
+  assert.equal(scan.exception_list_digest,listDigest);assert.equal(scan.excepted_count,exceptions.exceptions.filter(entry=>entry.platforms.includes(scan.platform)).length);exceptedCount+=scan.excepted_count;}
+ assert.equal(policy.value.vulnerability_result.image_excepted_count,exceptedCount);
  assert(Array.isArray(sbom.value['@graph'])&&sbom.value['@graph'].length>0);
  return{result,build_id:buildId,build_files:tree(join(project,'.prism/build',buildId)),proof,exporter_manifest,spdx_sha256:sbom.descriptor.digest,policy_sha256:policy.descriptor.digest};
 }

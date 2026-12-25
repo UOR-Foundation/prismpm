@@ -27,7 +27,7 @@ model does not sanction.
 | `MN-03` | `build` | The committed bundle's result and the committed production request name the source and semantic identities of the current model, so the attestation, certificates and package the bundle carries belong to the committed source. |
 | `MN-04` | `build` | The committed bundle replays offline through lexlean production verify-artifact with status bindings-verified, exporting Mnist.Model.classify with certification kernel-checked: certificates A, B and E of the root were compiled, replayed and axiom-audited by the pinned Lean. |
 | `MN-05` | `build` | The committed package, built from the bundle and run over the 10,000 MNIST test images, returns the class onnxruntime 1.29.0 returns for mnist-12-int8.onnx on every image, misclassifies exactly 108 of them, and refuses an input that is not 784 bytes. |
-| `MN-06` | `build` | Every parameter artifact under artifacts/ is configured in lexlean.toml under its SHA-256 and recorded in model/authorities.toml, so the weights the model decodes are the bytes the authority row names. |
+| `MN-06` | `build` | Every parameter artifact under artifacts/ is configured in lexlean.toml under its BLAKE3 label and recorded in model/authorities.toml by its SHA-256, so the weights the model decodes are the bytes the authority row names. |
 
 ## Cited authorities
 

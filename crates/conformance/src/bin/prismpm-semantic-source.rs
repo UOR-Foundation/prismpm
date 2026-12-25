@@ -14,6 +14,7 @@ use std::process::ExitCode;
 
 fn run(command: &str, input: &str) -> Result<String, String> {
     match command {
+        "kappa" => Ok(lexlean::Kappa::of(input.as_bytes()).label()),
         "read" => {
             let module = lexlean::sdk::read_module(input).map_err(|error| error.to_string())?;
             serde_json::to_string(&module).map_err(|error| error.to_string())
@@ -44,14 +45,16 @@ fn run(command: &str, input: &str) -> Result<String, String> {
             serde_json::to_string(&rows).map_err(|error| error.to_string())
         }
         other => Err(format!(
-            "unknown command `{other}`; expected read, write, to-notation, or runtime-audit"
+            "unknown command `{other}`; expected read, write, to-notation, runtime-audit, or kappa"
         )),
     }
 }
 
 fn main() -> ExitCode {
     let Some(command) = std::env::args().nth(1) else {
-        eprintln!("usage: prismpm-semantic-source read|write|to-notation|runtime-audit < input");
+        eprintln!(
+            "usage: prismpm-semantic-source read|write|to-notation|runtime-audit|kappa < input"
+        );
         return ExitCode::from(2);
     };
     let mut input = String::new();

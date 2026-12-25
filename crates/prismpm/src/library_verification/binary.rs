@@ -31,6 +31,51 @@ fn acceptance_harness(program: &BinaryProgram) -> Result<String, PrismError> {
     Ok(source)
 }
 
+/// The semantic checks of a binary acceptance record: its program is the valid
+/// package profile, its I/O coverage discloses a profile without response
+/// bytes, and every transport ran every vector, in the fixed order.
+pub(super) fn check_acceptance(value: &Value) -> Result<(), PrismError> {
+    let program = crate::library_build::binary::check_program(value)?;
+    let expected = if program
+        .acceptance_vectors
+        .iter()
+        .any(|vector| !vector.response.is_empty())
+    {
+        "passed"
+    } else {
+        "not-exercised-empty-responses"
+    };
+    if value["io_coverage"]["output_write"] != expected {
+        return Err(PrismError::new(
+            "PP4004",
+            "binary I/O coverage must disclose empty-response profiles",
+        ));
+    }
+    for (row, mode) in value["executions"]
+        .as_array()
+        .expect("validated executions")
+        .iter()
+        .zip([
+            "std",
+            "no_std",
+            "core-wasm",
+            "cli-stdio",
+            "cli-file",
+            "cli-mixed",
+        ])
+    {
+        if row["mode"] != mode
+            || row["vector_count"].as_u64() != Some(program.acceptance_vectors.len() as u64)
+        {
+            return Err(PrismError::new(
+                "PP4004",
+                "binary acceptance omits or substitutes a transport/vector",
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn run(
     mut context: crate::library_verification::LibraryVerification<'_>,
 ) -> Result<VerifyResult, PrismError> {
@@ -282,7 +327,7 @@ pub(crate) fn run(
             })
         })
         .collect::<Vec<_>>();
-    let acceptance = crate::contracts::CanonicalDocument::from_value(
+    let acceptance = crate::library_verification::contract_from_value(
         "prismpm/binary-acceptance/1",
         json!({
             "build_id":context.build.build_id,
@@ -301,7 +346,7 @@ pub(crate) fn run(
     )?
     .bytes()
     .to_vec();
-    let manifest = crate::contracts::CanonicalDocument::from_value(
+    let manifest = crate::library_verification::contract_from_value(
         "prismpm/binary-verification-manifest/2",
         {
             let owner = context.exporter_owner.finish()?;

@@ -218,7 +218,7 @@ module = "containers"
 
 [[owner]]
 path = "crates/prismpm/src/package_contracts.rs"
-module = "errors"
+module = "images"
 
 [[owner]]
 path = "crates/prismpm/src/process_resources.rs"

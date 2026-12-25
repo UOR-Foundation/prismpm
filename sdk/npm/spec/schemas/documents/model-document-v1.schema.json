@@ -197,11 +197,25 @@
     "facet": {
       "additionalProperties": false,
       "properties": {
-        "content_id": { "$ref": "#/$defs/sha256" },
-        "package": { "enum": ["prism.arch", "prism.qual", "prism.sec"] },
-        "version": { "const": "1.0.0" }
+        "content_id": {
+          "type": "string"
+        },
+        "package": {
+          "enum": [
+            "prism.arch",
+            "prism.qual",
+            "prism.sec"
+          ]
+        },
+        "version": {
+          "const": "1.0.0"
+        }
       },
-      "required": ["content_id", "package", "version"],
+      "required": [
+        "content_id",
+        "package",
+        "version"
+      ],
       "type": "object"
     },
     "index": { "maximum": 18446744073709551615, "minimum": 0, "type": "integer" },
@@ -239,15 +253,94 @@
     "provenance": {
       "additionalProperties": false,
       "properties": {
-        "compiler_semantics_id": { "$ref": "#/$defs/sha256" },
-        "emitter_semantics_id": { "$ref": "#/$defs/sha256" },
-        "facet_packages": { "items": { "$ref": "#/$defs/facet" }, "maxItems": 3, "type": "array" },
-        "semantic_id": { "$ref": "#/$defs/sha256" },
-        "snapshot_id": { "$ref": "#/$defs/sha256" },
-        "source_id": { "$ref": "#/$defs/sha256" }
+        "compiler_semantics_id": {
+          "type": "string"
+        },
+        "emitter_semantics_id": {
+          "$ref": "#/$defs/sha256"
+        },
+        "facet_packages": {
+          "items": {
+            "$ref": "#/$defs/facet"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        "semantic_id": {
+          "type": "string"
+        },
+        "snapshot_id": {
+          "type": "string"
+        },
+        "source_id": {
+          "type": "string"
+        }
       },
-      "required": ["compiler_semantics_id", "emitter_semantics_id", "facet_packages", "semantic_id", "snapshot_id", "source_id"],
-      "type": "object"
+      "required": [
+        "compiler_semantics_id",
+        "emitter_semantics_id",
+        "facet_packages",
+        "semantic_id",
+        "snapshot_id",
+        "source_id"
+      ],
+      "type": "object",
+      "oneOf": [
+        {
+          "properties": {
+            "compiler_semantics_id": {
+              "$ref": "#/$defs/sha256"
+            },
+            "semantic_id": {
+              "$ref": "#/$defs/sha256"
+            },
+            "snapshot_id": {
+              "$ref": "#/$defs/sha256"
+            },
+            "source_id": {
+              "$ref": "#/$defs/sha256"
+            },
+            "facet_packages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "content_id": {
+                    "$ref": "#/$defs/sha256"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "compiler_semantics_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "semantic_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "snapshot_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "source_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "facet_packages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "content_id": {
+                    "$ref": "#/$defs/kappa"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "quality": {
       "additionalProperties": false,
@@ -300,6 +393,7 @@
       "required": ["activities", "assets", "controls", "impacts", "likelihoods", "measurements", "risks", "threats"],
       "type": "object"
     },
+    "kappa": {"type": "string", "pattern": "^blake3:[0-9a-f]{64}$", "maxLength": 71},
     "sha256": { "pattern": "^[0-9a-f]{64}$", "type": "string" },
     "subcharacteristic": {
       "additionalProperties": false,

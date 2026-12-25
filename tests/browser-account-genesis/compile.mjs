@@ -1,3 +1,4 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 // Private test orchestration; no host implementation of modeled transitions.
 import { readSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
@@ -44,7 +45,7 @@ export function frozenInputs() {
     'tests/browser-view/local-module-inputs.test.mjs',
     'tests/browser-view/compiler-artifact-mutations.test.mjs', 'tests/browser-view/generated-package.test.mjs',
     'sdk/browser/account-genesis.mjs', 'sdk/browser/account-genesis-binding.mjs', 'sdk/browser/account-genesis.wasm',
-    'sdk/account-genesis-artifact.mjs', 'sdk/generate-account-genesis.mjs',
+    'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs', 'sdk/generate-account-genesis.mjs',
     'stdlib/src/Foundation/Browser/Application/V1/AccountGenesis.md',
     'stdlib/src/Foundation/Browser/Application/V1/AccountGenesis.cddl',
     'tests/browser-p256/oracles/PKV.rsp.base64',
@@ -134,7 +135,7 @@ export function prepareAccountGenesis(compilerOwner, mutationId = null, expected
     const buildManifest = readFileSync(join(verified.root, 'build-manifest.json'));
     const attestation = JSON.parse(attestationBytes);
     assert.equal(attestation.status, 'verified'); assert.equal(attestation.attestation_id, verified.attestation_id);
-    assert.equal(attestation.build_manifest.sha256, sha(buildManifest));
+    assert.equal(attestation.build_manifest.kappa, kappa(buildManifest));
     const expected = new Map([...sources].flatMap(([name, bytes]) => {
       const data = readSemantic(bytes.toString('utf8'));
       return data.declarations.map(declaration => ['PrismPM.' + name + '.' + declaration.name, declaration.axioms ?? []]);

@@ -1,3 +1,4 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 // Private test orchestration; no host implementation of modeled transitions.
 import { readSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
@@ -129,7 +130,7 @@ export function prepareP256(compilerOwner, mutationId = null, expectedInputs = n
     const buildManifest = readFileSync(join(verified.root, 'build-manifest.json'));
     const attestation = JSON.parse(attestationBytes);
     assert.equal(attestation.status, 'verified'); assert.equal(attestation.attestation_id, verified.attestation_id);
-    assert.equal(attestation.build_manifest.sha256, sha(buildManifest));
+    assert.equal(attestation.build_manifest.kappa, kappa(buildManifest));
     const expected = new Map([...sources].flatMap(([name, bytes]) => {
       const data = readSemantic(bytes.toString('utf8'));
       return data.declarations.map(declaration => ['PrismPM.' + name + '.' + declaration.name, declaration.axioms ?? []]);

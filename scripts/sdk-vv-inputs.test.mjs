@@ -574,3 +574,31 @@ test('failed Git reconstruction removes only its fresh partial output and retain
   assert.equal(readFileSync(callerData, 'utf8'), 'must survive');
   verifyClosure(f.destination, f.policy);
 });
+
+test('raw batch boundaries preserve empty, duplicate and binary blobs across a large file', t => {
+  const f = fixture(t);
+  const binary = Buffer.concat([Buffer.from([0, 255, 10]), Buffer.from('a'.repeat(40) + ' blob 0\n\n')]);
+  const payloads = [['b-empty', Buffer.alloc(0)], ['c-one', binary],
+    ['d-large', Buffer.alloc(8 * 1024 * 1024 + 1, 10)], ['e-two', binary]];
+  for (const [name, bytes] of payloads) writeFileSync(join(f.source, name), bytes);
+  git(f.source, 'add', '.');
+  git(f.source, 'commit', '--quiet', '-m', 'binary framing fixture');
+  f.policy.source_revision = git(f.source, 'rev-parse', 'HEAD');
+  buildClosure(f);
+  const dest = join(f.work, 'replay');
+  inputs.materializeClosure(f.destination, f.policy, dest);
+  for (const [name, bytes] of payloads) assert.deepEqual(readFileSync(join(dest, 'source', name)), bytes);
+});
+
+test('capture, replay and the specification hold one named expanded-content bound', () => {
+  const source = readFileSync(new URL('./sdk-vv-inputs.mjs', import.meta.url), 'utf8');
+  assert.equal(inputs.MAX_EXPANDED, 8 * 1024 * 1024 * 1024);
+  assert.equal(source.split("<= MAX_EXPANDED, 'Git uncompressed closure exceeds resource limit')").length, 2,
+    'capture must refuse a closure over the named bound');
+  assert.equal(source.split("<= MAX_EXPANDED, 'expanded pack exceeds resource limit')").length, 2,
+    'replay must refuse a pack over the same named bound');
+  assert.equal(source.split('MAX_EXPANDED').length, 4, 'the bound is declared once and used exactly twice');
+  const specification = readFileSync(new URL('../SPEC.md', import.meta.url), 'utf8');
+  assert.equal(specification.split('8 GiB expanded content and 180 seconds per Git/pack-validation operation.').length, 2,
+    'SPEC.md must state the bound the helper enforces');
+});

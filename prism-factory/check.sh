@@ -14,7 +14,11 @@ lexlean=$lexlean_target/release/lexlean
 "$lexlean" production verify-artifact prism-factory/certified
 if command -v lean >/dev/null 2>&1; then
   (cd prism-factory/model && "$lexlean" lock --check && "$lexlean" verify --all)
-  result=$(cd prism-factory/model && "$lexlean" production build --request ../production-request.json | sed -n 's/.*; result \([0-9a-f]\{64\}\);.*/\1/p')
+  # LexLean names the result by its κ-label and publishes the bundle under the
+  # label's digits. A build that names no result must not be compared with
+  # anything.
+  result=$(cd prism-factory/model && "$lexlean" production build --request ../production-request.json | sed -n 's/.*; result blake3:\([0-9a-f]\{64\}\)\(;.*\)\{0,1\}$/\1/p')
+  test -n "$result"
   # The attestation names the compiler binary by its hash, and a binary built
   # in another directory has other bytes. Everything else must be identical.
   diff -r --exclude=attestation.json --exclude=result.json "prism-factory/model/.lexlean/production/$result" prism-factory/certified
@@ -25,8 +29,8 @@ def load(root, name):
     def strip(item):
         if isinstance(item, dict):
             return {key: strip(entry) for key, entry in item.items()
-                    if key not in ("executable_sha256", "attestation_id", "result_id")
-                    and not (key == "sha256" and item.get("path", "").endswith("attestation.json"))}
+                    if key not in ("executable_kappa", "attestation_id", "result_id")
+                    and not (key == "kappa" and item.get("path", "").endswith("attestation.json"))}
         return [strip(entry) for entry in item] if isinstance(item, list) else item
     return strip(value)
 fresh, committed = sys.argv[1], sys.argv[2]

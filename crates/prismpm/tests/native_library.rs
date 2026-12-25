@@ -399,6 +399,33 @@ fn native_library_evidence_requires_identical_ordered_exported_acceptance_roots(
         ("/executions/1/status", json!("failed")),
         ("/unclaimed", json!([])),
         ("/regeneration", json!("unchecked")),
+        // The LexLean attestation identity keeps the compiler's complete
+        // form: bare SHA-256 or the kappa label of LexLean 0.4.4. PrismPM's
+        // own build and model identities never take the compiler's form.
+        ("/lexlean_attestation_id", json!("c".repeat(63))),
+        ("/lexlean_attestation_id", json!("C".repeat(64))),
+        (
+            "/lexlean_attestation_id",
+            json!(format!("blake3:{}", "c".repeat(63))),
+        ),
+        (
+            "/lexlean_attestation_id",
+            json!(format!("blake3:{}", "C".repeat(64))),
+        ),
+        (
+            "/lexlean_attestation_id",
+            json!(format!("BLAKE3:{}", "c".repeat(64))),
+        ),
+        (
+            "/lexlean_attestation_id",
+            json!(format!("sha256:{}", "c".repeat(64))),
+        ),
+        (
+            "/lexlean_attestation_id",
+            json!(format!("blake3:blake3:{}", "c".repeat(64))),
+        ),
+        ("/build_id", json!(format!("blake3:{}", "b".repeat(64)))),
+        ("/model_id", json!(format!("blake3:{}", "a".repeat(64)))),
     ] {
         let mut changed = acceptance();
         *changed.pointer_mut(pointer).unwrap() = replacement;
@@ -407,6 +434,9 @@ fn native_library_evidence_requires_identical_ordered_exported_acceptance_roots(
             "{pointer}"
         );
     }
+    let mut tagged = acceptance();
+    tagged["lexlean_attestation_id"] = json!(format!("blake3:{}", "c".repeat(64)));
+    prismpm::contract_owners::from_value(id, tagged).unwrap();
 }
 
 #[test]
@@ -477,6 +507,17 @@ fn with_facets(mut value: Value) -> Value {
         value[key] = facets[key].clone();
     }
     value["provenance"]["facet_packages"] = facets["provenance"]["facet_packages"].clone();
+    // The closure is a LexLean 0.4.4 lock's, whose content ids are κ-labels, so the
+    // compiler's identities are κ-labels with it: one record, one representation.
+    for id in [
+        "source_id",
+        "semantic_id",
+        "compiler_semantics_id",
+        "snapshot_id",
+    ] {
+        let bare = value["provenance"][id].as_str().unwrap().to_owned();
+        value["provenance"][id] = json!(format!("blake3:{bare}"));
+    }
     value["schema"] = json!("prismpm/model-document/8");
     value
 }

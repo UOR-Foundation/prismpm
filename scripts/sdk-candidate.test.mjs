@@ -5,7 +5,8 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, {describe} from 'node:test';
-import { validateConfig, validateEnvironment, validateEvidence } from './sdk-candidate.mjs';
+import { fileURLToPath } from 'node:url';
+import { validateConfig, validateEnvironment, validateEvidence, validateModelCheck, validateTamper } from './sdk-candidate.mjs';
 import { BUILD_VARIANT_OMITTED, lexleanVersion, validateLexleanInventory, compilerRevision, encodeInventory, omitBuildVariantArtifacts, validateAuthorityMetadata } from '../sdk/inventory-metadata.mjs';
 import './sdk-candidate-sbom.test.mjs';
 import { workspaceVersion } from './workspace-version.mjs';
@@ -21,6 +22,8 @@ const standardsFixture = () => {
     lock_digest: digest(standards), path: 'standards.lock', authorities: 1, oracles: 1, unchanged: true})}\n`);
   return {standards, inventory, authority};
 };
+// As `prismpm --json completion bash` refuses a shadowed SDK tool: one line.
+const tamperEvidence = () => `${JSON.stringify({schema: 'prismpm/error-result/1', diagnostic: {code: 'PP5401'}})}\n`;
 const config = () => ({architecture: 'amd64', os: 'linux', rootfs: {type: 'layers', diff_ids: []},
   config: {Labels: {'org.opencontainers.image.revision': revision,
     'org.opencontainers.image.source': 'https://github.com/UOR-Foundation/prismpm',
@@ -82,12 +85,12 @@ test('SDK inventory compiler metadata follows the exact authoritative register, 
     'the exact browser-system target descriptor must be measured once in the installed SDK inventory');
 });
 
-test('candidate ORAS native pins match the production SDK and official 1.3.0 release checksums', () => {
+test('candidate ORAS native pins match the production SDK and official 1.5.0 release checksums', () => {
   const helper = readFileSync(new URL('./sdk-candidate.sh', import.meta.url), 'utf8');
   const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
   for (const [machine, architecture, checksum] of [
-    ['x86_64', 'amd64', '6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64'],
-    ['aarch64', 'arm64', '7649738b48fde10542bcc8b0e9b460ba83936c75fb5be01ee6d4443764a14352'],
+    ['x86_64', 'amd64', 'a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6'],
+    ['aarch64', 'arm64', '26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95'],
   ]) {
     assert.ok(helper.includes(`${machine}) architecture=${architecture}; checksum=${checksum}`));
     assert.ok(recipe.includes(`${architecture}) oras_arch=${architecture}; oras_sha=${checksum};`));
@@ -141,6 +144,7 @@ test('candidate publication requires a successful exact shipped standards-lock r
     writeFileSync(join(directory, 'cli.json'), JSON.stringify({schema: 'prismpm/completion-result/1'}));
     writeFileSync(join(directory, 'model-check.json'), JSON.stringify({schema: 'prismpm/check-result/1',
       model_id: 'c'.repeat(64), semantic_id: 'd'.repeat(64), snapshot_id: 'e'.repeat(64)}));
+    writeFileSync(join(directory, 'tamper.json'), tamperEvidence());
     const invoke = command => execFileSync(process.execPath, [
       new URL('./sdk-candidate.mjs', import.meta.url).pathname, command, directory, 'amd64', revision, subject], {stdio: 'pipe'});
     // Missing evidence must prevent both initial recording and publication.
@@ -174,6 +178,132 @@ test('candidate publication requires a successful exact shipped standards-lock r
     writeFileSync(join(directory, 'inventory.json'), JSON.stringify(changed));
     assert.throws(() => invoke('record')); assert.throws(() => invoke('verify'));
   } finally { rmSync(directory, {recursive: true, force: true}); }
+});
+
+// SDK construction run 51110262800 recorded this semantic_id from the image's
+// own `prismpm check`: LexLean 0.4.4 identities are `blake3:` kappa labels.
+const hexId = digit => digit.repeat(64);
+const kappaId = digit => `blake3:${digit.repeat(64)}`;
+const legacyModelCheck = () => ({schema: 'prismpm/check-result/1', entity_count: 18,
+  model_id: hexId('c'), semantic_id: hexId('d'), snapshot_id: hexId('e')});
+const kappaModelCheck = () => ({...legacyModelCheck(),
+  semantic_id: 'blake3:7cf7056eda701e533f267e3ffbd58301db77b12e40c89d0210e63deffe26b750', snapshot_id: kappaId('e')});
+const refusedModelChecks = () => {
+  const refused = [];
+  for (const [name, base, other] of [['legacy', legacyModelCheck(), kappaId], ['kappa', kappaModelCheck(), hexId]]) {
+    const change = (label, mutate) => { const value = structuredClone(base); mutate(value); refused.push([`${name}: ${label}`, value]); };
+    change('other schema', value => { value.schema = 'prismpm/check-result/2'; });
+    // PrismPM's own model identity never takes the compiler's form.
+    change('kappa model_id', value => { value.model_id = kappaId('c'); });
+    change('sha256-prefixed model_id', value => { value.model_id = `sha256:${hexId('c')}`; });
+    change('uppercase model_id', value => { value.model_id = hexId('C'); });
+    change('short model_id', value => { value.model_id = 'c'.repeat(63); });
+    change('long model_id', value => { value.model_id = 'c'.repeat(65); });
+    change('non-string model_id', value => { value.model_id = 7; });
+    for (const field of ['semantic_id', 'snapshot_id']) {
+      // One representation for the pair: neither member may use the other.
+      change(`mixed ${field}`, value => { value[field] = other('a'); });
+      change(`missing ${field}`, value => { delete value[field]; });
+      change(`null ${field}`, value => { value[field] = null; });
+      change(`array ${field}`, value => { value[field] = [base[field]]; });
+      change(`uppercase ${field}`, value => { value[field] = base[field].replace(/[0-9a-f]{64}$/, hexId('A')); });
+      change(`short ${field}`, value => { value[field] = base[field].slice(0, -1); });
+      change(`long ${field}`, value => { value[field] = `${base[field]}0`; });
+      change(`trailing newline ${field}`, value => { value[field] = `${base[field]}\n`; });
+      change(`leading space ${field}`, value => { value[field] = ` ${base[field]}`; });
+      for (const prefix of ['sha256:', 'blake2:', 'BLAKE3:', 'blake3:blake3:', 'blake3', ':']) {
+        change(`${prefix} ${field}`, value => { value[field] = `${prefix}${hexId('a')}`; });
+      }
+    }
+    // Both members changed together still cannot pick an unknown axis.
+    change('sha256-prefixed pair', value => { value.semantic_id = `sha256:${hexId('d')}`; value.snapshot_id = `sha256:${hexId('e')}`; });
+    change('uppercase axis pair', value => { value.semantic_id = `BLAKE3:${hexId('d')}`; value.snapshot_id = `BLAKE3:${hexId('e')}`; });
+  }
+  return refused;
+};
+
+test('model-check evidence takes one compiler identity form and refuses mixed or malformed identities', () => {
+  validateModelCheck(legacyModelCheck());
+  validateModelCheck(kappaModelCheck());
+  const refused = refusedModelChecks();
+  assert.equal(refused.length, 2 * (7 + 2 * 15 + 2));
+  for (const [name, value] of refused) assert.throws(() => validateModelCheck(value), assert.AssertionError, name);
+  for (const value of [undefined, null, [], 'prismpm/check-result/1']) assert.throws(() => validateModelCheck(value));
+});
+
+test('candidate recording accepts LexLean 0.4.4 kappa model-check identities and still refuses a mixed pair', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'prismpm-candidate-model-check-'));
+  try {
+    const {inventory, standards, authority} = standardsFixture();
+    const subject = `sha256:${'b'.repeat(64)}`;
+    writeFileSync(join(directory, 'inventory.json'), inventory);
+    writeFileSync(join(directory, 'standards.lock'), standards);
+    writeFileSync(join(directory, 'authority-result.json'), authority);
+    writeFileSync(join(directory, 'cli.json'), JSON.stringify({schema: 'prismpm/completion-result/1'}));
+    writeFileSync(join(directory, 'tamper.json'), tamperEvidence());
+    const helper = fileURLToPath(new URL('./sdk-candidate.mjs', import.meta.url));
+    const record = model => {
+      rmSync(join(directory, 'candidate.json'), {force: true});
+      // One canonical line, as `prismpm --json check` writes it.
+      writeFileSync(join(directory, 'model-check.json'), `${JSON.stringify(model)}\n`);
+      execFileSync(process.execPath, [helper, 'record', directory, 'amd64', revision, subject], {stdio: 'pipe'});
+    };
+    for (const model of [kappaModelCheck(), legacyModelCheck()]) {
+      record(model);
+      execFileSync(process.execPath, [helper, 'verify', directory, 'amd64', revision, subject], {stdio: 'pipe'});
+    }
+    for (const [name, model] of refusedModelChecks().filter(([name]) => /mixed|kappa model_id|sha256-prefixed pair/.test(name))) {
+      assert.throws(() => record(model), /AssertionError/, name);
+      assert.throws(() => readFileSync(join(directory, 'candidate.json')), {code: 'ENOENT'}, name);
+    }
+  } finally { rmSync(directory, {recursive: true, force: true}); }
+});
+
+test('candidate recording takes the shadowed-tool refusal as one error result and nothing after it', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'prismpm-candidate-tamper-'));
+  try {
+    const {inventory, standards, authority} = standardsFixture();
+    const subject = `sha256:${'b'.repeat(64)}`;
+    writeFileSync(join(directory, 'inventory.json'), inventory);
+    writeFileSync(join(directory, 'standards.lock'), standards);
+    writeFileSync(join(directory, 'authority-result.json'), authority);
+    writeFileSync(join(directory, 'cli.json'), JSON.stringify({schema: 'prismpm/completion-result/1'}));
+    writeFileSync(join(directory, 'model-check.json'), `${JSON.stringify(kappaModelCheck())}\n`);
+    const helper = fileURLToPath(new URL('./sdk-candidate.mjs', import.meta.url));
+    const record = tamper => {
+      rmSync(join(directory, 'candidate.json'), {force: true});
+      rmSync(join(directory, 'tamper.json'), {force: true});
+      if (tamper !== undefined) writeFileSync(join(directory, 'tamper.json'), tamper);
+      execFileSync(process.execPath, [helper, 'record', directory, 'amd64', revision, subject], {stdio: 'pipe'});
+    };
+    record(tamperEvidence());
+    // What run 51154929652 found in the artifact: the owned-session retirement
+    // record of the smoke container, appended from the host's stderr.
+    const retirement = `${JSON.stringify({schema: 'prismpm/ci-owned-retirement/1', kind: 'container', id: 'f'.repeat(64),
+      name: 'prismpm-sdk-1-2-3-smoke-7', exit_code: 4, oom_killed: false, exec_ids: null, absent: true})}\n`;
+    for (const [name, tamper] of [
+      ['retirement record appended', tamperEvidence() + retirement],
+      ['retirement record first', retirement + tamperEvidence()],
+      ['retirement record alone', retirement],
+      ['another diagnostic', `${JSON.stringify({schema: 'prismpm/error-result/1', diagnostic: {code: 'PP0001'}})}\n`],
+      ['a successful completion', `${JSON.stringify({schema: 'prismpm/completion-result/1'})}\n`],
+      ['empty', ''],
+      ['missing', undefined],
+    ]) {
+      assert.throws(() => record(tamper), name);
+      assert.throws(() => readFileSync(join(directory, 'candidate.json')), {code: 'ENOENT'}, name);
+    }
+    assert.throws(() => validateTamper(undefined));
+    assert.throws(() => validateTamper({schema: 'prismpm/error-result/1'}));
+  } finally { rmSync(directory, {recursive: true, force: true}); }
+});
+
+test('the smoke writes evidence from the SDK container alone, never from the host error stream', () => {
+  const script = readFileSync(new URL('./sdk-candidate.sh', import.meta.url), 'utf8');
+  const captures = [...script.matchAll(/> "\$evidence\/([a-z.-]+)"([^\n;]*)/g)];
+  assert.deepEqual(captures.map(match => match[1]).sort(),
+    ['authority-result.json', 'cli.json', 'inventory.json', 'model-check.json', 'standards.lock', 'tamper.json']);
+  for (const [, name, rest] of captures) assert.doesNotMatch(rest, /2>/, name);
 });
 
 test('real ORAS inspection accepts exact OCI bytes and rejects blob tampering', () => {

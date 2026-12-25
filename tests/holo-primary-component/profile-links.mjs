@@ -12,7 +12,7 @@ export const profileLinkCases=Object.freeze([
     .map(field=>({id:'wrong-'+field.replaceAll('_','-'),expected:field,
       change:value=>{value.provenance[field]=wrong;}})),
   ...['model','metadata','provenance'].map(name=>({id:name+'-source-substitution',expected:'source equality',
-    change:value=>{value[name].source.source_id=zero;}})),
+    change:value=>{value[name].source.source_id=wrong;}})),
   {id:'empty-source-facts',expected:'source facts',change:value=>{
     for(const name of ['model','metadata','provenance'])value[name].source={};}},
   {id:'invalid-proof-digest',expected:'source facts',change:value=>sourceChange(value,source=>{source.exact_proof.attestation='g'.repeat(64);})},

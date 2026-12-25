@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      LEXLEAN_SOURCE_SHA: fa271080652887976ae25d0aef84edc7472b0276
+      LEXLEAN_SOURCE_SHA: a94aa0be5d5a84576ea4ddacf54e762859204806
       CARGO_INCREMENTAL: "0"
       CARGO_NET_OFFLINE: "true"
       CARGO_HOME: ${{ github.workspace }}/target/m0-locked-cargo-inputs
@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: UOR-Foundation/LexLean
-          ref: fa271080652887976ae25d0aef84edc7472b0276
+          ref: a94aa0be5d5a84576ea4ddacf54e762859204806
           path: _m0/lexlean
           fetch-depth: 1
           persist-credentials: false
@@ -92,9 +92,20 @@ jobs:
             # Normal lock authoring creates a build-root lock file. Retire that
             # temporary root through the same compiler before fixture readers.
             (cd "$directory" && "$lexlean" lock && "$lexlean" clean)
+          # sdk/npm's projects, and skills/gate that prism-code ships a copy of,
+          # are written for the LexLean prism-code pins as WebAssembly
+          # (LEXLEAN_WASM), not the vendored one. DK-47's owning test holds them
+          # to that pin, and they move only when the pin does.
+          # devrel and the two example repositories were folded in with their
+          # histories and their own Lean toolchains; no gate here builds them.
           done < <(find . \
             -path './vendor' -prune -o \
             -path './target' -prune -o \
+            -path './sdk/npm' -prune -o \
+            -path './skills/gate' -prune -o \
+            -path './devrel' -prune -o \
+            -path './examples/calculator-example' -prune -o \
+            -path './examples/dataflow-policy' -prune -o \
             -name lexlean.toml -type f -print | sort)
 
       - name: Regenerate owned PrismPM evidence through the pinned devcontainer
@@ -111,8 +122,7 @@ jobs:
             mkdir -p target/m0-reconciliation-diagnostics
             exec > target/m0-reconciliation-diagnostics/generation-step.log 2>&1
             just codegen
-            just fixtures-write
-            just golden-write "reconcile LexLean v0.4.3 fa271080652887976ae25d0aef84edc7472b0276"
+            just golden-write "reconcile LexLean v0.4.4 a94aa0be5d5a84576ea4ddacf54e762859204806"
             just stdlib-package-write
             stage="$(mktemp -d)"
             cp -a stdlib/generated/package "$stage/stdlib"
@@ -141,6 +151,10 @@ jobs:
                 json.dumps(value, separators=(",", ":"), sort_keys=True)
             )
             PY
+            # Applications are regenerated against the standard library release just
+            # written: its semantic identity belongs to the LexLean identity tuple, and
+            # a fixture built against the previous release would carry a mixed one.
+            just fixtures-write
             just golden-check
             just stdlib-package-check
             just check-fixtures

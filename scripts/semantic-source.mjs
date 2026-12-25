@@ -45,3 +45,8 @@ export function runtimeAudit(generatedTexts) {
     : new TextDecoder('utf-8', { fatal: true }).decode(source));
   return JSON.parse(tool('runtime-audit', JSON.stringify(texts)));
 }
+
+// Hash the exact UTF-8 manifest bytes using the registered compiler.
+export function manifestKappa(bytes) {
+  return tool('kappa', bytes);
+}

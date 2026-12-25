@@ -1,20 +1,20 @@
-spec = "lexlean/lock/1"
+spec = "lexlean/lock/3"
 language = "1.1"
-compiler_semantics = "876ec96a91759185940a517c766fac87838b9fda0eb1e75ec891b94e7df15bd0"
-project_config_sha256 = "37d33b3a006695d1b808a4829ed7f7d7269f862604ca05718e16647f94c811e3"
+compiler_semantics = "blake3:73c6d0627ea0fe8cbe0e6b4d3da18d69bd42c53d714ee8cfde1fce83ff715e29"
+project_config_kappa = "blake3:92acf644a195f8dad1a8fd03c93ce15e7de320ea9e5b4ce7e9d98785edf7b6da"
 lean_toolchain = "leanprover/lean4:v4.32.2"
 
 [[workspace_file]]
 path = "lake-manifest.json"
-sha256 = "73c08d51a14c27059bc4f2e3062c65de3fe76d7ab6fcdcabf1af8cd103402564"
+kappa = "blake3:bedb090bfaede055abea01d0e93a43b4c693bc2b9cc6f1a0d515c2a296829b28"
 
 [[workspace_file]]
 path = "lakefile.toml"
-sha256 = "53474075263430b3bdfe796c246870b4a05f96e9ccb5859d38e44757678bf7c7"
+kappa = "blake3:0dc08e13c74fccbe84c7656f873b2d830df118476f202dd01b40a0cbc0ddf20d"
 
 [[workspace_file]]
 path = "lean-toolchain"
-sha256 = "6a79a95d58e5ea742eb0cead94a27dc206ddd4aaf7d65419b19b0e4017daa982"
+kappa = "blake3:f7f931d881f60812c0a1e6c9590438fb47cba7c1f62cbc9fb0f2934ea0e3ee8c"
 
 [[package]]
 id = "lexlean.core"
@@ -22,8 +22,8 @@ version = "1.1.0"
 kind = "builtin"
 source = "embedded"
 revision = "compiler-semantics"
-tree_sha256 = "c2a6e1ec065a2ce4e78db6bcb9ec3d511b5b4f4dc4c6db29f8c914da6d64d012"
-manifest_sha256 = "b40fae762f71fbe14c8f5012adde6ab3033bf17cdb6462ddfee26041e878d567"
+tree_kappa = "blake3:7ea1dd0a9c5a36e01d2f2962312376aa15066ce01faf174da892093defa6e857"
+manifest_kappa = "blake3:c78184d5a453da1a8e1388d46c327bd727176eaca86dc68615988754070432bc"
 imports = []
 
 [[package]]
@@ -32,8 +32,8 @@ version = "1.1.0"
 kind = "builtin"
 source = "embedded"
 revision = "compiler-semantics"
-tree_sha256 = "9f84dae675e88c2ecda76681e29d32133891f463313632334fbeeb68e0da68f9"
-manifest_sha256 = "6dacc8e2cadf580017d572d9a487c3815f3ca816108b183e5b55aace617aeb15"
+tree_kappa = "blake3:f4c602fdd50e7a31bdf64a50416d0ec6dd4cd474ef3bde12b6c2be01839a0b8b"
+manifest_kappa = "blake3:ba21227edd58de4ce104e5169dad6d42e0bca2b089ee88b2ad6041aa000accbd"
 imports = ["lexlean.core@1.1.0"]
 
 [[package]]
@@ -42,8 +42,8 @@ version = "1.1.0"
 kind = "builtin"
 source = "embedded"
 revision = "compiler-semantics"
-tree_sha256 = "427e771881ebc347f3614e37b9cde96bd56800c7492c78e1a3621b9f2cf05df5"
-manifest_sha256 = "be2cb414091d5b8697f924de516cff5ccaa6cc9265ff1f3af8b15edb2b98bda7"
+tree_kappa = "blake3:b07d3269fda7e12133f6425123b622abb3642c1fd7a996c56affdeb5db2020d6"
+manifest_kappa = "blake3:51cd6b0c4e4d35429c90400c38f0c1b72013192b8dcd4dd81403029f37bfa284"
 imports = ["lexlean.core@1.1.0", "lexlean.std.bool@1.1.0"]
 
 [[package]]
@@ -52,8 +52,8 @@ version = "1.0.0"
 kind = "path"
 source = "language/prism.arch"
 revision = "none"
-tree_sha256 = "db3d2446b25a0fc617ede3ffd0c92c2ad2d49641eef5451ce57bca28ed69e7c0"
-manifest_sha256 = "8ab357ccbdc3437ad3b98e37ee62bc17df04efb08906d1d4b1c4d58877c20ce8"
+tree_kappa = "blake3:95c1d26635d2f469a2c6b9294b5741a71e0f01d36062bbf84dc7cb29fd800dcd"
+manifest_kappa = "blake3:f1540b9dadf6a5b6301b8f3fce6edc4f912befff48abc26e9282845ea4eb282e"
 imports = ["lexlean.core@1.1.0", "lexlean.std.bool@1.1.0", "lexlean.std.nat@1.1.0"]
 
 [[package]]
@@ -62,8 +62,8 @@ version = "1.0.0"
 kind = "path"
 source = "language/prism.qual"
 revision = "none"
-tree_sha256 = "aed1134dd23611a61541a626208e70120f2e9dd62abfa62eb892d66a03a2ee37"
-manifest_sha256 = "7a62b7c0688c8d89e126b609079ef92a9512553a4012ffb8c826d0f1c78071f1"
+tree_kappa = "blake3:dd59d3fb7c4c9cc83e786c6fe9320d2fc120266b103194c8a6abb9a8e0f930d0"
+manifest_kappa = "blake3:5167de40facc1056c20afe60104310dcdbbdf8ee93aa9b23bbc01372732ca42e"
 imports = ["lexlean.core@1.1.0", "lexlean.std.nat@1.1.0", "prism.arch@1.0.0"]
 
 [[package]]
@@ -72,6 +72,6 @@ version = "1.0.0"
 kind = "path"
 source = "language/prism.sec"
 revision = "none"
-tree_sha256 = "9815267eba3d5df7fa0ef991c356f2e8bb8cfae424f0cbfca99a91dbc9259874"
-manifest_sha256 = "aa3941c467efb2844da3256cb9c7f76e8d3d2f5335f28f0d218b01cc64c6c1a1"
+tree_kappa = "blake3:1941933f895012d2396d80f694bdc93ae174d3ba779ca761f3cc15e153d671d0"
+manifest_kappa = "blake3:72e3bdf9d6209fa38e69284e0e845b94528a52276d860698d0e10a04ee362569"
 imports = ["lexlean.core@1.1.0", "lexlean.std.bool@1.1.0", "lexlean.std.nat@1.1.0", "prism.arch@1.0.0"]

@@ -21,9 +21,14 @@ const ociNeeds = ['gate', 'factory', ...buildStages];
 
 // The release line. The version has one source, the workspace version in
 // Cargo.toml (release-please bumps it). A rehearsal runs on `main` or on the
-// release branch of that minor (`release/vMAJOR.MINOR`); publication runs only
-// at the tag `vVERSION`, by a push of that tag or by the factory's cut, which
-// dispatches the run at the tag once a rehearsal of the same commit passed.
+// release branch of that minor (`release/vMAJOR.MINOR`); Cargo publication and
+// the accepted release run only at the tag `vVERSION`, by a push of that tag or
+// by the factory's cut, which dispatches the run at the tag once a rehearsal of
+// the same commit passed. One dispatch on `main` is neither: `rehearsal=false`
+// with `publish-crates=false` publishes the signed OCI/native verification
+// prerelease of that exact commit and nothing else. Its crates and release
+// jobs are skipped, so it creates no version tag, moves no discovery alias and
+// records no Cargo or release receipt.
 export function releaseRefKind(ref, version) {
   assert.match(version, semver);
   const [major, minor] = version.split('.');
@@ -44,7 +49,10 @@ export function publicationPolicy(value) {
     assert.equal(typeof value.rehearsal, 'boolean', 'rehearsal choice must be explicit');
     publishCrates = value.publishCrates; rehearsal = value.rehearsal;
     assert(!(rehearsal && publishCrates), 'a rehearsal cannot publish crates');
-    assert.equal(rehearsal, kind === 'branch', 'a branch run is a rehearsal and only the tag publishes');
+    assert(kind === 'branch' || !rehearsal, 'a tag run is never a rehearsal');
+    assert(kind === 'tag' || !publishCrates, 'only the tag publishes crates');
+    assert(kind === 'tag' || rehearsal || value.ref === 'refs/heads/main',
+      'a release branch run is a rehearsal; only main publishes OCI/native verification assets without the tag');
   } else {
     assert.equal(value.event, 'push');
     assert.equal(value.publishCrates, null);
@@ -339,6 +347,7 @@ export function assetNames(version = workspaceVersion()) {
       `sdk-${architecture}-product-cli.tar`,
       `sdk-${architecture}-native-equivalence.tar`,
       `sdk-${architecture}-native-metadata.tar`,
+      `sdk-${architecture}-binary-sdk.log`,
       `sdk-${architecture}-browser-sdk.log`, `sdk-${architecture}-library-sdk.log`,
     ]),
     ...['x86_64', 'aarch64'].flatMap(architecture => [

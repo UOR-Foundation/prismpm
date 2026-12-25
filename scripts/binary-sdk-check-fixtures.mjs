@@ -32,7 +32,7 @@ export function parserFixture(root,change=()=>{},changeOwner=()=>{},authority=so
  generated[2].argv=['exe','prod-export',...modules.map(module=>module.lean_module).sort().flatMap(module=>['--module',module]),...fixtureProgram.export_roots.flatMap(name=>['--root',name]),'--ir-module',fixtureProgram.cargo_name.replaceAll('-','_'),'--out','$BINARY_WORK/export'];
  generated[2].exporter={schema:'prismpm/exporter-execution/1',source_archive_sha256:authority.archive_sha256,executable:{byte_length:1234,mode:0o755,sha256:'4'.repeat(64)},acquisition:{schema:'prismpm/exporter-acquisition/1',mode:'cold'}};
  for(const [index,argv] of cargoArguments.entries())generated[index+3].argv=argv;
- change({model,acceptance,manifest,paths,lex,inputs,binding,modules});
+ change({model,acceptance,manifest,paths,lex,inputs,binding,modules,leanManifest});
  const modelBytes=canonical(model);put(root,build+'/model.prism.json',modelBytes);manifest.model_sha256=hash(modelBytes);acceptance.model_id=manifest.model_sha256;binding.model_id=manifest.model_sha256;
  for(const path of paths){const bytes=path==='binary/model-binding.json'?canonical(binding):'parser-only '+path;put(root,build+'/'+path,bytes);manifest.artifacts.push({path,byte_length:Buffer.byteLength(bytes),sha256:hash(bytes)});}
  put(root,build+'/lexlean/build/manifest.json',leanManifest);put(root,build+'/lexlean/snapshot.json',canonical({modules}));

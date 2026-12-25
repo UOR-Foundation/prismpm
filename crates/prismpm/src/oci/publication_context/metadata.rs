@@ -110,16 +110,16 @@ fn capture(captured: &VerifiedReleaseCapture, prepared: &Prepared) -> Result<Lit
             ),
             (
                 "source",
-                Literal::Bytes(hex_bytes(&prepared.snapshot.source_id().to_string(), 32)?),
+                Literal::Bytes(hex_bytes(prepared.snapshot.source_id().hex(), 32)?),
             ),
             (
                 "semantic",
-                Literal::Bytes(hex_bytes(&prepared.snapshot.semantic_id().to_string(), 32)?),
+                Literal::Bytes(hex_bytes(prepared.snapshot.semantic_id().hex(), 32)?),
             ),
             (
                 "compiler",
                 Literal::Bytes(hex_bytes(
-                    &prepared.snapshot.compiler_semantics_id().to_string(),
+                    prepared.snapshot.compiler_semantics_id().hex(),
                     32,
                 )?),
             ),
