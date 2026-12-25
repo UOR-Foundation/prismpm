@@ -186,8 +186,10 @@ test('actual image scan validation requires both immutable SDK children and meas
   excepted_count:rows.filter(row=>row.disposition==='excepted').length,finding_count:rows.length,findings:rows};});
  const scans=record(none,()=>[structuredClone(accepted)]);
  assert.deepEqual(validateScans(scans,lock,inventory,none),[]);
- // The default is the list this source tree ships, which names nothing.
- assert.deepEqual(shippedExceptions(),none);assert.deepEqual(validateScans(scans,lock,inventory),[]);
+ // The default is the list this source tree ships. Records judged under the
+ // empty list count by default only while that list names nothing.
+ if(canonical(shippedExceptions())===canonical(none))assert.deepEqual(validateScans(scans,lock,inventory),[]);
+ else assert.throws(()=>validateScans(scans,lock,inventory));
  for(const mutation of [v=>v.pop(),v=>v[1].platform='linux/amd64',v=>v[0].reference='mutable',v=>v[0].subject='sha256:'+'9'.repeat(64),v=>v[0].scanner_digest='sha256:'+'9'.repeat(64),
   v=>v[0].package_count=0,v=>v[0].rejected_count=1,v=>v[0].result.results.push('changed'),v=>v[0].database_set.push('changed'),v=>v[0].index_manifest='changed',v=>v[0].platform_descriptor.digest='sha256:'+'0'.repeat(64),
   v=>v[0].schema='prismpm/image-advisory-scan/1',v=>delete v[0].exception_list_digest,v=>v[0].exception_list_digest='sha256:'+'0'.repeat(64),v=>v[0].exception_list.exceptions.push({}),
@@ -215,12 +217,13 @@ test('actual image scan validation requires both immutable SDK children and meas
   const value=structuredClone(excepted);mutation(value);assert.throws(()=>validateScans(value,lock,inventory,list));
  }
  // Each reason is accepted only with the fix state and source the gate requires for it.
- const held={'no-fixed-version':['no-fixed-version','artifact'],'no-fix-in-archive':['pro-only-fix','os'],'no-upstream-release':['fix-stated','artifact']};
- for(const reason of [...Object.keys(held),'other']){
+ // `version-not-stated` also requires the version a Go file records for a module it does not state.
+ const held={'no-fixed-version':['no-fixed-version','artifact'],'no-fix-in-archive':['pro-only-fix','os'],'no-upstream-release':['fix-stated','artifact'],'version-not-stated':['fix-stated','artifact']};
+ for(const reason of [...Object.keys(held),'other'])for(const version of [entry.version,'(devel)']){
   for(const [fixState,sourceType] of [...Object.values(held),['pro-only-fix','artifact'],['fix-stated','os'],['unverifiable','artifact']]){
-   const reasoned={...entry,reason},reasonedList={exceptions:[reasoned],schema:none.schema};
-   const value=record(reasonedList,platform=>platform==='linux/amd64'?[{...coveredRow(),exception:reasoned,fix_state:fixState,source_type:sourceType}]:[]);
-   const holds=held[reason]&&held[reason][0]===fixState&&(reason==='no-fixed-version'||held[reason][1]===sourceType);
+   const reasoned={...entry,reason,version},reasonedList={exceptions:[reasoned],schema:none.schema};
+   const value=record(reasonedList,platform=>platform==='linux/amd64'?[{...coveredRow(),exception:reasoned,version,fix_state:fixState,source_type:sourceType}]:[]);
+   const holds=held[reason]&&held[reason][0]===fixState&&(reason==='no-fixed-version'||held[reason][1]===sourceType)&&(reason!=='version-not-stated'||version==='(devel)');
    if(holds)assert.equal(validateScans(value,lock,inventory,reasonedList)[0].reason,reason);
    else assert.throws(()=>validateScans(value,lock,inventory,reasonedList),/exception reason/);
   }

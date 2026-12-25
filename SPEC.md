@@ -4493,7 +4493,7 @@ alias, ecosystem, package, version, the path OSV-Scanner reports as the
 package's source, and the platforms. It also carries a reason, an evidence
 link, an approver, an approval date, an expiry date and a tracking issue.
 
-There are three reasons. `no-fixed-version` is checked at every judgement from
+There are four reasons. `no-fixed-version` is checked at every judgement from
 the scan result the record binds by digest: every advisory record of the
 finding must state only open ranges for the package in its ecosystem and
 release, so the entry is void as soon as a record states a fixed, last affected
@@ -4505,8 +4505,13 @@ archive the image build reaches serves that version is the approver's
 statement. `no-upstream-release` is the approver's statement that a module
 linked into a shipped file has a fix which no release of that file contains;
 the gate checks only that the finding is a Go or crates.io module from an
-`artifact` source whose record does state a fix. The first two reasons expire
-at most 90 days after approval and the third at most 30.
+`artifact` source whose record does state a fix. `version-not-stated` is the
+approver's statement that the release of a shipped file contains a module's
+fix although the file does not state the module's version; the gate checks that
+the finding is a Go module from an `artifact` source whose recorded version is
+exactly `(devel)` and whose record states a fix. The first two reasons expire
+at most 90 days after approval and the last two at most 30. The list holds at
+most 512 entries.
 
 A list that does not describe the scan exactly refuses it. An entry that is
 malformed, duplicated, out of order, approved on a future date, expired, valid

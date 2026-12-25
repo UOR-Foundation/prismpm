@@ -21,7 +21,7 @@ who must approve it.
 | `location` | The absolute path in the image that OSV-Scanner reports as the package's source: the binary a module is linked into, or the package database. |
 | `platforms` | `linux/amd64`, `linux/arm64` or both, sorted. The finding must be present on each. |
 | `subject_kind` | Always `sdk-image`. |
-| `reason` | One of the three reasons below. |
+| `reason` | One of the four reasons below. |
 | `evidence` | An https link that supports the reason. |
 | `approver` | The account name of the person who approved the entry. |
 | `approved`, `expires` | `YYYY-MM-DD`, UTC. The entry is in force from `approved` up to, not including, `expires`. |
@@ -29,7 +29,8 @@ who must approve it.
 
 Entries are sorted by ecosystem, package, version, location and advisory, and
 members are sorted by name. [`schemas/image-advisory-exceptions.schema.json`](../schemas/image-advisory-exceptions.schema.json)
-describes the shape; the gate checks the rest.
+describes the shape; the gate checks the rest. The list holds at most 512
+entries.
 
 ## Reasons
 
@@ -38,6 +39,7 @@ describes the shape; the gate checks the rest.
 | `no-fixed-version` | Each advisory record of the finding states only open ranges for this package in this ecosystem and release. A `fixed`, `last_affected` or `limit` event, or a record that cannot be read this way, voids the entry. | Nothing about the reason. | 90 days |
 | `no-fix-in-archive` | The finding is an operating-system package. Its records state a fix for Ubuntu Pro alone: only in an entry whose ecosystem has the `Pro` component, with every fixed version carrying the `esm` marker, and every other entry for the package open. A fix stated for the ordinary archive voids the entry. | No archive the image build can reach serves the fixed version. | 90 days |
 | `no-upstream-release` | The finding is a Go or crates.io module read from an `artifact` source, and its record states a fix, so `no-fixed-version` is not available. | The module has a fix, and no release of the upstream binary at `location` contains it. | 30 days |
+| `version-not-stated` | The finding is a Go module read from an `artifact` source, its recorded version is exactly `(devel)`, and its record states a fix. A Go binary records `(devel)` for a module built from its own source tree, and the scanner cannot compare that with any range. A stated version voids the entry. | The release of the binary at `location` contains the fix. | 30 days |
 
 For every reason the approver also attests their own identity, the evidence and
 tracking links, and that the finding is tolerable until the expiry date. The
@@ -87,7 +89,9 @@ disagree. It prints JSON with four lists of rejected findings:
   into the list unreviewed.
 - `fix_stated`: findings whose records state a fix, with the versions. Fix
   these in the image. `linked_module` says whether `no-upstream-release` could
-  apply at all; only a person can decide that it does.
+  apply at all; only a person can decide that it does. A Go row whose `version`
+  is `(devel)` is one the scanner could not compare: if the release of the
+  binary contains the fix, `version-not-stated` applies.
 - `unverifiable`: findings whose records the gate cannot read either way.
 - `excepted`: findings the record already shows as covered, with their entry.
 

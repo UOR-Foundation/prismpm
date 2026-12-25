@@ -5337,6 +5337,18 @@ mod tests {
         )]})
     }
 
+    /// The module of `fixed_upstream` in a file that does not state its
+    /// version: the scanner cannot compare `(devel)` with the fixed version.
+    fn devel() -> Value {
+        let mut result = fixed_upstream();
+        result["results"][0]["packages"][0]["package"]["version"] = json!("(devel)");
+        result
+    }
+
+    fn devel_entry() -> Value {
+        changed(entry("version-not-stated"), "version", json!("(devel)"))
+    }
+
     /// An entry valid for the longest time `no-upstream-release` allows.
     fn entry(reason: &str) -> Value {
         json!({
@@ -5424,6 +5436,10 @@ mod tests {
             Ok((0, 1))
         );
 
+        // The other attested reason, for a file that does not state the
+        // module's version.
+        assert_eq!(judge(&devel(), json!([devel_entry()])), Ok((0, 1)));
+
         // The same module in a second file is a second finding and stays rejected.
         let other = "/usr/local/libexec/docker/cli-plugins/docker-buildx";
         let two = json!({"results":[
@@ -5503,6 +5519,24 @@ mod tests {
             error.contains("`no-upstream-release` does not hold"),
             "{error}"
         );
+        // Nor is the other one: it holds only for a Go module of unstated
+        // version, linked into a shipped file, whose record states a fix.
+        let stated = entry("version-not-stated");
+        let mut open = unfixed();
+        open["results"][0]["packages"][0]["package"]["version"] = json!("(devel)");
+        let mut from_os = devel();
+        from_os["results"][0]["source"]["type"] = json!("os");
+        for (result, named) in [
+            (fixed_upstream(), stated),
+            (open, devel_entry()),
+            (from_os, devel_entry()),
+        ] {
+            let error = judge(&result, json!([named])).unwrap_err();
+            assert!(
+                error.contains("`version-not-stated` does not hold"),
+                "{error}"
+            );
+        }
     }
 
     #[test]
@@ -5728,17 +5762,16 @@ mod tests {
         .unwrap();
         assert_eq!(error.code, "PP7801");
 
-        // 90 days for the checked reason, 30 for the attested one.
+        // 90 days for the checked reason, 30 for each attested one.
         let until = |reason: &str, expires: &str| changed(entry(reason), "expires", json!(expires));
         exceptions(json!([until("no-fixed-version", "2027-03-23")]));
         assert!(
             list_error(json!([until("no-fixed-version", "2027-03-24")])).contains("1 to 90 days")
         );
-        exceptions(json!([until("no-upstream-release", "2027-01-22")]));
-        assert!(
-            list_error(json!([until("no-upstream-release", "2027-01-23")]))
-                .contains("1 to 30 days")
-        );
+        for attested in ["no-upstream-release", "version-not-stated"] {
+            exceptions(json!([until(attested, "2027-01-22")]));
+            assert!(list_error(json!([until(attested, "2027-01-23")])).contains("1 to 30 days"));
+        }
         for expires in ["2026-12-23", "2026-12-22"] {
             assert!(
                 list_error(json!([until("no-fixed-version", expires)])).contains("1 to 90 days")
@@ -5770,7 +5803,7 @@ mod tests {
             (
                 "reason",
                 json!("accepted-risk"),
-                "not one of the three allowed",
+                "not one of the four allowed",
             ),
             ("platforms", json!([]), "platforms"),
             (
@@ -6008,7 +6041,9 @@ mod tests {
             &image,
             "linux/amd64",
             scan["database_set_digest"].as_str().unwrap(),
-            &ExceptionList::shipped().unwrap(),
+            // The record was judged under the empty list. The shipped list
+            // names findings of the released SDK image, which this is not.
+            &exceptions(json!([])),
             TODAY,
         )
         .unwrap();
@@ -6044,9 +6079,11 @@ mod tests {
         }))
         .unwrap();
         let list = exceptions(json!([entry("no-fixed-version")]));
+        let unstated = exceptions(json!([devel_entry()]));
         for (result, list) in [
             (unfixed(), &list),
             (unfixed(), &exceptions(json!([]))),
+            (devel(), &unstated),
             (
                 fixed_upstream(),
                 &exceptions(json!([entry("no-upstream-release")])),
