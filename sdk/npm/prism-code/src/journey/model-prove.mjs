@@ -32,6 +32,7 @@ import { kappa } from '../blake3.mjs';
 import { COVERED } from '../vendor/kernel-path/plan.mjs';
 // What is judged, and how, is prove-core.mjs's, which reads no disk: a browser worker runs the same functions.
 import { ModelKernelMissing, STANDARD_AXIOMS, openKernel, proveDeclared, proveSnapshot } from './prove-core.mjs';
+import { searchOpposites } from './refute.mjs';
 
 import { MODEL_KERNEL_COMMIT, MODEL_KERNEL_FILES, MODEL_KERNEL_REPOSITORY } from './model-kernel-pins.mjs';
 import { openKernelThread } from './kernel-thread.mjs';
@@ -231,7 +232,9 @@ export async function modelProve(snapshot, { env = process.env, fetch = globalTh
     k = await openModelKernel({ env });
   }
   const theoremMs = env.PRISM_THEOREM_MS ? Number(env.PRISM_THEOREM_MS) : null;
-  const result = await proveSnapshot(snapshot, k, { known: knownVerdicts({ env }), keep: (known) => keepVerdicts(env, known), proofs, theoremMs, log });
+  const judged = await proveSnapshot(snapshot, k, { known: knownVerdicts({ env }), keep: (known) => keepVerdicts(env, known), proofs, theoremMs, log });
+  // A theorem with no proof is looked at once more: is there an input that breaks it, and does the kernel say so?
+  const result = await searchOpposites(snapshot, k, judged, proveSnapshot, { theoremMs });
   return { ...result, asked: proofs?.asked ?? 0 };
 }
 

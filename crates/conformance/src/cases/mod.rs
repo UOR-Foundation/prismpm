@@ -980,6 +980,17 @@ pub fn run_at(root: &Path, id: &str) {
             ],
             "600000",
         ),
+        // The four answers a theorem is given, each with its reason, and the examples beside them.
+        "DK-60" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/verdict-model.test.mjs", 4),
+                ("sdk/npm/prism-code/test/refute.test.mjs", 12),
+                ("sdk/npm/prism-code/test/examples.test.mjs", 3),
+            ],
+            "600000",
+        ),
         "DK-50" => node_suite::verify_exact(
             root,
             id,

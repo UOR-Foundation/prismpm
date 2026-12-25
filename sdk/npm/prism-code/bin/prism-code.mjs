@@ -209,7 +209,9 @@ Usage:
                                                     proved or the template contract is broken, 2 the manifest or the model
                                                     does not check. --theorem-ms <n> bounds each theorem's proof search
                                                     and its judging by n ms, names one that passes it, and reports each
-                                                    theorem's times with --json
+                                                    theorem's times with --json. Without it a proof has no bound, and
+                                                    a very long one shows nothing until it ends; the kernel's check
+                                                    of a refutation always has one, 10000 ms without it
   prism-code eval [<request>...] [--project <dir>] [--vectors] [--as-vector] [--json]
                                                     what the model on disk answers each request, before anything is
                                                     built: LexLean as WebAssembly reads the model and its own program

@@ -1,0 +1,6 @@
+name = "PrismVerdict"
+version = "0.1.0"
+defaultTargets = ["PrismVerdict"]
+
+[[lean_lib]]
+name = "PrismVerdict"

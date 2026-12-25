@@ -120,6 +120,15 @@ npx prism-code check --json
 
 `check` reads `prism.toml`, checks the model and proves every theorem, in seconds, and writes nothing in the project. It also enforces the template contract, R1 to R6 in `AGENTS.md`: `CONFORMANCE.md` is generated from `model/ids.toml` (R1); every level is some-true, build or open (R2); every ID has a scenario, and every theorem a build ID names is stated and proved (R3); every refusal listed there has a `@rejects` scenario and a vector answered with it (R5); imports are locked (R6); and every universal policy file still has the label `template.lock` binds. Each violation is a diagnostic with a `contract.` code. It answers one JSON report: `ok`, a `summary` with the modules checked and the theorems proved, and `diagnostics`, each with a `code`, a `file`, a `line`, a `message` and often a `remediation`. Make exactly the fix a diagnostic names, in the model, and run it again until it exits 0.
 
+Each theorem gets one of four answers. One that is not proved has a diagnostic with the reason and the next step; `summary.verdicts` counts all four, and `summary.theorems` lists the proved ones too when there are at most eight:
+
+- **proved**: Lean's kernel accepted a proof, within the axioms the theorem declares.
+- **refuted**: the kernel proved the opposite at the input it names. The rule or the statement is wrong; fix the one that is.
+- **undecided**: it was judged, and neither was found. Never report it as false.
+- **no verdict**: nothing judged it, so nothing is known. Fix what stopped the run first.
+
+When a theorem is not proved, every example the rules no longer answer is reported beside it, with what was stated and what is answered now: read those first, they are often the shortest way to the mistake. An `examples.branch` warning names a branch no example reaches; add an example that gets there. `examples.unread` says some examples were not run here, so nothing is known of those until `build`.
+
 Exit codes: 0 passed; 1 a theorem is not proved or the contract is broken; 2 the manifest or the model does not check.
 
 ### 6. Build, then verify

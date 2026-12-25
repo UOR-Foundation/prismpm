@@ -16,6 +16,7 @@ import { bindLines, inadmissible, numbering, proofsBundle, proofsKey, readBundle
 import { judgeDeclarations } from '../vendor/kernel-path/declarations.mjs';
 import { lexleanDeclare } from './lexlean-core.mjs';
 import { admitBytes } from './toolchain.mjs';
+import { searchOpposites } from './refute.mjs';
 
 /** Lean's three standard axioms: no theorem may rest on any other. */
 export const STANDARD_AXIOMS = Object.freeze(['Classical.choice', 'Quot.sound', 'propext']);
@@ -142,12 +143,12 @@ const trapped = (r) => r.exit === 3 || /^trap: |INTERNAL PANIC/m.test(r.output);
  * kernel refuses one theorem's proof, that theorem is set aside as not proved and the rest are judged again, so one
  * false theorem never hides the others.
  */
-export async function proveSnapshot(snapshot, k, { known = new Map(), keep = null, proofs = null, theoremMs = null, log = () => {} } = {}) {
+export async function proveSnapshot(snapshot, k, { known = new Map(), keep = null, proofs = null, theoremMs = null, evaluate = false, log = () => {} } = {}) {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   let p;
   try {
-    p = planOnce(snapshot, k.library, { hash: (s) => kappa(enc.encode(s)) });
+    p = planOnce(snapshot, k.library, { hash: (s) => kappa(enc.encode(s)), evaluate });
   } catch (error) {
     return { ok: false, theorems: [], declarations: 0, judged: 0, remembered: 0, given: 0, ms: elapsed(), refusal: error.message.replace(/^lower: /, '') };
   }
@@ -241,8 +242,9 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
  *   p.declarations  -> how many declarations the lowering wrote; p.text, their lines
  *   p.file(names)   -> { text, proofs, missed }: the declarations and the proofs of `names` (`proofs`, those lines
  *                      alone), and each name no proof was found for, with why
+ * With `evaluate`, each statement, a closed one, is proved by the kernel evaluating it whole, not by a proof found here.
  */
-export function planOnce(snapshot, library, { hash = null } = {}) {
+export function planOnce(snapshot, library, { hash = null, evaluate = false } = {}) {
   const em = emitter(library);
   const lowered = lower(snapshot, em, { hash });
   const text = em.lines(), mark = em.checkpoint();
@@ -258,7 +260,7 @@ export function planOnce(snapshot, library, { hash = null } = {}) {
       const missed = new Map();
       for (const n of names) {
         const before = em.checkpoint();
-        try { em.write(em.theorem(script(byName.get(n)))); } catch (e) { em.rollback(before); missed.set(n, `not proved: no proof found (${e.message})`); }
+        try { em.write(evaluate ? em.structured(n, { kind: 'decide' }) : em.theorem(script(byName.get(n)))); } catch (e) { em.rollback(before); missed.set(n, `not proved: no proof found (${e.message})`); }
       }
       const lines = em.since(mark), proofs = lines.length ? `${lines.join('\n')}\n` : '';
       em.rollback(mark);
@@ -384,11 +386,12 @@ const short = (name) => name.slice(name.lastIndexOf('.') + 1);
  * is one of three answers. `proved`: the kernel accepted a proof within the declared axioms. `not proved`: the
  * kernel accepted a proof, and it rests on axioms the theorem does not declare or Lean does not hold standard.
  * `not settled`: no proof was accepted, which says nothing about whether the statement is true. `detail` is the
- * full sentence.
+ * full sentence, and `search`, when set, what the search for a breaking input found (refute.mjs): the words an author
+ * reads, refuted among them, are told from both by verdict.mjs.
  */
 export function reported(th) {
   const status = th.status.startsWith('proved') ? 'proved' : / rests on /.test(th.status) ? 'not proved' : 'not settled';
-  return { theorem: short(th.name), name: th.name, proof: th.proof, status, detail: th.status, axioms: th.axioms ?? null, remembered: th.remembered === true, ms: th.ms ?? null };
+  return { theorem: short(th.name), name: th.name, proof: th.proof, status, detail: th.status, axioms: th.axioms ?? null, remembered: th.remembered === true, ms: th.ms ?? null, ...(th.search ? { search: th.search } : {}) };
 }
 
 /**
@@ -412,7 +415,7 @@ export function kernelProver(k, { known = new Map(), keep = null, record = true,
     } else if (!declared.unsupported) {
       return { ok: false, theorems: [], via, message: 'LexLean refused the model, so it has no declarations.' };
     } else {
-      result = await proveSnapshot(snapshot, k, { known, keep, proofs });
+      result = await searchOpposites(snapshot, k, await proveSnapshot(snapshot, k, { known, keep, proofs }), proveSnapshot);
     }
     const theorems = result.theorems.map(reported);
     const common = { theorems, via, declarations: result.declarations, judged: result.judged, remembered: result.remembered, resumed: result.resumed === true, ms: result.ms };

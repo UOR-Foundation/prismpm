@@ -2,6 +2,7 @@
 // can be planted, and the page people read.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { counted, cutShort } from '../src/journey/verdict.mjs';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -158,5 +159,16 @@ test('a guarantee key changes with any theorem key or name, and rowFacts hands t
 test('a check that met no memory is no finding on the model, so it catches no planted defect', () => {
   const found = [{ code: 'LLT4001', message: 'x' }, { code: 'contract.row', id: 'RT-01', message: 'x' }, { code: 'brief.schema', message: 'x' }];
   assert.deepEqual([...saidOf(found)], ['LLT4001', 'contract.row RT-01']);
+  assert.deepEqual([...saidOf([...found, { code: 'examples.branch', severity: 'warning', message: 'x' }])], ['LLT4001', 'contract.row RT-01'], 'a warning catches no defect');
+  assert.throws(() => saidOf([{ code: 'kernel.unavailable', message: 'x' }]), { code: 'kernel.unavailable' });
+  assert.equal(saidOf([{ code: 'proof.not-judged', message: 'x' }]).size, 0);
+  // A theorem the kernel was stopped on was not judged, so it is no catch either.
+  assert.throws(() => saidOf([{ code: 'proof.rejected', message: 'x' }], { verdicts: { proved: 2, refuted: 0, undecided: 0, 'no verdict': 1 } }), { code: 'kernel.unavailable' });
+  assert.deepEqual([...saidOf([{ code: 'proof.rejected', message: 'x' }], { verdicts: { proved: 2, refuted: 1, undecided: 0, 'no verdict': 0 } })], ['proof.rejected']);
+  // Nor is one whose search ran out of the time allowed; undecided for any other cause is a lost theorem.
+  const late = [{ status: 'not proved: the proof search passed 300 ms (412 ms)' }], lost = [{ status: 'not proved: no proof found (x)' }];
+  assert.deepEqual([cutShort(late), cutShort(lost)], [1, 0]);
+  assert.throws(() => saidOf([{ code: 'proof.rejected', message: 'x' }], { verdicts: counted(late), limitReached: cutShort(late) }), /PRISM_THEOREM_MS/);
+  assert.equal(saidOf([{ code: 'proof.rejected', message: 'x' }], { verdicts: counted(lost), limitReached: cutShort(lost) }).size, 1);
   assert.throws(() => saidOf([...found, { code: 'lexlean.wasm-memory', message: 'no verdict' }]), { code: 'lexlean.wasm-memory', message: 'no verdict' });
 });

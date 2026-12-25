@@ -152,7 +152,6 @@ async function proveModel(dir, session, { log, frontend, snapshot, gaps, kernel,
       }
       return modelReport(dir, session, result, { started, semanticId: null, via: 'LexLean\'s own declarations' });
     }
-    log('This LexLean has no declare command; the model is lowered here from its semantic snapshot.');
   }
   let model;
   try {
@@ -187,7 +186,7 @@ function modelReport(dir, session, result, { started, semanticId, via }) {
   // the same whatever the project is called. The template contract's rows name theorems this way (contract.mjs).
   const prefix = modulePrefix(dir);
   const qualified = (name) => (prefix && name.startsWith(`${prefix}.`) ? name.slice(prefix.length + 1) : name);
-  const theorems = result.theorems.map((t) => ({ theorem: short(t.name), qualified: qualified(t.name), proof: t.proof, status: t.status, axioms: t.axioms, key: t.key ?? null, ...(t.setAside ? { setAside: t.setAside } : {}) }));
+  const theorems = result.theorems.map((t) => ({ theorem: short(t.name), qualified: qualified(t.name), proof: t.proof, status: t.status, axioms: t.axioms, key: t.key ?? null, remembered: t.remembered === true, ...(t.search ? { search: t.search } : {}), ...(t.setAside ? { setAside: t.setAside } : {}) }));
   if (result.refusal) return { ...failure(new PrismCodeError('proof.not-judged', `The model could not be put to Lean's kernel: ${result.refusal}. This is a limit of this prover, not a verdict on the app.`)), where: 'kernel', seconds, theorems };
   const missed = result.theorems.filter((t) => !t.status.startsWith('proved'));
   if (missed.length) return { ok: false, where: 'kernel', seconds, theorems, message: `${missed.length} of ${result.theorems.length} theorems are not proved: ${missed.slice(0, 3).map((t) => `${short(t.name)} (${t.status.replace(/^not proved: /, '')})`).join('; ')}.` };
