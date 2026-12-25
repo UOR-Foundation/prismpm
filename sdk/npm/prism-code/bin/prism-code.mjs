@@ -857,6 +857,8 @@ async function commandRun(positional, options) {
   delete options['no-open'];
   const watched = { path: positional[0] ?? '.', project: options.project ?? null };
   delete options.watch;
+  // A port someone else holds is said before anything is built.
+  if (serving && /^[1-9][0-9]{0,4}$/.test(String(options.port ?? ''))) await (await import('../src/node.mjs')).portFree(Number(options.port), options.host ?? '127.0.0.1');
   // No artifact, or a project folder: build the project and run what it built.
   if (watching && positional.length > 0 && !isProject(positional[0], options.project ?? null)) return usage('--watch builds a project as it changes; name a project folder, or run it in one, not a holo');
   if (positional.length === 0 || isProject(positional[0], options.project ?? null)) {
@@ -1356,16 +1358,23 @@ const argv = process.argv.slice(2);
 const pinned = (await import('../src/version-pin.mjs'));
 const pin = pinned.handOffTarget(version, { argv });
 const start = pin ? Promise.resolve(pinned.handOff(version, pin, argv)) : main(argv);
+let threw = false;
 start.then(
   (code) => {
     process.exitCode = code;
   },
   (error) => {
+    threw = true;
     if (error instanceof PrismCodeError) {
       process.stderr.write(`${error.code}: ${error.message}\n`);
     } else if (error instanceof PrismError) {
       process.stderr.write(`${error.code}: ${error.message}\n`);
       if (error.check) process.stderr.write(`check: ${error.check}\n`);
+    } else if (error?.code === 'ENOSPC' && !error.path) {
+      // A write to an open file names no path; the reason is the whole answer.
+      process.stderr.write('ENOSPC: the disk is full. Free some space, then run the same command again.\n');
+    } else if (error?.syscall === 'listen') {
+      process.stderr.write(`${error.code}: ${error.address ?? 'this address'}${error.port ? `:${error.port}` : ''} cannot be served on; name another with --port or --host\n`);
     } else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error?.code) && error.path) {
       // The folder's doing, not a fault of prism-code: the file and the reason, no trace.
       process.stderr.write(`${error.code}: ${error.path} cannot be ${error.syscall === 'open' || error.syscall === 'mkdir' ? 'opened or written' : 'changed'}: ${error.code === 'ENOSPC' ? 'the disk is full' : 'this user has no permission, or the folder is read-only'}.\n`);
@@ -1377,7 +1386,9 @@ start.then(
   },
 ).then(() => {
   // A plugin may have something to say about a verb that failed, as the container tool's error-hooks do.
-  if (!ran || !process.exitCode) return;
-  const messages = errorHookMessages({ command: ran, args: argv.slice(1), exitCode: process.exitCode, builtins: BUILTINS });
+  const messages = ran && process.exitCode ? errorHookMessages({ command: ran, args: argv.slice(1), exitCode: process.exitCode, builtins: BUILTINS }) : [];
   if (messages.length > 0) process.stderr.write(`\nWhat's next:\n${messages.map((m) => `  ${m}\n`).join('')}`);
+  // A command that threw has nothing left to do, and a download it began would hold the process open: once what it said
+  // is written, it ends.
+  if (threw) process.stdout.write('', () => process.stderr.write('', () => process.exit()));
 });
