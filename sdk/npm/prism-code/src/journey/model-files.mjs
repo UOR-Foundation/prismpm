@@ -19,7 +19,7 @@ import { shippedLexicon } from './template.mjs';
 export const MODEL_LISTING_SCHEMA = 'prism/model-listing/1';
 
 /** `{ files: Map<path, bytes>, entry }` for the LexLean project in `dir`. Throws when the project has no module to open. */
-export function modelFiles(dir, { skip = [] } = {}) {
+export function modelFiles(dir, { skip = [], read = null } = {}) {
   const files = new Map();
   const visit = (at, rel) => {
     for (const entry of readdirSync(at, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
@@ -28,7 +28,9 @@ export function modelFiles(dir, { skip = [] } = {}) {
       else if (entry.isFile() && isModelPath(rel + entry.name, skip)) files.set(rel + entry.name, readFileSync(join(at, entry.name)));
     }
   };
-  visit(dir, '');
+  // `read`: the project's files as a build read them (`projectFiles`).
+  if (read) for (const [path, bytes] of read) { if (isModelPath(path.slice(1), skip)) files.set(path.slice(1), bytes); }
+  else visit(dir, '');
   const named = /entrypoints\s*=\s*\[\s*"([^"]+)"/.exec(new TextDecoder().decode(files.get('lexlean.toml') ?? new Uint8Array()))?.[1];
   // The file to open. An app started from the template may give its modules its own names and leave the template's
   // entrypoint behind: LexLean reads every module under src/ and checks such a project, so the file to open is then

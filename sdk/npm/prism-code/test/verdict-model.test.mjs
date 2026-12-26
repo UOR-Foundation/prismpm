@@ -90,6 +90,18 @@ test('each answer explains itself, says what to do next, and never says more tha
   const open = explained({ status: 'not proved: no proof found (no certificate found)', search: { started: true, ended: true, tried: 240, inputs: null } });
   assert.match(open.reason.join(' '), /may be true or false.*240 inputs tried and none broke it\. That is not a proof\./);
   assert.match(open.next, /never weaken the theorem/);
+  // A proof accepted on Lean's own axioms, undeclared: name them and where they go, and do not doubt the statement.
+  const short = explained({ status: 'not proved: it rests on Quot.sound, propext, which it does not declare', search: { started: true, ended: true, tried: 13, inputs: null } });
+  assert.equal(short.verdict, 'undecided');
+  assert.match(short.next, /^Add Quot\.sound, propext to the theorem's axioms list\./);
+  assert.doesNotMatch(short.reason.join(' '), /may be true or false|inputs tried/);
+  // An axiom that is not Lean's own proves nothing: still open, and never told to be declared.
+  const foreign = explained({ status: "not proved: it rests on sorryAx, outside Lean's standard axioms" });
+  assert.match(foreign.reason[0], /may be true or false/);
+  assert.doesNotMatch(foreign.next, /^Add/);
+  // A list cut short says how much is left.
+  const long = explained({ status: 'not proved: no proof found (no certificate found)', search: { ...search, apart: { theorem: ['50'], rules: ['60', '20', '6', '5', '4', '3', '2', '0'] } } });
+  assert.match(long.reason.join(' '), /Only in its rules: 60, 20, 6, 5, 4, 3 and 2 more\./);
   const proved = explained({ status: 'proved', axioms: ['propext'] });
   assert.deepEqual([proved.when, proved.next], ['judged now', null]);
   assert.equal(explained({ status: 'proved', axioms: [] }, { kept: true }).when, 'kept from an earlier build');

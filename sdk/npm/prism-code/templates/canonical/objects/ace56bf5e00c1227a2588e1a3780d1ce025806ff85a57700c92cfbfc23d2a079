@@ -20,7 +20,7 @@ The three honesty levels (R2):
 
 | ID | Level | Statement | Evidence |
 | --- | --- | --- | --- |
-| `APP-01` | `build` | The app answers every request with the request itself | `App.answers_with_the_request` |
+| `APP-01` | `build` | A name is accepted only when it is 3 to 20 bytes long | `App.accepts_only_allowed_lengths`, `App.every_answer_follows_the_rule`, refuses with `use 3 to 20 bytes: a plain letter is one byte` |
 
 ## Cited authorities
 

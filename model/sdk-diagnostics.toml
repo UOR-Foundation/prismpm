@@ -187,6 +187,11 @@ capability = "DK-41"
 statement = "prism-code brief or defects was run outside a Prism workspace: there is no model/ids.toml there or above."
 
 [[error]]
+code = "build.changed"
+capability = "DK-41"
+statement = "The project was saved while it was being built, so the build is of no one text: it is not recorded as the build of this project."
+
+[[error]]
 code = "build.failed"
 capability = "DK-41"
 statement = "A build did not produce an app it can stand behind, and the step that failed named no code of its own."
@@ -215,6 +220,11 @@ statement = "A build asked a host outside its serverless boundary: not an /ipfs/
 code = "build.publish-unavailable"
 capability = "DK-46"
 statement = "Publishing an app to GitHub is not available until the template's ID rows, scenarios and tests are written from the model's semantic snapshot."
+
+[[error]]
+code = "build.thread"
+capability = "DK-41"
+statement = "The thread a build under run runs on ended before the build answered, so there is no verdict on the model."
 
 [[error]]
 code = "build.vectors"
@@ -714,7 +724,7 @@ statement = "prism.images reads files and registries, which this build of prism-
 [[error]]
 code = "init.exists"
 capability = "DK-51"
-statement = "init was asked to start an app in a folder that already holds prism.toml, so nothing was written; --force overwrites."
+statement = "init was asked to start an app in a folder that already holds prism.toml, so nothing was written; it prints the command that starts in a new folder beside it."
 
 [[error]]
 code = "init.template"
@@ -964,6 +974,11 @@ capability = "DK-52"
 statement = "An app's view/ holds files and no index.html, the page's entry; nothing is built."
 
 [[error]]
+code = "page.missing"
+capability = "DK-61"
+statement = "An app's page names a script or a stylesheet that is not among its files, so a browser goes on without it; the file, the line and a file of nearly that name are said."
+
+[[error]]
 code = "page.path"
 capability = "DK-52"
 statement = "A file of an app's page has a path that is not portable (a parent step, a backslash, a drive, a control character, or past 1024 bytes), or two differ only by case; nothing is built."
@@ -972,6 +987,16 @@ statement = "A file of an app's page has a path that is not portable (a parent s
 code = "page.reserved"
 capability = "DK-52"
 statement = "An app's page holds its own prism.js, the file build writes as the page's way to the model; nothing is built."
+
+[[error]]
+code = "page.syntax"
+capability = "DK-52"
+statement = "A script of an app's page cannot be read as JavaScript, so a browser would run none of it; the file and line are named."
+
+[[error]]
+code = "page.unnamed"
+capability = "DK-61"
+statement = "A script among an app's page files is named by no file of the page, so nothing loads it; a warning, which fails no check."
 
 [[error]]
 code = "policy_denied"
@@ -1279,7 +1304,7 @@ statement = "A file of the canonical template this package carries is not the by
 [[error]]
 code = "template.exists"
 capability = "DK-51"
-statement = "The folder already holds a file of the canonical template with other bytes, so init wrote nothing; --force overwrites."
+statement = "The folder already holds a file of the canonical template with other bytes, so init wrote nothing; it prints the command that starts in a new folder beside it."
 
 [[error]]
 code = "tier.project"

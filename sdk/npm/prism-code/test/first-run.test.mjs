@@ -99,16 +99,35 @@ test('a project on disk: its lost lock comes back, a wrong example says what dif
   assert.equal(json(['lock'], one).code, 0);
   assert.equal(readFileSync(lock, 'utf8'), shipped);
 
-  // The example claims "wrong" for "hello": the refusal shows the request, the claim and the answer, and counts nothing it did not replay.
+  // The example claims "wrong" for "ada": the refusal shows the request, the claim and the answer, and counts nothing it did not replay.
   const model = join(one, 'app', 'src', 'App.lex.tex');
   const source = readFileSync(model, 'utf8');
-  assert.ok(source.includes('response := 0x68656c6c6f'));
-  writeFileSync(model, source.replace('response := 0x68656c6c6f', 'response := 0x77726f6e67'));
+  const claim = '{request := (prim utf8_encode "ada" : Bytes), response := (prim utf8_encode "accepted" : Bytes)}';
+  assert.ok(source.includes(claim));
+  writeFileSync(model, source.replace(claim, claim.replace('accepted', 'wrong')));
   const wrong = json(['build'], one);
   assert.equal(wrong.code, 1);
   const said = wrong.report.diagnostics.find((d) => d.code === 'build.vectors');
-  assert.match(said.message, /for the request "hello" vector 1 states "wrong", and the rules answer "hello"/);
+  assert.match(said.message, /for the request "ada" vector 1 states "wrong", and the rules answer "accepted"/);
   assert.ok(!('vectorsTotal' in wrong.report.summary), JSON.stringify(wrong.report.summary));
+
+  // The first mistake a newcomer makes, at each limit of the starter's rule: refuted, by the very length let through.
+  for (const [right, slip, broken] of [['3 <=? size) && (size <=? 20))\n}', '2 <=? size) && (size <=? 20))\n}', 2], ['3 <=? size) && (size <=? 20))\n}', '3 <=? size) && (size <=? 21))\n}', 21]]) {
+    assert.equal(source.split(right).length, 2, 'the rule is stated once');
+    writeFileSync(model, source.replace(right, slip));
+    const refused = json(['check'], one);
+    assert.equal(refused.code, 1);
+    assert.match(JSON.stringify(refused.report), new RegExp(`Broken by size: ${broken}\\.`));
+  }
+
+  // An answer that no longer follows the rule is caught too, though the rule itself is untouched.
+  const answer = 'body: (if (accepts (prim length request : Nat)) then (accepted) else (refused))\n}';
+  assert.equal(source.split(answer).length, 2, 'the answer is given once');
+  writeFileSync(model, source.replace(answer, 'body: (accepted)\n}'));
+  const strayed = json(['check'], one);
+  assert.equal(strayed.code, 1);
+  assert.match(JSON.stringify(strayed.report.diagnostics), /every_answer_follows_the_rule is (refuted|undecided)/);
+  assert.doesNotMatch(JSON.stringify(strayed.report.diagnostics), /accepts_only_allowed_lengths is/);
 
   // A build writes a lost lock again by itself.
   writeFileSync(model, source);

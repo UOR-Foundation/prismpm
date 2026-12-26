@@ -502,6 +502,9 @@ test('the port is 4100 and the documents agree', () => {
   const help = spawnSync(process.execPath, [bin, '--help', '--all'], { encoding: 'utf8' }).stdout;
   assert.match(help, /http:\/\/localhost:4100/);
   assert.match(help, /--port <n> +the studio's port, default 4100/);
+  // The build it names is one this package has: with no command given, dev runs `build` as it stands.
+  assert.match(help, /then prism-code build\n/);
+  assert.doesNotMatch(help, /build --update/);
   const verbs = JSON.parse(readFileSync(cliJson, 'utf8'));
   assert.equal(verbs.verbs.find((verb) => verb.name === 'dev').flags.find((flag) => flag.flag === '--port <n>').default, '4100');
   assert.ok(verbs.prismCode.verbs.find((verb) => verb.name === 'dev'));

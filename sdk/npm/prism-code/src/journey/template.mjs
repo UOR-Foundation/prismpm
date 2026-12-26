@@ -6,10 +6,9 @@
  * templates/canonical/objects/ holds each distinct file once under that label (scripts/pin-template.mjs checks and writes both).
  *
  * `writeTemplate` admits every file by its label before it writes any, so a package whose bytes were altered writes
- * nothing; it keeps a file already there with the same bytes, and refuses before writing anything when a file holds
- * other bytes. Given a name, it writes the template's app under that name (`nameApp`).
+ * nothing; it writes over no file already there (its own words say which it keeps and which refuse the start). Given a name, it writes the template's app under that name (`nameApp`).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismCodeError } from '../errors.mjs';
@@ -78,12 +77,6 @@ export function nameApp(files, name) {
 }
 
 /**
- * Write the canonical template into `dir`. Every file is read from the package and admitted by its BLAKE3 label
- * first (`template.altered`); a file already in `dir` with other bytes refuses the whole write (`template.exists`)
- * unless `force`. With `name`, the app is written under that name (`nameApp`). Resolves to `{ written, kept, label }`,
- * the paths written and kept, and the template's label.
- */
-/**
  * The Lean toolchain the carried template is locked for, as `moveToToolchain` (relock.mjs) takes a reference:
  * `{ lock, toolchain }`, the text of its app's `lexlean.lock` and `lean-toolchain`, each admitted by its label.
  */
@@ -110,7 +103,19 @@ export function shippedLexicon({ bundle = BUNDLE } = {}) {
 }
 const altered = (message) => { throw new PrismCodeError('template.altered', message); };
 
-export function writeTemplate(dir, { force = false, bundle = BUNDLE, name = null } = {}) {
+/** The files a new repository often has already, which no check reads: the person's own is kept, and ours not written. */
+const YOURS = ['README.md', 'LICENSE', '.gitignore'];
+/** A license of the person's own under any usual name: no license text of ours is then written, which would misstate it. */
+const LICENSE = /^(licen[cs]e|copying)(\.\w+)?$/i;
+
+/**
+ * Write the canonical template into `dir`. Every file is read from the package and admitted by its BLAKE3 label
+ * first (`template.altered`). No file is ever written over: one of `YOURS` with other bytes is kept, and any other
+ * file with other bytes refuses the whole write before it begins (`template.exists`). With `name`, the app is written
+ * under that name (`nameApp`). Returns `{ written, kept, yours, label }`: the paths written, the paths that had the
+ * template's bytes, the person's own that were kept, and the template's label.
+ */
+export function writeTemplate(dir, { bundle = BUNDLE, name = null } = {}) {
   const template = canonicalTemplate({ bundle });
   let bytes = new Map();
   for (const [path, label] of Object.entries(template.files)) {
@@ -121,20 +126,23 @@ export function writeTemplate(dir, { force = false, bundle = BUNDLE, name = null
   if (name !== null) bytes = nameApp(bytes, name);
   const at = (path) => join(dir, ...path.split('/'));
   const same = (path) => existsSync(at(path)) && Buffer.compare(readFileSync(at(path)), Buffer.from(bytes.get(path))) === 0;
-  const clash = [...bytes.keys()].filter((path) => existsSync(at(path)) && !same(path));
-  if (clash.length > 0 && !force) {
-    throw new PrismCodeError('template.exists', `${clash.slice(0, 5).join(', ')}${clash.length > 5 ? ` and ${clash.length - 5} more` : ''} already exist in ${dir} with other bytes; pass --force to overwrite`);
+  const yours = YOURS.filter((path) => bytes.has(path) && existsSync(at(path)) && !same(path));
+  const licensed = existsSync(dir) ? readdirSync(dir).filter((file) => LICENSE.test(file) && !(bytes.has(file) && same(file))) : [];
+  const ours = [...bytes.keys()].filter((path) => !yours.includes(path) && !(licensed.length > 0 && /^LICENSE(-|$)/.test(path) && !existsSync(at(path))));
+  const clash = ours.filter((path) => existsSync(at(path)) && !same(path));
+  if (clash.length > 0) {
+    throw new PrismCodeError('template.exists', `${clash.slice(0, 5).join(', ')}${clash.length > 5 ? ` and ${clash.length - 5} more` : ''} already in ${dir} with other bytes, and init writes over no file of yours`);
   }
   const written = [];
   const kept = [];
-  for (const [path, b] of bytes) {
+  for (const path of ours) {
     if (same(path)) {
       kept.push(path);
       continue;
     }
     mkdirSync(dirname(at(path)), { recursive: true });
-    writeFileSync(at(path), b);
+    writeFileSync(at(path), bytes.get(path));
     written.push(path);
   }
-  return { written, kept, label: template.label };
+  return { written, kept, yours, label: template.label };
 }

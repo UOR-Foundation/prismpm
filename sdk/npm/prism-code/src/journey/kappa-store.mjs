@@ -139,7 +139,7 @@ export function keepPinnedFile(encoded, label, env = process.env) {
 }
 
 /** Mark a cached entry as just used: the cache is evicted least recently used first (store-gc.mjs). */
-const touch = (file) => {
+export const touch = (file) => {
   try {
     const now = new Date();
     utimesSync(file, now, now);

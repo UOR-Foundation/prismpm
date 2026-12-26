@@ -12,7 +12,6 @@
   "owner_role": "repository owner or authorized administrator",
   "owner_todo": [
     "Reconcile template.lock and the uor/template-contract AGENTS.md pin through the template's release process.",
-    "Run prismpm template check and Qortara's mandatory checks.",
     "Close only after independently verified acceptance evidence."
   ]
 }

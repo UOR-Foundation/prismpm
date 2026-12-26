@@ -41,6 +41,7 @@ test('build output and tool folders are not shown, a file that is not text is na
   writeFileSync(join(root, 'app', '.prism', 'build', 'app.holo'), 'built');
   mkdirSync(join(root, 'node_modules', 'x'), { recursive: true });
   writeFileSync(join(root, 'node_modules', 'x', 'index.js'), '');
+  mkdirSync(join(root, 'docs'), { recursive: true });
   writeFileSync(join(root, 'docs', 'logo.bin'), Buffer.from([0xff, 0xfe, 0x00, 0x81]));
   writeFileSync(join(root, 'app', 'session.json'), '{}\n');
   const workspace = templateWorkspace(root);

@@ -891,7 +891,7 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-47" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 8)],
+            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 9)],
             "600000",
         ),
         // The WebGPU bridge's proved rules (step S5d); the headless GPU run is test/webgpu-headless.test.mjs.
@@ -913,14 +913,14 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-51" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/canonical-template.test.mjs", 14)],
+            &[("sdk/npm/prism-code/test/canonical-template.test.mjs", 15)],
             "600000",
         ),
         // An app's own page (view/), carried as its holo's View with prism.js, served under the page policy.
         "DK-52" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/app-view.test.mjs", 9)],
+            &[("sdk/npm/prism-code/test/app-view.test.mjs", 10)],
             "600000",
         ),
         // An app's page changed where it runs (src/edit/): its own files written, versioned, sealed, never in a holo.
@@ -968,7 +968,7 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-58" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/proof-cache.test.mjs", 6)],
+            &[("sdk/npm/prism-code/test/proof-cache.test.mjs", 14)],
             "600000",
         ),
         "DK-59" => node_suite::verify_exact(
@@ -986,9 +986,16 @@ pub fn run_at(root: &Path, id: &str) {
             id,
             &[
                 ("sdk/npm/prism-code/test/verdict-model.test.mjs", 4),
-                ("sdk/npm/prism-code/test/refute.test.mjs", 12),
+                ("sdk/npm/prism-code/test/refute.test.mjs", 14),
                 ("sdk/npm/prism-code/test/examples.test.mjs", 3),
             ],
+            "600000",
+        ),
+        // A page's files: each script and stylesheet it names is there, and each script it has is named.
+        "DK-61" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/page-links.test.mjs", 5)],
             "600000",
         ),
         "DK-50" => node_suite::verify_exact(

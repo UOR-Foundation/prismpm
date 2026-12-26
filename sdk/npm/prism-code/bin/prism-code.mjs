@@ -13,7 +13,7 @@
  *                                                     write the acceptance vectors as a recording
  *   prism-code replay <recording | dir>... --image <app.holo> [--statement <file>] [--json]
  *                                                     re-execute histories against a build; a divergence exits 1
- *   prism-code init [<dir>] [--name N] [--no-skill] [--force]
+ *   prism-code init [<dir>] [--name N] [--no-skill]
  *                                                     start a Prism app: a starter model and the Prism skill, in this folder
  *   prism-code manifest [<dir>] [--target browser|node] [--json]
  *                                                     check and lint prism.toml, with its overlay merged
@@ -67,11 +67,13 @@ import { readFile, stat } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { lexleanProjectDir } from '../src/tiers.mjs';
 import { createPrism } from '../src/index.mjs';
 import { fromFile, serve, readManifest, fileContainerStore, resolveProviders, releaseProviders } from '../src/node.mjs';
 import { replayFiles, recordingApplication, writeHistory, formatReplay, replayJson } from '../src/replay-cli.mjs';
 import { PrismCodeError, PrismError, VerificationError, errorFromVerdict, exitCodeFor } from '../src/errors.mjs';
+import { thrownText } from '../src/thrown.mjs';
 import { unverifiedWarning } from '../src/containers.mjs';
 import { ASSURANCE } from '../src/vendor/verify.mjs';
 import { inspect, formatInspection, select } from '../src/inspect.mjs';
@@ -99,6 +101,7 @@ Usage:
                                                     every open page opens the new holo (--no-watch: build it once)
   prism-code run <app.holo> [--policy <file>] [--capabilities <file>] [--capability-set <name>] [--record <file>] [--port N] [--host H]
                                                     check the holo, then serve its view; POST /_hologram/intent
+                                                    {"version":1,"name":"application.invoke","payload":"<request>"}
                                                     dispatches. A holo that fails check is refused (exit 1, 2 for
                                                     no verdict) unless --allow-unverified, which warns every start.
                                                     With no --policy, a holo the default policy refuses that carries
@@ -118,13 +121,14 @@ Usage:
   prism-code replay <recording | dir>... --image <app.holo | closure-dir> [--statement <file>] [--json]
                                                     re-execute recordings against this build and compare every
                                                     outcome: exit 0 unchanged, 1 diverged, 2 could not replay
-  prism-code init [<dir>] [--name <name>] [--no-skill] [--force]
+  prism-code init [<dir>] [--name <name>] [--no-skill]
                                                     start a Prism app, the one command it begins with: npx prism-code@latest init.
                                                     Writes the canonical template, which this package
                                                     carries and admits by BLAKE3 label, prism.toml naming the app, and the Prism
-                                                    skill for an agent, all inside the folder. A folder that holds a model keeps
-                                                    it and gets only the skill. Nothing outside the folder is written or
-                                                    configured, and nothing is fetched. npm create prism-code runs the same command
+                                                    skill for an agent, all inside the folder. No file of yours is written over:
+                                                    your README, LICENSE and .gitignore stay, and any other file in the way stops
+                                                    it first. A folder that holds a model keeps it and gets only the skill. Nothing outside the folder is written or
+                                                    configured, and nothing is fetched
   prism-code manifest [<dir>] [--target <browser|node>] [--json]
                                                     check and lint prism.toml, with prism.<target>.toml merged;
                                                     a secret written as a literal is an error
@@ -313,7 +317,7 @@ Options for manifest: --target <browser|node>      merge prism.browser.toml or p
 Options for dev:      --port <n>                   the studio's port, default 4100; a port in use is an error, not a move
                       --no-open                    do not open the studio in a browser
                       --policy <file>              the policy the Check tab judges by, a file or a shipped name, as for check; an edit to a file re-checks
-                      --build <command>            the build, in a shell; default [model].build of prism.toml, then prism-code build --update
+                      --build <command>            the build, in a shell; default [model].build of prism.toml, then prism-code build
                       --image <path>               the file the build writes; default the one the build reports
 Options for providers: --target <browser|node>     merge prism.browser.toml or prism.node.toml over prism.toml
                       --json                       the result as canonical JSON, with the values; text output never prints one
@@ -321,7 +325,7 @@ Options for export:   --out <dir>                  a new directory name in the p
                       --tar <file>                 a new <name>.tar in the project instead of a directory
                       --project <dir>              the project holding .prism/oci, default the current directory
                       --json                       print the prismpm/browser-export/1 receipt
-Options for closures: --model <model.prism.json>   the model document (numeric-profile closures need it)
+For a closure folder: --model <model.prism.json>   the model document (numeric-profile closures need it)
 `;
 
 // The built-in verbs are the ones the usage text names and the delegated ones, so a new verb shadows a plugin of its name.
@@ -802,7 +806,7 @@ function isProject(path, explicit = null) {
  * digest: nothing else passes it, and a holo from anywhere else is still judged by the default policy.
  * Resolves `{ path, policy }`, or `{ code }` when the build did not pass.
  */
-async function buildToRun(dir, options) {
+async function buildToRun(dir, options, making = null) {
   const model = await import('../src/model-cli.mjs');
   const pinned = async (path) => ({ path: resolve(path), policy: await pinnedPolicy(resolve(path), 'built-here') });
   // The model is as it was when it was last built: that build proved it and replayed it, and would write the same bytes.
@@ -813,7 +817,8 @@ async function buildToRun(dir, options) {
   }
   // The model changed: say what runs while it is checked, proved and built, rather than leave the terminal silent.
   process.stderr.write('building: the project changed since its last build\n');
-  const built = await model.modelBuild(dir, { project: options.project ?? null, log: (line) => process.stderr.write(`  ${line}\n`) });
+  const log = (line) => process.stderr.write(`  ${line}\n`);
+  const built = making ? await making.build({ log }) : await model.modelBuild(dir, { project: options.project ?? null, log });
   if (built.code !== 0) {
     process.stderr.write(model.formatReport(built.report));
     process.stderr.write('run refused: the project did not build. Fix what the report names, then run again.\n');
@@ -878,6 +883,7 @@ async function commandRun(positional, options) {
   const opening = options['no-open'] !== true && process.stdout.isTTY === true && !process.env.CI;
   delete options['no-open'];
   const watched = { path: positional[0] ?? '.', project: options.project ?? null };
+  let making = null;
   delete options.watch;
   // A port someone else holds is said before anything is built.
   if (serving && /^[1-9][0-9]{0,4}$/.test(String(options.port ?? ''))) await (await import('../src/node.mjs')).portFree(Number(options.port), options.host ?? '127.0.0.1');
@@ -886,8 +892,10 @@ async function commandRun(positional, options) {
   if (positional.length === 0 || isProject(positional[0], options.project ?? null)) {
     if (positional.length === 0 && !isProject('.', options.project ?? null)) return usage('run takes a holo, or runs the project in this folder: there is no project here');
     if (options.policy !== undefined || options['allow-unverified'] !== undefined) return usage('--policy and --allow-unverified judge a holo; a project is built and proved here before it runs');
-    const built = await buildToRun(positional[0] ?? '.', options);
-    if (built.code !== undefined) return built.code;
+    // Watched before it is first built, so a save made during that build is built after it.
+    making = watching ? await buildsFor(watched) : null;
+    const built = await buildToRun(positional[0] ?? '.', options, making);
+    if (built.code !== undefined) { await making?.end(); return built.code; }
     positional[0] = built.path;
     options.policy = built.policy;
     delete options.project;
@@ -959,7 +967,7 @@ async function commandRun(positional, options) {
   // template's own tree (template-workspace.mjs). The holo itself carries only what decides its model.
   const { workspaceOfHolo } = await import('../src/template-workspace.mjs');
   const project = workspaceOfHolo(positional[0]);
-  const { url, holospaceUrl, close, swap, runtime } = await serve(app, { port, host: options.host ?? '127.0.0.1', holo, shell, workspace: project ?? null, live: watching });
+  const { url, holospaceUrl, close, swap, saving, runtime } = await serve(app, { port, host: options.host ?? '127.0.0.1', holo, shell, workspace: project ?? null, live: watching });
   const opens = holospaceUrl ? `${holospaceUrl}#app=${kappa(holo)}&holo=${encodeURIComponent('/_hologram/app.holo')}${watching && project ? `&dev&${IDE_SHOWN}` : ''}` : url;
   if (holospaceUrl) process.stdout.write(`open: ${opens}\n`);
   process.stdout.write(`${app.name ?? 'application'} (${app.kind}) at ${url}\n`);
@@ -973,80 +981,57 @@ async function commandRun(positional, options) {
   const ran = await runtime();
   const short = (label) => (label ? `${label.slice(0, 19)}…` : 'not named');
   if (ran) process.stdout.write(ran.release ? `holospace: release ${ran.release}, kernel ${short(ran.kernel)}, IDE ${short(ran.ide)}\n` : 'holospace: the pinned release is not kept yet; each file of it is fetched from IPFS as the page asks for it\n');
-  const stopWatching = watching ? await watchProject(watched, options, swap) : () => {};
+  const stopWatching = watching ? await watchProject(watched, options, { swap, saving }, making) : () => {};
   // The browser opens once everything is said, on the server that is now listening.
   if (opening) (await import('../src/dev-cli.mjs')).openBrowser(opens);
   await new Promise((done) => {
-    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { stopWatching(); close().then(done); });
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { Promise.all([stopWatching(), close()]).then(done, done); });
   });
   // The server is closed and nothing is left to serve. A download or a build still under way would hold the process open.
   process.exit(0);
 }
 
-// What a save writes that is not an edit: build output, tools' state, and the files a build writes itself.
-const NOT_AN_EDIT = /(^|[\\/])(\.prism|\.lexlean|\.lake|node_modules|\.git|\.claude|\.agents|\.qortara)([\\/]|$)|(^|[\\/])(session\.json|CONFORMANCE\.md)$|\.partial$/;
-
 /**
  * `run --watch`: build the project again after each save and serve what it built. A build reuses what did not change
  * (build-cache.mjs), so a page edit is written in about a second and nothing unchanged is proved again; the new holo
  * runs under a policy that pins it by digest, as the first did, and `swap` tells every open page its label. A save
- * that does not build leaves the last build serving and prints why. Resolves a function that stops watching.
+ * that does not build leaves the last build serving and prints why, and until the new build is served every answer says
+ * it is from the version before (node.mjs, `saving`). Resolves a function that stops watching.
  */
-const REST_AFTER_MS = 60_000;
-async function watchProject(watched, options, swap) {
-  const { watch } = await import('node:fs');
+async function watchProject(watched, options, { swap, saving }, making) {
   const model = await import('../src/model-cli.mjs');
   const root = resolve(watched.path);
-  let timer = null;
-  // Lean's kernel holds about a gigabyte once it has judged a model. After a minute with no save it is given back, and
-  // the next rule change opens it again.
-  let idle = null;
-  const restLater = () => {
-    clearTimeout(idle);
-    idle = setTimeout(async () => { if (!building) await (await import('../src/journey/model-prove.mjs')).restModelKernel(); }, REST_AFTER_MS);
-    idle.unref();
-  };
-  let building = false;
-  let again = false;
-  const rebuild = async () => {
-    if (building) {
-      again = true;
-      return;
-    }
-    building = true;
-    const started = Date.now();
-    try {
-      const built = await model.modelBuild(watched.path, { project: watched.project });
+  Object.assign(making.on, {
+    state: saving,
+    failed: (error) => process.stderr.write(`${thrownText(error, faultOf())}watch: the last build is still served\n`),
+    built: async (built, ms) => {
       if (built.code !== 0) {
         process.stderr.write(model.formatReport(built.report));
         process.stderr.write('watch: this change does not build; the last build is still served\n');
-      } else {
-        const path = resolve(built.report.summary.artifact);
-        const next = await open(path, { ...options, policy: await pinnedPolicy(path, 'built-here') });
-        const { label, changed, page } = swap(next, new Uint8Array(await readFile(path)));
-        const reused = built.report.summary.reused;
-        const pages = !changed ? 'the holo is unchanged: no page reloads' : page ? 'the page changed: open pages reload' : 'only the model changed: open pages keep their state and take it';
-        process.stdout.write(`watch: ${label} served in ${Date.now() - started} ms${reused?.build ? ', every input as before' : reused?.model ? ', the model as before: only the page was built again' : ', proved again'}; ${pages}\n`);
+        return false;
       }
-    } catch (error) {
-      process.stderr.write(`watch: ${error?.message ?? error}\n`);
-    } finally {
-      building = false;
-      restLater();
-      if (again) {
-        again = false;
-        rebuild();
-      }
-    }
-  };
-  const watcher = watch(root, { recursive: true }, (event, file) => {
-    if (!file || NOT_AN_EDIT.test(String(file))) return;
-    clearTimeout(timer);
-    timer = setTimeout(rebuild, 60);
+      const path = resolve(built.report.summary.artifact);
+      const next = await open(path, { ...options, policy: await pinnedPolicy(path, 'built-here') });
+      const { label, changed, page } = swap(next, new Uint8Array(await readFile(path)));
+      const reused = built.report.summary.reused;
+      const pages = !changed ? 'the holo is unchanged: no page reloads' : page ? 'the page changed: open pages reload' : 'only the model changed: open pages keep their state and take it';
+      process.stdout.write(`watch: ${label} served in ${ms} ms${reused?.build ? ', every input as before' : reused?.model ? ', the model as before: only the page was built again' : ', proved again'}; ${pages}\n`);
+      return true;
+    },
   });
   process.stdout.write(`watch: building ${root} again on every save\n`);
-  restLater();
-  return () => { clearTimeout(idle); watcher.close(); };
+  making.follow();
+  return making.end;
+}
+
+/** The builds of a project `run` keeps running, on a thread of their own (journey/build-thread.mjs). What is done with each is said once the app is served. */
+async function buildsFor(watched) {
+  const { builds } = await import('../src/journey/build-thread.mjs');
+  const { watchSaves } = await import('../src/journey/watch-saves.mjs');
+  const on = { state: () => {}, failed: () => {}, built: () => {} };
+  const making = Object.assign(builds({ path: watched.path, options: { project: watched.project }, following: false, onBuilt: (...a) => on.built(...a), onFailed: (e) => on.failed(e), onState: (s) => on.state(s) }), { on });
+  const unwatch = watchSaves(resolve(watched.path), making);
+  return Object.assign(making, { end: async () => { unwatch(); await making.close(); } });
 }
 
 async function commandManifest(positional, options) {
@@ -1374,6 +1359,14 @@ ${error.remediation}
   }
 }
 
+// A reader that stops reading (`prism-code init | head`) has read what it wanted. The command still finishes its work, so
+// no project is left half written; what it says after that goes nowhere.
+for (const stream of [process.stdout, process.stderr]) stream.on('error', (error) => { if (error.code !== 'EPIPE') throw error; });
+function faultOf() { return { version, runtime: `Node ${process.version} on ${process.platform}`, home: homedir() }; }
+// An error nothing caught ends the command as a fault of prism-code (70). Node's own code for it is 1, a refused model's.
+process.on('uncaughtException', (error) => {
+  process.stderr.write(thrownText(error, faultOf()), () => process.exit(70));
+});
 const argv = process.argv.slice(2);
 // Inside a project made by a newer prism-code, an older one (a stale install answering a bare `npx prism-code`) hands
 // the command to the version the project names (version-pin.mjs). A newer one runs as itself.
@@ -1387,21 +1380,18 @@ start.then(
   },
   (error) => {
     threw = true;
-    if (error instanceof PrismCodeError) {
-      process.stderr.write(`${error.code}: ${error.message}\n`);
-    } else if (error instanceof PrismError) {
-      process.stderr.write(`${error.code}: ${error.message}\n`);
-      if (error.check) process.stderr.write(`check: ${error.check}\n`);
-    } else if (error?.code === 'ENOSPC' && !error.path) {
+    if (error?.code === 'ENOSPC' && !error.path) {
       // A write to an open file names no path; the reason is the whole answer.
       process.stderr.write('ENOSPC: the disk is full. Free some space, then run the same command again.\n');
     } else if (error?.syscall === 'listen') {
       process.stderr.write(`${error.code}: ${error.address ?? 'this address'}${error.port ? `:${error.port}` : ''} cannot be served on; name another with --port or --host\n`);
+    } else if (error?.code === 'ENOENT' && error.path) {
+      process.stderr.write(`ENOENT: there is no ${error.path}.\n`);
     } else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error?.code) && error.path) {
       // The folder's doing, not a fault of prism-code: the file and the reason, no trace.
       process.stderr.write(`${error.code}: ${error.path} cannot be ${error.syscall === 'open' || error.syscall === 'mkdir' ? 'opened or written' : 'changed'}: ${error.code === 'ENOSPC' ? 'the disk is full' : 'this user has no permission, or the folder is read-only'}.\n`);
     } else {
-      process.stderr.write(`${error?.stack ?? error}\n`);
+      process.stderr.write(thrownText(error, faultOf()));
     }
     // A flag the caller got wrong is usage; every other outcome is the table's.
     process.exitCode = error instanceof VerificationError && error.check === 'policy.invalid' ? 64 : exitCodeFor(error);

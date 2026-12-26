@@ -30,16 +30,16 @@
     <main class="flex flex-col flex-1 min-h-0 w-full max-w-3xl mx-auto">
       <div data-slot="scroll-area" data-stick="bottom" class="flex-1" tabindex="0" aria-label="Conversation with the model">
         <section id="intro" class="flex flex-col items-center gap-3 px-6 pt-16 pb-8 text-center">
-          <h2 class="font-display text-3xl font-semibold tracking-tight text-balance">Ask the model</h2>
-          <p class="max-w-md text-base text-muted-foreground text-pretty">Type a request and press Enter. Each answer is computed by the app's proved model, on this machine.</p>
-          <p class="max-w-md text-sm text-muted-foreground text-pretty">A new project starts with the template's model, which answers with the request itself. Replace it in <code>app/src/</code> with your app's rules, and this page with your app.</p>
+          <h2 class="font-display text-3xl font-semibold tracking-tight text-balance">Is this name allowed?</h2>
+          <p class="max-w-md text-base text-muted-foreground text-pretty">Type a name and press Enter. Each answer is computed by the app's proved model, on this machine.</p>
+          <p class="max-w-md text-sm text-muted-foreground text-pretty">A new project starts with one rule, on how long a name may be. Change it in <code>app/src/App.lex.tex</code>, then replace it with your app's rules, and this page with your app.</p>
         </section>
         <ol data-slot="thread" id="thread" aria-live="polite" aria-label="Requests and answers"></ol>
       </div>
 
       <form data-slot="composer" id="composer" autocomplete="off">
         <label class="sr-only" for="request">Request</label>
-        <textarea data-slot="textarea" data-autosize id="request" rows="1" placeholder="Type a request…" spellcheck="false"></textarea>
+        <textarea data-slot="textarea" data-autosize id="request" rows="1" placeholder="Type a name…" spellcheck="false"></textarea>
         <button data-slot="button" data-size="icon" id="send" type="submit" aria-label="Send">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>

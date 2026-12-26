@@ -9,7 +9,7 @@ import { CACHE_FOLDER, keepModel, keptModel } from '../src/journey/build-cache.m
 
 const key = kappa(new Uint8Array([1]));
 const other = kappa(new Uint8Array([2]));
-const judged = { snapshotBytes: new TextEncoder().encode('{"a": "κ"}\n'), proof: { kernel: 'k' }, theorems: [{ name: 't', status: 'proved' }] };
+const judged = { snapshotBytes: new TextEncoder().encode('{"a": "κ"}\n'), proof: { kernel: 'k', refusal: null, theorems: [{ name: 't', status: 'proved', axioms: [] }] }, theorems: [{ name: 't', status: 'proved' }] };
 function kept() {
   const dir = mkdtempSync(join(tmpdir(), 'prism-kept-'));
   assert.equal(keepModel(dir, key, judged), true);

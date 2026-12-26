@@ -10,7 +10,7 @@ import { modelProgram } from '../src/journey/model-eval.mjs';
 import { MODEL_KERNEL_FILES } from '../src/journey/model-prove.mjs';
 import { openKernelFrom, proveSnapshot } from '../src/journey/prove-core.mjs';
 import { explained } from '../src/journey/proof-hints.mjs';
-import { OPPOSITE_MS, TRIES, searchBreak, searchOpposites } from '../src/journey/refute.mjs';
+import { OPPOSITE_MS, TRIES, refutedFirst, searchBreak, searchOpposites } from '../src/journey/refute.mjs';
 import { memoryStore } from '../src/journey/toolchain.mjs';
 
 const kernelPath = fileURLToPath(new URL('../../lean-prover/kernel-path/', import.meta.url));
@@ -162,4 +162,28 @@ test("the opposites are judged within the caller's bound", { skip: noKernel }, a
   const missed = { theorems: [{ name: 'PrismLoanApproval.LoanApprovalProofs.inv001Holds', status: 'not proved: no proof found (planted)' }] };
   await searchOpposites(changed(), {}, missed, async (s, k, options) => { given = options; return { theorems: [] }; }, { theoremMs: 300 });
   assert.equal(given.theoremMs, 300);
+});
+
+test('a broken theorem is refuted before any proof is searched for, with the answer the search after it gives', { skip: noKernel }, async () => {
+  const k = await kernel(), s = changed();
+  const after = await searchOpposites(s, k, await proveSnapshot(s, k), proveSnapshot);
+  const lines = [], first = await proveSnapshot(s, k, { theoremMs: 60_000, log: (l) => lines.push(l), broken: (names) => refutedFirst(s, k, names, proveSnapshot) });
+  const said = (r) => r.theorems.map((t) => { const { verdict, counterexample } = explained(t); return [t.name, verdict, counterexample ?? null]; });
+  assert.deepEqual(said(await searchOpposites(s, k, first, proveSnapshot)), said(after));
+  const refuted = first.theorems.filter((t) => t.search?.opposite).map((t) => t.name);
+  assert.ok(refuted.length > 0);
+  for (const name of refuted) assert.ok(!lines.includes(`finding the proof of ${name}`), name);
+  const stopped = await proveSnapshot(s, k, { stopAtBroken: true, broken: (names) => refutedFirst(s, k, names, proveSnapshot) });
+  assert.deepEqual(stopped.theorems.filter((t) => !t.skipped).map((t) => t.name), refuted);
+  assert.ok(stopped.theorems.every((t) => !t.status.startsWith('proved')), 'nothing is called proved that was not judged');
+  assert.equal(stopped.ok, false);
+});
+
+test('a proof search that passes the time it is allowed is stopped, and the theorem is undecided', { skip: noKernel }, async () => {
+  const k = await kernel();
+  const r = await proveSnapshot(loan(), k, { theoremMs: 1 });
+  const cut = r.theorems.filter((t) => /the proof search passed 1 ms/.test(t.status));
+  assert.ok(cut.length > 0);
+  for (const t of cut) assert.equal(explained(t).verdict, 'undecided');
+  assert.equal((await proveSnapshot(loan(), k)).ok, true, 'a search cut short leaves nothing behind');
 });

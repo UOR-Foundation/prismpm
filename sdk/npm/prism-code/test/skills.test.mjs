@@ -70,6 +70,8 @@ test('the pins name the skill prism-code ships and the gate model as it is', () 
 
 test('a command counts only where the skill teaches it, in code, and must be one this CLI ships', () => {
   assert.deepEqual([...namedVerbs('the label prism-code pins\n\n`npx prism-code verify --lean`\n```bash\nnpx prism-code@latest setup\n```')], ['verify', 'setup']);
+  // The form the skill teaches, the version prism.project names, is read as a command too, so an invented one is seen.
+  assert.deepEqual([...namedVerbs('`npx prism-code@<version> nosuchverb`')], ['nosuchverb']);
   const shipped = shippedVerbs();
   for (const verb of ['init', 'check', 'verify', 'build', 'skill']) assert.ok(shipped.has(verb), `${verb} ships`);
   for (const verb of ['setup', 'mcp', 'open']) assert.equal(shipped.has(verb), false, `${verb} is gone`);
@@ -105,7 +107,7 @@ test('the skill prism-code ships passes the gate, and one changed byte does not'
 test('skill --out copies the skill and its references, byte for byte, and a refused skill is admitted nowhere', async () => {
   const out = join(mkdtempSync(join(tmpdir(), 'prism-skills-')), 'prism');
   const { files } = copySkill(out);
-  assert.deepEqual(files, ['SKILL.md', 'references/apps/booking.md', 'references/apps/budget.md', 'references/apps/chess.md', 'references/apps/dashboard.md', 'references/apps/klondike.md', 'references/apps/messenger.md', 'references/design.md', 'references/lexlean-1.2.md', 'references/template-contract.md']);
+  assert.deepEqual(files, ['SKILL.md', 'references/apps/booking.md', 'references/apps/budget.md', 'references/apps/chess.md', 'references/apps/dashboard.md', 'references/apps/messenger.md', 'references/design.md', 'references/lexlean-1.2.md', 'references/template-contract.md']);
   for (const f of files) assert.ok(readFileSync(join(out, f)).equals(readFileSync(new URL(`../skill/${f}`, import.meta.url))), f);
   assert.equal(existsSync(join(out, 'gate')), false, 'the gate model stays in the package');
 

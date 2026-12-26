@@ -14,7 +14,7 @@
  * the kernel path, and is not built into a holo here: that needs Rust and
  * WebAssembly, which no step runs without an image yet.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { PrismCodeError } from '../errors.mjs';
 import { fromFile } from '../node.mjs';
@@ -26,6 +26,9 @@ import { lexleanReady, projectFiles, wasmCheck, wasmDeclare, wasmSnapshot } from
 import { isSourcePath } from '../archive.mjs';
 import { collectIfUpgraded, withStoreHeld } from './store-gc.mjs';
 import { pageDigest, sourceDigest } from './project.mjs';
+import { stoppable } from './build-thread.mjs';
+import { provedWhole } from './build-cache.mjs';
+import { threadId } from 'node:worker_threads';
 import { hints } from './hints.mjs';
 import { axiomViolations, forbiddenAxioms, forbiddenMessage } from './sdk.mjs';
 
@@ -78,14 +81,18 @@ async function checkUnheld(dir, session, { log = () => {}, env = process.env, sn
   } catch (error) {
     return failure(error);
   }
+  const source = sourceDigest(dir);
   let result;
   try {
-    result = await wasmCheck(dir, { env });
+    // The snapshot is what LexLean writes once a model checks, and proving and building ask for it next: taken here, one
+    // reading serves all three. Only a model it refuses is read again, for the diagnostics.
+    const taken = await wasmSnapshot(dir, { env });
+    result = taken.ok ? { success: true, ms: taken.ms, semantic_id: taken.snapshot.semantic_id } : taken.check;
   } catch (error) {
     return { ...failure(error), where };
   }
   const diagnostics = (result.diagnostics ?? []).map(fromHosted);
-  session.status.checked = result.success ? { source: sourceDigest(dir), at: new Date().toISOString(), where, ms: result.ms, semanticId: result.semantic_id ? `sha256:${result.semantic_id}` : null } : null;
+  session.status.checked = result.success ? { source, at: new Date().toISOString(), where, ms: result.ms, semanticId: result.semantic_id ? `sha256:${result.semantic_id}` : null } : null;
   return result.success ? { ok: true, where, ms: result.ms, semanticId: session.status.checked.semanticId, message: `The model checks, in ${result.ms} ms, with LexLean as WebAssembly on this machine.` } : { ok: false, where, ms: result.ms, diagnostics: shown(diagnostics, dir), message: repair(diagnostics, dir) };
 }
 
@@ -94,7 +101,7 @@ async function checkUnheld(dir, session, { log = () => {}, env = process.env, sn
  * this process from its semantic snapshot; any other app's theorems by Lean's
  * kernel in this process (proveModel). Returns `{ ok, where, guarantees | message, diagnostics }`.
  */
-async function proveUnheld(dir, session, { log = () => {}, env = process.env, snapshot = null, gaps = gapLedger(), kernel = null, modelKernel = null, wasm = null } = {}) {
+async function proveUnheld(dir, session, { log = () => {}, env = process.env, snapshot = null, gaps = gapLedger(), kernel = null, modelKernel = null, wasm = null, times = null, stopAtBroken = false } = {}) {
   wasm ??= wasmProbe(await lexleanReady({ env, log }));
   let where;
   let frontend;
@@ -106,7 +113,7 @@ async function proveUnheld(dir, session, { log = () => {}, env = process.env, sn
     return failure(error);
   }
   if (isRuleApp(session)) return proveRuleApp(dir, session, { log, where, snapshot, gaps, kernel, env });
-  return proveModel(dir, session, { log, frontend, snapshot, gaps, kernel: modelKernel, env });
+  return proveModel(dir, session, { log, frontend, snapshot, gaps, kernel: modelKernel, env, times, stopAtBroken });
 }
 
 /**
@@ -116,8 +123,9 @@ async function proveUnheld(dir, session, { log = () => {}, env = process.env, sn
  * instead, lowered here to kernel declarations with a proof found for each theorem (`modelProve`). Either way Lean's
  * kernel judges all of it.
  */
-async function proveModel(dir, session, { log, frontend, snapshot, gaps, kernel, env }) {
+async function proveModel(dir, session, { stopAtBroken = false, log, frontend, snapshot, gaps, kernel, env, times = null }) {
   const started = Date.now();
+  const source = sourceDigest(dir);
   const mp = await import('./model-prove.mjs');
   if (!snapshot) {
     let declared = null;
@@ -150,7 +158,7 @@ async function proveModel(dir, session, { log, frontend, snapshot, gaps, kernel,
       } catch (error) {
         return { ok: false, where: 'kernel', code: error.code ?? 'kernel.unavailable', message: `Lean's kernel could not run in this process (${error.message}). This says nothing about the app.` };
       }
-      return modelReport(dir, session, result, { started, semanticId: null, via: 'LexLean\'s own declarations' });
+      return modelReport(dir, session, result, { source, started, semanticId: null, via: 'LexLean\'s own declarations' });
     }
   }
   let model;
@@ -159,14 +167,14 @@ async function proveModel(dir, session, { log, frontend, snapshot, gaps, kernel,
   } catch (error) {
     return { ...failure(error), where: 'kernel', ...(error.diagnostics ? { diagnostics: shown(error.diagnostics, dir), message: repair(error.diagnostics, dir) } : {}) };
   }
-  log("Asking Lean's kernel, in this process, to check every theorem of the model.");
+  log("Asking Lean's kernel, in this process, about every theorem it has not already judged on this machine.");
   let result;
   try {
-    result = await mp.modelProve(model, { log, kernel, env });
+    result = await mp.modelProve(model, { log, kernel, env, times, stopAtBroken });
   } catch (error) {
     return { ok: false, where: 'kernel', code: error.code ?? 'kernel.unavailable', message: `Lean's kernel could not run in this process (${error.message}). This says nothing about the app.` };
   }
-  return modelReport(dir, session, result, { started, semanticId: model.semantic_id ? `sha256:${model.semantic_id}` : null, via: null });
+  return modelReport(dir, session, result, { source, started, semanticId: model.semantic_id ? `sha256:${model.semantic_id}` : null, via: null });
 }
 
 /** The project's `module_prefix`, from its lexlean.toml, or null. */
@@ -178,22 +186,28 @@ function modulePrefix(dir) {
   }
 }
 
+/** Why a build stops at a proof record that says the model could not be put to the kernel: nothing is written with no record of its proof. */
+export const notRecorded = (record) => failure(new PrismCodeError('proof.not-judged', `Lean's kernel could not judge the model as the holo would carry it: ${record.refusal}. Nothing is written. This is a limit of this prover, not a verdict on the app.`));
+
+/** Why a build stops when theorems of the record are not proved: each with its reason, as a limit in time is no verdict on the theorem. */
+export const unprovedRecord = (record, missed, why) => failure(new PrismCodeError('proof.rejected', `Judging the model as the holo would carry it, ${missed.length} of ${record.theorems.length} theorems are not proved: ${missed.slice(0, 3).map((t) => `${t.name} (${why.get(t.name) ?? 'no reason was given'})`).join('; ')}. Nothing is written.`));
+
 /** What a model proof says to the user, the same for either way it was planned. */
-function modelReport(dir, session, result, { started, semanticId, via }) {
+function modelReport(dir, session, result, { source, started, semanticId, via }) {
   const seconds = Math.round((Date.now() - started) / 100) / 10;
   const short = (name) => name.slice(name.lastIndexOf('.') + 1);
   // `qualified` is Module.theorem: the kernel's name without the project's module_prefix, so the same theorem reads
   // the same whatever the project is called. The template contract's rows name theorems this way (contract.mjs).
   const prefix = modulePrefix(dir);
   const qualified = (name) => (prefix && name.startsWith(`${prefix}.`) ? name.slice(prefix.length + 1) : name);
-  const theorems = result.theorems.map((t) => ({ theorem: short(t.name), qualified: qualified(t.name), proof: t.proof, status: t.status, axioms: t.axioms, key: t.key ?? null, remembered: t.remembered === true, ...(t.search ? { search: t.search } : {}), ...(t.setAside ? { setAside: t.setAside } : {}) }));
+  const theorems = result.theorems.map((t) => ({ theorem: short(t.name), qualified: qualified(t.name), proof: t.proof, status: t.status, axioms: t.axioms, key: t.key ?? null, remembered: t.remembered === true, ...(t.searchMs === undefined ? {} : { searchMs: t.searchMs, ms: t.ms }), ...(t.search ? { search: t.search } : {}), ...(t.skipped ? { skipped: true } : {}), ...(t.setAside ? { setAside: t.setAside } : {}) }));
   if (result.refusal) return { ...failure(new PrismCodeError('proof.not-judged', `The model could not be put to Lean's kernel: ${result.refusal}. This is a limit of this prover, not a verdict on the app.`)), where: 'kernel', seconds, theorems };
   const missed = result.theorems.filter((t) => !t.status.startsWith('proved'));
   if (missed.length) return { ok: false, where: 'kernel', seconds, theorems, message: `${missed.length} of ${result.theorems.length} theorems are not proved: ${missed.slice(0, 3).map((t) => `${short(t.name)} (${t.status.replace(/^not proved: /, '')})`).join('; ')}.` };
   const fewer = result.theorems.filter((t) => t.status !== 'proved').length;
-  session.status.proved = { source: sourceDigest(dir), at: new Date().toISOString(), where: 'kernel', seconds, semanticId };
+  session.status.proved = { source, at: new Date().toISOString(), where: 'kernel', seconds, semanticId };
   const from = via ? ` from ${via}${result.produced ? ` (${result.produced} proved as LexLean wrote them${result.setAside ? `, ${result.setAside} of LexLean's set aside and found here` : ''})` : ''}` : '';
-  return { ok: true, where: 'kernel', seconds, theorems, message: `Lean's kernel, in this process, accepted a proof of every one of the model's ${result.theorems.length} theorems over ${result.declarations} declarations${from}, in ${seconds} s, each within its declared axioms${fewer ? ` (${fewer} on fewer than declared)` : ''}. ${result.remembered ? `${result.remembered} were remembered from earlier proofs on this machine, by their content, and ${result.judged} judged now. ` : ''}${result.given ? `${result.given} were proved by proofs found before, kept by the model's κ, that Lean's kernel judged now instead of finding them again. ` : ''}${result.asked ? "Only the model's proof key was asked of the stores this machine knows; nothing else was sent." : 'Nothing was sent anywhere.'}` };
+  return { ok: true, where: 'kernel', seconds, theorems, message: `Lean's kernel accepted a proof of every one of the model's ${result.theorems.length} theorems${result.remembered ? '' : ', in this process,'} over ${result.declarations} declarations${from}, in ${seconds} s, each within its declared axioms${fewer ? ` (${fewer} on fewer than declared)` : ''}. ${result.remembered ? `${result.remembered} were remembered from an earlier run on this machine, by their content, and ${result.judged} judged now. ` : ''}${result.given ? `${result.given} were proved by proofs found before, kept by the model's κ, that Lean's kernel judged now instead of finding them again. ` : ''}${result.asked ? "Only the model's proof key was asked of the stores this machine knows; nothing else was sent." : 'Nothing was sent anywhere.'}` };
 }
 
 /**
@@ -215,6 +229,7 @@ async function snapshotOf(dir, { log, env, snapshot = null }) {
  */
 async function proveRuleApp(dir, session, { log, where, snapshot, gaps, kernel, env }) {
   const started = Date.now();
+  const source = sourceDigest(dir);
   const { ruleTable, tableWords, counterexample } = await import('./rule-table.mjs');
   let table;
   try {
@@ -251,7 +266,7 @@ async function proveRuleApp(dir, session, { log, where, snapshot, gaps, kernel, 
   if (!verdict.ok && !refused) return { ok: false, where: 'kernel', code: 'kernel.unavailable', guarantees, message: `The verdict guest gave no verdict (${verdict.code}). This says nothing about the app.` };
   if (refused || verdict.verdict !== 'proved') return { ok: false, where: 'kernel', guarantees, message: refused ? `Lean's kernel did not accept ${refused} guarantee${refused === 1 ? '' : 's'}, and no request the conditions tell apart breaks ${refused === 1 ? 'it' : 'them'}. This route cannot yet settle every true guarantee; that is not a verdict on the app.` : `Lean's kernel accepted every guarantee, and the verdict guest answered ${verdict.verdict}: a pinned address, the statement or the axioms are not the declared ones. Nothing is recorded.` };
   result.evidence.verdict = verdict.verdict;
-  session.status.kernelChecked = { source: sourceDigest(dir), semanticId: table.semanticId, at: new Date().toISOString(), seconds, ...result.evidence };
+  session.status.kernelChecked = { source, semanticId: table.semanticId, at: new Date().toISOString(), seconds, ...result.evidence };
   return { ok: true, where: 'kernel', seconds, semanticId: table.semanticId, guarantees, evidence: result.evidence, table, message: `Lean's kernel accepted all ${table.guarantees.length} guarantees for every request in the fields' bounds, in ${seconds} s, for the model ${table.semanticId}. This checks the rules as the verified rule judge reads them.` };
 }
 
@@ -261,12 +276,12 @@ async function proveRuleApp(dir, session, { log, where, snapshot, gaps, kernel, 
  * its holo needs Lean's export, Rust and WebAssembly, which no step runs
  * without an image yet.
  */
-async function buildUnheld(dir, session, { log = () => {}, env = process.env, snapshot = null, gaps = gapLedger(), kernel = null, modelKernel = null, remote = null, wasm = null, sources = true, root = null, reuse = null } = {}) {
+async function buildUnheld(dir, session, { log = () => {}, env = process.env, snapshot = null, gaps = gapLedger(), kernel = null, modelKernel = null, remote = null, wasm = null, sources = true, root = null, reuse = null, times = null } = {}) {
   // A reused model (build-cache.mjs) runs no LexLean, so its WebAssembly is not looked for or admitted again.
   wasm ??= reuse ? wasmProbe(true) : wasmProbe(await lexleanReady({ env, log }));
   if (remote === 'github') return { ...failure(new PrismCodeError('build.publish-unavailable', `Publishing to GitHub writes the template's ID rows, scenarios and tests, and this prism-code does not yet write them from the model's semantic snapshot. ${NO_SERVER_BUILD}`)), stage: 'build' };
   if (isRuleApp(session)) return buildRuleApp(dir, session, { log, env, snapshot, gaps, kernel, wasm });
-  return buildModelApp(dir, session, { log, env, snapshot, gaps, kernel: modelKernel, wasm, sources, root, reuse });
+  return buildModelApp(dir, session, { log, env, snapshot, gaps, kernel: modelKernel, wasm, sources, root, reuse, times });
 }
 
 /**
@@ -305,8 +320,8 @@ function agreementStore(dir) {
   };
 }
 
-function carriedSources(dir) {
-  return [...projectFiles(dir)].map(([path, bytes]) => ({ path: path.slice(1), bytes })).filter((file) => isSourcePath(file.path));
+function carriedSources(read) {
+  return [...read].map(([path, bytes]) => ({ path: path.slice(1), bytes })).filter((file) => isSourcePath(file.path));
 }
 
 /**
@@ -317,7 +332,8 @@ function carriedSources(dir) {
  * holo alone can prove it again (proof-record.mjs). What is written is then read back as any holo is, and must
  * verify and answer its own acceptance vectors. A model the evaluator guest does not run yet is refused, by name, and nothing is written.
  */
-async function buildModelApp(dir, session, { log, env, snapshot, gaps, kernel, wasm, sources = true, root = null, reuse = null }) {
+let asides = 0;
+async function buildModelApp(dir, session, { log, env, snapshot, gaps, kernel, wasm, sources = true, root = null, reuse = null, times = null }) {
   const started = Date.now();
   let frontend;
   try {
@@ -328,7 +344,7 @@ async function buildModelApp(dir, session, { log, env, snapshot, gaps, kernel, w
   // A model whose every input a past build judged (build-cache.mjs, the model key) is that model: its snapshot, proof
   // record and theorems are taken as that build kept them, and only the holo is written again.
   if (reuse) log("The model is the one an earlier build judged, by the κ of its inputs: its snapshot and proof record are reused; only the holo is written again.");
-  const provedNow = reuse ? { ok: true, theorems: reuse.theorems } : await proveModel(dir, session, { log, frontend, snapshot, gaps, kernel, env });
+  const provedNow = reuse ? { ok: true, theorems: reuse.theorems } : await stoppable(() => proveModel(dir, session, { log, frontend, snapshot, gaps, kernel, env, times }));
   if (!provedNow.ok) return { ...provedNow, stage: 'prove' };
   let taken = reuse ? { snapshot: reuse.snapshot, bytes: reuse.snapshotBytes } : null;
   if (!taken) try {
@@ -345,31 +361,49 @@ async function buildModelApp(dir, session, { log, env, snapshot, gaps, kernel, w
       const { kernelRecord } = await import('./prove-core.mjs');
       const mp = await import('./model-prove.mjs');
       // The proofs the theorems were just proved by are kept by the model's key: the record judges them, it does not find them again.
-      const record = await kernelRecord(taken.snapshot, kernel ?? (await mp.openModelKernel({ env })), { proofs: mp.proofsHere({ env }) });
-      if (record.kernel && record.library && !record.refusal) proof = record;
+      const why = new Map();
+      const record = await stoppable(async () => kernelRecord(taken.snapshot, kernel ?? (await mp.openModelKernel({ env })), { proofs: mp.proofsHere({ env }), times, log, why, theoremMs: env.PRISM_THEOREM_MS ? Number(env.PRISM_THEOREM_MS) : null }));
+      if (record.refusal) return { stage: 'prove', where: 'kernel', ...notRecorded(record) };
+      if (record.kernel && record.library) proof = record;
+      // The record judges the snapshot the holo carries: it is the last word.
+      const missed = (proof?.theorems ?? []).filter((t) => t.status !== 'proved');
+      if (missed.length) return { ok: false, stage: 'prove', where: 'kernel', ...unprovedRecord(proof, missed, why) };
     } catch (error) {
       return { ok: false, stage: 'build', where: 'kernel', code: error.code ?? 'kernel.unavailable', message: `Lean's kernel could not run in this process to write the record of the proof (${error.message}). This says nothing about the app.` };
     }
   }
+  const writing = performance.now();
+  let read;
+  try {
+    read = projectFiles(dir);
+  } catch (error) {
+    return { ...failure(error), stage: 'build' };
+  }
   const { EVALUATOR_GUEST } = await import('./model-guest.mjs');
   log("Writing the app's holo: the evaluator guest with the model's program. Nothing is compiled.");
   // The same function a browser build calls (build-core.mjs), so the two build the same bytes.
-  const made = await holoFromSnapshot(taken.snapshot, { evaluator: readFileSync(new URL(EVALUATOR_GUEST.file, import.meta.url)), snapshotBytes: taken.bytes, sources: sources ? carriedSources(dir) : null, proof, page: projectFiles(dir), agreement: agreementStore(dir) });
+  const made = await holoFromSnapshot(taken.snapshot, { evaluator: readFileSync(new URL(EVALUATOR_GUEST.file, import.meta.url)), snapshotBytes: taken.bytes, sources: sources ? carriedSources(read) : null, proof, page: read, agreement: agreementStore(dir) });
   if (!made.ok) return made;
   const { built } = made;
   const path = join(dir, '.prism', 'build', `${built.name.toLowerCase().match(/[a-z0-9]+/g)?.join('-') ?? 'app'}.holo`);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, built.bytes);
+  // Written aside, under a name no other process or thread writes, and put in the last build's place in one step once
+  // it verifies and answers its examples.
+  const aside = `${path}.${process.pid}-${threadId}-${asides += 1}.partial`;
+  writeFileSync(aside, built.bytes);
   let app;
   let acceptance;
   try {
-    app = await fromFile(path);
+    app = await fromFile(aside);
     acceptance = await app.acceptance();
   } catch (error) {
+    rmSync(aside, { force: true });
     return { ok: false, stage: 'build', where: 'kernel', code: error.code, message: `The holo that was written does not load (${error.message}).` };
   }
   const seconds = Math.round((Date.now() - started) / 100) / 10;
   const ok = app.identities.verified === true && acceptance.failed.length === 0;
+  if (ok) renameSync(aside, path);
+  else rmSync(aside, { force: true });
   // The folder the app is published from: the holo, what it is, and the model's source beside it, as a rule app's page carries it.
   let site = null;
   if (ok) {
@@ -380,10 +414,11 @@ async function buildModelApp(dir, session, { log, env, snapshot, gaps, kernel, w
     const project = templateRootOf(dir, { up: 1 });
     let workspace = null;
     try { workspace = project ? templateWorkspace(project) : null; } catch { workspace = null; }
-    site = writeHoloSite(join(dir, '.prism', 'site'), built.bytes, { name: built.name, semanticId: `sha256:${built.semanticId}`, model: modelFiles(dir), workspace }).directory;
+    site = writeHoloSite(join(dir, '.prism', 'site'), built.bytes, { name: built.name, semanticId: `sha256:${built.semanticId}`, model: modelFiles(dir, { read }), workspace }).directory;
   }
+  if (times) times.write = (times.write ?? 0) + performance.now() - writing;
   session.status.holo = ok ? path : null;
-  session.status.built = ok ? { source: sourceDigest(dir), page: pageDigest(dir), pageKind: built.page, path, site, address: built.label, semanticId: `sha256:${built.semanticId}`, at: new Date().toISOString(), seconds, passed: acceptance.passed, total: acceptance.total, builder: 'evaluator-guest', carries: built.carries } : null;
+  session.status.built = ok ? { text: sourceDigest(dir, read), page: pageDigest(dir, read), pageKind: built.page, path, site, address: built.label, semanticId: `sha256:${built.semanticId}`, at: new Date().toISOString(), seconds, passed: acceptance.passed, total: acceptance.total, builder: 'evaluator-guest', carries: built.carries } : null;
   return {
     ok,
     stage: 'build',
@@ -398,8 +433,10 @@ async function buildModelApp(dir, session, { log, env, snapshot, gaps, kernel, w
     bytes: built.bytes.length,
     theorems: provedNow.theorems,
     // What this build judged, for build-cache.mjs to keep under the model's key.
-    kept: ok && taken.bytes && proof ? { snapshotBytes: taken.bytes, proof, theorems: provedNow.theorems } : null,
+    kept: ok && taken.bytes && provedWhole(proof) ? { snapshotBytes: taken.bytes, proof, theorems: provedNow.theorems } : null,
     reused: reuse !== null,
+    // Whether the kernel judged every theorem for the record in this run, whatever was remembered before it.
+    judgedNow: !reuse && proof !== null,
     vectors: { passed: acceptance.passed, total: acceptance.total },
     // The vectors the built holo just answered as the model states, as bytes, for a caller that judges them further
     // (the template contract's R5 looks for a refusal among them). Empty unless every vector passed.
@@ -409,7 +446,7 @@ async function buildModelApp(dir, session, { log, env, snapshot, gaps, kernel, w
     carries: built.carries,
     message: ok
       ? `Built in ${seconds} s with nothing compiled: the holo ${relative(process.cwd(), path) || path}, ${built.bytes.length} bytes, named ${built.label}, for the model sha256:${built.semanticId}. Proved: Lean's kernel accepted every one of the model's ${provedNow.theorems.length} theorems. Tested, not proved: the holo's guest is the evaluator guest running the model's program, and it answers ${acceptance.passed} of ${acceptance.total} acceptance vectors and ${built.compared.agreed} of ${built.compared.total} requests made from them as the model's own definitions do${built.compared.reused ? ', the second as an earlier build of this same guest and model compared them' : ''}. The holo carries ${[built.carries.snapshot && "the model's semantic snapshot", built.carries.sources && 'its sources', built.carries.proof && "the record of the kernel's verdict"].filter(Boolean).join(', ') || 'no snapshot, sources or proof record'}${built.carries.proof ? ', so prism-code verify proves it again from the holo alone' : ''}. ${built.page === 'authored' ? "Its page is the app's own, from view/: authored, not proved; it reaches the model only through prism.js." : "Its page is the text page the model's view gives."}`
-      : `Written, but the holo does not verify or ${acceptance.failed.length} of ${acceptance.total} acceptance vectors fail through it. Nothing is recorded as built.`,
+      : `The holo does not verify, or ${acceptance.failed.length} of ${acceptance.total} acceptance vectors fail through it. It is not kept, and nothing is recorded as built.`,
   };
 }
 

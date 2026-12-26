@@ -69,10 +69,10 @@ function shapeOf(reach, type, here, given, depth = 0) {
   };
 }
 
-/** Whether a statement holds at `env`. A form that is not named here is not guessed at. */
-function holds(program, t, env, here) {
-  const value = (x) => program.evaluate(x, env, here, STEPS);
-  const at = (x) => holds(program, x, env, here);
+/** Whether a statement holds at `env`. A form that is not named here is not guessed at. `took` is told the steps of each part. */
+function holds(program, t, env, here, took = () => {}) {
+  const value = (x) => { try { return program.evaluate(x, env, here, STEPS); } finally { took(program.spent()); } };
+  const at = (x) => holds(program, x, env, here, took);
   switch (t.kind) {
     case 'eq': return equal(value(t.left), value(t.right));
     case 'le': return value(t.left) <= value(t.right);
@@ -141,20 +141,25 @@ function answersAt(program, statement, env, here) {
   return out.slice(0, 4);
 }
 
-/** Numbers the theorem names and its rules do not, and the reverse, each read from the text; null unless both have some. */
+/**
+ * Numbers the theorem names and its rules do not, and the reverse, each read from the text; null unless both have some.
+ * The rules' numbers come nearest to one of the theorem's first, since a mistyped number is read beside the right one.
+ */
 function numbersApart(program, statement, here) {
   const own = [statement], rules = [];
   for (const [name, { d }] of reached(program.reach, statement, here)) (/(^|::)breaks/.test(name) ? own : rules).push(d.body);
   const said = distinct(own.flatMap(numbersIn)), ruled = distinct(rules.flatMap(numbersIn));
   const theorem = said.filter((n) => !ruled.includes(n)).map(String), model = ruled.filter((n) => !said.includes(n)).map(String);
-  return theorem.length && model.length ? { theorem: theorem.slice(0, 6), rules: model.slice(0, 6) } : null;
+  const far = (n) => theorem.map((t) => (BigInt(n) > BigInt(t) ? BigInt(n) - BigInt(t) : BigInt(t) - BigInt(n))).reduce((a, b) => (a < b ? a : b));
+  return theorem.length && model.length ? { theorem, rules: model.sort((a, b) => (far(a) < far(b) ? -1 : far(a) > far(b) ? 1 : 0)) } : null;
 }
 
 /**
  * Look for an input that breaks one theorem. Resolves `{ started, ended, tried, inputs, answers?, apart?, why?, statement? }`:
- * `inputs`, the breaking input as `[{ name, value }]` or null; `statement`, the theorem's own statement at it.
+ * `inputs`, the breaking input as `[{ name, value }]` or null; `statement`, the theorem's own statement at it. `within`
+ * is the most steps all inputs may take together and `ms` the longest; past either the search ends as one cut short.
  */
-export function searchBreak(program, { d, module: here }) {
+export function searchBreak(program, { d, module: here }, { within = Infinity, ms = null } = {}) {
   const none = (why) => ({ started: false, ended: false, tried: 0, inputs: null, why });
   let shapes;
   try {
@@ -170,12 +175,14 @@ export function searchBreak(program, { d, module: here }) {
   }
   const parts = (row) => { let at = 0; return shapes.map((s) => ({ s, row: row.slice(at, (at += s.leaves.length)) })); };
   const envOf = (row) => new Map(parts(row).map(({ s, row: r }) => [s.name, s.value(r)]));
-  let fault = null;
+  let fault = null, left = within;
+  const until = ms ? performance.now() + ms : Infinity;
   // true: the statement fails here. null: it could not be read here, so this input was not tried.
-  const breaks = (row) => { try { return !holds(program, d.statement, envOf(row), here); } catch (error) { fault = error.message; return null; } };
+  const breaks = (row) => { try { return !holds(program, d.statement, envOf(row), here, (n) => { left -= n; }); } catch (error) { fault = error.message; return null; } };
   const leaves = shapes.flatMap((s) => s.leaves);
   let tried = 0, unread = 0, found = null;
   for (const row of rowsOf(leaves)) {
+    if (left <= 0 || performance.now() > until) { unread += 1; break; }
     const b = breaks(row);
     if (b === null) { unread += 1; if (tried === 0 && unread >= 20) break; continue; }
     tried += 1;
@@ -211,6 +218,35 @@ function oppositeOf(snapshot, here, statement) {
   return { ...snapshot, modules: snapshot.modules.map((m) => ({ ...m, semantic: { ...m.semantic, declarations: [...m.semantic.declarations.filter((d) => d.kind !== 'theorem'), ...(m.name === here ? [opposite] : [])] } })) };
 }
 
+/** Ask the open kernel `k` for the opposite of `at`'s theorem at the input found; `search` then says what it answered. */
+async function confirm(snapshot, k, at, statement, search, prove, within) {
+  if (k.resettable) k.reset();
+  const said = String((await prove(oppositeOf(snapshot, at.module, statement), k, { theoremMs: within, evaluate: true })).theorems[0]?.status ?? '');
+  if (said.startsWith('proved')) search.opposite = true;
+  else if (/ passed \d+ ms/.test(said)) search.late = within;
+  return search;
+}
+
+/** The most steps spent on one theorem before its proof is searched for: a mistake shows within a few inputs, or later. */
+export const FIRST_STEPS = 200_000;
+
+/**
+ * Which of `names` the kernel refutes at once: a Map of name to its `search`, for `proveSnapshot`'s `broken`. A
+ * theorem with no breaking input within FIRST_STEPS, or whose opposite the kernel did not prove, is not in it: nothing
+ * is known of it yet, and its proof is searched for as ever.
+ */
+export async function refutedFirst(snapshot, k, names, prove, { theoremMs = null } = {}) {
+  const found = new Map();
+  let program;
+  try { program = modelProgram(snapshot); } catch { return found; }
+  for (const name of names) {
+    const at = stated(snapshot, name);
+    const { statement, ...search } = at ? searchBreak(program, at, { within: FIRST_STEPS, ms: theoremMs }) : {};
+    if (statement && (await confirm(snapshot, k, at, statement, search, prove, theoremMs ?? OPPOSITE_MS)).opposite) found.set(name, search);
+  }
+  return found;
+}
+
 /**
  * Give each theorem of `result` that is not proved its `search`, and ask the open kernel `k` to prove the opposite at
  * each breaking input found. `prove` is prove-core.mjs's `proveSnapshot`. Each is judged alone; the kernel's
@@ -219,7 +255,7 @@ function oppositeOf(snapshot, here, statement) {
  * proved, or the model was refused, it does nothing.
  */
 export async function searchOpposites(snapshot, k, result, prove, { theoremMs = null } = {}) {
-  const missed = result.refusal ? [] : result.theorems.filter((t) => !String(t.status).startsWith('proved'));
+  const missed = result.refusal ? [] : result.theorems.filter((t) => !String(t.status).startsWith('proved') && !t.search && !t.skipped);
   if (!missed.length) return result;
   let program;
   try {
@@ -232,13 +268,9 @@ export async function searchOpposites(snapshot, k, result, prove, { theoremMs = 
   for (const t of missed) {
     const at = stated(snapshot, t.name);
     if (!at) continue;
-    const { statement, ...search } = searchBreak(program, at);
+    const { statement, ...search } = searchBreak(program, at, { ms: theoremMs });
     t.search = search;
-    if (!statement) continue;
-    if (k.resettable) k.reset();
-    const said = String((await prove(oppositeOf(snapshot, at.module, statement), k, { theoremMs: within, evaluate: true })).theorems[0]?.status ?? '');
-    if (said.startsWith('proved')) search.opposite = true;
-    else if (/ passed \d+ ms/.test(said)) search.late = within;
+    if (statement) await confirm(snapshot, k, at, statement, search, prove, within);
   }
   return result;
 }

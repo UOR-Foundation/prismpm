@@ -958,12 +958,14 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `brief.page-decides` |  | `DK-41` | The app page's scripts hold a limit or constant model/brief.toml names as a literal, with no page_may_show reason, so the page would decide what the model decides. |
 | `brief.schema` |  | `DK-41` | model/brief.toml cannot be read, is not prism/brief/1, or a row lacks a field it needs. |
 | `brief.workspace` |  | `DK-41` | prism-code brief or defects was run outside a Prism workspace: there is no model/ids.toml there or above. |
+| `build.changed` |  | `DK-41` | The project was saved while it was being built, so the build is of no one text: it is not recorded as the build of this project. |
 | `build.failed` |  | `DK-41` | A build did not produce an app it can stand behind, and the step that failed named no code of its own. |
 | `build.frontend-unavailable` |  | `DK-46` | LexLean's front end is not available: LexLean as WebAssembly is not on this machine and could not be fetched, or PRISM_CODE_TIER=offline fetches nothing. Nothing about the app is sent anywhere instead. |
 | `build.guest-differs` |  | `DK-50` | The app's holo is not built: its guest answered a request otherwise than the model's own definitions do. This is a fault of the builder and says nothing about the app. |
 | `build.guest-uncovered` |  | `DK-50` | The app's holo is not built: its model uses a construct, a profile or a capability the evaluator guest does not run yet, named in the message. Lean's kernel proved its theorems; this is a limit of the builder, not a verdict on the app. |
 | `build.host-not-allowed` |  | `DK-45` | A build asked a host outside its serverless boundary: not an /ipfs/ read on a named IPFS gateway, not HTTPS to GitHub's static hosts or the user's Pages site, or the hosted verifier, which is never asked. Nothing was sent, and there is no fallback. |
 | `build.publish-unavailable` |  | `DK-46` | Publishing an app to GitHub is not available until the template's ID rows, scenarios and tests are written from the model's semantic snapshot. |
+| `build.thread` |  | `DK-41` | The thread a build under run runs on ended before the build answered, so there is no verdict on the model. |
 | `build.vectors` |  | `DK-50` | The app's holo is not built: the model has no acceptance vectors, or one of them is not what the model's own rules answer. |
 | `bundle.altered` |  | `DK-49` | An object of a pulled app does not re-derive its κ-label (BLAKE3): it was altered, and nothing was written. |
 | `bundle.exists` |  | `DK-49` | A pulled model file would replace a file that holds other bytes; pull into an empty project. |
@@ -1062,7 +1064,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `image.store` |  | `OC-12` | The local image store cannot be read or written, or its index is not prism/image-store/1; nothing changed. |
 | `image.tagged` |  | `OC-12` | prism.images.remove named by digest an image that has more than one tag; it is refused unless forced. |
 | `images.unavailable` |  | `OC-11` | prism.images reads files and registries, which this build of prism-code leaves out; use it in Node. |
-| `init.exists` |  | `DK-51` | init was asked to start an app in a folder that already holds prism.toml, so nothing was written; --force overwrites. |
+| `init.exists` |  | `DK-51` | init was asked to start an app in a folder that already holds prism.toml, so nothing was written; it prints the command that starts in a new folder beside it. |
 | `init.template` |  | `DK-41` | init was asked for a template it does not have, or the template already holds a generated file. |
 | `inspect.kind` |  | `OC-11` | inspect was given a directory or a closure, which has no section table; it reads a .holo archive. |
 | `inspect.selector` |  | `OC-11` | The inspect selector is malformed; it is a dotted path such as sections[0].digest.sha256. |
@@ -1112,8 +1114,11 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `networks.unavailable` |  | `DK-39` | The call needs host effects (#216, #217), which this version does not have; nothing changed and no traffic can flow. |
 | `page.bounds` |  | `DK-52` | An app's page under view/ holds more files or bytes than a HOLOVIEW bundle carries, less prism.js; nothing is built. |
 | `page.entry` |  | `DK-52` | An app's view/ holds files and no index.html, the page's entry; nothing is built. |
+| `page.missing` |  | `DK-61` | An app's page names a script or a stylesheet that is not among its files, so a browser goes on without it; the file, the line and a file of nearly that name are said. |
 | `page.path` |  | `DK-52` | A file of an app's page has a path that is not portable (a parent step, a backslash, a drive, a control character, or past 1024 bytes), or two differ only by case; nothing is built. |
 | `page.reserved` |  | `DK-52` | An app's page holds its own prism.js, the file build writes as the page's way to the model; nothing is built. |
+| `page.syntax` |  | `DK-52` | A script of an app's page cannot be read as JavaScript, so a browser would run none of it; the file and line are named. |
+| `page.unnamed` |  | `DK-61` | A script among an app's page files is named by no file of the page, so nothing loads it; a warning, which fails no check. |
 | `policy_denied` | `PolicyDeniedError` | `CT-12` | A rule of a policy file denied the holo. |
 | `policy_evaluation_failed` | `PolicyEvaluationError` | `CT-12` | A policy file could not be evaluated, so no verdict was reached. |
 | `policy_parse_failed` | `PolicyParseError` | `CT-12` | A policy file could not be parsed, so no verdict was reached. |
@@ -1171,7 +1176,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `system.lock` |  | `DK-41` | prismpm.lock cannot be read, or this client cannot read files. |
 | `system.option` |  | `DK-41` | prism.system was given options that are not a plain object, an option it does not have, or a time that is not a Date, an ISO 8601 time or milliseconds. |
 | `template.altered` |  | `DK-51` | A file of the canonical template this package carries is not the bytes its BLAKE3 label names, or the template's index is not the one its label names, so nothing was written. |
-| `template.exists` |  | `DK-51` | The folder already holds a file of the canonical template with other bytes, so init wrote nothing; --force overwrites. |
+| `template.exists` |  | `DK-51` | The folder already holds a file of the canonical template with other bytes, so init wrote nothing; it prints the command that starts in a new folder beside it. |
 | `tier.project` |  | `DK-41` | The LexLean project of a build tier cannot be found: --project is outside the root or has no project file, or more than one project is there. |
 | `transparency_failed` | `TransparencyError` | `CT-12` | The attestation's transparency log entry does not verify. |
 | `trust_root_invalid` | `TrustRootError` | `CT-12` | The trusted root is missing or malformed. |

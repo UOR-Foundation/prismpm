@@ -27,6 +27,7 @@ import { PINNED_OBJECTS_CID, fetchFromIpfs, pinnedObjectPath } from './ipfs.mjs'
 import { admittedLabel, decoded, keptFile, pinnedFile, receiveDecoded, writeAtomic } from './kappa-store.mjs';
 import { withShippedLexicon } from './relock.mjs';
 import { shippedLexicon } from './template.mjs';
+import { heldToOneText } from './one-text.mjs';
 import { DECLARE_LIBRARY_PATH, lexleanCheck, lexleanDeclare, lexleanRun, lexleanSnapshot } from './lexlean-core.mjs';
 
 /**
@@ -155,7 +156,7 @@ export function projectFiles(projectDir) {
     }
   };
   visit(resolve(projectDir), '');
-  return withShippedLexicon(files, shippedLexicon);
+  return heldToOneText(projectDir, withShippedLexicon(files, shippedLexicon));
 }
 
 const compiled = new Map();

@@ -39,6 +39,12 @@ subject to explicit acceptance requirements. See the
 
 ## Start here
 
+New to Prism SDK? One command starts an app, with Node.js 22 or later:
+
+```sh
+npx prism-code@latest init my-app
+```
+
 | Surface | Where to start | Status boundary |
 | --- | --- | --- |
 | Portable JavaScript runtime and CLI | [prism-code package](sdk/npm/prism-code/README.md) | Package source declares 0.11.14; matching [release record](https://github.com/UOR-Foundation/prismpm/releases/tag/prism-code-v0.11.14). |

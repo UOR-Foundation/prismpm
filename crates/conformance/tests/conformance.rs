@@ -263,6 +263,7 @@ test_case!(conformance_dk_57, "DK-57");
 test_case!(conformance_dk_58, "DK-58");
 test_case!(conformance_dk_59, "DK-59");
 test_case!(conformance_dk_60, "DK-60");
+test_case!(conformance_dk_61, "DK-61");
 test_case!(conformance_oc_01, "OC-01");
 test_case!(conformance_oc_02, "OC-02");
 test_case!(conformance_oc_03, "OC-03");

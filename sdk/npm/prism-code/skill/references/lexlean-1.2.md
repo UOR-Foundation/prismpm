@@ -42,5 +42,5 @@ theorem{
 - Lean's kernel proves linear_arithmetic, decide, reflexivity and simplify proofs here; any other proof kind is reported not proved.
 - The proof search covers Nat parameters and records of them: where a theorem would take a Bool, give it a Nat, 1 or 0.
 
-After every edit: npx prism-code check --json. It returns the first problem with the exact fix, or how many theorems Lean proved.
+After every edit: npx prism-code@<version> check --json, the version prism.project names. It returns the first problem with the exact fix, or how many theorems Lean proved.
 ~~~

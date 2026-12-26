@@ -359,7 +359,9 @@ const classNamed = (name) => (name === 'PrismError' ? PrismError : name === 'Pri
  */
 export function exitCodeFor(error) {
   if (error === null || error === undefined) return 0;
-  if (!(error instanceof PrismError)) return 70;
+  // A build whose thread died, a kernel or a LexLean that did not open or ran out of memory: nothing was judged. It is
+  // prism-code's own failure, never a passed or a refused model.
+  if (!(error instanceof PrismError) || ['build.thread', 'kernel.unavailable', 'lexlean.wasm-memory'].includes(error.code)) return 70;
   if (error instanceof PrismCodeError && error.code.startsWith('lock.')) return 64;
   if (error.code === 'attest.unavailable') return 3;
   return EXIT_CODES.find((row) => {
