@@ -32,6 +32,8 @@ export function proofRemedy(status) {
   return keep;
 }
 
+/** The first six of a list, and how many more there are: a list cut short says so. */
+const some = (list) => (list.length > 6 ? `${list.slice(0, 6).join(', ')} and ${list.length - 6} more` : list.join(', '));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const WHY = {
   [CAUSE.NO_PROOF_FOUND]: "no proof was found that Lean's kernel accepts.",
@@ -54,13 +56,16 @@ export function explained(theorem, { kept = false } = {}) {
   const at = search.inputs ? (search.inputs.length ? search.inputs.map((i) => `${i.name}: ${i.value}`).join('; ') : 'the statement itself, which takes no input') : null;
   const seen = [
     ...(search.answers?.length ? [`There the model answers ${search.answers.join(', ')}.`] : []),
-    ...(search.apart ? [`Numbers only in the theorem: ${search.apart.theorem.join(', ')}. Only in its rules: ${search.apart.rules.join(', ')}.`] : []),
+    ...(search.apart ? [`Numbers only in the theorem: ${some(search.apart.theorem)}. Only in its rules: ${some(search.apart.rules)}.`] : []),
   ];
   const found = search.inputs ? { counterexample: { inputs: search.inputs, answers: search.answers ?? [], confirmed: search.opposite === true } } : {};
   const answer = (reason, next) => ({ verdict, when: WHEN[when(f)], reason, next, ...found, ...(search.started ? { tried: search.tried } : {}) });
   if (verdict === 'proved') return answer([`Holds for every input the theorem allows, as stated. Rests on ${theorem.axioms?.length ? theorem.axioms.join(', ') : 'no axioms'}.`], null);
   if (verdict === 'refuted') return answer([`Broken by ${at}. Lean's kernel proved the opposite there, so the theorem is false of this model.`, ...seen], 'Decide which one you meant, the rule or the theorem, and change that one; never weaken the theorem to make it pass.');
   if (verdict === 'no verdict') return answer([...(at ? ['Not judged, so it is neither proved nor refuted.', `It seems to fail at ${at}, but Lean's kernel did not confirm that.`] : ['Not judged, so nothing is known about it yet.']), ...(said ? [`Lean's kernel gave no answer: ${said.replace(/^not proved: /, '')}.`] : [])], / passed \d+ ms/.test(said) ? 'It passed the time you allow each theorem. Give --theorem-ms a larger number, or leave it out, and run the command again.' : 'Close other programs and run the same command again.');
+  // Lean's kernel accepted a proof on axioms that are Lean's own: only the theorem's list is short, so say which to add.
+  const missing = cause(f) === CAUSE.AXIOMS_NOT_DECLARED ? / rests on (.+), which it does not declare$/.exec(said)?.[1] : null;
+  if (missing) return answer([`Lean's kernel accepted a proof, but it rests on ${missing}, which the theorem does not declare. Until it does, it is not said to be proved.`], `Add ${missing} to the theorem's axioms list. ${missing.includes(',') ? 'They are' : 'It is'} standard in Lean, and the statement stays as it is.`);
   const looked = {
     [SEARCH.BREAK_NOT_PROVED]: `It seems to fail at ${at}, but Lean's kernel did not confirm that${search.late ? ` within ${search.late} ms: the time ran out` : ''}.`,
     [SEARCH.NOT_TRIED]: `No input was tried${search.why ? `: ${search.why}` : ''}.`,

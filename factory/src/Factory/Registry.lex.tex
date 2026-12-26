@@ -641,7 +641,7 @@ theorem{
   parameters: [version : Version],
   statement: ((project (next version 3) major) = ((project version major) + 1)),
   proof: linear_arithmetic{definitions: [next]},
-  axioms: [propext]
+  axioms: [Quot.sound, propext]
 }
 
 theorem{

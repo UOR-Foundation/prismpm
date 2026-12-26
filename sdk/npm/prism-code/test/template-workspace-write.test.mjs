@@ -133,12 +133,11 @@ test('the template contract judged over the files the IDE holds is the one prism
   const id = /^id = "([^"]+)"/m.exec(files['model/ids.toml'])[1];
   const suite = Object.keys(files).find((path) => path.startsWith('features/suites/') && path.endsWith('.feature') && files[path].includes(`@${id} `));
   assert.ok(suite, `a scenario of ${id}`);
-  const row = (s, add) => s.replace(`id = "${id}"\n`, `id = "${id}"\n${add}`);
   const edits = [
     ['contract.conformance', 'CONFORMANCE.md', (s) => `${s}\nAn edit by hand.\n`],
     ['contract.level', 'model/ids.toml', (s) => s.replace(new RegExp(`(id = "${id}"\\n(?:[a-z_]+ = .*\\n)*?)level = "build"`), '$1level = "built"')],
     ['contract.unregistered', suite, (s) => s.replace(`@${id} `, '@ZZ-99 ')],
-    ['contract.rejects-scenario', 'model/ids.toml', (s) => row(s, `failure = "refused"\nnegative = "${id}"\n`)],
+    ['contract.rejects-scenario', suite, (s) => s.replace(' @rejects', '')],
     ['contract.policy-drift', 'AGENTS.md', (s) => `${s}\nAn edit.\n`],
   ];
   for (const [, path, change] of edits) assert.notEqual(change(files[path]), files[path], `the edit of ${path} changes it`);
@@ -155,21 +154,15 @@ test('the template contract judged over the files the IDE holds is the one prism
 test('the browser judges the theorems and refusals the register names against what the kernel and the model said', async (t) => {
   const root = await initialised(t);
   const held_ = held(root);
-  const { skipped } = held_;
-  // A refusal of the template's first ID, registered and tagged as contract 2 asks, so R5 has a failure to judge.
-  const id = /^id = "([^"]+)"/m.exec(held_.files['model/ids.toml'])[1];
-  const suite = Object.keys(held_.files).find((path) => path.startsWith('features/suites/') && held_.files[path].includes(`@${id} `));
-  const files = {
-    ...held_.files,
-    'model/ids.toml': held_.files['model/ids.toml'].replace(`id = "${id}"\n`, `id = "${id}"\nfailure = "refused"\nnegative = "${id}"\n`),
-    [suite]: held_.files[suite].replace(`@${id} `, `@${id} @rejects `),
-  };
+  const { files, skipped } = held_;
   const ids = files['model/ids.toml'];
   const named = [...ids.matchAll(/theorems = \[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((n) => n[1]));
   assert.ok(named.length > 0, 'the template names theorems');
   const judgedOnly = (verdict) => codes(verdict.diagnostics).filter((code) => code.startsWith('contract.theorem-') || code === 'contract.refusal-unreplayed');
   const proved = new Map(named.map((name) => [name, { status: 'proved' }]));
-  const vectors = [{ request: new Uint8Array(), response: new TextEncoder().encode('refused') }];
+  // The refusal the template registers, as the app gives it: R5 has a failure to judge.
+  const failure = /^failure = "([^"]+)"/m.exec(ids)[1];
+  const vectors = [{ request: new Uint8Array(), response: new TextEncoder().encode(failure) }];
   assert.deepEqual(judgedOnly(checkWorkspace(files, { skipped, proved, vectors })), []);
   assert.deepEqual(checkWorkspace(files, { skipped, proved, vectors }).judged, { theorems: true, refusals: true });
   assert.deepEqual(checkWorkspace(files, { skipped }).judged, { theorems: false, refusals: false });
@@ -177,8 +170,10 @@ test('the browser judges the theorems and refusals the register names against wh
   const unproved = new Map(named.map((name) => [name, { status: 'not proved' }]));
   assert.deepEqual(judgedOnly(checkWorkspace(files, { skipped, proved: unproved, vectors })), named.map(() => 'contract.theorem-unproved'));
   assert.deepEqual(judgedOnly(checkWorkspace(files, { skipped, proved, vectors: [] })), ['contract.refusal-unreplayed']);
+  const other = [{ request: new Uint8Array(), response: new TextEncoder().encode(`${failure}.`) }];
+  assert.deepEqual(judgedOnly(checkWorkspace(files, { skipped, proved, vectors: other })), ['contract.refusal-unreplayed'], 'a refusal in other words is not that one');
   // As init wrote it, with every theorem proved, the whole contract holds.
-  assert.deepEqual(checkWorkspace(held_.files, { skipped, proved, vectors: [] }).diagnostics, []);
+  assert.deepEqual(checkWorkspace(files, { skipped, proved, vectors }).diagnostics, []);
 });
 
 test('the contract rules load where no built-in can: they import only modules that import none', () => {

@@ -24,15 +24,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { admittedLabel, decoded, kappaDirectory, keptFile, pinnedFile, writeAtomic } from './kappa-store.mjs';
+import { admittedLabel, decoded, kappaDirectory, keptFile, pinnedFile, touch, writeAtomic } from './kappa-store.mjs';
 import { knownStores, storeSync } from './stores.mjs';
 import { PINNED_OBJECTS_CID, fetchFromIpfs, pinnedObjectPath } from './ipfs.mjs';
 // The UOR content-addressed label, BLAKE3: what this machine keeps is named by it.
 import { kappa } from '../blake3.mjs';
 import { COVERED } from '../vendor/kernel-path/plan.mjs';
 // What is judged, and how, is prove-core.mjs's, which reads no disk: a browser worker runs the same functions.
-import { ModelKernelMissing, STANDARD_AXIOMS, openKernel, proveDeclared, proveSnapshot } from './prove-core.mjs';
-import { searchOpposites } from './refute.mjs';
+import { ModelKernelMissing, STANDARD_AXIOMS, forgetPlan, openKernel, proveDeclared, proveSnapshot, spent } from './prove-core.mjs';
+import { refutedFirst, searchOpposites } from './refute.mjs';
 
 import { MODEL_KERNEL_COMMIT, MODEL_KERNEL_FILES, MODEL_KERNEL_REPOSITORY } from './model-kernel-pins.mjs';
 import { openKernelThread } from './kernel-thread.mjs';
@@ -143,6 +143,7 @@ let opened = null;
 export async function restModelKernel() {
   const resting = opened;
   opened = null;
+  forgetPlan();
   await (await resting?.catch(() => null))?.close?.();
 }
 
@@ -185,7 +186,9 @@ export function proofsHere({ env = process.env, fetch = globalThis.fetch, stores
     const label = readFileSync(boundFile(key), 'utf8').trim();
     if (!LABEL.test(label) || !existsSync(fileOf(label))) return null;
     const bytes = new Uint8Array(readFileSync(fileOf(label)));
-    return kappa(bytes) === label ? { label, bytes } : null;
+    if (kappa(bytes) !== label) return null;
+    for (const file of [boundFile(key), fileOf(label)]) touch(file);
+    return { label, bytes };
   };
   const keep = (key, bytes) => {
     if (off) return null;
@@ -200,6 +203,9 @@ export function proofsHere({ env = process.env, fetch = globalThis.fetch, stores
     asked: 0,
     kept,
     put: keep,
+    // One theorem's proof (proof-term.mjs), on this machine alone: no store is asked for it.
+    term: (key) => kept(key)?.bytes ?? null,
+    keepTerm: keep,
     async get(key) {
       const here = kept(key);
       if (here) return here.bytes;
@@ -225,16 +231,20 @@ const LABEL = /^blake3:[0-9a-f]{64}$/;
  * same key is not judged again. When the kernel refuses one theorem's proof, that theorem is set aside as not proved
  * and the rest are judged again, so one false theorem never hides the others.
  */
-export async function modelProve(snapshot, { env = process.env, fetch = globalThis.fetch, log = () => {}, kernel = null, proofs = proofsHere({ env, fetch }) } = {}) {
+export async function modelProve(snapshot, { env = process.env, fetch = globalThis.fetch, log = () => {}, kernel = null, proofs = proofsHere({ env, fetch }), times = null, stopAtBroken = false } = {}) {
   let k = kernel;
   if (!k) {
+    const t0 = performance.now();
     await ensureModelKernel({ env, fetch, log });
     k = await openModelKernel({ env });
+    spent(times, 'open', t0);
   }
   const theoremMs = env.PRISM_THEOREM_MS ? Number(env.PRISM_THEOREM_MS) : null;
-  const judged = await proveSnapshot(snapshot, k, { known: knownVerdicts({ env }), keep: (known) => keepVerdicts(env, known), proofs, theoremMs, log });
+  const judged = await proveSnapshot(snapshot, k, { known: knownVerdicts({ env }), keep: (known) => keepVerdicts(env, known), proofs, theoremMs, log, times, stopAtBroken, broken: (names) => refutedFirst(snapshot, k, names, proveSnapshot, { theoremMs }) });
   // A theorem with no proof is looked at once more: is there an input that breaks it, and does the kernel say so?
+  const t0 = performance.now();
   const result = await searchOpposites(snapshot, k, judged, proveSnapshot, { theoremMs });
+  if (!judged.ok) spent(times, 'break', t0);
   return { ...result, asked: proofs?.asked ?? 0 };
 }
 

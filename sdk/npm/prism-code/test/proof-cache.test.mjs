@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bindLines, inadmissible, numbering, proofsBundle, proofsKey, readBundle } from '../src/journey/proof-cache.mjs';
-import { LOWERING_LABEL, kernelRecord, proveSnapshot } from '../src/journey/prove-core.mjs';
+import { LOWERING_LABEL, forgetPlan, kernelRecord, proveSnapshot } from '../src/journey/prove-core.mjs';
 import { openModelKernel, proofsHere } from '../src/journey/model-prove.mjs';
 
 const kernelPath = fileURLToPath(new URL('../../lean-prover/kernel-path/', import.meta.url));
@@ -151,4 +151,133 @@ test("this machine keeps a model's proofs as a Prism store lays them out, and re
   const again = await proveSnapshot(s, k, { proofs: proofsHere({ env, fetch: noFetch }) });
   assert.equal(again.given, again.theorems.length);
   assert.equal(proofs.asked, 0);
+});
+
+/** A place that keeps each theorem's proof by its own key, and no bundle. The plan held gave its proofs to another place once: it is let go. */
+const termsOnly = (kept = new Map()) => {
+  forgetPlan();
+  return { kept, get: () => null, term: (key) => kept.get(key) ?? null, keepTerm: (key, bytes) => { kept.set(key, bytes); } };
+};
+
+test("after an edit only the theorems it reaches are searched for, and the kernel judges every one", { skip }, async () => {
+  const k = await kernel();
+  for (const name of ['loan', 'seat', 'template-contract']) {
+    const s = snapshot(name), proofs = termsOnly(), plain = await kernelRecord(s, k);
+    const found = await proveSnapshot(s, k, { proofs });
+    assert.equal(found.ok, true, name);
+    assert.equal(proofs.kept.size, found.theorems.length, 'one proof for each theorem');
+    // The plan of a model is held while it is the last: another is asked in between, so nothing but what is kept helps.
+    forgetPlan();
+    const lines = [], watched = Object.create(k, { check: { value: (text) => { lines.push(text); return k.check(text); } } });
+    const given = await proveSnapshot(s, watched, { proofs });
+    assert.deepEqual(given.theorems.map((t) => [t.name, t.status, t.axioms]), found.theorems.map((t) => [t.name, t.status, t.axioms]));
+    assert.equal(given.given, found.theorems.length);
+    assert.equal(lines.length, 1, 'the kernel judged them, together');
+    forgetPlan();
+    assert.deepEqual(await kernelRecord(s, k, { proofs }), plain, 'the same record');
+  }
+});
+
+test('a proof kept that the kernel does not accept is let go, and its theorem is proved as ever', { skip }, async () => {
+  const k = await kernel(), s = snapshot('loan'), proofs = termsOnly();
+  const found = await proveSnapshot(s, k, { proofs });
+  const [key, good] = [...proofs.kept][0];
+  const doc = JSON.parse(dec.decode(good));
+  doc.nodes.push(['const', 'Nat.zero', []]);
+  doc.theorems.at(-1)[2] = doc.nodes.length - 1; // the right statement, and a proof of something else
+  proofs.kept.set(key, enc.encode(JSON.stringify(doc)));
+  forgetPlan();
+  const times = {}, again = await proveSnapshot(s, k, { proofs, times });
+  assert.deepEqual(again.theorems.map((t) => [t.name, t.status]), found.theorems.map((t) => [t.name, t.status]));
+  assert.equal(again.given, found.theorems.length - 1, 'the others are not searched for');
+  assert.deepEqual([times.proofs.refused.size, times.proofs.searched.size, times.proofs.kept.size], [1, 1, found.theorems.length - 1]);
+  assert.deepEqual(proofs.kept.get(key), good, 'the proof found is kept in its place');
+});
+
+test('proofs kept that the kernel cannot judge in time are searched for again, each by its name', { skip }, async () => {
+  const k = await kernel(), s = snapshot('loan'), proofs = termsOnly(), lines = [];
+  const found = await proveSnapshot(s, k, { proofs });
+  forgetPlan();
+  const slow = Object.create(k, { restart: { value: async () => {} }, check: { value: (text, ms) => (ms === undefined ? k.check(text) : { exit: 3, axioms: {}, output: `trap: Lean's kernel passed ${ms} ms`, timedOut: true }) } });
+  const again = await proveSnapshot(s, slow, { proofs, log: (l) => lines.push(l) });
+  assert.deepEqual([again.ok, again.given], [true, 0]);
+  for (const { name } of found.theorems) assert.equal(lines.filter((l) => l.includes(`on the proof kept for ${name}:`)).length, 1, name);
+});
+
+test('with a limit for each theorem, the second pass of a build searches for nothing the first found', { skip }, async () => {
+  const k = await kernel(), s = snapshot('loan'), lines = [], log = (l) => { if (l.startsWith('finding the proof of ')) lines.push(l); };
+  forgetPlan();
+  const n = (await proveSnapshot(s, k, { theoremMs: 60_000, log })).theorems.length;
+  assert.equal(lines.length, n);
+  const record = await kernelRecord(s, k, { theoremMs: 60_000, log });
+  assert.equal(lines.length, n, 'none is searched for again');
+  assert.ok(record.theorems.every((t) => t.status === 'proved'));
+  forgetPlan();
+  const why = new Map(), late = (await kernelRecord(s, k, { theoremMs: 1, why })).theorems.filter((t) => t.status !== 'proved');
+  assert.ok(late.length > 0);
+  for (const t of late) assert.match(why.get(t.name), /passed 1 ms/, 'the limit is named');
+  forgetPlan();
+});
+
+test('one theorem edited is one proof searched for, and all of them judged', { skip }, async () => {
+  const k = await kernel(), proofs = termsOnly(), s = snapshot('seat');
+  const all = (await proveSnapshot(s, k, { proofs })).theorems.length;
+  const edited = snapshot('seat');
+  const th = edited.modules.flatMap((m) => m.semantic.declarations).find((d) => d.kind === 'theorem' && d.name === 'inv002Holds');
+  th.statement = { kind: 'eq', left: { kind: 'bool', value: false }, right: { kind: 'bool', value: false } };
+  th.proof = { kind: 'reflexivity' };
+  th.axioms = [];
+  const after = await proveSnapshot(edited, k, { proofs });
+  assert.deepEqual([after.ok, after.judged, after.given, proofs.kept.size], [true, all, all - 1, all + 1]);
+  assert.equal(after.theorems.find((t) => !t.given).name.endsWith('.inv002Holds'), true);
+});
+
+const theoremsIn = (s) => s.modules.flatMap((m) => m.semantic.declarations).filter((d) => d.kind === 'theorem');
+const told = (times) => ['kept', 'refused', 'searched'].map((how) => times.proofs?.[how].size ?? 0);
+
+test('an edit above that moves every number, and a second edit after it, leave the other proofs found', { skip }, async () => {
+  const k = await kernel(), proofs = termsOnly(), s = snapshot('seat');
+  const n = (await proveSnapshot(s, k, { proofs })).theorems.length;
+  const plain = (name, value) => ({ ...structuredClone(theoremsIn(s)[0]), name, parameters: [], statement: { kind: 'eq', left: { kind: 'bool', value }, right: { kind: 'bool', value } }, proof: { kind: 'reflexivity' }, axioms: [] });
+  const home = (x) => x.modules.find((m) => m.semantic.declarations.some((d) => d.kind === 'theorem')).semantic.declarations;
+  home(s).unshift(plain('aaFirst', true));
+  let times = {}, r = await proveSnapshot(s, k, { proofs, times });
+  assert.deepEqual([r.ok, told(times)], [true, [n, 0, 1]]);
+  home(s).unshift(plain('aaSecond', false));
+  times = {};
+  r = await proveSnapshot(s, k, { proofs, times });
+  assert.deepEqual([r.ok, told(times)], [true, [n + 1, 0, 1]]);
+});
+
+test('a definition changed under a statement that reads the same: its kept proof is not found, and nothing false is proved', { skip }, async () => {
+  const k = await kernel(), proofs = termsOnly(), s = snapshot('loan');
+  const before = new Map((await proveSnapshot(s, k, { proofs })).theorems.map((t) => [t.name, t.key]));
+  s.modules.flatMap((m) => m.semantic.declarations).find((d) => d.name === 'rule1').body = { kind: 'bool', value: false };
+  const r = await proveSnapshot(s, k, { proofs });
+  const broken = r.theorems.find((t) => t.name.endsWith('.inv001Holds'));
+  assert.notEqual(broken.key, before.get(broken.name));
+  assert.deepEqual([broken.status.startsWith('proved'), broken.given], [false, false]);
+  for (const t of r.theorems) assert.equal(t.given, t.key === before.get(t.name) && t.status.startsWith('proved'), t.name);
+});
+
+test("a proof filed under another theorem's key, and one that rests on sorryAx, prove nothing", { skip }, async () => {
+  const k = await kernel(), proofs = termsOnly(), s = snapshot('loan');
+  const found = (await proveSnapshot(s, k, { proofs })).theorems, [a, b] = [...proofs.kept.keys()];
+  const good = proofs.kept.get(a);
+  proofs.kept.set(a, proofs.kept.get(b));
+  forgetPlan();
+  let times = {}, r = await proveSnapshot(s, k, { proofs, times });
+  assert.deepEqual([r.ok, told(times)], [true, [found.length - 1, 0, 1]], 'it is not read as this one');
+  assert.deepEqual(proofs.kept.get(a), good);
+  // `sorryAx statement false`: of the right type, for any statement. The base library does not hold it, so the kernel refuses it.
+  const doc = JSON.parse(dec.decode(good)), at = doc.theorems.at(-1);
+  const add = (row) => doc.nodes.push(row) - 1;
+  at[2] = add(['app', add(['app', add(['const', 'sorryAx', [0]]), at[1]]), add(['const', 'Bool.false', []])]);
+  proofs.kept.set(a, enc.encode(JSON.stringify(doc)));
+  forgetPlan();
+  times = {};
+  r = await proveSnapshot(s, k, { proofs, times });
+  assert.equal(r.ok, true);
+  assert.ok(times.proofs.refused.has(found.find((t) => at[0] === t.name).name), 'refused, and found again');
+  assert.ok(r.theorems.every((t) => !t.axioms.includes('sorryAx')));
 });

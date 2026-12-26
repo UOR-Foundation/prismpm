@@ -51,7 +51,7 @@ If a note under `## [Unreleased]` lists a breaking change that no commit marked 
 4. Publish. The new tag started no workflow, so for npm run `gh workflow run npm-prism-code.yml --ref prism-code-vX.Y.Z`. `release.yml` publishes the crates and the images, and cannot publish a root version other than `0.4.0` until the preparation in step 2 is done.
 5. If a release was cut outside release-please, set the package's version in `.release-please-manifest.json` to the tagged version.
 
-The three npm packages that have never been published (`@prism-code/spec`, `@prism-code/verify`, `create-prism-code`) have no tag yet.
+The npm packages `@prism-code/spec` and `@prism-code/verify` have never been published, and `create-prism-code` 0.1.0 was published by hand: none has a tag yet.
 Until each has one, release-please walks the whole history for it, so the manifest alone is not enough: set `bootstrap-sha` in the config to the commit of the first release.
 
 ## Options weighed

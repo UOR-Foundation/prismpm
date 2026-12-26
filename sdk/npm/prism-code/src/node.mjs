@@ -11,6 +11,7 @@ import { resolve, join, extname, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createPrism, loadArchive, loadClosure } from './index.mjs';
 import { createAuth } from './auth.mjs';
+import { intentPayload } from './journey/app-view.mjs';
 import { PrismCodeError, fail } from './errors.mjs';
 import { kappa } from './blake3.mjs';
 import { fetchFromIpfs, fetchTree } from './journey/ipfs.mjs';
@@ -63,6 +64,8 @@ export const VIEW_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'sel
 /** `run --watch`: the events that say a new holo is served, and the script that listens to them. */
 export const LIVE_EVENTS_PATH = '/_hologram/live';
 export const LIVE_SCRIPT_PATH = '/_hologram/live.js';
+/** The header that says whether an answer is from the last save, or from the version before it. */
+export const LIVE_HEADER = 'prism-served';
 
 /** One label for a page's files, path by path, so a swap can tell a changed page from a changed model. */
 function viewDigest(files) {
@@ -102,6 +105,22 @@ const LIVE_SCRIPT = `(() => {
       const result = await replace(bytes);
       if (result && result.replaced) named(label); else reopen(label);
     } catch { reopen(label); }
+  });
+  let note = null, later = null;
+  const words = { building: 'This is the version before your last save. The new one is being built.', failed: 'This is the version before your last save, which did not build. The terminal says why.' };
+  events.addEventListener('state', (event) => {
+    const text = words[JSON.parse(event.data).state];
+    clearTimeout(later);
+    if (!text) { if (note) note.remove(); note = null; return; }
+    later = setTimeout(() => {
+      if (!note) {
+        note = document.createElement('div');
+        note.setAttribute('role', 'status');
+        note.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:8px 16px;font:14px system-ui;text-align:center;color:#fff;background:#1f1f1e';
+        document.body.append(note);
+      }
+      note.textContent = text;
+    }, 300);
   });
 })();
 `;
@@ -241,7 +260,6 @@ export function fileContainerStore(directory = containersDirectory()) {
 }
 
 const INTENT_VERSION = 1;
-const INTENT_NAME = 'application.invoke';
 const MAX_INTENT_OUTPUTS = 16;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
@@ -603,6 +621,11 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
   // Every holo this server has given, by label: the one running and, while live, the ones before it this run.
   const served = new Map(label ? [[label, holoBytes]] : []);
   const listeners = new Set();
+  // What the build being served is, next to the last save: `current`, or the one before it, while that save is
+  // `building` or because it `failed`. Every answer says so in a header, and every open page is told.
+  let state = 'current';
+  const said = () => (live ? { [LIVE_HEADER]: state === 'current' ? 'current' : `before-last-save; ${state}` } : {});
+  const stateEvent = () => `event: state\ndata: ${JSON.stringify({ state })}\n\n`;
   const withLive = (name, bytes) => {
     if (!live || !/\.html$/.test(name)) return bytes;
     const text = Buffer.from(bytes).toString('utf8');
@@ -672,6 +695,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     if (live && url.pathname === LIVE_EVENTS_PATH) {
       response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       response.write(`event: holo\ndata: ${JSON.stringify({ label, page: false })}\n\n`);
+      if (state !== 'current') response.write(stateEvent());
       listeners.add(response);
       request.on('close', () => listeners.delete(response));
       return;
@@ -695,7 +719,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
         return;
       }
       if (url.pathname === SERVED_HOLO_PATH) {
-        response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': holoBytes.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+        response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': holoBytes.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...said() });
         response.end(request.method === 'HEAD' ? undefined : holoBytes);
         return;
       }
@@ -715,19 +739,20 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     }
     if (request.method === 'POST' && url.pathname === '/_hologram/intent') {
       let outputs;
+      let from = said();
       try {
-        const body = JSON.parse((await readBody(request, bodyLimit)).toString('utf8'));
-        if (body.version !== INTENT_VERSION || body.name !== INTENT_NAME || typeof body.payload !== 'string') {
-          throw new Error('not an application.invoke intent');
-        }
-        const result = await current.dispatch(encoder.encode(body.payload));
+        const payload = intentPayload((await readBody(request, bodyLimit)).toString('utf8'));
+        // What is said of the build and the build that answers are taken together, once the whole request is here.
+        from = said();
+        const answering = current;
+        const result = await answering.dispatch(encoder.encode(payload));
         outputs = [decoder.decode(result)].slice(0, MAX_INTENT_OUTPUTS);
       } catch (error) {
-        response.writeHead(error.status ?? 400, { 'content-type': 'application/json; charset=utf-8', ...(error.status === 413 ? { connection: 'close' } : {}) });
+        response.writeHead(error.status ?? 400, { 'content-type': 'application/json; charset=utf-8', ...from, ...(error.status === 413 ? { connection: 'close' } : {}) });
         response.end(JSON.stringify({ version: INTENT_VERSION, error: String(error.message ?? error) }));
         return;
       }
-      response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', ...from });
       response.end(JSON.stringify({ version: INTENT_VERSION, outputs }));
       return;
     }
@@ -738,7 +763,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     const name = url.pathname === '/' ? entry : decodeURIComponent(url.pathname.slice(1));
     const content = files.get(name) ? withLive(name, files.get(name)) : null;
     if (!content) {
-      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found');
+      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...said() }).end('not found');
       return;
     }
     response.writeHead(200, {
@@ -747,6 +772,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
       'cache-control': 'no-store',
       'content-security-policy': VIEW_CONTENT_SECURITY_POLICY,
       'x-content-type-options': 'nosniff',
+      ...said(),
     });
     response.end(request.method === 'HEAD' ? undefined : Buffer.from(content));
   });
@@ -783,6 +809,12 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
       const page = viewDigest(files) !== pageBefore;
       if (changed) for (const listener of listeners) listener.write(`event: holo\ndata: ${JSON.stringify({ label, page })}\n\n`);
       return { label, changed, page };
+    },
+    /** `live` only: what the build served is now, `current`, `building` or `failed`. */
+    saving: (now) => {
+      if (now === state) return;
+      state = now;
+      for (const listener of listeners) listener.write(stateEvent());
     },
     close: () => new Promise((resolveClose) => {
       for (const listener of listeners) listener.end();

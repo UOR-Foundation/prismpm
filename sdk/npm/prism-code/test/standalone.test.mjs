@@ -271,6 +271,21 @@ test('in a template workspace, check runs the contract ratchet: a kept contract 
 
 test('a standalone app goes from init to a verified build in this process, fetching nothing', { timeout: 600000 }, (t) => journey(t));
 
+test('the commands a new project tells an agent to run, run in the order it gives them, on the app it was given', { timeout: 600000 }, () => {
+  const root = scratch();
+  assert.equal(run(['init', root, '--no-skill']).code, 0);
+  const told = [...readFileSync(join(root, 'AGENTS.md'), 'utf8').matchAll(/^npx prism-code@<version> (.*?)\s+# (.*)$/gm)].map(([, command, why]) => [command, why]);
+  assert.deepEqual(told.map(([command]) => command.split(' ')[0]), ['check', 'eval', 'build', 'verify', 'run']);
+  for (const [command, why] of told) {
+    // `run` alone keeps the app open, so it is run as the page says it answers once.
+    const args = command === 'run' ? ['run', ...why.match(/With (--input) /).slice(1), 'ada'] : command.replace('"<request>"', 'ada').split(' ');
+    const r = run(args, { cwd: root, env: OFFLINE });
+    assert.equal(r.code, 0, `${args.join(' ')}: ${r.err || r.out}`);
+    if (command.endsWith('--json')) assert.equal(JSON.parse(r.out).ok, true, command);
+    else assert.match(r.out, /accepted/, command);
+  }
+});
+
 test('a rule app does the same: its guarantees are proved, and its vectors pass through the rule judge', { timeout: 600000 }, (t) => journey(t, { starter: 'rule-app', model: '.' }));
 
 test('a workspace whose model is in app/ is found from its root and does the same', { timeout: 600000 }, (t) => journey(t, { starter: 'stateful-app', model: 'app' }));
@@ -341,10 +356,9 @@ test('init gives each project an ID of its own, keeps it, and no build reads it'
   }
   // Two projects of one name, from the one template: two IDs.
   assert.ok(idOf(one) && idOf(two) && idOf(one) !== idOf(two));
-  // The ID is kept by a second init, and by --force, which writes the template again.
+  // The ID is kept by a second init.
   const first = idOf(one);
   assert.match(run(['init', one], { cwd: one }).out, /prism\.project +the project ID, kept/);
-  assert.equal(run(['init', one, '--force'], { cwd: one }).code, 0);
   assert.equal(idOf(one), first);
   // No build reads it: the two projects build the same bytes, and so the same address, and neither holo holds an ID.
   const built = [one, two].map((root) => {

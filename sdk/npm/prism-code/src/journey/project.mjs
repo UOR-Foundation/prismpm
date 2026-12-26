@@ -86,69 +86,43 @@ export function starters({ root = STARTERS } = {}) {
   return JSON.parse(readFileSync(new URL('index.json', root), 'utf8')).starters;
 }
 
+/** The files under `folder` of the app folder, relative to the app folder, sorted: on disk, or in `read`. */
+function filesUnder(dir, folder, read = null) {
+  if (read) return [...read.keys()].map((p) => p.slice(1)).filter((p) => p.startsWith(`${folder}/`)).sort();
+  const visit = (at) => (existsSync(join(dir, at)) ? readdirSync(join(dir, at), { withFileTypes: true }) : [])
+    .flatMap((e) => (e.isDirectory() ? visit(`${at}/${e.name}`) : e.isFile() ? [`${at}/${e.name}`] : []));
+  return visit(folder).sort();
+}
+
 /** The model's source files, relative to the app folder, sorted. */
-export function sourceFiles(dir) {
-  const root = join(dir, 'src');
-  if (!existsSync(root)) return [];
-  const out = [];
-  const visit = (d, rel) => {
-    for (const entry of readdirSync(d, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) visit(join(d, entry.name), r);
-      else if (entry.name.endsWith('.lex.tex')) out.push(`src/${r}`);
-    }
-  };
-  visit(root, '');
-  return out.sort();
+export const sourceFiles = (dir, read = null) => filesUnder(dir, 'src', read).filter((p) => p.endsWith('.lex.tex'));
+
+/** κ over `files` and, when it is there, `last`, each framed by its path and length. */
+function framed(dir, read, files, last) {
+  const there = read ? read.has(`/${last}`) : existsSync(join(dir, last));
+  return kappa(new Uint8Array(Buffer.concat([...files, ...(there ? [last] : [])].flatMap((path) => {
+    const bytes = read ? read.get(`/${path}`) : readFileSync(join(dir, path));
+    return [Buffer.from(`${path}\0${bytes.length}\0`), bytes];
+  }))));
 }
 
 /**
  * The identity of the app's own page as it is on disk (app-view.mjs): the κ-label of every file under `view/`, and of
- * the theme the design system compiles in (`design/theme.json`, DK-54) when there is one, each framed by its path and
- * length, or null when the app has no page. Apart from the model's identity, so a change to
- * the page rebuilds the app and leaves every proof as it was.
+ * the theme the design system compiles in (`design/theme.json`, DK-54) when there is one, or null when the app has no
+ * page. Apart from the model's identity, so a change to the page rebuilds the app and leaves every proof as it was.
+ * `read`, the project's files as a build read them (`projectFiles`), names what that build was of, whatever is on disk now.
  */
-export function pageDigest(dir) {
-  const root = join(dir, 'view');
-  if (!existsSync(root)) return null;
-  const files = [];
-  const visit = (d, rel) => {
-    for (const entry of readdirSync(d, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) visit(join(d, entry.name), r);
-      else if (entry.isFile()) files.push(r);
-    }
-  };
-  visit(root, '');
-  if (files.length === 0) return null;
-  const parts = [];
-  for (const file of files.sort()) {
-    const bytes = readFileSync(join(root, file));
-    parts.push(Buffer.from(`view/${file}\0${bytes.length}\0`), bytes);
-  }
-  const theme = join(dir, 'design', 'theme.json');
-  if (existsSync(theme)) {
-    const bytes = readFileSync(theme);
-    parts.push(Buffer.from(`design/theme.json\0${bytes.length}\0`), bytes);
-  }
-  return kappa(new Uint8Array(Buffer.concat(parts)));
+export function pageDigest(dir, read = null) {
+  const files = filesUnder(dir, 'view', read);
+  return files.length ? framed(dir, read, files, 'design/theme.json') : null;
 }
 
 /**
- * The identity of the model as it is on disk: the UOR κ-label (`blake3:<hex>`) of every source file and the project
- * file, each framed by its path and length. Every status, the audit and the build cache name the model by it, so an
- * agent, prism_inspect and a page in a browser all say which bytes were checked, proved and built.
+ * The identity of the model as it is on disk, or in `read`: the UOR κ-label (`blake3:<hex>`) of every source file and
+ * the project file. Every status, the audit and the build cache name the model by it, so an agent, prism_inspect and a
+ * page in a browser all say which bytes were checked, proved and built.
  */
-export function sourceDigest(dir) {
-  const parts = [];
-  for (const file of [...sourceFiles(dir), 'lexlean.toml']) {
-    const path = join(dir, file);
-    if (!existsSync(path)) continue;
-    const bytes = readFileSync(path);
-    parts.push(Buffer.from(`${file}\0${bytes.length}\0`), bytes);
-  }
-  return kappa(new Uint8Array(Buffer.concat(parts)));
-}
+export const sourceDigest = (dir, read = null) => framed(dir, read, sourceFiles(dir, read), 'lexlean.toml');
 
 /** Write the template's project files the folder lacks. Never overwrites. Returns the paths written. */
 export function scaffold(dir) {

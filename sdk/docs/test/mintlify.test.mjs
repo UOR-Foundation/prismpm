@@ -75,7 +75,8 @@ test('a page that needs an unshipped release says so, and the note follows the r
   assert.ok(mintlifyPage(page('0.5', 'Body.\n'), list).startsWith(`---\ntitle: T\ndescription: D.\navailable_in: "0.5"\n---\n\n${note}\n\nBody.`));
   assert.deepEqual(lintText(note, 'note'), [], 'the note obeys the vocabulary lint');
   const shipped = pages.groups.flatMap((g) => g.pages).find((p) => p.path === 'get-started/quickstart');
-  assert.ok(tree.get(`mintlify/${shipped.path}.md`).includes('<Note>'), 'the quickstart needs an unshipped release');
+  assert.ok(!tree.get(`mintlify/${shipped.path}.md`).includes('<Note>'), 'the quickstart runs on what is on npm today');
+  assert.ok(tree.get('mintlify/guides/ship.md').includes('<Note>'), 'shipping with prism deploy needs an unshipped release');
 });
 
 test('a tree that breaks a rule is named by the page', () => {

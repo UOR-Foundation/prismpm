@@ -15,9 +15,7 @@ No required dependencies. ESM only. Node 22 or newer, or a browser. Signing and 
 attestations use the optional [`sigstore`](https://github.com/sigstore/sigstore-js)
 packages, which need Node 22.22.2 or newer; nothing else loads them.
 
-```
-npm install prism-code
-```
+To use it as a library in code of your own: `npm install prism-code`.
 
 ## Start an app
 
@@ -28,28 +26,34 @@ npx prism-code@latest init my-app
 ```
 
 It writes these, all inside `my-app`: `prism.toml`, `prism.project`, the canonical
-template, and the Prism skill for an agent, in `.claude/skills/prism` and
-`.agents/skills/prism`. Nothing outside the folder is written or configured,
+template, and the Prism skill for an agent, in `.agents/skills/prism`, with a
+pointer to it in `.claude/skills/prism`. Nothing outside the folder is written or configured,
 and nothing is fetched. Run again in a folder that holds a model, it leaves
 the model as it is and writes only the skill, so it is safe to repeat.
-`npm create prism-code my-app` runs the same code.
 
 There is one template, kept in this package at `templates/canonical`,
 and every app starts from it, simple or complex,
 stateless or stateful; `init` takes no `--template`. Its LexLean app is in
 `app/src/`, a working model to replace with your own, under module names of
-your own. `--name` names the application, `--no-skill` leaves the skill out,
-and `--force` overwrites files that exist.
+your own. `--name` names the application and `--no-skill` leaves the skill out.
+
+No file of yours is written over. A `README.md`, `LICENSE` or `.gitignore` that is
+there stays, and `init` prints the lines to add to that `.gitignore`. Any other
+file in the way stops it before it writes, and it prints the command that starts
+in a new folder beside your files.
 
 Then these commands take the model to a running app, each in this process:
 
 ```
 cd my-app
-npx prism-code check --json     # prism.toml, the model, and every theorem proved by Lean's kernel
-npx prism-code build --json     # check, then the app under app/.prism/build, with nothing compiled
-npx prism-code verify --json    # check again, then every acceptance vector on a fresh instance
-npx prism-code run              # build when the model changed, then serve the app; --input <text> for one request
+npx prism-code@<version> check --json     # prism.toml, the model, and every theorem proved by Lean's kernel
+npx prism-code@<version> build --json     # check, then the app under app/.prism/build, with nothing compiled
+npx prism-code@<version> verify --json    # check again, then every acceptance vector on a fresh instance
+npx prism-code@<version> run              # build when the model changed, then serve the app; --input <text> for one request
 ```
+
+`<version>` is the one `prism.project` names, and `init` prints each command with it
+filled in. Without one, `npx` runs whichever version it last kept.
 
 `prism.project` holds the project's ID, 32 random bytes made once. A holospace
 opened from the project is named by it, so two apps started from the one
@@ -58,9 +62,9 @@ builds the same bytes for anyone, and the ID is not in the holo. A copy of the
 folder is the same project to a holospace until its ID is changed.
 
 When you change `app/lexlean.toml`, to give the project its own name or a
-lexicon of its own, `npx prism-code lock` writes `lexlean.lock` again, and
+lexicon of its own, `npx prism-code@<version> lock` writes `lexlean.lock` again, and
 LexLean checks it before it is written. A project made before LexLean's Lean
-toolchain moved is refused with `LLC0101`; `npx prism-code lock --toolchain`
+toolchain moved is refused with `LLC0101`; `npx prism-code@<version> lock --toolchain`
 moves it to the toolchain of the template prism-code carries.
 
 An agent with the skill does the same: it edits the model, runs `check` after
@@ -176,7 +180,7 @@ the input. `EXIT_CODES` and `exitCodeFor(error)` are the table both use:
 | 11 | `WorldMismatchError` |
 | 12 | `DeterminismViolationError` |
 | 13 | `ReplayError` |
-| 70 | Anything untyped: a guest trap, or a bug in the runtime |
+| 70 | Nothing was judged, as when Lean's kernel did not open, or anything untyped: a guest trap, or a bug in the runtime |
 
 ## Capabilities (experimental, #279)
 
@@ -639,9 +643,8 @@ agree. The Replay tab says `unavailable` until `prism replay` ships.
 A build that fails, or names no holo, leaves no current verdict: the last one
 stays visible, labeled as describing source that has since changed. The page
 loads nothing from outside the machine. The build is separate: without
-`--build` or `[model].build` it runs `prism-code build --update`, which rewrites the model's pins in
-`prismpm.lock` as you save, so commit the lock with your source. It needs Docker and
-`prismpm.lock`. A build command from `prism.toml` runs with your permissions.
+`--build` or `[model].build` it runs `prism-code build` as you save, which writes `lexlean.lock` again
+when it is out of date, so commit the lock with your source. A build command from `prism.toml` runs with your permissions.
 
 ## Build one
 
@@ -653,9 +656,9 @@ sent anywhere.
 
 ```
 cd my-app
-npx prism-code check
-npx prism-code build
-npx prism-code verify
+npx prism-code@<version> check
+npx prism-code@<version> build
+npx prism-code@<version> verify
 ```
 
 | Verb | What it does | Writes |

@@ -154,6 +154,21 @@ test('a snapshot asked again of the same files is the held one, and one changed 
 const REAL = process.env.PRISM_LEXLEAN_WASM && existsSync(process.env.PRISM_LEXLEAN_WASM) ? process.env.PRISM_LEXLEAN_WASM : null;
 const PROJECT = process.env.PRISM_LEXLEAN_PROJECT ?? null;
 
+test('checking a model and then reading it for its proofs is one reading by LexLean', { skip: !hasLexleanWasm({}) && 'LexLean as WebAssembly is not on this machine' }, async () => {
+  const dir = join(scratch(), 'app');
+  writeTemplate(dir);
+  const { check } = await import('../src/journey/engine.mjs');
+  const app = existsSync(join(dir, 'lexlean.toml')) ? dir : join(dir, 'app');
+  const checked = await check(app, { status: {} });
+  assert.equal(checked.ok, true, checked.message);
+  const taken = await wasmSnapshot(app);
+  assert.deepEqual([taken.held, `sha256:${taken.snapshot.semantic_id}`], [true, checked.semanticId]);
+  writeFileSync(join(app, 'src', 'App.lex.tex'), `${readFileSync(join(app, 'src', 'App.lex.tex'), 'utf8')}\n\\begin{`);
+  const refused = await check(app, { status: {} });
+  assert.equal(refused.ok, false);
+  assert.ok(refused.diagnostics.length > 0, 'a refused model still has its diagnostics');
+});
+
 test('with the real module: a rule app is checked, read from its snapshot and proved here, with no Docker and no server', { skip: !(REAL && PROJECT) && 'PRISM_LEXLEAN_WASM and PRISM_LEXLEAN_PROJECT name no module and project; nothing was run', timeout: 300000 }, async () => {
   const bytes = readFileSync(REAL);
   const pin = { kappa: kappa(bytes), bytes: bytes.length, url: null };

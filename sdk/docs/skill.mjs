@@ -85,7 +85,8 @@ function smoke() {
     writeFileSync(join(dir, 'package.json'), '{"private":true}\n');
     const install = spawnSync(npm, ['install', 'prism-code'], { cwd: dir, stdio: 'inherit', shell: process.platform === 'win32' });
     if (install.status !== 0) return 1;
-    for (const { command } of TRY_IT) {
+    const { version } = JSON.parse(readFileSync(join(dir, 'node_modules', 'prism-code', 'package.json'), 'utf8'));
+    for (const command of TRY_IT.map((t) => t.command.replace('<version>', version))) {
       console.log(`$ ${command}`);
       const [, ...args] = command.split(' ');
       const run = spawnSync(npx, ['--no-install', ...args], { cwd: dir, stdio: 'inherit', shell: process.platform === 'win32' });

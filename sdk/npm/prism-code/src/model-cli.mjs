@@ -29,6 +29,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileS
 import { holoWeight, weightLine } from './journey/weight.mjs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { kappa } from './blake3.mjs';
+import { stoppable } from './journey/build-thread.mjs';
 import { PrismCodeError, PrismError } from './errors.mjs';
 import { lexleanProjectDir } from './tiers.mjs';
 import { checkContract, checkRefusals, checkTheorems, contractRoot, isContract2, lexiconEntries, writeConformance } from './contract.mjs';
@@ -38,7 +39,9 @@ import { WHEN, counted, cutShort } from './journey/verdict.mjs';
 import { LOCK, choice, writes } from './journey/lock-rule.mjs';
 
 export const REPORT_SCHEMA = 'prism/report/1';
-export const EXIT = Object.freeze({ OK: 0, FAILED: 1, REFUSED: 2 });
+export const EXIT = Object.freeze({ OK: 0, FAILED: 1, REFUSED: 2, BROKEN: 70 });
+/** What a tool of prism-code's own could not do: Lean's kernel or LexLean did not open, or ran out of memory. Nothing was judged, so it ends as no refused model does. */
+const BROKEN = new Set(['kernel.unavailable', 'lexlean.wasm-memory']);
 /** The most proved theorems a report names one by one; more are counted. */
 const PROVED_LISTED = 8;
 
@@ -78,13 +81,14 @@ function stepDiagnostics(result, fallback, dir = null) {
     if (own[0].remediation === null) own[0].remediation = result.message ?? null;
     return own;
   }
-  const missed = (result.theorems ?? []).filter((t) => !String(t.status).startsWith('proved'));
+  const missed = (result.theorems ?? []).filter((t) => !t.skipped && !String(t.status).startsWith('proved'));
+  const left = (result.theorems ?? []).filter((t) => t.skipped).length;
   const texts = missed.length > 0 ? modelTexts(dir) : [];
   // Each says its answer, why, and what to do next (proof-hints.mjs), so nothing else has to be read to repair it.
   if (missed.length > 0) {
     return missed.map((t) => {
       const a = explained(t);
-      return diagnostic({ ...coded(new PrismCodeError('proof.rejected', `${t.theorem} is ${a.verdict === 'no verdict' ? 'given no verdict' : a.verdict}.\n${a.reason.join('\n')}`)), ...theoremPlace(texts, t.theorem), remediation: a.next });
+      return diagnostic({ ...coded(new PrismCodeError('proof.rejected', `${t.theorem} is ${a.verdict === 'no verdict' ? 'given no verdict' : a.verdict}.\n${a.reason.join('\n')}${left ? `\nThe build stopped here, so ${left} other theorem${left === 1 ? ' was' : 's were'} not judged.` : ''}`)), ...theoremPlace(texts, t.theorem), remediation: a.next });
     });
   }
   return [diagnostic({ code: result.code ?? fallback.code, message: result.message, remediation: result.next ?? null })];
@@ -128,7 +132,11 @@ const unread = (diagnostics) => {
   return why.length > 0 && why.every((w) => w.checked === false) ? why[0] : {};
 };
 const report = (command, started, ok, summary, diagnostics) => ({ schema: REPORT_SCHEMA, ok, ...(ok ? {} : unread(diagnostics)), command, durationMs: Date.now() - started, summary, diagnostics });
-const answer = (command, started, code, summary, diagnostics) => ({ code, report: report(command, started, code === EXIT.OK, summary, diagnostics) });
+const answer = (command, started, code, summary, diagnostics) => {
+  const said = report(command, started, code === EXIT.OK, summary, diagnostics);
+  const broken = said.checked === false && diagnostics.some((d) => d.severity === 'error' && BROKEN.has(d.code));
+  return { code: broken ? EXIT.BROKEN : code, report: said };
+};
 
 /** The acceptance vectors the model states, `[{ request, response }]` as bytes, from its semantic snapshot; none when it states no text application. */
 async function statedVectors(dir, env) {
@@ -157,23 +165,37 @@ async function vectorsOf(snapshot) {
 const BRANCHES_NAMED = 5;
 
 /**
+ * The model's examples as its rules answer them now (journey/examples.mjs): `{ ran, stated, theorems }`, whether it
+ * states any and how many theorems it does; null when LexLean refuses the model or was refused its memory. `engine.examples`
+ * stands in for tests.
+ */
+async function examplesNow(project, reused, { env, engine }) {
+  if (engine) return engine.examples?.() ?? null;
+  try {
+    const { snapshot } = reused ?? (await (await import('./journey/lexlean-wasm.mjs')).wasmSnapshot(project.dir, { env }));
+    if (!snapshot) return null;
+    const { hasExamples, runExamples } = await import('./journey/examples.mjs');
+    return { ran: runExamples(snapshot), stated: hasExamples(snapshot), theorems: snapshot.modules.flatMap((m) => m.semantic.declarations).filter((d) => d.kind === 'theorem').length };
+  } catch (error) {
+    if (error.code !== 'lexlean.wasm-memory') throw error;
+    return null;
+  }
+}
+
+/** The examples answered otherwise than stated. One the evaluator could not answer is not among them: that shows no mistake. */
+const disagreeing = (examples) => (examples?.ran?.failed ?? []).filter((v) => v.answered !== null);
+const disagreement = (v) => `for the request ${v.request} vector ${v.index + 1} states ${v.stated}, and the rules answer ${v.answered}`;
+
+/**
  * The model's examples as its rules answer them now (journey/examples.mjs), for the report. With a proof that failed,
  * an example that fails too is an error beside it: it says what the app now answers. With every theorem proved, a
  * build replays the examples through the holo it writes, so here they are only told by `check`, as a warning.
  */
-async function exampleReport(project, reused, { proved, write, env }) {
-  let snapshot = reused?.snapshot ?? null;
-  if (!snapshot) {
-    const taken = await (await import('./journey/lexlean-wasm.mjs')).wasmSnapshot(project.dir, { env });
-    if (!taken.ok) return null;
-    snapshot = taken.snapshot;
-  }
-  const { hasExamples, runExamples } = await import('./journey/examples.mjs');
-  const ran = runExamples(snapshot);
+function exampleReport({ ran, stated }, { proved, write }) {
   // A build that goes on replays every example through the app, so there nothing is left unsaid.
   const replayed = proved && write;
   const unread = (message) => diagnostic({ code: 'examples.unread', severity: 'warning', message, remediation: 'Nothing is known here of the examples not run; build replays every one through the app.' });
-  if (!ran) return hasExamples(snapshot) && !replayed ? { summary: null, diagnostics: [unread('The examples were not run here: this model uses a form the quick evaluator does not cover')] } : null;
+  if (!ran) return stated && !replayed ? { summary: null, diagnostics: [unread('The examples were not run here: this model uses a form the quick evaluator does not cover')] } : null;
   const diagnostics = replayed ? [] : ran.failed.map((v) => diagnostic({
     code: 'eval.vector', severity: proved ? 'warning' : 'error',
     message: `Example ${v.index}, ${v.request}: the model states ${v.stated}, and its rules now answer ${v.answered ?? `nothing (${v.fault})`}`,
@@ -191,7 +213,7 @@ async function exampleReport(project, reused, { proved, write, env }) {
 }
 
 /** Check then prove, on `session`. Resolves `{ code, summary, diagnostics }`; `code` is null when both passed. */
-async function gate(project, session, { env, log, engine, write = false, reused = null }) {
+async function gate(project, session, { env, log, engine, write = false, reused = null, times = {} }) {
   const { check, prove } = engine ?? (await import('./journey/engine.mjs'));
   const summary = { modulesChecked: sourceFiles(project.dir).length, lexiconEntriesBound: lexiconEntries(project.dir), theoremsDeclared: 0, theoremsVerified: 0, contractViolations: 0 };
   const diagnostics = [...project.diagnostics];
@@ -216,45 +238,61 @@ async function gate(project, session, { env, log, engine, write = false, reused 
   // The design gate (design/gate.mjs, DK-54): an app's own page is held to the design system. Its refusals are
   // reported with the model's, and fail the gate with exit 1, as a contract violation does.
   const design = await designDiagnostics(project.dir);
-  summary.designViolations = design.length;
+  // A warning is said and fails nothing.
+  summary.designViolations = design.filter((d) => d.severity === 'error').length;
   diagnostics.push(...design);
   // A model whose inputs a past build judged (build-cache.mjs) is not checked or proved again: its theorems are the
   // ones that build's kernel judged, and its stated vectors are read from that build's snapshot.
   if (!reused) {
-    const checked = await check(project.dir, session, { env, log });
+    const t0 = performance.now();
+    const checked = await stoppable(() => check(project.dir, session, { env, log }));
+    times.check = performance.now() - t0;
     if (!checked.ok) return { code: EXIT.REFUSED, summary, diagnostics: [...diagnostics, ...stepDiagnostics(checked, new PrismCodeError('model.unchecked', ''), project.dir)] };
   }
-  const proved = reused ? { ok: true, theorems: reused.theorems } : await prove(project.dir, session, { env, log });
+  // The examples need no proof, and show most mistakes at once. A build that would fail on one stops here, with the
+  // theorems not judged and said to be; check says it now and goes on.
+  const running = performance.now();
+  const examples = await stoppable(() => examplesNow(project, reused, { env, engine }));
+  if (examples) times.examples = performance.now() - running;
+  const apart = disagreeing(examples);
+  if (write && apart.length) {
+    Object.assign(summary, { theoremsDeclared: examples.theorems, theoremsVerified: null, theoremsNotJudged: examples.theorems });
+    const more = apart.length > 1 ? ` ${apart.length - 1} more example${apart.length === 2 ? ' differs' : 's differ'}.` : '';
+    diagnostics.push(diagnostic({ ...coded(new PrismCodeError('build.vectors', `An example and the model's rules disagree: ${disagreement(apart[0])}.${more} The build stopped here, so ${examples.theorems} theorem${examples.theorems === 1 ? ' was' : 's were'} not judged.`)), remediation: 'Decide which one you meant, the rule or the example, and change that one, then build again.' }));
+    return { code: EXIT.FAILED, summary, root, diagnostics };
+  }
+  for (const v of apart) log(`An example and the model's rules disagree: ${disagreement(v)}. Going on to the theorems.`);
+  const proved = reused ? { ok: true, theorems: reused.theorems } : await stoppable(() => prove(project.dir, session, { stopAtBroken: write, env, log, times }));
   const judged = proved.theorems ?? proved.guarantees ?? [];
   summary.theoremsDeclared = judged.length;
   summary.theoremsVerified = proved.ok ? judged.length : judged.filter((t) => String(t.status).startsWith('proved')).length;
+  const skipped = judged.filter((t) => t.skipped).length, remembered = reused ? 0 : judged.filter((t) => t.remembered).length;
+  if (remembered) summary.theoremsRemembered = remembered;
+  if (skipped) Object.assign(summary, { theoremsVerified: null, theoremsNotJudged: skipped });
   // Each theorem's answer with what it rests on. A long list of proved ones is only counted: a reader needs the others.
   const theorems = proved.theorems ?? [];
   if (theorems.length > 0) {
     summary.verdicts = counted(theorems);
     if (cutShort(theorems) > 0) summary.limitReached = cutShort(theorems);
     const few = summary.verdicts.proved <= PROVED_LISTED;
-    summary.theorems = theorems.filter((t) => few || !String(t.status).startsWith('proved')).map((t) => ({ theorem: t.theorem ?? t.name, ...explained(t, { kept: reused !== null }) }));
+    summary.theorems = listed(theorems, few, reused !== null);
     if (!few) summary.provedNotListed = summary.verdicts.proved;
   }
   // --theorem-ms: each theorem's search and judging time, the slowest first.
-  if (env.PRISM_THEOREM_MS) summary.theoremTimes = judged.map((t) => ({ name: t.name, searchMs: t.searchMs ?? null, kernelMs: t.ms ?? null, status: t.status })).sort((a, b) => (b.searchMs ?? 0) + (b.kernelMs ?? 0) - (a.searchMs ?? 0) - (a.kernelMs ?? 0));
+  if (env.PRISM_THEOREM_MS) summary.theoremTimes = judged.map((t) => ({ name: t.theorem ?? t.name, searchMs: t.searchMs ?? null, kernelMs: t.ms ?? null, status: t.status })).sort((a, b) => (b.searchMs ?? 0) + (b.kernelMs ?? 0) - (a.searchMs ?? 0) - (a.kernelMs ?? 0));
   // R3 (template/2): every theorem a build ID names is stated by the model and proved, in this same check.
   const last = proved.ok ? [] : stepDiagnostics(proved, new PrismCodeError('proof.rejected', ''), project.dir);
   // Only of a model that was judged: with no verdict reached, the report says that and no more.
-  const examples = engine || (!proved.ok && judged.length === 0) ? null : await exampleReport(project, reused, { proved: proved.ok, write, env }).catch((error) => {
-    if (error.code !== 'lexlean.wasm-memory') throw error;
-    return null;
-  });
-  if (examples) {
-    summary.examples = examples.summary;
-    last.push(...examples.diagnostics.filter((d) => !proved.ok && d.severity === 'error'));
-    diagnostics.push(...examples.diagnostics.filter((d) => d.severity === 'warning'));
+  const told = !examples || (!proved.ok && judged.length === 0) ? null : exampleReport(examples, { proved: proved.ok, write });
+  if (told) {
+    summary.examples = told.summary;
+    last.push(...told.diagnostics.filter((d) => !proved.ok && d.severity === 'error'));
+    diagnostics.push(...told.diagnostics.filter((d) => d.severity === 'warning'));
   }
   let vectorsUnread = false;
   if (contract.applies) {
     // With no theorem judged and no verdict reached, nothing is known of the theorems the rows name.
-    const unjudged = !proved.ok && judged.length === 0 && notChecked(proved.code, '').checked === false;
+    const unjudged = skipped > 0 || (!proved.ok && judged.length === 0 && notChecked(proved.code, '').checked === false);
     const named = unjudged ? { diagnostics: [] } : checkTheorems(root, new Map(judged.filter((t) => t.qualified).map((t) => [t.qualified, t])));
     for (const d of named.diagnostics) diagnostics.push(contractDiagnostic(d));
     summary.contractViolations += named.diagnostics.length;
@@ -285,15 +323,23 @@ async function gate(project, session, { env, log, engine, write = false, reused 
   }
   if (!proved.ok || vectorsUnread) return { code: EXIT.FAILED, summary, root, diagnostics: [...diagnostics, ...last] };
   if (summary.contractViolations > 0 || summary.designViolations > 0) return { code: EXIT.FAILED, summary, root, diagnostics };
-  return { code: null, summary, root, diagnostics };
+  return { code: null, summary, root, diagnostics, theorems };
 }
 
-/** The design gate's refusals for the app under `dir`, as report diagnostics with paths from the working folder. */
+/** Each theorem's answer with what it rests on; without `few`, of those not proved only. */
+const listed = (theorems, few, kept) => theorems.filter((t) => !t.skipped).filter((t) => few || !String(t.status).startsWith('proved')).map((t) => ({ theorem: t.theorem ?? t.name, ...explained(t, { kept }) }));
+
+/** What is wrong with the page of the app under `dir`, its files, its scripts and its design, as report diagnostics with paths from the working folder. */
 async function designDiagnostics(dir) {
   if (!existsSync(join(dir, 'view', 'index.html'))) return [];
   const { checkDesign } = await import('./design/gate.mjs');
-  const { projectFiles } = await import('./journey/lexlean-wasm.mjs');
-  return checkDesign(projectFiles(dir)).map((d) => diagnostic({ code: d.code, message: d.message, file: forward(relative(process.cwd(), join(dir, d.file)) || d.file), line: d.line, remediation: d.remediation }));
+  const { pageLinks, unreadableScripts } = await import('./page-syntax.mjs');
+  const files = (await import('./journey/lexlean-wasm.mjs')).projectFiles(dir);
+  const unread = unreadableScripts(files).map((f) => ({ ...f, ...coded(new PrismCodeError('page.syntax', `This script cannot be read as JavaScript, so none of it runs: ${f.message}.`)), remediation: f.line ? 'Correct the script at the line named.' : 'Correct the script. Its line is not known: Node names none for a module.' }));
+  const { missing, unnamed } = pageLinks(files);
+  const absent = missing.map((f) => ({ ...f, ...coded(new PrismCodeError('page.missing', `The page names ${f.name}, which is not here${f.near ? `; ${f.near} is` : ''}. A browser goes on without it and says so only in its console.`)), remediation: f.near ? `Name ${f.near}, or add view/${f.name}.` : `Add view/${f.name}, or take the line that names it out.` }));
+  const idle = unnamed.map((file) => ({ file, line: null, severity: 'warning', ...coded(new PrismCodeError('page.unnamed', 'No file of the page names this script, so nothing loads it.')), remediation: `Load it from view/index.html with its own <script src="${file.slice('view/'.length)}"></script>, or remove it.` }));
+  return [...unread, ...absent, ...idle, ...checkDesign(files)].map((d) => diagnostic({ code: d.code, severity: d.severity, message: d.message, file: forward(relative(process.cwd(), join(dir, d.file)) || d.file), line: d.line, remediation: d.remediation }));
 }
 
 /** `check`: the model checks and every theorem is proved. Writes nothing in the project. */
@@ -309,7 +355,9 @@ export async function modelCheck(path, { project: explicit = null, env = process
   const key = keys.find((k) => cache.keptModel(project.dir, k)) ?? null;
   const kept = key ? cache.keptModel(project.dir, key) : null;
   if (kept) log(`The model is the one an earlier build judged (${key}): not checked or proved again.`);
-  const gated = await gate(project, readSession(project.dir), { env, log, engine, reused: kept });
+  const times = {};
+  const gated = await gate(project, readSession(project.dir), { env, log, engine, reused: kept, times });
+  Object.assign(gated.summary, spentOn(times));
   // check writes nothing, the lock included: it says that build writes a stale lock again, unless LexLean's own
   // LLC0102 already says so, whose remedy names lock and build.
   const stale = !engine && !gated.diagnostics.some((d) => d.code === 'LLC0102') && (await lockIsStale(project.dir));
@@ -575,10 +623,23 @@ async function lockIsStale(dir) {
 /** What a build wrote, from the session: `{ kind, path, source }`, or null. */
 function builtOf(session) {
   const holo = session.status.built;
-  if (holo?.path) return { kind: 'holo', path: holo.path, source: holo.source, page: holo.page ?? null, pageKind: holo.pageKind ?? 'generated', address: holo.address };
+  if (holo?.path) return { kind: 'holo', path: holo.path, source: holo.text, page: holo.page ?? null, pageKind: holo.pageKind ?? 'generated', address: holo.address };
   const rule = session.status.ruleApp;
-  if (rule?.path) return { kind: 'rule-app', path: rule.path, source: session.status.lastBuild?.source ?? session.status.kernelChecked?.source ?? null, address: rule.address };
+  if (rule?.path) return { kind: 'rule-app', path: rule.path, source: session.status.lastBuild?.text ?? null, address: rule.address };
   return null;
+}
+
+/** Each step a report times, in the order it runs, as a reader sees it. What none of them covers is said as the rest. */
+const STEPS = { check: 'check the model', examples: 'run the examples', open: "open Lean's kernel", break: 'look for a breaking input', find: 'find proofs', judge: 'judge proofs', write: 'write the app' };
+const whole = (times) => Object.fromEntries(Object.keys(STEPS).filter((s) => times[s] !== undefined).map((s) => [s, Math.round(times[s])]));
+/** A report's `times`, and its `proofs`: how many were kept, each judged again in this run, how many of those were refused, and how many were searched for. */
+const spentOn = (times) => ({ times: whole(times), ...(times.proofs ? { proofs: Object.fromEntries(Object.entries(times.proofs).map(([how, names]) => [how, names.size])) } : {}) });
+/** Where the time of a report went: the steps of a tenth of a second or more, and the rest. Null for a quick one. */
+function timesLine(times, total) {
+  const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
+  const steps = Object.entries(times).filter(([s, ms]) => STEPS[s] && ms >= 100);
+  const rest = total - Object.values(times).reduce((n, ms) => n + ms, 0);
+  return steps.length ? [...steps.map(([s, ms]) => `${STEPS[s]} ${seconds(ms)}`), ...(rest >= 100 ? [`the rest ${seconds(rest)}`] : [])].join(', ') : null;
 }
 
 /** A kept build's summary, its answers said to be kept: nothing was judged in this run. */
@@ -620,7 +681,15 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
   // bytes of its label; the same model with a new page reuses the judged model and writes only the holo. A stand-in
   // engine (tests) is never given what a real one kept.
   const cache = await import('./journey/build-cache.mjs');
-  const keys = engine ? null : cache.buildKeys(project.root, project.dir, { salt: `sources=${sources}` });
+  // The one reading its keys name is the text this build is of; every later one is held to it (one-text.mjs).
+  const { beginText, changedError, unlessChanged, withOneText } = await import('./journey/one-text.mjs');
+  const times = {};
+  const notOneText = (summary = {}) => answer('build', started, EXIT.REFUSED, { ...lock, ...summary, ...spentOn(times) }, [...project.diagnostics, diagnostic({ ...coded(changedError()), remediation: 'Run the same command again.' })]);
+  const text = !engine || engine.keeps ? await unlessChanged(project.root, () => beginText(project.root, project.dir, { salt: `sources=${sources}` })) : undefined;
+  if (text === null) return notOneText();
+  const keys = text?.keys;
+  const changed = () => text?.isChanged() === true;
+  const source = sourceDigest(project.dir, text?.files);
   const hit = keys ? cache.keptBuild(project.dir, keys.build) : null;
   if (hit) {
     const root = contractRoot(project.root, project.dir, dirname(project.dir));
@@ -638,13 +707,16 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
       artifact = join(resolve(out), basename(hit.holo));
       copyFileSync(hit.holo, artifact);
     }
-    session.status.lastBuild = { source: sourceDigest(project.dir), result: { ok: true, address: hit.address } };
+    session.status.lastBuild = { text: source, result: { ok: true, address: hit.address } };
     writeSession(project.dir, session);
     return answer('build', started, EXIT.OK, { ...lock, ...asKept(hit.summary), artifact: forward(relative(process.cwd(), artifact) || artifact), reused: { build: keys.build } }, hit.diagnostics);
   }
   const kept = keys ? cache.keptModel(project.dir, keys.model) : null;
-  const gated = await gate(project, session, { env, log, engine, write: true, reused: kept });
+  const ofOneText = (work) => unlessChanged(project.root, () => withOneText(text, work));
+  const gated = await ofOneText(() => gate(project, session, { env, log, engine, write: true, reused: kept, times }));
+  if (!gated) return notOneText();
   if (gated.code !== null) {
+    if (changed()) return notOneText();
     // A lock can read and still hold a wrong hash, which only LexLean sees. It is mended once, as `lock` mends it.
     if (!engine && !mended && gated.diagnostics.some((d) => d.code === 'LLC0102' || /lexlean\.lock$/.test(d.file ?? ''))) {
       const relocked = await modelLock(path, { project: explicit, env });
@@ -653,14 +725,24 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
         return modelBuild(path, { project: explicit, out, sources, env, log, mended: wrote(relocked.report) });
       }
     }
-    return answer('build', started, gated.code, { ...lock, ...gated.summary }, gated.diagnostics);
+    return answer('build', started, gated.code, { ...lock, ...gated.summary, ...spentOn(times) }, gated.diagnostics);
   }
   const { build } = engine ?? (await import('./journey/engine.mjs'));
-  const built = await build(project.dir, session, { env, log, sources, root: project.root, ...(kept ? { reuse: kept } : {}) });
-  if (built.ok) session.status.lastBuild = { source: sourceDigest(project.dir), result: { ok: true, address: built.address } };
+  const built = await ofOneText(() => build(project.dir, session, { env, log, sources, root: project.root, times, ...(kept ? { reuse: kept } : {}) }));
+  if (!built || changed()) {
+    delete session.status.lastBuild;
+    writeSession(project.dir, session);
+    return notOneText(gated.summary);
+  }
+  if (built.ok) session.status.lastBuild = { text: source, result: { ok: true, address: built.address } };
   writeSession(project.dir, session);
   const summary = { ...gated.summary, ...(built.vectors ? { vectorsPassed: built.vectors.passed, vectorsTotal: built.vectors.total } : {}), ...(built.carries ? { carries: built.carries } : {}), ...(built.page ? { page: built.page } : {}), ...(built.design ? { design: { components: built.design.components.length, sheet: built.design.sheet, runtime: built.design.runtime } } : {}) };
-  if (!built.ok) return answer('build', started, EXIT.FAILED, { ...lock, ...summary }, [...gated.diagnostics, ...stepDiagnostics(built, new PrismCodeError('build.failed', ''))]);
+  // What the gate remembered, the record has the kernel judge again: the build says what it did last.
+  if (built.ok && built.judgedNow && summary.theoremsRemembered) {
+    delete summary.theoremsRemembered;
+    if (summary.theorems) summary.theorems = listed(gated.theorems.map((t) => ({ ...t, remembered: false })), !summary.provedNotListed, false);
+  }
+  if (!built.ok) return answer('build', started, EXIT.FAILED, { ...lock, ...summary, ...spentOn(times) }, [...gated.diagnostics, ...stepDiagnostics(built, new PrismCodeError('build.failed', ''))]);
   const written = built.holo ?? built.app;
   let artifact = written;
   if (out) {
@@ -676,7 +758,7 @@ export async function modelBuild(path, { project: explicit = null, out = null, s
     cache.keepBuild(project.dir, keys.build, { holo: resolve(written), address: built.address, summary: done, diagnostics: gated.diagnostics });
   }
   // Not kept with the build: a later run that reuses it writes no lock.
-  return answer('build', started, EXIT.OK, { ...lock, ...done, ...(kept ? { reused: { model: keys.model } } : {}) }, gated.diagnostics);
+  return answer('build', started, EXIT.OK, { ...lock, ...done, ...spentOn(times), ...(kept ? { reused: { model: keys.model } } : {}) }, gated.diagnostics);
 }
 
 /**
@@ -693,7 +775,7 @@ export async function modelBuilt(path, { project: explicit = null } = {}) {
   const last = session.status.lastBuild;
   if (last?.result?.ok !== true || last.result.address !== built.address) return null;
   const source = sourceDigest(project.dir);
-  if (built.source !== source || last.source !== source) return null;
+  if (built.source !== source || last.text !== source) return null;
   if (built.kind === 'holo' && ((built.page ?? null) !== pageDigest(project.dir) || !isAsBuilt(built))) return null;
   return { kind: built.kind, path: built.path, address: built.address };
 }
@@ -832,7 +914,8 @@ export async function modelVerify(target, { project: explicit = null, policy = n
 function theoremsLine(s, ok) {
   if (s.theoremsDeclared === 0) return ok ? 'it states no theorem' : 'no theorem was judged, so nothing is known of them yet';
   const others = Object.entries(s.verdicts ?? {}).filter(([word, n]) => word !== 'proved' && n > 0).map(([word, n]) => `, ${n} ${word}`).join('');
-  return `${s.theoremsVerified} of ${s.theoremsDeclared} theorems proved by Lean's kernel${s.reused ? ', in the earlier build named below' : ' in this process'}${others}`;
+  if (s.theoremsNotJudged) return `${s.theoremsNotJudged} of ${s.theoremsDeclared} theorems not judged: the build stopped at the first mistake found`;
+  return `${s.theoremsVerified} of ${s.theoremsDeclared} theorems proved by Lean's kernel${s.reused ? ', in the earlier build named below' : s.theoremsRemembered ? `, ${s.theoremsRemembered === s.theoremsVerified ? 'all' : `${s.theoremsRemembered} of them`} remembered from an earlier run on this machine` : ' in this process'}${others}`;
 }
 
 /** The guarantees' standing for a project, as brief-cli.mjs counts it; null where there is no register or no kept build, or it cannot be read. */
@@ -853,6 +936,9 @@ export function formatReport(r) {
   if (s.modulesChecked !== undefined) lines.push(`  model      ${s.modulesChecked} module${s.modulesChecked === 1 ? '' : 's'}; ${theoremsLine(s, r.ok)}`);
   // Those not proved are the report's errors below, each with its explanation; here are the ones that hold.
   for (const t of (s.theorems ?? []).filter((x) => x.verdict === 'proved')) lines.push(`  proved     ${t.theorem}: ${t.when}. ${t.reason.join(' ')}`);
+  const went = s.times && timesLine(s.times, r.durationMs);
+  if (went) lines.push(`  time       ${went}`);
+  if (s.proofs?.kept || s.proofs?.refused) lines.push(`  proofs     ${s.proofs.kept} kept from before and judged again, ${s.proofs.searched} searched for${s.proofs.refused ? `, ${s.proofs.refused} kept and not accepted` : ''}`);
   if (s.guarantees) lines.push(`  guarantees ${s.guarantees.accepted} proved for a statement someone accepted, ${s.guarantees.notAccepted} proved and not accepted, ${s.guarantees.changed} proved with a statement changed since it was accepted${s.guarantees.ruleOnly ? `; ${s.guarantees.ruleOnly} about a rule, not the app's answer` : ''} (prism-code brief)`);
   if (s.idsRegistered !== undefined) lines.push(`  contract   ${s.idsRegistered} IDs, ${s.scenarios} scenarios, ${s.authorities} authorities, ${s.claims} claims; ${s.contractViolations} violation${s.contractViolations === 1 ? '' : 's'}`);
   if (s.artifact) lines.push(`  artifact   ${s.artifact}${s.address ? ` (${s.address})` : ''}`);

@@ -18,6 +18,7 @@
 import { closeSync, existsSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join, relative, resolve } from 'node:path';
+import { threadId } from 'node:worker_threads';
 import { prismHome } from '../home.mjs';
 import { kappa } from '../blake3.mjs';
 import { admittedLabel, isGzip, kappaDirectory, pinnedFile, writeAtomic } from './kappa-store.mjs';
@@ -101,10 +102,16 @@ function collecting(env) {
 export function holdStore({ env = process.env, waitMs = 60000 } = {}) {
   if (env.PRISM_KAPPA === '0') return () => {};
   mkdirSync(holdsDir(env), { recursive: true });
-  const file = join(holdsDir(env), `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const file = join(holdsDir(env), `${process.pid}-${threadId}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   writeFileSync(file, String(process.pid));
   for (const until = Date.now() + waitMs; collecting(env) && Date.now() < until; ) pause(50);
   return () => rmSync(file, { force: true });
+}
+
+/** Let go of what thread `thread` of this process held, once it has ended: a thread that is stopped releases nothing itself. */
+export function releaseHolds({ thread, env = process.env }) {
+  const dir = holdsDir(env);
+  for (const name of existsSync(dir) ? readdirSync(dir) : []) if (name.startsWith(`${process.pid}-${thread}-`)) rmSync(join(dir, name), { force: true });
 }
 
 /** Run `work` while holding the store. */
@@ -200,8 +207,8 @@ export function collectStore({ env = process.env, dryRun = false, roots = pinned
       const label = `blake3:${relative(pinned, f.path).split(/[\\/]/).join('')}`;
       if (!want.has(label) && !f.path.endsWith('.partial')) drop('pinned', f);
     }
-    // The proof cache, least recently used first, down to its size.
-    const cache = ['bytes', 'derived'].flatMap((k) => filesUnder(join(store, k))).filter((f) => !f.path.endsWith('.partial')).sort((a, b) => a.used - b.used);
+    // The proof cache and the proofs kept, least recently used first, down to its size.
+    const cache = ['bytes', 'derived', 'proofs'].flatMap((k) => filesUnder(join(store, k))).filter((f) => !f.path.endsWith('.partial')).sort((a, b) => a.used - b.used);
     let total = cache.reduce((n, f) => n + f.bytes, 0);
     for (const f of cache) {
       if (total <= cacheBytes(env)) break;

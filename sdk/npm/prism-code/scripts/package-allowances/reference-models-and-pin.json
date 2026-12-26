@@ -1,4 +1,4 @@
 {
   "kib": 510,
-  "reason": "the six reference apps' models in skill/references/apps (about 495 KiB), the version pin with its hand-off, eval --as-vector, the build's lock repair and run --watch keeping state (about 10 KiB)"
+  "reason": "the five reference apps' models in skill/references/apps (about 430 KiB), about 65 KiB freed when the sixth left the package and kept for proofs reused between edits, the version pin with its hand-off, eval --as-vector, the build's lock repair and run --watch keeping state (about 10 KiB)"
 }

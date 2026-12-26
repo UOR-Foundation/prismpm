@@ -608,11 +608,6 @@
     },
     {
       "kind": "flag",
-      "place": "--update",
-      "name": "update"
-    },
-    {
-      "kind": "flag",
       "place": "--username",
       "name": "username"
     },

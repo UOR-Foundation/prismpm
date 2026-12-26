@@ -61,7 +61,7 @@ The server refuses to start when the check fails, and it grants the instance exa
 
 ## Let an agent write the model
 
-An agent writes the app's LexLean model with the Prism skill that `npx prism-code@latest init` puts in the project: it starts from the canonical template, runs `npx prism-code check` after every edit, and shows you the guarantees Lean proves. `check` reads the proof, not who wrote the model.
+An agent writes the app's LexLean model with the Prism skill that `npx prism-code@latest init` puts in the project: it starts from the canonical template, runs `npx prism-code@<version> check`, with the version `prism.project` names, after every edit, and shows you the guarantees Lean proves. `check` reads the proof, not who wrote the model.
 
 ## Next steps
 

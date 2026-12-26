@@ -73,10 +73,10 @@ test('planted defect: a collection while a build holds the store removes nothing
   assert.deepEqual([after.busy, existsSync(pinnedFile(old, env))], [false, false]);
 });
 
-test('the proof cache is trimmed to its size, least recently used first', () => {
+test('the proof cache, and the proofs kept, are trimmed to its size, least recently used first', () => {
   const env = { ...home(), PRISM_KAPPA_CACHE_MB: String(2 * 1024 / (1024 * 1024)) };
   const files = ['a', 'b', 'c'].map((name, i) => {
-    const file = join(kappaDirectory(env), 'bytes', 'ab', name);
+    const file = join(kappaDirectory(env), ...(i ? ['bytes'] : ['proofs']), 'ab', name);
     mkdirSync(join(file, '..'), { recursive: true });
     writeFileSync(file, new Uint8Array(1024));
     const t = new Date(Date.UTC(2026, 0, 1 + i));

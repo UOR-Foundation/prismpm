@@ -109,15 +109,54 @@ test('prism-code init scaffolds a project that prism-code manifest reads', async
   assert.equal(run(bin, ['manifest', dir]).code, 0);
 });
 
-test('init refuses to overwrite, names the files, and --force overwrites', () => {
+/** Every file under `dir` with its bytes, to compare a folder before and after. */
+const bytesOf = (dir) => Object.fromEntries(walk(dir).map((f) => [f, readFileSync(join(dir, f)).toString('hex')]));
+
+test('init in a new GitHub repository keeps the README, LICENSE and .gitignore that are there, and says so', () => {
   const dir = scratch();
-  writeFileSync(join(dir, 'prism.toml'), 'keep');
+  const own = { 'README.md': '# mine\n', LICENSE: 'All rights reserved.\n', '.gitignore': 'dist/\n**/.lake/\n' };
+  for (const [file, text] of Object.entries(own)) writeFileSync(join(dir, file), text);
   const r = run(bin, ['init', dir]);
-  assert.equal(r.code, 2);
-  assert.match(r.err, /^init\.exists: .*prism\.toml.* already exist/);
-  assert.equal(readFileSync(join(dir, 'prism.toml'), 'utf8'), 'keep');
-  assert.equal(run(bin, ['init', dir, '--force']).code, 0);
-  assert.notEqual(readFileSync(join(dir, 'prism.toml'), 'utf8'), 'keep');
+  assert.equal(r.code, 0, r.err);
+  for (const [file, text] of Object.entries(own)) assert.equal(readFileSync(join(dir, file), 'utf8'), text, file);
+  assert.match(r.out, /README\.md, LICENSE, \.gitignore +yours, kept as they are/);
+  // Our license texts beside a license of the person's own would misstate it.
+  for (const file of ['LICENSE-APACHE', 'LICENSE-MIT']) assert.ok(!existsSync(join(dir, file)), file);
+  // The lines theirs lacks, and only those.
+  assert.match(r.out, /add to your \.gitignore: \*\*\/\.prism\/ {2}\*\*\/\.lexlean\/ {2}\*\*\/session\.json\n/);
+  assert.ok(existsSync(join(dir, 'AGENTS.md')) && existsSync(join(dir, 'app', 'src', 'App.lex.tex')));
+  // A license by another usual name is a license too; a folder without one gets ours.
+  const other = scratch();
+  writeFileSync(join(other, 'LICENSE.md'), 'mine\n');
+  assert.equal(run(bin, ['init', other]).code, 0);
+  assert.deepEqual(readdirSync(other).filter((f) => /^LICENSE/.test(f)), ['LICENSE.md']);
+  const none = scratch();
+  assert.equal(run(bin, ['init', none]).code, 0);
+  assert.deepEqual(readdirSync(none).filter((f) => /^LICENSE/.test(f)), ['LICENSE', 'LICENSE-APACHE', 'LICENSE-MIT']);
+});
+
+test('any other file of yours in the way stops init before it writes, and the command it prints then works', () => {
+  for (const [file, code] of [['AGENTS.md', 'template.exists'], ['prism.toml', 'init.exists'], ['app/lexlean.toml', 'template.exists']]) {
+    const dir = scratch();
+    mkdirSync(join(dir, 'app'));
+    mkdirSync(join(dir, 'my-app'));
+    writeFileSync(join(dir, 'README.md'), '# mine\n');
+    writeFileSync(join(dir, file), 'keep\n');
+    const before = bytesOf(dir);
+    const r = run(bin, ['init'], { cwd: dir });
+    assert.equal(r.code, 2, file);
+    assert.ok(r.err.startsWith(`${code}: `) && r.err.includes(file) && !/--force/.test(r.err), r.err);
+    assert.deepEqual(bytesOf(dir), before, `${file}: nothing was written`);
+    // A new folder beside the files, under a name that is free; run with this prism-code, not the one on npm.
+    const printed = /npx prism-code@latest (init my-app-2)\b/.exec(r.err);
+    assert.ok(printed, r.err);
+    assert.equal(run(bin, printed[1].split(' '), { cwd: dir }).code, 0);
+    assert.ok(existsSync(join(dir, 'my-app-2', 'prism.toml')));
+    for (const [path, bytes] of Object.entries(before)) assert.equal(readFileSync(join(dir, path)).toString('hex'), bytes, path);
+  }
+  const forced = run(bin, ['init', scratch(), '--force']);
+  assert.equal(forced.code, 64);
+  assert.match(forced.err, /^init no longer takes --force: it never writes over a file of yours/);
 });
 
 test('init: --name, a name in words, an unknown template, usage errors', () => {
@@ -139,7 +178,8 @@ test('init: --name, a name in words, an unknown template, usage errors', () => {
 });
 
 test('one entry point: every page a user starts from names npx prism-code@latest init, and none starts an app another way', () => {
-  const at = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  // A checkout on Windows can give a page CRLF line ends.
+  const at = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const pages = { README: at('../README.md'), guide: at('../docs/guide.md'), skill: at('../skill/SKILL.md'), create: at('../../create-prism-code/README.md') };
   for (const [name, text] of Object.entries(pages)) {
     assert.match(text, /npx prism-code@latest init/, `${name} names the entry point`);
@@ -147,8 +187,15 @@ test('one entry point: every page a user starts from names npx prism-code@latest
     assert.doesNotMatch(text, /npx prism-code init\b/, `${name} shows the entry point without @latest`);
     assert.doesNotMatch(text, /--template [a-z]/, `${name} offers a choice of template`);
   }
-  // npm create is named only as the same command under another name, never as a different start.
-  for (const name of ['README', 'guide', 'create']) assert.match(pages[name], /npm create prism-code[^\n]*\n?[^\n]*(same code|same command|same files)/, name);
+  // It is the first command a new user meets on the package's page, in the guide and on the repository's front page.
+  for (const [name, text] of Object.entries({ README: pages.README, guide: pages.guide, front: at('../../../../README.md') })) {
+    assert.match(/^```\w*\n(.*)$/m.exec(text)[1], /^npx prism-code@latest init my-app$/, `${name} opens with the entry point`);
+  }
+  // One command starts an app: what we ship names that one, and create-prism-code, the same command, is named on its own page.
+  const shipped = JSON.parse(at('./fixtures/package-files.json')).filter((f) => /\.(md|mjs|json|html|toml)$/.test(f));
+  assert.ok(shipped.length > 100, 'the shipped files are read');
+  assert.deepEqual(shipped.filter((f) => /npm (create|init) prism-code/.test(at(`../${f}`))), []);
+  assert.match(pages.create, /runs `prism-code init` and nothing else/);
   // The command's own help and the steps it prints say the same.
   assert.match(run(bin, ['init', '--help']).out, /the one command it begins with: npx prism-code@latest init/);
   assert.match(JSON.parse(run(bin, ['check', '--json'], { cwd: scratch() }).out).diagnostics[0].remediation, /npx prism-code@latest init/);
@@ -177,10 +224,8 @@ test('init is the one command an app starts with: the canonical template, named 
   assert.match(readFileSync(join(dir, 'prism.toml'), 'utf8'), /^name = "fee-tier"$/m);
   assert.ok(existsSync(join(dir, 'app', 'src', 'App.lex.tex')));
   assert.match(readFileSync(join(dir, 'app', 'lexlean.toml'), 'utf8'), /^module_prefix = "PrismFeeTier"$/m, 'the template\'s app is named for the folder');
-  for (const folder of ['.claude/skills/prism', '.agents/skills/prism']) {
-    for (const f of ['SKILL.md', 'references/design.md', 'references/lexlean-1.2.md', 'references/template-contract.md']) {
-      assert.ok(readFileSync(join(dir, folder, f)).equals(readFileSync(new URL(`../skill/${f}`, import.meta.url))), `${folder}/${f}`);
-    }
+  for (const f of ['SKILL.md', 'references/design.md', 'references/lexlean-1.2.md', 'references/template-contract.md']) {
+    assert.ok(readFileSync(join(dir, '.agents/skills/prism', f)).equals(readFileSync(new URL(`../skill/${f}`, import.meta.url))), f);
   }
   // Nothing is written outside the folder, and nothing of the machine is configured.
   assert.doesNotMatch(r.out + r.err, /setup|server|registered/i);

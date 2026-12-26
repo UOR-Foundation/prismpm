@@ -50,6 +50,11 @@ test('the skill is refused when it names a command that has not shipped', () => 
   assert.match(problems(`${good}\n\`\`\`bash\nnpx prism-code sign app.holo\n\`\`\`\n`).join('\n'), /sign is not a verb/);
 });
 
+test('the skill is refused when it names a command with no version, or an invented one with a version', () => {
+  assert.match(problems(`${good}\nRun \`npx prism-code check\`.\n`).join('\n'), /npx prism-code check names no version/);
+  assert.match(problems(`${good}\nRun \`npx prism-code@<version> nosuchverb\`.\n`).join('\n'), /nosuchverb is not a verb/);
+});
+
 test('the skill is refused when its frontmatter is wrong', () => {
   assert.match(problems(good.replace('name: prism', 'name: prism-sdk')).join('\n'), /name is "prism-sdk"/);
   assert.match(problems(good.replace(/^description: .*$/m, 'description: ')).join('\n'), /no description/);
@@ -73,8 +78,8 @@ test('a stale generated block is rebuilt, and a hand edit inside one does not su
   assert.equal(renderSkill({ cli, pages, text: edited }), good);
 });
 
-test('the command block lists every shipped verb and exit code', () => {
-  const { commands } = skillBlocks({ cli, pages, exampleRun: { source: '', output: '' } });
-  for (const verb of cli.prismCode.verbs) assert.ok(commands.includes(`\`${verb.usage}\``), verb.name);
-  for (const exit of cli.prismCode.exitCodes) assert.ok(commands.includes(`| ${exit.code}`), String(exit.code));
+test('the exit code block lists every exit code, and no command table is copied from --help', () => {
+  const { exits, ...others } = skillBlocks({ cli, pages, exampleRun: { source: '', output: '' } });
+  assert.ok(!Object.hasOwn(others, 'commands'));
+  for (const exit of cli.prismCode.exitCodes) assert.ok(exits.includes(`| ${exit.code}`), String(exit.code));
 });

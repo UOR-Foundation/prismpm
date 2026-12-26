@@ -7,13 +7,14 @@ checked by one command that runs in its own process.
 ```sh
 npx prism-code@latest init my-app
 cd my-app
-npx prism-code check
-npx prism-code build
+npx prism-code@<version> run
 ```
 
 `init` writes this template from the copy `prism-code` carries, each file
-admitted by its BLAKE3 label, so it reads nothing from the network. `check` and
-`build` need no container, toolchain, workflow or server.
+admitted by its BLAKE3 label, so it reads nothing from the network, and prints
+each command with its version, the one `prism.project` names. `run` checks,
+proves and builds the app, then opens it. No command needs a container,
+toolchain, workflow or server.
 
 A Prism application is modeled in [LexLean](https://github.com/UOR-Foundation/LexLean),
 proved by Lean's kernel, and built by [`prism-code`](https://www.npmjs.com/package/prism-code)
@@ -34,15 +35,24 @@ before it runs, offline, with `prism-code verify`.
 ## The template is a Prism application
 
 `app/` is the smallest Prism app that is still a whole one: one claim, one
-scenario, one theorem and one acceptance vector. It answers every request with
-the request itself, and Lean proves it does:
+scenario, two theorems and five examples. It takes a name and accepts it only
+when it is 3 to 20 bytes long: a plain letter is one byte, and é is two. The
+rule is one line of `app/src/App.lex.tex`:
 
 ```
-theorem answers_with_the_request : dispatch request = request
+((3 <=? size) && (size <=? 20))
 ```
+
+Change its 20 to 30 and run `prism-code check`: Lean refutes the theorem
+`accepts_only_allowed_lengths` and names a length that breaks it. Then decide
+which one you meant, the rule or the theorem, and change that one. A second
+theorem, `every_answer_follows_the_rule`, says the app answers every request by
+that rule. The refusal names 3 and 20 in words, and nothing proves that the wording
+matches the rule: when you change one, change the other.
 
 The claim is registered as `APP-01` in `model/ids.toml`, specified in
-`features/suites/app.feature`, and replayed by `build` on the request `hello`.
+`features/suites/app.feature`, and replayed by `build` on five names: of 2, 3,
+20 and 21 bytes, and one of 2 letters that are 3 bytes.
 Grow it into your app in the order `AGENTS.md` sets: a row, a scenario, then
 the model, its theorem and its vectors.
 
@@ -62,13 +72,11 @@ lists, so `build` writes `<name>.holo` from the first run.
 
 [AGENTS.md](AGENTS.md) holds the rules R1 to R6 and the required order of work.
 Read it first. Every refusal `check` reports names the rule it enforces.
-`init` also writes the Prism skill into `.claude/skills/prism` and
-`.agents/skills/prism`.
+`init` also writes the Prism skill into `.agents/skills/prism`, and a pointer to
+it where Claude Code looks, in `.claude/skills/prism`.
 
-Repositories generated from this template are already Qortara-initialized; do
-not re-append managed sections; keep `.qortara/` journals empty here. The kit
-these files came from is pinned in
-[docs/qortara-template-pin.json](docs/qortara-template-pin.json).
+`GOVERNANCE.md`, `SECURITY.md`, `ARCHITECTURE_INDEX.md` and `docs/README.md` say who decides, and are for the
+project's owner to fill in. [docs/qortara-template-pin.json](docs/qortara-template-pin.json) names the kit they came from.
 
 ## Repository layout
 

@@ -20,8 +20,8 @@ const run = (args, { cwd = scratch(), env = {} } = {}) => {
 
 test('the skill teaches the one path, with the CLI alone, and says what runs where', () => {
   assert.match(skill, /Every Prism app starts with one command:\n\n```bash\nnpx prism-code@latest init <app-name>\n```/);
-  for (const verb of ['manifest', 'check', 'build', 'verify', 'generate']) assert.match(skill, new RegExp('npx prism-code ' + verb + ' '), verb);
-  assert.match(skill, /with `npx prism-code` as the only dependency/);
+  for (const verb of ['manifest', 'check', 'build', 'verify', 'generate']) assert.match(skill, new RegExp('npx prism-code@(?:<version>|latest) ' + verb + ' '), verb);
+  assert.match(skill, /with `prism-code`, run by `npx`, as the only dependency/);
   assert.match(skill, /Nothing about a model leaves the machine/);
   assert.match(skill, /a first run needs no network/);
   // No server tool, no hosted verifier, and none of the routes that competed with the model.

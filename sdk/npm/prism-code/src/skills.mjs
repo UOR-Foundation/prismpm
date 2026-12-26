@@ -62,7 +62,7 @@ export function shippedVerbs({ run = spawnSync } = {}) {
 const codeOf = (markdown) => [...markdown.matchAll(/```[\s\S]*?```|`[^`\n]+`/g)].map((m) => m[0]).join('\n');
 
 /** Every distinct `prism-code <verb>` the markdown teaches in its code. */
-export const namedVerbs = (markdown) => new Set([...codeOf(markdown).matchAll(/prism-code(?:@[\w.]+)? ([a-z][a-z-]*)/g)].map((m) => m[1]));
+export const namedVerbs = (markdown) => new Set([...codeOf(markdown).matchAll(/prism-code(?:@(?:<version>|[\w.-]+))? ([a-z][a-z-]*)/g)].map((m) => m[1]));
 
 /** Every distinct `prism_<tool>` the markdown teaches in its code. */
 export const namedTools = (markdown) => new Set([...codeOf(markdown).matchAll(/(?<![\w-])prism_[a-z]+(?![\w-])/g)].map((m) => m[0]));
@@ -83,6 +83,15 @@ export function copySkill(directory, { from = SKILL_DIR } = {}) {
     writeFileSync(join(directory, p), readFileSync(join(from, p)));
   }
   return { directory, files: shipped };
+}
+
+/**
+ * What `init` writes where Claude Code looks for a skill: the shipped skill's own name and description, by which an
+ * agent chooses it, and where the skill is. One copy of the skill is then the only one there is to read, or to go stale.
+ */
+export function skillPointer(folder, { from = SKILL_DIR } = {}) {
+  const front = /^---\n[\s\S]*?\n---\n/.exec(readFileSync(join(from, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n'))[0];
+  return `${front}\nThe Prism skill is kept once in this project. Read \`${folder}/SKILL.md\`, from the project's own folder, now, and follow it. Its references are beside it.\n`;
 }
 
 /** The facts about the folder itself: links outside the skill's hosts, credential-shaped strings, non-text files. */

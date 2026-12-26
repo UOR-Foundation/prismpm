@@ -1,8 +1,8 @@
 /**
  * The Agent Skill for Prism, `skills/prism/SKILL.md`.
  *
- * The skill is hand-written prose around four generated blocks: the command
- * table (from `prismCode` in cli.json), the executed three-call example, the
+ * The skill is hand-written prose around four generated blocks: the exit
+ * codes (from `prismCode` in cli.json), the executed three-call example, the
  * commands to try on the sample holo, and the docs links (from pages.json).
  * Each block sits between `<!-- generated:<name>:begin -->` and `:end`
  * markers, which `skill.mjs` rewrites and `skill.mjs --check` verifies.
@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lintText } from '../lint.mjs';
 import { runExample } from './examples.mjs';
-import { code, compactTable as table, fence } from './markdown.mjs';
+import { compactTable as table, fence } from './markdown.mjs';
 import { FIXTURE_DIR, prismCode } from './runtime.mjs';
 import { shippedCommandProblem, sitePath } from './site.mjs';
 import { ROOT } from './spec.mjs';
@@ -31,11 +31,11 @@ export const PACKAGE_SKILL_PATH = join(ROOT, ...PACKAGE_SKILL_FILE.split('/'));
 /** Where the sample holo is once `npm install prism-code` has run. */
 const SAMPLE = 'node_modules/prism-code/fixtures/Calculator.holo';
 
-/** The commands the skill tells an agent to try. `skill.mjs smoke` runs exactly these. */
+/** The commands the skill tells an agent to try. `skill.mjs smoke` runs exactly these, with the installed version for `<version>`. */
 export const TRY_IT = [
-  { command: 'npx prism-code --version', note: 'print the installed version' },
-  { command: `npx prism-code inspect ${SAMPLE}`, note: 'print what the holo says about itself, without running it' },
-  { command: `npx prism-code vectors ${SAMPLE}`, note: 'replay its acceptance vectors; exit 0 means every one passed' },
+  { command: 'npx prism-code@<version> --version', note: 'print the installed version' },
+  { command: `npx prism-code@<version> inspect ${SAMPLE}`, note: 'print what the holo says about itself, without running it' },
+  { command: `npx prism-code@<version> vectors ${SAMPLE}`, note: 'replay its acceptance vectors; exit 0 means every one passed' },
 ];
 
 /** The pages the skill points at, and what each answers. Every path must be in pages.json. */
@@ -47,19 +47,14 @@ export const DOC_PAGES = [
   { path: 'reference/holo-format', what: 'the byte layout of a holo' },
 ];
 
-export const BLOCKS = ['commands', 'example', 'try', 'docs'];
+export const BLOCKS = ['exits', 'example', 'try', 'docs'];
 
 const marker = (name, edge) => `<!-- generated:${name}:${edge} -->`;
 
 /** @returns {Record<string, string>} each block's text, without its markers */
 export function skillBlocks({ cli, pages, exampleRun }) {
   const shipped = cli.prismCode;
-  const commands = [
-    table(
-      ['Command', 'What it does'],
-      shipped.verbs.map((v) => [code(v.usage), v.summary]),
-    ),
-    '',
+  const exits = [
     table(
       ['Exit code', 'Name', 'Meaning'],
       shipped.exitCodes.map((e) => [e.code, e.name, e.meaning]),
@@ -82,7 +77,7 @@ export function skillBlocks({ cli, pages, exampleRun }) {
     ...DOC_PAGES.map((p) => `- ${site}/${sitePath(p.path)}: ${p.what}`),
     `- Append \`.md\` to any page URL to get that page as Markdown.`,
   ];
-  return { commands, example, try: tryIt, docs: `${links.join('\n')}\n` };
+  return { exits, example, try: tryIt, docs: `${links.join('\n')}\n` };
 }
 
 /** Replace the text between each pair of markers. Throws when a marker is missing or repeated. */
@@ -152,6 +147,8 @@ export function skillProblems(text, { cli, pages }) {
       if (count !== 1) problems.push(`marker ${name}:${edge} appears ${count} times, must appear once`);
     }
   }
+
+  for (const [, rest] of text.matchAll(/npx prism-code(?!@)( [^\s`]+)?/g)) problems.push(`npx prism-code${rest ?? ''} names no version, so npx runs whichever it last kept: write npx prism-code@<version>`);
 
   for (const [line, segment] of codeSegments(text)) {
     const shipped = shippedCommandProblem(segment, cli);

@@ -30,12 +30,6 @@ const written = () => {
   return dir;
 };
 const edit = (dir, path, fn) => writeFileSync(join(dir, path), fn(readFileSync(join(dir, path), 'utf8')));
-// The template's app registers no failure, so R5 is armed here as an app does: a failure row, its @rejects scenario.
-const refusing = (dir, negative = 'APP-01') => {
-  edit(dir, 'model/ids.toml', (s) => `${s}failure = "invalid request"\nnegative = "${negative}"\n`);
-  edit(dir, 'features/suites/app.feature', (s) => s.replace('@APP-01 @build', '@APP-01 @build @rejects'));
-  return dir;
-};
 const codes = (r) => r.diagnostics.map((d) => d.code);
 
 test('the package carries the canonical template, every file by its BLAKE3 label, and the template by the label of its index', () => {
@@ -58,9 +52,12 @@ test('writeTemplate writes every file byte for byte, keeps a file that has its b
   for (const [path, label] of Object.entries(t.files)) assert.equal(kappa(new Uint8Array(readFileSync(join(dir, ...path.split('/'))))), label, path);
   const other = fresh();
   writeFileSync(join(other, 'README.md'), '# my own readme\n');
-  assert.throws(() => writeTemplate(other), (e) => e.code === 'template.exists' && /README\.md/.test(e.message));
-  assert.deepEqual(readdirSync(other), ['README.md'], 'nothing was written');
-  assert.equal(writeTemplate(other, { force: true }).written.includes('README.md'), true);
+  assert.deepEqual(writeTemplate(other).yours, ['README.md'], 'a README of the person\'s own is kept, and ours is not written');
+  assert.equal(readFileSync(join(other, 'README.md'), 'utf8'), '# my own readme\n');
+  const held = fresh();
+  writeFileSync(join(held, 'VERIFICATION.md'), 'mine\n');
+  assert.throws(() => writeTemplate(held), (e) => e.code === 'template.exists' && /VERIFICATION\.md/.test(e.message));
+  assert.deepEqual(readdirSync(held), ['VERIFICATION.md'], 'nothing was written');
 });
 
 test('a bundle whose bytes are altered writes nothing', () => {
@@ -142,10 +139,10 @@ test('contract 2 refuses each planted defect of R1, R2, R3, R5 and the universal
   const planted = [
     ['contract.conformance', (d) => edit(d, 'CONFORMANCE.md', (s) => `${s}\nAn edit by hand.\n`)],
     ['contract.level', (d) => edit(d, 'model/ids.toml', (s) => s.replace('id = "APP-01"\nlevel = "build"', 'id = "APP-01"\nlevel = "built"'))],
-    ['contract.untested', (d) => edit(d, 'model/ids.toml', (s) => s.replace('theorems = ["App.answers_with_the_request"]\n', ''))],
+    ['contract.untested', (d) => edit(d, 'model/ids.toml', (s) => s.replace('theorems = ["App.accepts_only_allowed_lengths", "App.every_answer_follows_the_rule"]\n', ''))],
     ['contract.unregistered', (d) => edit(d, 'features/suites/app.feature', (s) => s.replace('@APP-01 @build', '@APP-09 @build'))],
-    ['contract.rejects-scenario', (d) => edit(refusing(d), 'features/suites/app.feature', (s) => s.replace('@APP-01 @build @rejects', '@APP-01 @build'))],
-    ['contract.negative', (d) => refusing(d, 'APP-09')],
+    ['contract.rejects-scenario', (d) => edit(d, 'features/suites/app.feature', (s) => s.replace('@APP-01 @build @rejects', '@APP-01 @build'))],
+    ['contract.negative', (d) => edit(d, 'model/ids.toml', (s) => s.replace('negative = "APP-01"', 'negative = "APP-09"'))],
     ['contract.policy-drift', (d) => edit(d, 'AGENTS.md', (s) => `${s}\nAn edit.\n`)],
     ['contract.spec', (d) => edit(d, 'model/ids.toml', (s) => s.replace('spec = "template/2"', 'spec = "template/3"'))],
   ];
@@ -196,18 +193,29 @@ test('R6: an authority\'s committed artifact is recomputed, a file by its bytes 
 
 test('R3: a named theorem the model does not state, or the kernel did not prove, is refused', () => {
   const dir = written();
-  const proved = (status = 'proved') => new Map([['App.answers_with_the_request', { theorem: 'answers_with_the_request', status }]]);
+  const proved = (status = 'proved') => new Map(['accepts_only_allowed_lengths', 'every_answer_follows_the_rule'].map((theorem) => [`App.${theorem}`, { theorem, status: theorem.startsWith('every') ? 'proved' : status }]));
   assert.deepEqual(codes(checkTheorems(dir, proved())), []);
   assert.deepEqual(codes(checkTheorems(dir, proved('not proved: no proof found'))), ['contract.theorem-unproved']);
-  assert.deepEqual(codes(checkTheorems(dir, new Map())), ['contract.theorem-unstated']);
-  assert.deepEqual(codes(checkTheorems(dir, new Map([['answers_with_the_request', { status: 'proved' }]]))), ['contract.theorem-unstated'], 'a short name is not a qualified one');
+  assert.deepEqual(codes(checkTheorems(dir, new Map())), ['contract.theorem-unstated', 'contract.theorem-unstated'], 'each of the two it names');
+  assert.deepEqual(codes(checkTheorems(dir, new Map([['accepts_only_allowed_lengths', { status: 'proved' }]]))), ['contract.theorem-unstated', 'contract.theorem-unstated'], 'a short name is not a qualified one');
+});
+
+test('the starter gives an example on each side of both limits, one that tells bytes from letters, and a page that holds neither limit', () => {
+  const model = readFileSync(join(written(), 'app', 'src', 'App.lex.tex'), 'utf8');
+  const examples = [...model.matchAll(/request := (?:0x([0-9a-f]+)|\(prim utf8_encode "([^"]*)" : Bytes\)), response := \(prim utf8_encode "([^"]*)" : Bytes\)/g)]
+    .map(([, hex, words, answer]) => [Buffer.from(hex ?? words, hex ? 'hex' : 'utf8'), answer === 'accepted']);
+  assert.deepEqual(examples.map(([request, ok]) => [request.length, ok]).sort((a, b) => a[0] - b[0]), [[2, false], [3, true], [3, true], [20, true], [21, false]]);
+  assert.ok(examples.some(([request]) => [...request.toString('utf8')].length < request.length), 'one name has fewer letters than bytes');
+  // The limits belong to the model alone: a page that repeats one goes stale when the rule changes.
+  const page = readFileSync(new URL('../templates/view/index.html', import.meta.url), 'utf8').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ');
+  for (const text of [page, readFileSync(new URL('../templates/view/app.js', import.meta.url), 'utf8')]) assert.doesNotMatch(text, /\b(3|20|three|twenty)\b/i);
 });
 
 test('R5: a registered failure needs a vector whose response is exactly its refusal', () => {
-  const dir = refusing(written());
+  const dir = written();
   const bytes = (s) => new TextEncoder().encode(s);
-  assert.deepEqual(codes(checkRefusals(dir, [{ request: bytes(''), response: bytes('invalid request') }])), []);
-  assert.deepEqual(codes(checkRefusals(dir, [{ request: bytes(''), response: bytes('invalid request.') }, { request: bytes('x'), response: bytes('x') }])), ['contract.refusal-unreplayed']);
+  assert.deepEqual(codes(checkRefusals(dir, [{ request: bytes('al'), response: bytes('use 3 to 20 bytes: a plain letter is one byte') }])), []);
+  assert.deepEqual(codes(checkRefusals(dir, [{ request: bytes('al'), response: bytes('use 3 to 20 bytes: a plain letter is one byte.') }, { request: bytes('ada'), response: bytes('accepted') }])), ['contract.refusal-unreplayed']);
   assert.deepEqual(codes(checkRefusals(dir, [])), ['contract.refusal-unreplayed']);
 });
 
@@ -226,7 +234,8 @@ test('when no verdict was reached, check says so and calls no named theorem unst
   const none = (code) => ({ ok: false, where: 'kernel', code, message: 'no verdict' });
   for (const code of ['lexlean.wasm-memory', 'kernel.unavailable', 'proof.not-judged']) {
     const { code: exit, report } = await modelCheck(dir, { engine: ran(none(code)) });
-    assert.deepEqual([exit, report.ok, report.checked, report.reason], [1, false, false, 'no verdict'], JSON.stringify(report.diagnostics));
+    // A kernel or a LexLean that could not run is prism-code's own failure; a model this prover does not cover is not.
+    assert.deepEqual([exit, report.ok, report.checked, report.reason], [code === 'proof.not-judged' ? 1 : 70, false, false, 'no verdict'], JSON.stringify(report.diagnostics));
     assert.deepEqual(report.diagnostics.map((d) => d.code), [code]);
     assert.match(formatReport(report), /^not checked check/);
   }

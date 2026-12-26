@@ -1,16 +1,16 @@
 # create-prism-code
 
-Every Prism app starts with one command:
+Starts a Prism app:
 
 ```
-npx prism-code@latest init calculator
+npm create prism-code@latest my-app
 ```
 
-This package is that same command under the name `npm create` looks for (`npm create prism-code calculator`,
-issue [#281](https://github.com/UOR-Foundation/PrismPM/issues/281)); both write the same files:
-the canonical template prism-code keeps, with its LexLean model to edit in `app/src/`,
-`prism.toml` naming the app, and the Prism skill for an agent, all inside the folder, fetching nothing.
-Options are those of `prism-code init --help`; pass them after `--`, as in
-`npm create prism-code calculator -- --name fee-tier`.
+It runs `prism-code init` and nothing else, so it writes the same files as
 
-`create-prism` on npm is an unrelated package; this one is `create-prism-code`.
+```
+npx prism-code@latest init my-app
+```
+
+Everything is written inside `my-app`. Pass options after `--`:
+`npm create prism-code@latest my-app -- --name fee-tier`.
