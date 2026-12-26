@@ -6,6 +6,13 @@ Version 0.1.0 was a canonicalization library with no entry here; its API lives o
 
 To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.md).
 
+## [0.11.20](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.19...prism-code-v0.11.20) (2026-12-25)
+
+
+### Features Added
+
+* **prism-code:** explain every answer, and remove the first-run rough edges ([#1022](https://github.com/UOR-Foundation/prismpm/issues/1022)) ([f080867](https://github.com/UOR-Foundation/prismpm/commit/f080867caeb6ab56d1334aedfee4aebf210170e4))
+
 ## [0.11.19](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.18...prism-code-v0.11.19) (2026-12-25)
 
 
