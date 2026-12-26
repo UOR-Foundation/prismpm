@@ -1,0 +1,145 @@
+\begin{lexlean}{Kinds}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\title{Boolean}
+\begin{semanticmodule}
+definition{name: kindBytesOnly, parameters: [], result: Nat, body: 0}
+
+definition{name: kindHolo, parameters: [], result: Nat, body: 1}
+
+definition{name: kindNode, parameters: [], result: Nat, body: 2}
+
+definition{name: kindStep, parameters: [], result: Nat, body: 3}
+
+definition{name: kindClaim, parameters: [], result: Nat, body: 4}
+
+definition{name: kindKey, parameters: [], result: Nat, body: 5}
+
+definition{name: kindVerdict, parameters: [], result: Nat, body: 6}
+
+definition{name: kindRefused, parameters: [], result: Nat, body: 7}
+
+definition{name: recordVersion, parameters: [], result: Nat, body: 1}
+
+definition{name: headerBytes, parameters: [], result: Nat, body: 6}
+
+definition{name: kappaBytes, parameters: [], result: Nat, body: 32}
+
+definition{name: fromMaximum, parameters: [], result: Nat, body: 65535}
+
+definition{name: blockSizeAt, parameters: [], result: Nat, body: 46}
+
+definition{name: blockStandard, parameters: [], result: Nat, body: 262144}
+
+definition{
+  name: blockSizeOk,
+  parameters: [blockSize : Nat],
+  result: Bool,
+  body: ((blockSize =? 0) || (blockSize =? (blockStandard)))
+}
+
+definition{
+  name: sizeSumOk,
+  parameters: [size : Nat, childSizes : Nat],
+  result: Bool,
+  body: (size =? childSizes)
+}
+
+definition{
+  name: kindOf,
+  parameters: [holoHeader : Nat, magic : Nat, version : Nat, kindByte : Nat],
+  result: Nat,
+  body: (if (holoHeader =? 1) then (kindHolo) else (if (not (magic =? 1)) then (kindBytesOnly) else (if (not (version =? (recordVersion))) then (kindRefused) else (if ((1 <=? kindByte) && (kindByte <=? 5)) then (kindByte + 1) else (kindRefused)))))
+}
+
+definition{name: magicHolo, parameters: [], result: Nat, body: 1213156431}
+
+definition{name: magicUorc, parameters: [], result: Nat, body: 1431261763}
+
+definition{name: magicKrec, parameters: [], result: Nat, body: 1263682883}
+
+definition{
+  name: holoHeaderOf,
+  parameters: [word : Nat, byte4 : Nat, byte5 : Nat],
+  result: Nat,
+  body: (if (word =? (magicHolo)) then 1 else (if ((word =? (magicUorc)) && ((byte4 =? 2) && ((byte5 =? 1) || (byte5 =? 2)))) then 1 else 0))
+}
+
+definition{
+  name: recordMagicOf,
+  parameters: [word : Nat],
+  result: Nat,
+  body: (if (word =? (magicKrec)) then 1 else 0)
+}
+
+definition{
+  name: kindOfBytes,
+  parameters: [word : Nat, byte4 : Nat, byte5 : Nat],
+  result: Nat,
+  body: (kindOf (holoHeaderOf word byte4 byte5) (recordMagicOf word) byte4 byte5)
+}
+
+definition{
+  name: countAt,
+  parameters: [kind : Nat],
+  result: Nat,
+  body: (if (kind =? (kindNode)) then 50 else ((headerBytes) + (kappaBytes)))
+}
+
+definition{
+  name: schemeAt,
+  parameters: [count : Nat],
+  result: Nat,
+  body: (178 + (prim multiply count 32 : Nat))
+}
+
+definition{
+  name: signatureLengthAt,
+  parameters: [count : Nat],
+  result: Nat,
+  body: (179 + (prim multiply count 32 : Nat))
+}
+
+definition{name: schemePasskey, parameters: [], result: Nat, body: 1}
+
+definition{name: schemeEd25519, parameters: [], result: Nat, body: 2}
+
+definition{
+  name: signatureFormOk,
+  parameters: [scheme : Nat, signatureLength : Nat],
+  result: Bool,
+  body: ((scheme =? (schemePasskey)) || ((scheme =? (schemeEd25519)) && (signatureLength =? 64)))
+}
+
+definition{
+  name: expectedLength,
+  parameters: [kind : Nat, count : Nat, signatureLength : Nat],
+  result: Nat,
+  body: (if (kind =? (kindNode)) then (54 + (prim multiply count 32 : Nat)) else (if (kind =? (kindStep)) then ((181 + (prim multiply count 32 : Nat)) + signatureLength) else (if (kind =? (kindClaim)) then 70 else (if (kind =? (kindKey)) then (50 + (prim multiply count 32 : Nat)) else 7))))
+}
+
+definition{
+  name: wellFormed,
+  parameters: [kind : Nat, length : Nat, count : Nat, signatureLength : Nat, verdictByte : Nat, scheme : Nat, blockSize : Nat],
+  result: Bool,
+  body: (((((length =? (expectedLength kind count signatureLength)) && ((not (((kind =? (kindStep)) || (kind =? (kindKey))) || (kind =? (kindNode)))) || (count <=? (fromMaximum)))) && ((not (kind =? (kindVerdict))) || (verdictByte <=? 1))) && ((not (kind =? (kindStep))) || (signatureFormOk scheme signatureLength))) && ((not (kind =? (kindNode))) || (blockSizeOk blockSize)))
+}
+
+definition{name: outcomeRefusedHash, parameters: [], result: Nat, body: 1}
+
+definition{name: outcomeRefusedForm, parameters: [], result: Nat, body: 2}
+
+definition{name: outcomeBytesMatch, parameters: [], result: Nat, body: 3}
+
+definition{name: outcomeHoloCheck, parameters: [], result: Nat, body: 4}
+
+definition{name: outcomeRecordRead, parameters: [], result: Nat, body: 5}
+
+definition{
+  name: verifyOutcome,
+  parameters: [hashMatches : Nat, kind : Nat, formOk : Nat],
+  result: Nat,
+  body: (if (not (hashMatches =? 1)) then (outcomeRefusedHash) else (if (kind =? (kindRefused)) then (outcomeRefusedForm) else (if (kind =? (kindBytesOnly)) then (outcomeBytesMatch) else (if (kind =? (kindHolo)) then (outcomeHoloCheck) else (if (formOk =? 1) then (outcomeRecordRead) else (outcomeRefusedForm))))))
+}
+\end{semanticmodule}
+\end{lexlean}
