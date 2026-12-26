@@ -178,7 +178,8 @@ test('init: --name, a name in words, an unknown template, usage errors', () => {
 });
 
 test('one entry point: every page a user starts from names npx prism-code@latest init, and none starts an app another way', () => {
-  const at = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  // A checkout on Windows can give a page CRLF line ends.
+  const at = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const pages = { README: at('../README.md'), guide: at('../docs/guide.md'), skill: at('../skill/SKILL.md'), create: at('../../create-prism-code/README.md') };
   for (const [name, text] of Object.entries(pages)) {
     assert.match(text, /npx prism-code@latest init/, `${name} names the entry point`);

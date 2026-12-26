@@ -554,6 +554,10 @@ path = "sdk/npm/prism-code/src/outgoing.mjs"
 module = "verify"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/page-syntax.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/plugins.mjs"
 module = "system"
 
@@ -623,6 +627,10 @@ module = "system"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/template-workspace.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/thrown.mjs"
 module = "client"
 
 [[owner]]
