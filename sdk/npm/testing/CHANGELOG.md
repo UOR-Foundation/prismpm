@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/UOR-Foundation/prismpm/compare/prism-code-testing-v0.1.1...prism-code-testing-v0.1.2) (2026-12-26)
+
+
+### Other Changes
+
+* **release:** run CI on the release pull request ([2e01f83](https://github.com/UOR-Foundation/prismpm/commit/2e01f8308fba86aa293a587a84680e250639d04c))
+* **release:** run CI on the release pull request ([3337929](https://github.com/UOR-Foundation/prismpm/commit/333792940e2a0b42e7dc18193a91e306c818231a))
+
 ## [0.1.1](https://github.com/UOR-Foundation/prismpm/compare/prism-code-testing-v0.1.0...prism-code-testing-v0.1.1) (2026-11-16)
 
 ### Features Added
