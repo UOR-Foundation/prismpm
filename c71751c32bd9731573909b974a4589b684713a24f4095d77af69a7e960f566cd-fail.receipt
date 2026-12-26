@@ -1,0 +1,7 @@
+receipt c71751c32bd9731573909b974a4589b684713a24f4095d77af69a7e960f566cd fail
+obligation vv-ho-oc
+revision 75ab3f6d17c46e102f0957bff46527f335bece70
+sandbox prism/1 @devcontainer 1000:1000 0022 tmp/prismpm-home tmp daemon
+peer runner
+workflow UOR-Foundation/prismpm/.github/workflows/prism-delegation.yml@refs/heads/fix/dk-60-verification-part
+run 51921012789-1
