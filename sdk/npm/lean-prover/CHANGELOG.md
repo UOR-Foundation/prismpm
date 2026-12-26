@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.1.2](https://github.com/UOR-Foundation/prismpm/compare/prism-code-lean-prover-v0.1.1...prism-code-lean-prover-v0.1.2) (2026-12-26)
+
+
+### Features Added
+
+* **prism-code:** the evaluator runs small functions and iterate ([24f68e0](https://github.com/UOR-Foundation/prismpm/commit/24f68e0d510c3c989c8419fef6e7a6e16917211b))
+
+
+### Bugs Fixed
+
+* **kernel-path:** prove simplify theorems on the axioms they declare, and in a browser worker ([040ee81](https://github.com/UOR-Foundation/prismpm/commit/040ee81ff3bcdd71a056732fbee42322ee1ed40d))
+* **kernel-path:** prove simplify theorems on the axioms they declare, and in a browser worker ([5bf58d9](https://github.com/UOR-Foundation/prismpm/commit/5bf58d9e512b10b4351be7d900517b4f7598e4a1))
+* **lean-prover:** lower append over bytes, so a model that builds its response is proved ([#928](https://github.com/UOR-Foundation/prismpm/issues/928)) ([5b50aeb](https://github.com/UOR-Foundation/prismpm/commit/5b50aeb6106041138c51dc2a75e38003a6badfb2))
+* **lean-prover:** prove models with Result, list primitives and implication; lock --toolchain ([#946](https://github.com/UOR-Foundation/prismpm/issues/946)) ([c491bcb](https://github.com/UOR-Foundation/prismpm/commit/c491bcb0ca46cbd83e59843a04197a3d5112dcf0))
+* **prism-code:** a guest that frees memory, native SHA-2 jets, and a prover that survives deep decides and conjunctions ([#931](https://github.com/UOR-Foundation/prismpm/issues/931)) ([93f5640](https://github.com/UOR-Foundation/prismpm/commit/93f5640c6014c9a4700ec5f5c0069b3f6e50d444))
+* **prism-code:** prove models that turn text into UTF-8 bytes, and name the request that runs over ([a51bf8d](https://github.com/UOR-Foundation/prismpm/commit/a51bf8d44898857049912faa365475e111c8501b))
+* **prism-code:** prove text to UTF-8 bytes; --theorem-ms names the slow theorem ([936923a](https://github.com/UOR-Foundation/prismpm/commit/936923ae40398d2ce719ca8bd32ac1e37d8c2002))
+
+
+### Other Changes
+
+* **prism-code:** the archive reader hashes each byte once, and loadArchive takes only its own parses ([#932](https://github.com/UOR-Foundation/prismpm/issues/932)) ([642257c](https://github.com/UOR-Foundation/prismpm/commit/642257cc85e6d5d5b20dc98b435c4caf0322c543))
+* **prism-code:** the guest answers BLAKE3 as the reference does, on the 35 official vectors ([7adbe9d](https://github.com/UOR-Foundation/prismpm/commit/7adbe9dbf23b55b4052f4d710d52dd5f252302c8))
+* **release:** run CI on the release pull request ([2e01f83](https://github.com/UOR-Foundation/prismpm/commit/2e01f8308fba86aa293a587a84680e250639d04c))
+* **release:** run CI on the release pull request ([3337929](https://github.com/UOR-Foundation/prismpm/commit/333792940e2a0b42e7dc18193a91e306c818231a))
+
 ## [0.1.1](https://github.com/UOR-Foundation/prismpm/compare/prism-code-lean-prover-v0.1.0...prism-code-lean-prover-v0.1.1) (2026-11-20)
 
 ### Features Added
