@@ -318,6 +318,21 @@ test('aliases, nonregular files, private-directory aliases and oversized evidenc
   assert.throws(() => captureEvidence(alias, 'full-sdk-vv', partContext));
 });
 
+test('a product acquisition record of 288 MiB packs whole, and nothing larger or elsewhere does', {timeout: 120000}, t => {
+  const maximum = 288 * 1024 * 1024, source = temporary(t); product(source);
+  const grow = (name, size) => {truncateSync(join(source, name), 0); truncateSync(join(source, name), size);};
+  grow('acquisition.json', maximum);
+  const output = join(temporary(t), 'product.tar');
+  const manifest = packEvidence(source, 'product-cli', output, context);
+  assert.deepEqual(manifest.files.find(file => file.path === 'acquisition.json'),
+    {path: 'acquisition.json', size: maximum, sha256: sha(Buffer.alloc(maximum))});
+  assert(lstatSync(output).size > maximum);
+  grow('acquisition.json', maximum + 1);
+  assert.throws(() => captureEvidence(source, 'product-cli', context), /bounded unaliased evidence file/);
+  grow('acquisition.json', 1); grow('inventory.json', 64 * 1024 * 1024 + 1);
+  assert.throws(() => captureEvidence(source, 'product-cli', context), /bounded unaliased evidence file/);
+});
+
 test('actual maximum file archive and one-GiB captured closure retain exact bytes without clamping', {timeout: 120000}, t => {
   const maximum = 268435456, zero = Buffer.alloc(maximum), fullHash = sha(zero);
   const row = digest => ({arguments: ['info'], status: 0, signal: null, stdout_sha256: digest, stderr_sha256: sha('')});
