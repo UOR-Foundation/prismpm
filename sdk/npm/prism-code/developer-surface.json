@@ -453,6 +453,11 @@
     },
     {
       "kind": "flag",
+      "place": "--mcp",
+      "name": "mcp"
+    },
+    {
+      "kind": "flag",
       "place": "--model",
       "name": "model"
     },

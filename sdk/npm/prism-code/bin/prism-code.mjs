@@ -113,6 +113,9 @@ Usage:
   prism-code run <app.holo> --input <text> [--rm] ...
                                                     one run as a container: check the holo, dispatch the input, print
                                                     the output, exit with the container's code; --rm removes it on exit
+  prism-code run [<project-or-holo>] --mcp          serve the app to a coding agent as one tool, over the Model Context
+                                                    Protocol on standard input and output; a holo that fails check is
+                                                    refused as above
   prism-code rm <container>...                      remove exited containers
   prism-code vectors <app.holo | closure-dir> [--allow-unverified] [--json]
                                                     replay every acceptance vector through the guest, each on a fresh
@@ -875,7 +878,7 @@ async function reprovedToRun(path) {
 // The holospace link flag that opens the page with the IDE shown, as the shell reads it.
 const IDE_SHOWN = 'edit';
 
-const RUN_OPTIONS = ['input', 'rm', 'port', 'host', 'watch', 'no-watch', 'no-open', 'policy', 'allow-unverified', 'capabilities', 'capability-set', 'record', 'project', 'model'];
+const RUN_OPTIONS = ['mcp', 'input', 'rm', 'port', 'host', 'watch', 'no-watch', 'no-open', 'policy', 'allow-unverified', 'capabilities', 'capability-set', 'record', 'project', 'model'];
 
 async function commandRun(positional, options) {
   const unknown = Object.keys(options).find((name) => !RUN_OPTIONS.includes(name));
@@ -887,7 +890,13 @@ async function commandRun(positional, options) {
   // its holospace opens with the IDE shown and its saves written to the project on disk (&dev), in one window.
   const serving = !Object.hasOwn(options, 'input') && positional.length < 2;
   const projectHere = positional.length === 0 ? isProject('.', options.project ?? null) : isProject(positional[0], options.project ?? null);
-  const watching = options.watch === true || (serving && projectHere && options['no-watch'] !== true);
+  // `--mcp` answers an agent on standard input and output, so nothing else may be written there, served or opened.
+  const forAgent = options.mcp === true;
+  if (options.mcp !== undefined && !forAgent) return usage('--mcp takes no value');
+  const clash = forAgent && ['input', 'port', 'host', 'watch', 'record', 'rm'].find((name) => options[name] !== undefined);
+  if (clash || (forAgent && positional.length === 2)) return usage(`--mcp takes each request from the agent; it does not go with ${clash ? `--${clash}` : 'an input'}`);
+  delete options.mcp;
+  const watching = !forAgent && (options.watch === true || (serving && projectHere && options['no-watch'] !== true));
   delete options['no-watch'];
   // On a terminal, run opens the app in the browser itself, unless told not to; a script or CI gets the address only.
   const opening = options['no-open'] !== true && process.stdout.isTTY === true && !process.env.CI;
@@ -960,6 +969,12 @@ async function commandRun(positional, options) {
   if (gate.refuse !== undefined) return gate.refuse;
   if (gate.warning) process.stderr.write(`warning: ${gate.warning}\n`);
   const opened = await open(positional[0], options);
+  if (forAgent) {
+    const { serveMcp } = await import('../src/mcp.mjs');
+    process.stderr.write(`${opened.name ?? 'app'} answers an agent on standard input and output, until the input ends\n`);
+    await serveMcp(opened, { input: process.stdin, output: process.stdout, version, checked: gate.verdict?.passed === true });
+    return 0;
+  }
   const app = options.record ? recordingApplication(opened, options.record) : opened;
   const port = options.port === undefined ? 0 : Number(options.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) return usage('--port must be 0..65535');

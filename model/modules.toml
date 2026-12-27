@@ -361,6 +361,10 @@ path = "sdk/npm/prism-code/src/home.mjs"
 module = "client"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/mcp.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/lock.mjs"
 module = "errors"
 

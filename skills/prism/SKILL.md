@@ -201,12 +201,11 @@ Calculator true
 ### Docs
 
 <!-- generated:docs:begin -->
-- https://universal-coordinate-foundation.lovable.app/docs/llms.txt: the index of every page, written for agents
-- https://universal-coordinate-foundation.lovable.app/docs/llms-full.md: every page in one file
-- https://universal-coordinate-foundation.lovable.app/docs/reference/cli: every command, flag and exit code
-- https://universal-coordinate-foundation.lovable.app/docs/reference/release-status: what has shipped and what is planned
-- https://universal-coordinate-foundation.lovable.app/docs/guides/verify-and-inspect: check and inspect a holo
-- https://universal-coordinate-foundation.lovable.app/docs/guides/agents: agents and holos
-- https://universal-coordinate-foundation.lovable.app/docs/reference/holo-format: the byte layout of a holo
-- Append `.md` to any page URL to get that page as Markdown.
+- https://raw.githubusercontent.com/UOR-Foundation/prismpm/docs-site/llms.txt: the index of every page, written for agents
+- https://raw.githubusercontent.com/UOR-Foundation/prismpm/docs-site/llms-full.md: every page in one file
+- https://raw.githubusercontent.com/UOR-Foundation/prismpm/docs-site/reference/cli.md: every command, flag and exit code
+- https://raw.githubusercontent.com/UOR-Foundation/prismpm/docs-site/reference/release-status.md: what has shipped and what is planned
+- https://raw.githubusercontent.com/UOR-Foundation/prismpm/docs-site/guides/verify-and-inspect.md: check and inspect a holo
+- https://raw.githubusercontent.com/UOR-Foundation/prismpm/docs-site/guides/agents.md: agents and holos
+- https://raw.githubusercontent.com/UOR-Foundation/prismpm/docs-site/reference/holo-format.md: the byte layout of a holo
 <!-- generated:docs:end -->

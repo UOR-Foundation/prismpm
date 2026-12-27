@@ -35,7 +35,7 @@ export const RECEIPT_SCHEMA = 'prism/skill-receipt/1';
 export const readPins = (dir = SKILL_DIR) => JSON.parse(readFileSync(join(dir, 'skills.json'), 'utf8'));
 
 /** Hosts a skill may point at: Prism's own sites and the registries it installs from. */
-export const SKILL_HOSTS = Object.freeze(['github.com', 'universal-coordinate-foundation.lovable.app', 'www.npmjs.com', 'docs.anthropic.com', 'claude.ai', 'chatgpt.com', 'cursor.com', 'code.visualstudio.com']);
+export const SKILL_HOSTS = Object.freeze(['github.com', 'raw.githubusercontent.com', 'www.npmjs.com', 'docs.anthropic.com', 'claude.ai', 'chatgpt.com', 'cursor.com', 'code.visualstudio.com']);
 const SECRET = /\b(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})|-----BEGIN [A-Z ]*PRIVATE KEY-----/g;
 const TEXT = /\.(md|json|toml|lock|tex)$/;
 
@@ -91,6 +91,7 @@ const GUIDES = Object.freeze([
   ['lexlean', 'references/lexlean-1.2.md', 'the language a model is written in: read it before the first edit'],
   ['page', 'references/page.md', "how to build the app's page, and how an app keeps state"],
   ['design', 'references/design.md', 'every token and component a page may use'],
+  ['upgrade', 'references/upgrade.md', 'what changes for you in each release, and how to move a project to it'],
   ['contract', 'references/template-contract.md', 'the rules check holds a project to, and what each refusal means'],
   ['chess', 'references/apps/chess.md', 'a whole app to imitate: a board game'],
   ['budget', 'references/apps/budget.md', 'a whole app to imitate: sums and limits'],

@@ -70,12 +70,12 @@ export function skillBlocks({ cli, pages, exampleRun }) {
 
   const tryIt = fence('bash', TRY_IT.map((t) => `${t.command}   # ${t.note}`).join('\n'));
 
-  const site = pages.site;
+  // The pages as Markdown, as main last wrote them: a hosted copy can be older than the release an agent runs.
+  const site = pages.markdown;
   const links = [
     `- ${site}/llms.txt: the index of every page, written for agents`,
     `- ${site}/llms-full.md: every page in one file`,
-    ...DOC_PAGES.map((p) => `- ${site}/${sitePath(p.path)}: ${p.what}`),
-    `- Append \`.md\` to any page URL to get that page as Markdown.`,
+    ...DOC_PAGES.map((p) => `- ${site}/${p.path}.md: ${p.what}`),
   ];
   return { exits, example, try: tryIt, docs: `${links.join('\n')}\n` };
 }
@@ -157,13 +157,12 @@ export function skillProblems(text, { cli, pages }) {
     if (notShipped && !notShipped[2].startsWith('-')) problems.push(`line ${line}: ${notShipped[1]} ${notShipped[2]} names a command that has not shipped; name prism-code instead`);
   }
 
-  const known = new Set([...pages.groups.flatMap((g) => g.pages.map((p) => `${pages.site}/${sitePath(p.path)}`)), `${pages.site}/llms.txt`, `${pages.site}/llms-full.md`]);
+  const known = new Set([...pages.groups.flatMap((g) => g.pages.map((p) => `${pages.markdown}/${p.path}.md`)), `${pages.markdown}/llms.txt`, `${pages.markdown}/llms-full.md`]);
   text.split('\n').forEach((line, index) => {
     for (const match of line.matchAll(/https?:\/\/[^\s)>`]+/g)) {
       const url = match[0].replace(/[.,:;]+$/, '');
-      if (url.startsWith(`${pages.site}/`) || url === pages.site) {
-        if (url !== pages.site && !known.has(url)) problems.push(`line ${index + 1}: ${url} is not a page of the site`);
-      }
+      if (url.startsWith(pages.site)) problems.push(`line ${index + 1}: ${url} is a hosted copy, which can be old; name the page under ${pages.markdown}`);
+      else if (url.startsWith(`${pages.markdown}/`) && !known.has(url)) problems.push(`line ${index + 1}: ${url} is not a page of the site`);
     }
   });
   for (const page of DOC_PAGES) {
