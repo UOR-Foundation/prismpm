@@ -68,7 +68,8 @@ test('the skill is refused when a marker is missing', () => {
 });
 
 test('the skill is refused when it links a page the site does not have, or uses a banned word', () => {
-  assert.match(problems(`${good}\n${pages.site}/guides/nothing-here\n`).join('\n'), /is not a page of the site/);
+  assert.match(problems(`${good}\n${pages.markdown}/guides/nothing-here.md\n`).join('\n'), /is not a page of the site/);
+  assert.match(problems(`${good}\n${pages.site}/guides/agents\n`).join('\n'), /is a hosted copy, which can be old/);
   assert.match(problems(`${good}\nThe Atlas builds it.\n`).join('\n'), /Atlas/);
 });
 

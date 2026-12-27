@@ -22,6 +22,14 @@ output and design references. Source, TypeScript types, templates and
 Calculator fixtures ship here. `prism-code --help` lists the everyday commands, and `prism-code --help --all` every one.
 Experimental APIs remain experimental; repository `SPEC.md` is normative.
 
+## Start with your coding agent
+
+Paste this into any coding agent that can run commands:
+
+```text
+Set up a Prism app for me: run npx prism-code@latest init my-app, read my-app/.agents/skills/prism/SKILL.md and follow it from inside my-app. You are done when verify exits 0. The app I want: <say it in one sentence>.
+```
+
 ## Build a verified app
 
 prism-code is the only dependency. Every step runs in this process: no server,
@@ -80,6 +88,16 @@ LexLean and Lean's kernel run as WebAssembly and ship in this package, under
 BLAKE3 label this package pins, so a first run fetches nothing.
 
 With no network, `npx` itself waits about a minute before it starts the copy it kept. `npx --prefer-offline prism-code@<version> <command>` starts it at once.
+
+## Give an agent your app
+
+```sh
+npx prism-code@<version> run app/.prism/build/<name>.holo --mcp
+```
+
+This serves the app to an agent as one tool, over the Model Context Protocol (MCP) on standard input and output. The holo
+is checked first, and one that fails is refused. The tool carries examples from the model, and every answer is the
+model's own.
 
 ## The skill your agent reads
 
