@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { kappa } from '../src/blake3.mjs';
 import { runInit } from '../src/init-cli.mjs';
-import { EXIT, modelBuild, modelBuilt, modelVerify } from '../src/model-cli.mjs';
+import { EXIT, modelBuild, modelBuilt, modelCheck, modelVerify } from '../src/model-cli.mjs';
 import { buildKeys, inputFiles, keepModel, keptBuild, keptModel } from '../src/journey/build-cache.mjs';
 import { build } from '../src/journey/engine.mjs';
 import { projectFiles } from '../src/journey/lexlean-wasm.mjs';
@@ -80,6 +80,33 @@ test('a build is held to the text it began with: a project saved meanwhile gives
   engine.build = async (dir) => { writeFileSync(p.file, later(before)); try { projectFiles(dir); } catch (error) { writeFileSync(p.file, before); return { ok: false, code: error.code, message: error.message }; } writeFileSync(p.file, before); return standIn().build(dir); };
   const built = await modelBuild(p.root, { engine });
   assert.deepEqual([built.code, built.report.diagnostics.map((d) => d.code), keptModel(p.dir, keysOf(p).model)], [EXIT.REFUSED, ['build.changed'], null]);
+});
+
+test('check and verify give no answer for a project saved while they ran, and the same answer as ever when it was not', async () => {
+  for (const [verb, ask] of [['check', modelCheck], ['verify', modelVerify]]) {
+    const p = await project();
+    assert.equal((await modelBuild(p.root, { engine: standIn() })).code, EXIT.OK);
+    const before = readFileSync(p.file, 'utf8'), page = join(p.dir, 'view', 'index.html');
+    const { prove } = standIn();
+    const during = (act) => ({ ...standIn(), prove: async (dir) => { const said = await prove(dir); act(dir); return said; } });
+    const codes = (r) => r.report.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code);
+    const calm = await ask(p.root, { engine: standIn() });
+    assert.ok(!codes(calm).includes('check.changed'), `${verb}: ${codes(calm)}`);
+    const acts = {
+      'the model saved': () => writeFileSync(p.file, `${before}\n% later\n`),
+      'the page saved': () => writeFileSync(page, `${readFileSync(page, 'utf8')}<!-- later -->`),
+      'a file of the model new': () => writeFileSync(join(p.dir, 'src', 'New.lex.tex'), 'new'),
+      'the model read as another text, then saved back': (dir) => { writeFileSync(p.file, `${before}\n% later\n`); try { projectFiles(dir); } catch { /* held to one text */ } writeFileSync(p.file, before); },
+    };
+    for (const [name, act] of Object.entries(acts)) {
+      const r = await ask(p.root, { engine: during(act) });
+      assert.deepEqual([r.code, r.report.ok, codes(r)], [EXIT.REFUSED, false, ['check.changed']], `${verb}: ${name}`);
+      assert.match(r.report.diagnostics.at(-1).remediation, /again/);
+      writeFileSync(p.file, before);
+    }
+    const log = await ask(p.root, { engine: during(() => writeFileSync(join(p.root, 'notes.log'), 'x')) });
+    assert.deepEqual([log.code, codes(log)], [calm.code, codes(calm)], `${verb}: a log is not of the text`);
+  }
 });
 
 test('a model is kept only when the kernel record calls every theorem of it proved', async () => {

@@ -187,9 +187,9 @@ const disagreeing = (examples) => (examples?.ran?.failed ?? []).filter((v) => v.
 const disagreement = (v) => `for the request ${v.request} vector ${v.index + 1} states ${v.stated}, and the rules answer ${v.answered}`;
 
 /**
- * The model's examples as its rules answer them now (journey/examples.mjs), for the report. With a proof that failed,
- * an example that fails too is an error beside it: it says what the app now answers. With every theorem proved, a
- * build replays the examples through the holo it writes, so here they are only told by `check`, as a warning.
+ * The model's examples as its rules answer them now (journey/examples.mjs), for the report. One answered otherwise than
+ * stated is an error, whether or not the theorems are proved: `build` refuses that model, so `check` does too. One the
+ * quick evaluator could not answer shows no mistake, so with every theorem proved it is only a warning.
  */
 function exampleReport({ ran, stated }, { proved, write }) {
   // A build that goes on replays every example through the app, so there nothing is left unsaid.
@@ -197,7 +197,7 @@ function exampleReport({ ran, stated }, { proved, write }) {
   const unread = (message) => diagnostic({ code: 'examples.unread', severity: 'warning', message, remediation: 'Nothing is known here of the examples not run; build replays every one through the app.' });
   if (!ran) return stated && !replayed ? { summary: null, diagnostics: [unread('The examples were not run here: this model uses a form the quick evaluator does not cover')] } : null;
   const diagnostics = replayed ? [] : ran.failed.map((v) => diagnostic({
-    code: 'eval.vector', severity: proved ? 'warning' : 'error',
+    code: 'eval.vector', severity: proved && v.answered === null ? 'warning' : 'error',
     message: `Example ${v.index}, ${v.request}: the model states ${v.stated}, and its rules now answer ${v.answered ?? `nothing (${v.fault})`}`,
     remediation: 'Correct the rule, or the example if the new answer is the one you mean.',
   }));
@@ -286,7 +286,7 @@ async function gate(project, session, { env, log, engine, write = false, reused 
   const told = !examples || (!proved.ok && judged.length === 0) ? null : exampleReport(examples, { proved: proved.ok, write });
   if (told) {
     summary.examples = told.summary;
-    last.push(...told.diagnostics.filter((d) => !proved.ok && d.severity === 'error'));
+    last.push(...told.diagnostics.filter((d) => d.severity === 'error'));
     diagnostics.push(...told.diagnostics.filter((d) => d.severity === 'warning'));
   }
   let vectorsUnread = false;
@@ -321,7 +321,8 @@ async function gate(project, session, { env, log, engine, write = false, reused 
     summary.briefViolations = read.diagnostics.length + briefed.length;
     summary.contractViolations += summary.briefViolations;
   }
-  if (!proved.ok || vectorsUnread) return { code: EXIT.FAILED, summary, root, diagnostics: [...diagnostics, ...last] };
+  // `last` holds what fails the gate here: theorems not proved, examples the rules answer otherwise, vectors not read.
+  if (!proved.ok || last.length > 0) return { code: EXIT.FAILED, summary, root, diagnostics: [...diagnostics, ...last] };
   if (summary.contractViolations > 0 || summary.designViolations > 0) return { code: EXIT.FAILED, summary, root, diagnostics };
   return { code: null, summary, root, diagnostics, theorems };
 }
@@ -342,16 +343,34 @@ async function designDiagnostics(dir) {
   return [...unread, ...absent, ...idle, ...checkDesign(files)].map((d) => diagnostic({ code: d.code, severity: d.severity, message: d.message, file: forward(relative(process.cwd(), join(dir, d.file)) || d.file), line: d.line, remediation: d.remediation }));
 }
 
+/**
+ * What `work` answers for `command`, of the one text the project held from beginning to end (journey/one-text.mjs). A
+ * project saved meanwhile gets no answer, passed or failed, and is told to be asked again. `work` is given that text;
+ * a stand-in engine that reads nothing is given none.
+ */
+async function answerOfOneText(command, started, project, engine, work) {
+  const { beginText, uncheckedError, unlessChanged, withOneText } = await import('./journey/one-text.mjs');
+  const text = !engine || engine.keeps ? await unlessChanged(project.root, () => beginText(project.root, project.dir, { salt: 'sources=true' })) : undefined;
+  const answered = text === null ? null : await unlessChanged(project.root, () => withOneText(text, () => work(text)));
+  if (answered && text?.isChanged() !== true) return answered;
+  return answer(command, started, EXIT.REFUSED, {}, [...project.diagnostics, diagnostic({ ...coded(uncheckedError()), remediation: 'Run the same command again.' })]);
+}
+
 /** `check`: the model checks and every theorem is proved. Writes nothing in the project. */
 export async function modelCheck(path, { project: explicit = null, env = process.env, log = () => {}, engine = null } = {}) {
   const started = Date.now();
   const project = await openProject(path, explicit);
   if (project.refused) return answer('check', started, EXIT.REFUSED, {}, project.diagnostics);
+  return answerOfOneText('check', started, project, engine, (text) => checkOf(project, text, { started, env, log, engine }));
+}
+
+/** `check` of an open project, whose files are `text`'s. */
+async function checkOf(project, text, { started, env, log, engine }) {
   // A model whose inputs a past build judged (build-cache.mjs) is not checked or proved again, as in build; the
   // contract and the design gate still judge the files as they are now.
   const cache = engine ? null : await import('./journey/build-cache.mjs');
   // The model is judged the same whether its build carries sources or not: either build's record serves.
-  const keys = cache ? ['sources=true', 'sources=false'].map((salt) => cache.buildKeys(project.root, project.dir, { salt }).model) : [];
+  const keys = cache ? ['sources=true', 'sources=false'].map((salt) => cache.buildKeys(project.root, project.dir, { salt, read: text.keys.read }).model) : [];
   const key = keys.find((k) => cache.keptModel(project.dir, k)) ?? null;
   const kept = key ? cache.keptModel(project.dir, key) : null;
   if (kept) log(`The model is the one an earlier build judged (${key}): not checked or proved again.`);
@@ -889,6 +908,11 @@ export async function modelVerify(target, { project: explicit = null, policy = n
   }
   const project = await openProject(path, explicit);
   if (project.refused) return answer('verify', started, EXIT.REFUSED, {}, project.diagnostics);
+  return answerOfOneText('verify', started, project, engine, () => verifyOf(project, { started, policy, env, log, engine }));
+}
+
+/** `verify` of an open project: check it again, then judge what `build` wrote for it. */
+async function verifyOf(project, { started, policy, env, log, engine }) {
   const session = readSession(project.dir);
   const gated = await gate(project, session, { env, log, engine });
   if (gated.code !== null) return answer('verify', started, gated.code, gated.summary, gated.diagnostics);
