@@ -1,7 +1,7 @@
 /**
- * One build, one text. A build reads the project more than once. Each reading inside `withOneText` goes through
+ * One build, one text; and one check or verify, one text. Each reads the project more than once. Each reading inside `withOneText` goes through
  * `projectFiles` and is held, by κ, to the text the build began with: a file saved meanwhile, even one saved back as it
- * was, stops the build.
+ * was, stops the work.
  *
  * The text is the files a build reads, by name: the model, its page and theme, the registers, the tests, and what a
  * register or a lock names. A log or an editor's own file is not of it.
@@ -54,6 +54,9 @@ export function beginText(root, dir, options) {
 }
 
 export const changedError = () => new PrismCodeError('build.changed', 'The project was saved while it was being built, so this build is of no one text. It is not recorded as the build of this project.');
+
+/** The same for `check` and `verify`, which record nothing: a pass would be of no text the project ever had. */
+export const uncheckedError = () => new PrismCodeError('check.changed', 'The project was saved while it was being checked, so there is no answer for it as it is now.');
 
 /** What `work` gives, or null when the project under `root` was saved meanwhile: a file of it differed, was gone or was held. */
 export async function unlessChanged(root, work) {
