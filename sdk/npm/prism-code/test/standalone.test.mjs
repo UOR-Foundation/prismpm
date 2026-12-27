@@ -528,6 +528,27 @@ test('a build says what it judged and what it kept, and a changed rule shows its
   assert.ok(examples.some((d) => d.message.includes('"1 motorcycle"') && d.message.includes('"free"') && d.message.includes('"standard"')), JSON.stringify(examples));
 });
 
+test('an example the rules answer otherwise fails check as it fails build, with every theorem proved', { timeout: 600000 }, () => {
+  const root = scratch();
+  assert.equal(run(['init', root], { cwd: root }).code, 0);
+  const judged = (verb) => { const r = run([verb, '--json'], { cwd: root, env: OFFLINE }); return { code: r.code, ...JSON.parse(r.out) }; };
+  const before = judged('check');
+  assert.deepEqual([before.code, before.ok], [0, true], JSON.stringify(before.diagnostics));
+  // Only an example is wrong: "ada" is stated to be refused, and the rule, which no theorem fails, accepts it.
+  const file = join(root, 'app', 'src', 'App.lex.tex');
+  const source = readFileSync(file, 'utf8'), example = 'request := (prim utf8_encode "ada" : Bytes), response := (prim utf8_encode "accepted" : Bytes)';
+  assert.equal(source.split(example).length, 2);
+  writeFileSync(file, source.replace(example, example.replace('"accepted"', '"refused"')));
+  const checked = judged('check');
+  assert.deepEqual([checked.code, checked.ok, checked.checked], [1, false, undefined]);
+  assert.equal(checked.summary.theoremsVerified, checked.summary.theoremsDeclared, 'every theorem is still proved');
+  const wrong = checked.diagnostics.filter((d) => d.code === 'eval.vector');
+  assert.deepEqual(wrong.map((d) => d.severity), ['error']);
+  assert.match(wrong[0].message, /"ada": the model states "refused", and its rules now answer "accepted"/);
+  const built = judged('build');
+  assert.deepEqual([built.code, built.diagnostics.at(-1).code], [1, 'build.vectors']);
+});
+
 test('a proof names each theorem as Module.theorem, and a build hands on the vectors it replayed, as bytes', { timeout: 600000 }, async () => {
   const { prove, build } = await import('../src/journey/engine.mjs');
   const { readSession } = await import('../src/journey/project.mjs');
