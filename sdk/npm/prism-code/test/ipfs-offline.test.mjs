@@ -153,6 +153,50 @@ test('run opens the app in the pinned holospace release from IPFS, each file adm
   }
 });
 
+test('a damaged release.json costs no download while the files it names are here, and a missing file is the only one fetched', { timeout: 60000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'prism-release-'));
+  const dir = mkdtempSync(join(tmpdir(), 'prism-shell-'));
+  const pages = { 'index.html': '<!doctype html><p>page</p>', 'space.html': '<!doctype html><p>space</p>' };
+  for (const [name, text] of Object.entries(pages)) writeFileSync(join(root, name), text);
+  const CID = 'bafybeiebrb53uttgzq6twewhebhs4r6yhiqi4knknnogsvqutnvcaiab5y';
+  const ipfs = await gateway({ [CID]: root });
+  const { fromFile } = await import('../src/node.mjs');
+  const file = fileURLToPath(new URL('../fixtures/Calculator.holo', import.meta.url));
+  const pin = { version: 'r1', cid: CID, files: Object.entries(pages).map(([path, text]) => ({ path, bytes: Buffer.byteLength(text), blake3: kappa(new TextEncoder().encode(text)) })) };
+  const told = [];
+  const start = async () => {
+    const running = await serve(await fromFile(file), { holo: new Uint8Array(readFileSync(file)), shell: { pin, dir, env: { PRISM_IPFS_GATEWAYS: ipfs.origin }, fetching: (bytes) => told.push(bytes) } });
+    const page = await (await fetch(`${running.url.replace(/\/$/, '')}/holospace/space.html`)).text();
+    await running.close();
+    assert.equal(page, pages['space.html']);
+  };
+  try {
+    await start();
+    assert.deepEqual(told, [pin.files[0].bytes + pin.files[1].bytes], 'the first run says what it fetches');
+    const first = ipfs.asked.length;
+    writeFileSync(join(dir, 'release.json'), 'CORRUPTED');
+    await start();
+    assert.equal(ipfs.asked.length, first, 'nothing was asked for');
+    assert.equal(JSON.parse(readFileSync(join(dir, 'release.json'), 'utf8')).version, 'r1', 'the record is written again');
+    // One file damaged as well: it alone is fetched, and never served as it was.
+    writeFileSync(join(dir, 'release.json'), 'CORRUPTED');
+    writeFileSync(join(dir, 'releases', 'r1', 'space.html'), 'CORRUPTED');
+    await start();
+    assert.deepEqual(told.slice(1), [pin.files[1].bytes]);
+    assert.ok(!ipfs.asked.slice(first).some((url) => url.includes('/index.html')), JSON.stringify(ipfs.asked));
+  } finally {
+    await ipfs.close();
+  }
+});
+
+test('a build whose disk fills leaves no part of a holo behind, and says why', async () => {
+  const { writeAside } = await import('../src/journey/engine.mjs');
+  const path = join(mkdtempSync(join(tmpdir(), 'prism-full-')), 'app.holo.partial');
+  const full = (at, bytes) => { writeFileSync(at, bytes.subarray(0, 2)); throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
+  assert.throws(() => writeAside(path, Buffer.from('a holo'), { write: full }), (error) => error.code === 'ENOSPC');
+  assert.equal(existsSync(path), false);
+});
+
 test('a holo shared on IPFS resolves from a holo link naming its store, taken only as its label', async () => {
   const where = mkdtempSync(join(tmpdir(), 'prism-ipfs-share-'));
   const holo = new TextEncoder().encode('the bytes of a holo');

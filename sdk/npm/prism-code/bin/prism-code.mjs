@@ -347,6 +347,7 @@ Usage:
   prism-code --help --all            every command
 
 Add --json to check, build, verify, eval or lock for a report a program reads.
+With no network, npx waits about a minute before it starts the copy it kept: npx --prefer-offline prism-code@<version> does not.
 `;
 
 function usage(message) {
@@ -962,7 +963,7 @@ async function commandRun(positional, options) {
   // The page is the release this prism-code pins, kept from IPFS and served only as the bytes the pin names.
   const { holospaceRelease } = await import('../src/holospace-link.mjs');
   const { prismHome } = await import('../src/home.mjs');
-  const shell = { pin: await holospaceRelease(), dir: join(prismHome(), 'cache', 'holospace-shell') };
+  const shell = { pin: await holospaceRelease(), dir: join(prismHome(), 'cache', 'holospace-shell'), fetching: (bytes) => process.stderr.write(`Fetching the page apps open in, ${Math.ceil(bytes / 1e6)} MB, once; later runs read it from this machine. This can take a minute.\n`) };
   // A holo built in a project made from the canonical template has that project served beside it, so its IDE shows the
   // template's own tree (template-workspace.mjs). The holo itself carries only what decides its model.
   const { workspaceOfHolo } = await import('../src/template-workspace.mjs');

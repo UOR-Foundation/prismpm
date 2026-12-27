@@ -79,6 +79,8 @@ LexLean and Lean's kernel run as WebAssembly and ship in this package, under
 `wasm/pinned/`, about 10 MB. Each file is admitted only when its bytes have the
 BLAKE3 label this package pins, so a first run fetches nothing.
 
+With no network, `npx` itself waits about a minute before it starts the copy it kept. `npx --prefer-offline prism-code@<version> <command>` starts it at once.
+
 ## The skill your agent reads
 
 `init` writes the `prism` skill this package ships, `SKILL.md` and its

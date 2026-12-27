@@ -128,9 +128,9 @@ Each theorem gets one of four answers. One that is not proved has a diagnostic w
 - **undecided**: it was judged, and neither was found. Never report it as false.
 - **no verdict**: nothing judged it, so nothing is known. Fix what stopped the run first.
 
-When a theorem is not proved, every example the rules no longer answer is reported beside it, with what was stated and what is answered now: read those first, they are often the shortest way to the mistake. An `examples.branch` warning names a branch no example reaches; add an example that gets there. `examples.unread` says some examples were not run here, so nothing is known of those until `build`.
+Every example the rules answer otherwise than stated fails the check, with what was stated and what is answered now, even when every theorem is proved: read those first, they are often the shortest way to the mistake. An `examples.branch` warning names a branch no example reaches; add an example that gets there. `examples.unread` says some examples were not run here, so nothing is known of those until `build`.
 
-Exit codes: 0 passed; 1 a theorem is not proved or the contract is broken; 2 the manifest or the model does not check.
+Exit codes: 0 passed; 1 a theorem is not proved, an example is answered otherwise than stated, or the contract is broken; 2 the manifest or the model does not check.
 
 ### 6. Build, then verify
 
