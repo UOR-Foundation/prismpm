@@ -84,7 +84,7 @@ function parse(argv) {
 /** Write the skill this package ships into the project, once, and the pointer to it. Returns each folder with what it holds. */
 async function writeSkill(directory) {
   const { copySkill, skillPointer } = await import('./skills.mjs');
-  copySkill(join(directory, ...SKILL_FOLDER.split('/')));
+  copySkill(join(directory, ...SKILL_FOLDER.split('/')), { references: false });
   const pointer = join(directory, ...SKILL_POINTER.split('/'));
   mkdirSync(pointer, { recursive: true });
   writeFileSync(join(pointer, 'SKILL.md'), skillPointer(SKILL_FOLDER));
