@@ -2,6 +2,7 @@
 resolver = "2"
 members = ["crates/*", "xtask"]
 exclude = [
+    "examples/calculator-example",
     "bindings/generated/prism_bindings_js",
     "bindings/generated/prism_bindings_python",
     "bindings/generated/prism_bindings_rust",

@@ -6,11 +6,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kappa } from '../src/blake3.mjs';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureLexleanWasm, hasLexleanWasm, lexleanWasmFile, projectFiles, wasmCheck, wasmSnapshot } from '../src/journey/lexlean-wasm.mjs';
+import { ensureLexleanWasm, hasLexleanWasm, lexleanWasmFile, projectFiles, runLexleanWasm, wasmCheck, wasmSnapshot } from '../src/journey/lexlean-wasm.mjs';
+import { modelFiles } from '../src/journey/model-files.mjs';
+import { withShippedLexicon } from '../src/journey/relock.mjs';
+import { shippedLexicon, writeTemplate } from '../src/journey/template.mjs';
+import { lexiconEntries } from '../src/contract.mjs';
 import { frontendWhere, proverWhere } from '../src/journey/frontend.mjs';
 import { runWasi } from '../src/journey/wasi-memory.mjs';
 import { ruleTable, tableWords } from '../src/journey/rule-table.mjs';
@@ -83,8 +87,87 @@ test('the project the instance sees holds its sources and none of its build outp
   assert.deepEqual([...projectFiles(dir).keys()].sort(), ['/lexlean.toml', '/src/App.lex.tex']);
 });
 
+/** The template's app twice, as written and without its folder of the shipped lexicon. */
+const withAndWithout = () => {
+  const [whole, without] = [scratch(), scratch()].map((dir) => (writeTemplate(dir), join(dir, 'app')));
+  rmSync(join(without, 'language', 'prism.arch'), { recursive: true });
+  return { whole, without };
+};
+const sorted = (files) => [...files].map(([path, bytes]) => [path, kappa(new Uint8Array(bytes))]).sort(([a], [b]) => (a < b ? -1 : 1));
+
+test('a project whose lock pins the shipped lexicon and has no folder of it reads the same, file for file, as one with it', () => {
+  const { whole, without } = withAndWithout();
+  assert.deepEqual(sorted(projectFiles(without)), sorted(projectFiles(whole)));
+  assert.deepEqual(sorted(modelFiles(without).files), sorted(modelFiles(whole).files), 'and it is published the same');
+  assert.ok(lexiconEntries(whole) > 0);
+  assert.equal(lexiconEntries(without), lexiconEntries(whole));
+});
+
+test('planted defects: a shipped copy the lock does not pin, a folder with a file missing and a lock that names no such lexicon are left as they are', () => {
+  const { whole } = withAndWithout();
+  const files = projectFiles(whole);
+  const folder = '/language/prism.arch/';
+  const bare = new Map([...files].filter(([path]) => !path.startsWith(folder)));
+  const other = shippedLexicon();
+  other.set('lexicon.toml', new Uint8Array([...other.get('lexicon.toml'), 10]));
+  assert.equal(withShippedLexicon(bare, () => other), bare, 'one byte more is another lexicon');
+  const partial = new Map(files);
+  partial.delete(`${folder}lexicon.toml`);
+  const never = () => assert.fail('the shipped copy is not asked for');
+  assert.equal(withShippedLexicon(partial, never), partial);
+  assert.equal(withShippedLexicon(files, never), files);
+  const unnamed = new Map(bare);
+  unnamed.set('/lexlean.lock', new TextEncoder().encode(new TextDecoder().decode(bare.get('/lexlean.lock')).replace('id = "prism.arch"', 'id = "other.arch"')));
+  assert.equal(withShippedLexicon(unnamed, never), unnamed);
+});
+
+test('LexLean gives the same snapshot, byte for byte, with the folder of the shipped lexicon and without it', { skip: !hasLexleanWasm({}) && 'LexLean as WebAssembly is not on this machine', timeout: 300000 }, async () => {
+  const { whole, without } = withAndWithout();
+  // LexLean itself runs on both: wasmSnapshot would answer the second from the first, since their files are the same.
+  const run = (dir) => runLexleanWasm(dir, ['snapshot', '--all']);
+  const [a, b] = [await run(whole), await run(without)];
+  assert.equal(a.exit, 0, a.stderr);
+  assert.equal(b.exit, 0, b.stderr);
+  assert.ok(JSON.parse(a.stdout.toString()).semantic_id);
+  assert.ok(a.stdout.equals(b.stdout));
+});
+
+test('a snapshot asked again of the same files is the held one, and one changed byte asks LexLean again', { skip: !hasLexleanWasm({}) && 'LexLean as WebAssembly is not on this machine', timeout: 300000 }, async () => {
+  const { whole } = withAndWithout();
+  const readme = join(whole, 'held-test.txt');
+  writeFileSync(readme, 'one');
+  const first = await wasmSnapshot(whole);
+  assert.equal(first.ok, true);
+  assert.notEqual(first.held, true);
+  // A caller that changes what it was given changes nobody else's.
+  const expected = JSON.stringify(first.snapshot);
+  first.snapshot.modules = [];
+  first.bytes.fill(0);
+  const again = await wasmSnapshot(whole);
+  assert.equal(again.held, true);
+  assert.equal(JSON.stringify(again.snapshot), expected);
+  assert.equal(JSON.stringify(JSON.parse(again.bytes.toString())), expected);
+  writeFileSync(readme, 'two');
+  assert.notEqual((await wasmSnapshot(whole)).held, true);
+});
+
 const REAL = process.env.PRISM_LEXLEAN_WASM && existsSync(process.env.PRISM_LEXLEAN_WASM) ? process.env.PRISM_LEXLEAN_WASM : null;
 const PROJECT = process.env.PRISM_LEXLEAN_PROJECT ?? null;
+
+test('checking a model and then reading it for its proofs is one reading by LexLean', { skip: !hasLexleanWasm({}) && 'LexLean as WebAssembly is not on this machine' }, async () => {
+  const dir = join(scratch(), 'app');
+  writeTemplate(dir);
+  const { check } = await import('../src/journey/engine.mjs');
+  const app = existsSync(join(dir, 'lexlean.toml')) ? dir : join(dir, 'app');
+  const checked = await check(app, { status: {} });
+  assert.equal(checked.ok, true, checked.message);
+  const taken = await wasmSnapshot(app);
+  assert.deepEqual([taken.held, `sha256:${taken.snapshot.semantic_id}`], [true, checked.semanticId]);
+  writeFileSync(join(app, 'src', 'App.lex.tex'), `${readFileSync(join(app, 'src', 'App.lex.tex'), 'utf8')}\n\\begin{`);
+  const refused = await check(app, { status: {} });
+  assert.equal(refused.ok, false);
+  assert.ok(refused.diagnostics.length > 0, 'a refused model still has its diagnostics');
+});
 
 test('with the real module: a rule app is checked, read from its snapshot and proved here, with no Docker and no server', { skip: !(REAL && PROJECT) && 'PRISM_LEXLEAN_WASM and PRISM_LEXLEAN_PROJECT name no module and project; nothing was run', timeout: 300000 }, async () => {
   const bytes = readFileSync(REAL);

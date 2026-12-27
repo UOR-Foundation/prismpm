@@ -18,7 +18,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismCodeError } from '../errors.mjs';
-import { PAGE_CLIENT } from '../journey/app-view.mjs';
+import { PAGE_CLIENT, intentPayload } from '../journey/app-view.mjs';
 import { VIEW_CONTENT_SECURITY_POLICY } from '../node.mjs';
 import { pageElements, plainText, replaceText, rootTokens, setDeclaration, stylesheetOf } from './source.mjs';
 import { SCALES } from './scales.mjs';
@@ -300,9 +300,7 @@ export async function startEditor({ dir, app, sealer, trust = null, port = EDIT_
     const url = new URL(request.url ?? '/', 'http://page');
     if (request.method === 'POST' && url.pathname === '/_hologram/intent') {
       try {
-        const body = JSON.parse((await readBody(request)).toString('utf8'));
-        if (body.version !== 1 || body.name !== 'application.invoke' || typeof body.payload !== 'string') throw new Error('not an application.invoke intent');
-        const result = await app.dispatch(enc.encode(body.payload));
+        const result = await app.dispatch(enc.encode(intentPayload((await readBody(request)).toString('utf8'))));
         response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ version: 1, outputs: [dec.decode(result)] }));
       } catch (error) {
         response.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ version: 1, error: String(error.message ?? error) }));

@@ -19,7 +19,7 @@ Function: definition{name: judge, parameters: [request : Request], result: Nat, 
 - Comparisons give Bool: =? <? <=?   Logic: && || (not x)   Branch: (if c then a else b)
 - Types: Nat, Int, Bool, Bytes, (Option Nat), (List Nat). Write Bool and Nat, never Boolean or Natural.
 - Every compound expression is parenthesized, once: ((a && b)) is refused. A definition uses only definitions above it.
-- Lists: (nil Nat), (cons head rest). Arithmetic: + and (prim multiply a b : Nat); (prim subtract a b : Nat), which stops at zero; (prim quotient a b 0 : Nat) and (prim remainder a b 0 : Nat), whose last argument is the answer for a zero divisor. There is no infix -, / or %: the first two are refused as terms, and a percent sign opens a TeX comment.
+- Lists: (nil Nat), (cons head rest). Arithmetic: + and (prim multiply a b : Nat); (prim subtract a b : Nat), which stops at zero; (prim quotient a b 0 : Nat) and (prim remainder a b 0 : Nat), whose last argument is the answer for a zero divisor. There is no infix -, / or %: the first two are refused as terms, and a percent sign is refused: a .lex.tex file has no comments.
 - A name for a value: (let name : Nat := (value); (body)). Chain them for several: (let a : Nat := (x + 1); (let b : Nat := (a + a); (b + 1))).
 - Recursion matches on one argument and names it: body: (match fuel | Nat.zero => base | Nat.succ rest => (step rest)), recursive_argument: fuel. A list matches | List.nil => … | List.cons head rest => …, an option | Option.none => … | Option.some value => ….
 - Bytes: (prim utf8_encode "text" : Bytes), (prim append left right : Bytes), and a byte as a number, (prim to_nat byte : Nat). Read them with (prim length value : Nat), (prim index value offset : (Option UInt8)) and (prim slice value start count : (Option Bytes)); compare with (prim equal left right : Bool).
@@ -44,4 +44,4 @@ theorem{
 - Lean's kernel proves linear_arithmetic, decide, reflexivity and simplify proofs here; any other proof kind is reported not proved.
 - The proof search covers Nat parameters and records of them: where a theorem would take a Bool, give it a Nat, 1 or 0.
 
-After every edit: npx prism-code check --json. It returns the first problem with the exact fix, or how many theorems Lean proved.`;
+After every edit: npx prism-code@<version> check --json, the version prism.project names. It returns the first problem with the exact fix, or how many theorems Lean proved.`;

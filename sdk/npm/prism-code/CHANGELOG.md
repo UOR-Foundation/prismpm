@@ -6,6 +6,88 @@ Version 0.1.0 was a canonicalization library with no entry here; its API lives o
 
 To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.md).
 
+## [0.11.21](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.20...prism-code-v0.11.21) (2026-12-26)
+
+
+### Features Added
+
+* **prism-code:** start from one real rule, one page of instructions, and search only for the proofs an edit reaches ([#1025](https://github.com/UOR-Foundation/prismpm/issues/1025)) ([0d25e9e](https://github.com/UOR-Foundation/prismpm/commit/0d25e9e7371ab38193149cbb89fa1fa3dfe56947))
+
+## [0.11.20](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.19...prism-code-v0.11.20) (2026-12-25)
+
+
+### Features Added
+
+* **prism-code:** explain every answer, and remove the first-run rough edges ([#1022](https://github.com/UOR-Foundation/prismpm/issues/1022)) ([f080867](https://github.com/UOR-Foundation/prismpm/commit/f080867caeb6ab56d1334aedfee4aebf210170e4))
+
+## [0.11.19](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.18...prism-code-v0.11.19) (2026-12-25)
+
+
+### Bugs Fixed
+
+* **prism-code:** answer a copied project from its own files, and give each first-run dead end a way forward ([#1019](https://github.com/UOR-Foundation/prismpm/issues/1019)) ([bca3a63](https://github.com/UOR-Foundation/prismpm/commit/bca3a63031a53f0714acbb043a6511b564a15b53))
+
+## [0.11.18](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.17...prism-code-v0.11.18) (2026-12-24)
+
+
+### Bugs Fixed
+
+* **prism-code:** give the report-honesty model its own lock, and write a statement key in its own form ([#1017](https://github.com/UOR-Foundation/prismpm/issues/1017)) ([a0f1d62](https://github.com/UOR-Foundation/prismpm/commit/a0f1d626610af12794cff232bb7a135f1e74f379))
+
+## [0.11.17](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.16...prism-code-v0.11.17) (2026-12-24)
+
+### Features Added
+
+* **prism-code:** say proved only for an accepted statement, and print the gap ([#1015](https://github.com/UOR-Foundation/prismpm/issues/1015)) ([7f723b4](https://github.com/UOR-Foundation/prismpm/commit/7f723b4b6944da0cbec0a2b124448d93a0172e59))
+
+### Breaking Changes
+
+None.
+
+## [0.11.16](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.15...prism-code-v0.11.16) (2026-12-21)
+
+### Features Added
+
+* **prism-code:** a project may leave out the prism.arch lexicon and pin it in its lock alone ([5ce7885](https://github.com/UOR-Foundation/prismpm/commit/5ce78857c2dd168fa79a912760c173f382e3183e))
+* **prism-code:** a project may leave out the prism.arch lexicon; Open folder opens init's projects ([0906ab5](https://github.com/UOR-Foundation/prismpm/commit/0906ab5253b8f7748e086fc68205deb5c2ae61e3))
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **prism-ide:** Open folder opens projects made by init since 0.11.6 ([c57493c](https://github.com/UOR-Foundation/prismpm/commit/c57493c9d84e46eaf191e2794cd82cd1f5425624))
+
+## [0.11.15](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.14...prism-code-v0.11.15) (2026-12-19)
+
+### Features Added
+
+* **prism-code:** --theorem-ms bounds each theorem and names the one that passes it ([5b48dd1](https://github.com/UOR-Foundation/prismpm/commit/5b48dd1acc2076c33733aa644cca0bb19db9e6ee))
+* **prism-code:** LexLean starts with more memory, and a refusal of memory has its own code ([#976](https://github.com/UOR-Foundation/prismpm/issues/976)) ([2df74e2](https://github.com/UOR-Foundation/prismpm/commit/2df74e26199fe99a005c4a99b1c2ba52d36ed26b))
+* **prism-code:** the evaluator runs small functions and iterate ([24f68e0](https://github.com/UOR-Foundation/prismpm/commit/24f68e0d510c3c989c8419fef6e7a6e16917211b))
+* **prism-code:** the evaluator runs small functions and iterate ([793f982](https://github.com/UOR-Foundation/prismpm/commit/793f9822d1757f576e2085b448c32c0b536acb4b))
+* **prism-ide:** Holo Build's proof, title bar, Run menu and golden layout ([#958](https://github.com/UOR-Foundation/prismpm/issues/958)) ([07fc479](https://github.com/UOR-Foundation/prismpm/commit/07fc479881c5ee4e96436f579a92f3110e1d74f6))
+* **prism-ide:** Holo Build's start view for an empty project ([#955](https://github.com/UOR-Foundation/prismpm/issues/955)) ([b568dd7](https://github.com/UOR-Foundation/prismpm/commit/b568dd77cb8b60f58fb36c86cb367b08b7df26ce))
+* **prism-ide:** open a new project's holospace empty, then the project init writes there ([#951](https://github.com/UOR-Foundation/prismpm/issues/951)) ([d9f30d1](https://github.com/UOR-Foundation/prismpm/commit/d9f30d1bedcde54e40412d87573ac13a41a293f8))
+* **prism-ide:** pin the Holospace Agent at 7b2d814 ([#953](https://github.com/UOR-Foundation/prismpm/issues/953)) ([01004f5](https://github.com/UOR-Foundation/prismpm/commit/01004f563cfc961fe0ae5305d6308ca1c2506a3b))
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **prism-code:** label the changed lowering, so proofs kept for the old one are not reused ([3d52f12](https://github.com/UOR-Foundation/prismpm/commit/3d52f1200946178fe67d09c99eb343117604ca56))
+* **prism-code:** prove models that turn text into UTF-8 bytes, and name the request that runs over ([a51bf8d](https://github.com/UOR-Foundation/prismpm/commit/a51bf8d44898857049912faa365475e111c8501b))
+* **prism-code:** prove text to UTF-8 bytes; --theorem-ms names the slow theorem ([936923a](https://github.com/UOR-Foundation/prismpm/commit/936923ae40398d2ce719ca8bd32ac1e37d8c2002))
+* **prism-ide:** keep the terminal open when a new project opens on what init wrote ([#954](https://github.com/UOR-Foundation/prismpm/issues/954)) ([fc6a958](https://github.com/UOR-Foundation/prismpm/commit/fc6a9585c74e1b6e23122183c0643ea84b8716b6))
+* **prism-ide:** webviews on a pinned host of their own, so the Holospace Agent panel loads ([#956](https://github.com/UOR-Foundation/prismpm/issues/956)) ([17368f0](https://github.com/UOR-Foundation/prismpm/commit/17368f069c561b3473f6476b789beb4a025befa1))
+
+### Other Changes
+
+* **prism-code:** the guest answers BLAKE3 as the reference does, on the 35 official vectors ([7adbe9d](https://github.com/UOR-Foundation/prismpm/commit/7adbe9dbf23b55b4052f4d710d52dd5f252302c8))
+
 ## [0.11.14](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.13...prism-code-v0.11.14) (2026-12-01)
 
 ### Features Added

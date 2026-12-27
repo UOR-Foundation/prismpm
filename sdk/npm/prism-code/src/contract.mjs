@@ -45,6 +45,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
+import { projectFiles } from './journey/lexlean-wasm.mjs';
 import {
   LEVELS, SPECS, TEST_FILE, checkContractOf, checkRefusalsOf, checkTheoremsOf, conformanceDocumentOf, isContract2Of, parseRegister, policyDriftOf, scenariosOf, testNameOf,
 } from './contract-rules.mjs';
@@ -199,15 +200,5 @@ export const checkTheorems = (root, proved) => checkTheoremsOf(root ? folderTree
  */
 export const checkRefusals = (root, vectors) => checkRefusalsOf(root ? folderTree(root) : null, vectors);
 
-/** How many lexicon entries a project binds: the entry files under `language/<lexicon>/entries/`. */
-export function lexiconEntries(projectDir) {
-  const language = join(projectDir, 'language');
-  if (!existsSync(language)) return 0;
-  let count = 0;
-  for (const lexicon of readdirSync(language, { withFileTypes: true })) {
-    if (!lexicon.isDirectory()) continue;
-    const entries = join(language, lexicon.name, 'entries');
-    if (existsSync(entries)) count += readdirSync(entries).filter((n) => n.endsWith('.toml')).length;
-  }
-  return count;
-}
+/** How many lexicon entries a project binds: the entry files under `language/<lexicon>/entries/`, a shipped lexicon's included. */
+export const lexiconEntries = (projectDir) => [...projectFiles(projectDir).keys()].filter((path) => /^\/language\/[^/]+\/entries\/[^/]+\.toml$/.test(path)).length;

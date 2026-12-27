@@ -770,7 +770,12 @@ const VV_CONFORMANCE_PARTS: [(&str, &[&str]); 5] = [
     ("dk-2", &["conformance_dk_2"]),
     (
         "dk-3",
-        &["conformance_dk_3", "conformance_dk_4", "conformance_dk_5"],
+        &[
+            "conformance_dk_3",
+            "conformance_dk_4",
+            "conformance_dk_5",
+            "conformance_dk_6",
+        ],
     ),
 ];
 

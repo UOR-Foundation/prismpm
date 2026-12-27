@@ -78,10 +78,13 @@ export function manifestText(name, template = DEFAULT_TEMPLATE) {
   return text;
 }
 
-/** A project name from a directory name: lower case, `-` for anything else, starting with a letter. */
+/**
+ * A project name from a directory name: lower case, `-` for anything else, starting with a letter. The model's project
+ * is named `prism-<name>` (template.mjs, `appNames`) and LexLean takes 63 characters, so a name has at most 57.
+ */
 export function nameFromDirectory(directory) {
   const base = directory.split(/[\\/]/).filter(Boolean).pop() ?? '';
-  const name = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').replace(/-+$/, '').slice(0, 63);
+  const name = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 57).replace(/-+$/, '');
   return name || 'app';
 }
 

@@ -1,7 +1,7 @@
 // A folder a person opens is read as the package reads a project: the same model files, the same file to open.
 //
 // The project is one `prism-code init` writes, made here with the package's own command, so the test follows the
-// template and the package's rule (src/journey/model-files.mjs) wherever they go.
+// template and the package's rules (src/journey/relock.mjs) wherever they go.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -9,10 +9,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { modelFiles } from '../../src/journey/model-files.mjs';
-import { PROJECT_FILE, folderModel, isModelFile, plainPath, sameFiles } from '../edit/folder-model.mjs';
+import * as rules from '../../src/journey/relock.mjs';
+import { shippedLexicon } from '../../src/journey/template.mjs';
+import { PROJECT_FILE, folderModel as folderModelBy, plainPath, sameFiles } from '../edit/folder-model.mjs';
 
 const pkg = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const enc = new TextEncoder();
+const never = () => assert.fail('the shipped lexicon is not asked for');
+const folderModel = (files, shipped = never) => folderModelBy(files, rules, shipped);
+const isModelFile = (path) => rules.isModelPath(path, ['tools']);
 
 // Paths as a folder picker or a dropped folder gives them.
 assert.equal(plainPath('app\\src\\App.lex.tex'), 'app/src/App.lex.tex');
@@ -23,7 +28,7 @@ assert.equal(plainPath(''), null);
 
 // The rule for a model file, case by case.
 for (const yes of ['lexlean.toml', 'lexlean.lock', 'lakefile.toml', 'lean-toolchain', 'lake-manifest.json', 'src/App.lex.tex', 'language/a/b.lex.tex']) assert.equal(isModelFile(yes), true, yes);
-for (const no of ['README.md', 'notes.log', 'package.json', '.gitignore', '.prism/build/app.holo', 'src/.hidden.lex.tex', 'node_modules/x/lexlean.toml', 'target/out.lex.tex', 'tools/gen.py']) assert.equal(isModelFile(no), false, no);
+for (const no of ['README.md', 'notes.log', 'package.json', '.gitignore', '.prism/build/app.holo', 'src/.hidden.lex.tex', 'node_modules/x/lexlean.toml', 'target/out.lex.tex', 'tools/gen.py', 'prism.project']) assert.equal(isModelFile(no), false, no);
 
 // A project init wrote: the folder is read here as the package reads it from disk.
 const work = mkdtempSync(join(tmpdir(), 'ide-folder-'));
@@ -45,6 +50,15 @@ try {
   // prism.project is handed on as it is, when init wrote one, and is never a file of the model.
   assert.ok(!found.files.has(PROJECT_FILE));
   if (read.has(PROJECT_FILE)) assert.deepEqual([...found.marker], [...read.get(PROJECT_FILE)]); else assert.equal(found.marker, null);
+  // Without its folder of the shipped lexicon the project is the same model, from the disk and from a folder opened.
+  const lexicon = `${root}language/${rules.SHIPPED_LEXICON}/`;
+  const without = new Map([...read].filter(([path]) => !path.startsWith(lexicon)));
+  assert.ok(without.size < read.size);
+  const opened = folderModel(without, shippedLexicon);
+  assert.deepEqual([...opened.files.keys()], [...found.files.keys()]);
+  assert.ok(sameFiles(opened.files, found.files));
+  // Planted defect: a copy the lock does not pin is not taken.
+  assert.equal(folderModel(without, () => new Map()).files.size, without.size - (read.size - found.files.size));
   // One byte changed is another set of files.
   const changed = new Map(found.files);
   const first = [...changed.keys()][0];

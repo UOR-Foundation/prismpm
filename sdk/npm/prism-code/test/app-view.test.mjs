@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { loadArchive } from '../src/index.mjs';
 import { VIEW_CONTENT_SECURITY_POLICY, serve } from '../src/node.mjs';
 import { decodeHoloview } from '../src/view.mjs';
-import { PAGE_CLIENT, PAGE_LIMITS, appViewBundle, pageClient, pageFiles, pageKind } from '../src/journey/app-view.mjs';
+import { PAGE_CLIENT, PAGE_LIMITS, appViewBundle, pageClient, pageFiles, pageKind, intentPayload } from '../src/journey/app-view.mjs';
 import { holoFromSnapshot } from '../src/journey/build-core.mjs';
 import { EVALUATOR_GUEST } from '../src/journey/model-guest.mjs';
 import { agreementKey, buildHolo } from '../src/journey/model-holo.mjs';
@@ -178,4 +178,11 @@ test("init's starter page is the same for every app, kept when the app has a pag
     rmSync(dir, { recursive: true, force: true });
     rmSync(other, { recursive: true, force: true });
   }
+});
+
+test('a request that is not one is refused with the form to send, and that form is read', () => {
+  const shape = '{"version":1,"name":"application.invoke","payload":"<request>"}';
+  for (const text of ['hello', '', 'null', '{}', '{"version":2,"name":"application.invoke","payload":"x"}', '{"version":1,"name":"application.invoke","payload":7}']) assert.throws(() => intentPayload(text), (e) => e.message.endsWith(`send ${shape}`), text);
+  assert.equal(intentPayload(shape), '<request>');
+  assert.equal(intentPayload(shape.replace('<request>', '')), '');
 });
