@@ -387,14 +387,28 @@ async function pinnedFromIpfs(shell, want) {
  * Keep the pinned release of the holospace page (`shell.pin`, src/holospace-release.json): every file it names is
  * fetched from IPFS into a folder of its own and admitted by its BLAKE3 label, and only when all of them came is
  * release.json moved to name it. Nothing else is asked for: the release is the pin, not whatever a site serves now.
+ * A file an earlier run left here with its label is not fetched again, so a release.json that is damaged or gone costs
+ * nothing, and needs no network, while the release itself is whole. `shell.fetching` is told the bytes still to fetch.
  */
 async function syncPinned(shell) {
   const { pin } = shell;
   const kept = await keptRelease(shell);
   if (kept?.version === pin.version) return kept;
+  const dir = join(shell.dir, 'releases', pin.version);
+  const files = [...pin.files];
+  const here = (want) => readFile(join(dir, ...want.path.split('/'))).then((bytes) => admitted(bytes, want), () => null);
+  const missing = [];
+  for (const want of files) if (!(await here(want))) missing.push(want);
+  const keep = async () => {
+    const record = join(shell.dir, 'release.json.part');
+    await writeFile(record, JSON.stringify({ version: pin.version, cid: pin.cid, files: files.map((f) => f.path) }));
+    await rename(record, join(shell.dir, 'release.json'));
+    return { version: pin.version, dir, files: new Set(files.map((f) => f.path)) };
+  };
+  if (missing.length === 0) return keep();
+  shell.fetching?.(missing.reduce((sum, f) => sum + f.bytes, 0));
   const part = join(shell.dir, 'releases', `${pin.version}.part`);
   await rm(part, { recursive: true, force: true });
-  const files = [...pin.files];
   // The whole release as one CAR, checked block by block, when a gateway gives one; each file is still admitted by its
   // BLAKE3 label. A file it does not yield is asked for on its own below.
   const tree = await fetchTree(pin.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
@@ -410,7 +424,7 @@ async function syncPinned(shell) {
   const worker = async () => {
     while (!failed && next < files.length) {
       const want = files[next++];
-      const bytes = fromTree(want) ?? (await pinnedFromIpfs(shell, want).catch(() => null));
+      const bytes = (await here(want)) ?? fromTree(want) ?? (await pinnedFromIpfs(shell, want).catch(() => null));
       if (!bytes) { failed = true; return; }
       const target = join(part, ...want.path.split('/'));
       await mkdir(dirname(target), { recursive: true });
@@ -419,16 +433,13 @@ async function syncPinned(shell) {
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   if (failed) { await rm(part, { recursive: true, force: true }); return kept?.version === pin.version ? kept : null; }
-  const dir = join(shell.dir, 'releases', pin.version);
   await rm(dir, { recursive: true, force: true });
   await rename(part, dir);
-  const record = join(shell.dir, 'release.json.part');
-  await writeFile(record, JSON.stringify({ version: pin.version, cid: pin.cid, files: files.map((f) => f.path) }));
-  await rename(record, join(shell.dir, 'release.json'));
+  const release = await keep();
   for (const entry of await readdir(join(shell.dir, 'releases')).catch(() => [])) {
     if (entry !== pin.version) await rm(join(shell.dir, 'releases', entry), { recursive: true, force: true });
   }
-  return { version: pin.version, dir, files: new Set(files.map((f) => f.path)) };
+  return release;
 }
 
 /**

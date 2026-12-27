@@ -38,6 +38,16 @@ const wasmProbe = (here) => () => here;
 /** Whether this app is a rule app: started from the `rule-app` starter. */
 export const isRuleApp = (session) => session.starter === 'rule-app';
 
+/** Write a file nobody has yet. When the disk fills part of the way, what was written is removed and the error stands. */
+export function writeAside(path, bytes, { write = writeFileSync } = {}) {
+  try {
+    write(path, bytes);
+  } catch (error) {
+    rmSync(path, { force: true });
+    throw error;
+  }
+}
+
 const failure = (error) => ({ ok: false, code: error.code, message: error.message });
 
 // What a diagnostic is, and which are warnings, is build-core.mjs's: the browser build reads them the same way.
@@ -390,7 +400,7 @@ async function buildModelApp(dir, session, { log, env, snapshot, gaps, kernel, w
   // Written aside, under a name no other process or thread writes, and put in the last build's place in one step once
   // it verifies and answers its examples.
   const aside = `${path}.${process.pid}-${threadId}-${asides += 1}.partial`;
-  writeFileSync(aside, built.bytes);
+  writeAside(aside, built.bytes);
   let app;
   let acceptance;
   try {
