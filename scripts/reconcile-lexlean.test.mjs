@@ -282,6 +282,13 @@ function assertCompleteRelocking(workflow) {
           while IFS= read -r config; do
             directory="$(dirname "$config")"
             test -f "$directory/lexlean.lock" || continue
+            # A project with its own proof record is proved in the SDK image
+            # that record names, by that image's LexLean and Lean. Its lock
+            # belongs to that image, not to the vendored LexLean.
+            if test -f "$directory/verification.json"; then
+              echo "skipped: proved in its own pinned image: $directory"
+              continue
+            fi
             echo "relocking $directory"
             # Normal lock authoring creates a build-root lock file. Retire that
             # temporary root through the same compiler before fixture readers.
@@ -300,6 +307,8 @@ test('every locked consumer including the checksum-mutation baseline is normally
  const mutations=[
   workflow.replace('echo "relocking $directory"', 'if test "$directory" = "./tests/negative/lock/stale/project"; then continue; fi\n            echo "relocking $directory"'),
   workflow.replace('test -f "$directory/lexlean.lock" || continue', 'continue'),
+  workflow.replace('if test -f "$directory/verification.json"; then', 'if test -f "$directory/lexlean.toml"; then'),
+  workflow.replace('if test -f "$directory/verification.json"; then', 'if false; then'),
   workflow.replace('cargo build --locked --offline --manifest-path', 'cargo build --manifest-path'),
   workflow.replace('"$lexlean" lock && "$lexlean" clean', '"$lexlean" lock'),
   workflow.replace('"$lexlean" lock && "$lexlean" clean', '"$lexlean" lock && "$lexlean" clean || true'),
