@@ -65,7 +65,7 @@
  */
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { lexleanProjectDir } from '../src/tiers.mjs';
@@ -80,6 +80,7 @@ import { inspect, formatInspection, select } from '../src/inspect.mjs';
 import { manifestProviders } from '../src/manifest.mjs';
 import { canonicalJson } from '../src/archive.mjs';
 import { resolveAliases } from '../src/developer-view.mjs';
+import { prismHome } from '../src/home.mjs';
 import { GROUPS, MODULE_ALIASES, TOP_LEVEL, groupUsage, groupVerb, moduleOf } from '../src/cli/index.mjs';
 import { generate, WRITERS } from '../src/generate/index.mjs';
 import { check, pinnedPolicy, readPolicy, formatVerdict, verdictJson, exitCodeOf, EXIT as CHECK_EXIT } from '../src/check.mjs';
@@ -962,7 +963,6 @@ async function commandRun(positional, options) {
   const { kappa } = await import('../src/blake3.mjs');
   // The page is the release this prism-code pins, kept from IPFS and served only as the bytes the pin names.
   const { holospaceRelease } = await import('../src/holospace-link.mjs');
-  const { prismHome } = await import('../src/home.mjs');
   const shell = { pin: await holospaceRelease(), dir: join(prismHome(), 'cache', 'holospace-shell'), fetching: (bytes) => process.stderr.write(`Fetching the page apps open in, ${Math.ceil(bytes / 1e6)} MB, once; later runs read it from this machine. This can take a minute.\n`) };
   // A holo built in a project made from the canonical template has that project served beside it, so its IDE shows the
   // template's own tree (template-workspace.mjs). The holo itself carries only what decides its model.
@@ -985,8 +985,11 @@ async function commandRun(positional, options) {
   const stopWatching = watching ? await watchProject(watched, options, { swap, saving }, making) : () => {};
   // The browser opens once everything is said, on the server that is now listening.
   if (opening) (await import('../src/dev-cli.mjs')).openBrowser(opens);
+  const { onLauncherGone } = await import('../src/launcher.mjs');
   await new Promise((done) => {
-    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { Promise.all([stopWatching(), close()]).then(done, done); });
+    const stop = () => { Promise.all([stopWatching(), close()]).then(done, done); };
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, stop);
+    onLauncherGone(stop);
   });
   // The server is closed and nothing is left to serve. A download or a build still under way would hold the process open.
   process.exit(0);
@@ -1390,7 +1393,7 @@ start.then(
       process.stderr.write(`ENOENT: there is no ${error.path}.\n`);
     } else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error?.code) && error.path) {
       // The folder's doing, not a fault of prism-code: the file and the reason, no trace.
-      process.stderr.write(`${error.code}: ${error.path} cannot be ${error.syscall === 'open' || error.syscall === 'mkdir' ? 'opened or written' : 'changed'}: ${error.code === 'ENOSPC' ? 'the disk is full' : 'this user has no permission, or the folder is read-only'}.\n`);
+      process.stderr.write(`${error.code}: ${error.path} cannot be ${error.syscall === 'open' || error.syscall === 'mkdir' ? 'opened or written' : 'changed'}: ${error.code === 'ENOSPC' ? 'the disk is full' : 'this user has no permission, or the folder is read-only'}.${`${resolve(error.path)}${sep}`.startsWith(`${resolve(prismHome())}${sep}`) ? ' Set PRISM_HOME to a directory you can write, and run the same command again.' : ''}\n`);
     } else {
       process.stderr.write(thrownText(error, faultOf()));
     }

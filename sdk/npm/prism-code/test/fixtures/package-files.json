@@ -167,6 +167,7 @@
   "src/journey/wasi-memory.mjs",
   "src/journey/watch-saves.mjs",
   "src/journey/weight.mjs",
+  "src/launcher.mjs",
   "src/lock.mjs",
   "src/manifest.mjs",
   "src/middleware.mjs",

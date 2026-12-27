@@ -198,7 +198,7 @@ function exampleReport({ ran, stated }, { proved, write }) {
   if (!ran) return stated && !replayed ? { summary: null, diagnostics: [unread('The examples were not run here: this model uses a form the quick evaluator does not cover')] } : null;
   const diagnostics = replayed ? [] : ran.failed.map((v) => diagnostic({
     code: 'eval.vector', severity: proved && v.answered === null ? 'warning' : 'error',
-    message: `Example ${v.index}, ${v.request}: the model states ${v.stated}, and its rules now answer ${v.answered ?? `nothing (${v.fault})`}`,
+    message: `Example ${v.index + 1}, ${v.request}: the model states ${v.stated}, and its rules now answer ${v.answered ?? `nothing (${v.fault})`}`,
     remediation: 'Correct the rule, or the example if the new answer is the one you mean.',
   }));
   for (const b of (ran.branches ?? []).slice(0, BRANCHES_NAMED)) diagnostics.push(diagnostic({
