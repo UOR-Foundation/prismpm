@@ -6,7 +6,7 @@ import { counted, cutShort } from '../src/journey/verdict.mjs';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { saidOf } from '../src/brief-cli.mjs';
+import { modelDefects, saidOf } from '../src/brief-cli.mjs';
 import { checkBrief, holdsLiteral, readBrief, renderBrief } from '../src/brief.mjs';
 import { asKey, guaranteeKey, rowFacts, shortKey } from '../src/journey/report-facts.mjs';
 
@@ -171,4 +171,14 @@ test('a check that met no memory is no finding on the model, so it catches no pl
   assert.throws(() => saidOf([{ code: 'proof.rejected', message: 'x' }], { verdicts: counted(late), limitReached: cutShort(late) }), /PRISM_THEOREM_MS/);
   assert.equal(saidOf([{ code: 'proof.rejected', message: 'x' }], { verdicts: counted(lost), limitReached: cutShort(lost) }).size, 1);
   assert.throws(() => saidOf([...found, { code: 'lexlean.wasm-memory', message: 'no verdict' }]), { code: 'lexlean.wasm-memory', message: 'no verdict' });
+});
+
+test('defects refuses a row without its fields by name, and plants nothing', async (t) => {
+  const root = workspace(t, BRIEF.replace('guarantee = "RT-01"\ndefect = "a split pays 18"\n', ''), { 'model/ids.toml': '', 'app/lexlean.toml': '', 'app/src/Bets.lex.tex': 'body: 17' });
+  const lines = [];
+  const { code, report } = await modelDefects(root, { log: (line) => lines.push(line) });
+  assert.equal(code, 2);
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.diagnostics.map((d) => [d.code, d.message]), [['brief.schema', 'defect 1 has no `guarantee`.'], ['brief.schema', 'defect 1 has no `defect`.']]);
+  assert.deepEqual(lines, []);
 });

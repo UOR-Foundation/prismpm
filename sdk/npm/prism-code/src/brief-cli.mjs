@@ -174,6 +174,8 @@ export async function modelDefects(path, { log = () => {} } = {}) {
   const { root, model } = workspaceOf(path);
   const read = readBrief(root);
   if (!read.brief) throw new PrismCodeError('brief.missing', `There is no ${BRIEF_FILE} to read defects from; write one with [[defect]] rows (prism-code brief explains it).`);
+  // A row without its fields plants nothing, so it is refused by name before any model is judged.
+  if (read.diagnostics.length) return { code: 2, report: { schema: 'prism/report/1', ok: false, command: 'defects', durationMs: Date.now() - started, summary: { defects: read.brief.defects.length, caught: 0, results: [] }, diagnostics: read.diagnostics } };
   const { modelCheck, modelEval } = await import('./model-cli.mjs');
   // What the unchanged model says, so a defect is caught only by what it changes: the brief's own findings and a
   // diagnostic already there are no catch.
