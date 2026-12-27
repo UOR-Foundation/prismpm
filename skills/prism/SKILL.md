@@ -37,7 +37,7 @@ Find the model root before editing: the project root, or the one subdirectory th
 - `lexlean.toml` and `lexlean.lock`: the LexLean project and its locked digests.
 - `src/*.lex.tex`: the LexLean modules, the model and its proofs.
 - `view/`: the app's own page, entered at `view/index.html`: its whole interface, authored, not proved, built from the design system.
-- `design/theme.json` and `DESIGN.md`: the app's own look, when the user named one: its tokens, and the choice in words.
+- `design/theme.json` and `DESIGN.md`: the app's own look, when the user named one or you chose one other than the default brand: its tokens, and the choice in words. You write both; the starter has neither.
 - `language/`: the lexicons the modules are bound to, when the project has them.
 - `.prism/build/`: what `build` wrote. Never edit it.
 
@@ -79,8 +79,37 @@ Before any model code, turn the person's intent into a brief, however short thei
 - **Guarantees, theorem first.** Each as a row in `model/ids.toml` naming its theorem, written before its implementation so `check` fails first.
 - **Refusals at every boundary.** Each as a `failure` row with its example. Each threshold as a `[[limit]]` in the brief with its `name`, its `value` and the requests `below`, `at` and `above` it, each one a stated example, so an earlier guard never hides a later one.
 - **A page that decides nothing.** The facts the page must never hold as `[[constant]]` rows, each with a `name` and a `value`; `check` refuses a page script that holds one, or a limit, as a literal (`page_may_show` gives the reason where the page only reads it).
-- **Defects that must be caught.** For each guarantee, a plausible bug as a `[[defect]]`: `guarantee` (its ID in `model/ids.toml`), `defect` (the bug in words) and the exact edit that plants it, `file` (its path from the project's folder), `find` (text that occurs once in it) and `replace`. `npx prism-code@<version> defects` plants each in a copy and fails when the model does not catch it: a guarantee no bug can break proves nothing.
+- **Defects that must be caught.** For each guarantee, a plausible bug as a `[[defect]]`: `guarantee` (its ID in `model/ids.toml`), `defect` (the bug in words) and the exact edit that plants it, `file` (its path from the project's folder), `find` (text that occurs once in it) and `replace`. Once the model passes `check`, `npx prism-code@<version> defects` plants each in a copy and fails when the model does not catch it: a guarantee no bug can break proves nothing.
 - **Open, honestly.** What is measured or assumed and never proved (randomness quality, the page, performance) as `open` rows in `model/ledger.toml`.
+
+A whole `model/brief.toml`, for a fee that refuses a stay over 24 hours:
+
+```toml
+schema = "prism/brief/1"
+thesis = "The fee is a proved rule, not the attendant's word."
+audience = "Drivers who want to check what they pay."
+
+[[limit]]
+name = "longest stay in hours"
+value = 24
+below = "23"
+at = "24"
+above = "25"
+page_may_show = "the page tells the driver the limit; the model decides"
+
+[[constant]]
+name = "standard fee"
+value = 500
+
+[[defect]]
+guarantee = "PF-03"
+defect = "a stay of 25 hours is charged"
+file = "app/src/App.lex.tex"
+find = "hours <=? 24"
+replace = "hours <=? 25"
+```
+
+A `value` is a whole number or a text, and a `name` is for people: it need not match the model. `page_may_show` may stand on a limit or a constant.
 
 Run `npx prism-code@<version> brief` and show the person `BRIEF.md` before building, when they are there to read it; it marks each guarantee with its status and stays true as the app grows. A guarantee the kernel proved reads `proved, statement not accepted` until the person has read its statement and runs `npx prism-code@<version> brief --accept <ID> --by "<their name>"`; after any change to what the theorem states or reaches it reads `proved, statement changed since accepted`, and that is theirs to read and accept again, never yours. A guarantee marked `about a rule, not the app's answer` proves a rule and says nothing of how a request is read or answered: say so when you report it. Never weaken a gate to pass it: no deleted example, dropped theorem, added axiom, widened answer or waived page fact without its reason.
 
@@ -121,7 +150,7 @@ npx prism-code@<version> build --json
 npx prism-code@<version> verify --json
 ```
 
-`build` checks again, writes the app under `app/.prism/build/` and replays its acceptance vectors. To try the app, run the project: `npx prism-code@<version> run --input "<request>"` builds it when the model changed, then runs exactly the holo that build wrote, and with no input serves its view. A project needs no signature to run what was proved here. A holo from anywhere else that carries its proof record is proved again by `run` before it starts; one that carries none is judged by the default policy. `verify` checks the model again, requires what is built to be the build of the model as it is on disk, and replays every vector on a fresh instance. The task is not done until `verify` exits 0 and its report shows every theorem proved, the identities verified and every vector passing.
+`build` checks again, writes the app under `app/.prism/build/` and replays its acceptance vectors. Build again after any change, to the page too: what ships is what `build` wrote. To try the app, run the project: `npx prism-code@<version> run --input "<request>"` builds it when the model changed, then runs exactly the holo that build wrote, and with no input serves its view. A project needs no signature to run what was proved here. A holo from anywhere else that carries its proof record is proved again by `run` before it starts; one that carries none is judged by the default policy. `verify` checks the model again, requires what is built to be the build of the model as it is on disk, and replays every vector on a fresh instance. The task is not done until `verify` exits 0 and its report shows every theorem proved, the identities verified and every vector passing.
 
 A holo from anywhere else is judged the same way, before it runs:
 
