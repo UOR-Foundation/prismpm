@@ -257,6 +257,7 @@ integrity against the release's own evidence, not deployment acceptance.
 - [CONFORMANCE.md](CONFORMANCE.md) — Conformance requirements
 - [COMPLIANCE.md](COMPLIANCE.md) — Generated matrix of which runtime passes which part of the runtime contract
 - [ERRORS.md](ERRORS.md) — Error code registry
+- [ROADMAP.md](ROADMAP.md) — Product definition, user journeys, releases, schedule and how to take part
 - [STABILITY.md](STABILITY.md) — Stability tiers and pre-1.0 versioning policy
 - [RELEASES.md](RELEASES.md) — How releases are cut, what each may contain, and support windows
 - [SECURITY.md](SECURITY.md) — How to report a vulnerability, and how to verify a release
