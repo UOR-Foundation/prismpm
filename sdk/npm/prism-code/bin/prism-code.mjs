@@ -43,8 +43,8 @@
  *                                                     or, to ipfs or github:<owner>/<repo>, share it with one link anyone opens
  *   prism-code pull <reference> [<out.holo>]          fetch a holo, verify it, then write it
  *   prism-code build [<dir>] [--out <dir>] [--no-sources] [--json]  check, then write the app, in this process
- *   prism-code verify <app.holo | dir> [--json]      replay every acceptance vector and prove the holo again; for a project, check it again first
  *   prism-code demo tamper [<app.holo>]              change one byte in a copy of a built app, and see it refused
+ *   prism-code verify <app.holo | dir> [--json]      replay every acceptance vector and prove the holo again; for a project, check it again first
  *   prism-code skill --out <dir>                     copy the Prism skill into a project folder
  *   prism-code design [<dir>] [--json]               the design system an app's page is built from, with its theme
  *   prism-code <plugin> [args]                        run prism-<plugin> from the PATH (experimental)
@@ -251,12 +251,12 @@ Usage:
                                                     theorems again and LexLean reads its sources again, from the holo
                                                     alone. The report says each apart: sealed, vectors, reproved, sources. A project: check it again, then the same
                                                     for what build wrote, which must be the build of the model on disk
-  prism-code design [<dir>] [--json]                the design system an app's page is built from: its theme's tokens,
-                                                    every component with its variants, states and an example, the
-                                                    utilities, and what check refuses; --json prints prism.design/1
   prism-code demo tamper [<app.holo>]               change one byte in a copy of a built app, held in memory, and judge the
                                                     copy as check does; without a file, the app built here. Exits 0 when
                                                     the copy was refused. Your file is only read; no network
+  prism-code design [<dir>] [--json]                the design system an app's page is built from: its theme's tokens,
+                                                    every component with its variants, states and an example, the
+                                                    utilities, and what check refuses; --json prints prism.design/1
   prism-code skill --out <dir>                      copy the Prism skill, SKILL.md and its references, into <dir>;
                                                     reads only this package and reaches no network
   prism-code skill verify [<dir>]                   judge an installed skill again: its SKILL.md has the label prism-code
@@ -1304,24 +1304,6 @@ async function main(argv) {
       const { runEdit } = await import('../src/edit-cli.mjs');
       return runEdit(rest);
     }
-    case 'design': {
-      if (positional.length > 1) return usage('design takes [<dir>] [--json]');
-      const { designCatalogue, designMarkdown } = await import('../src/design/describe.mjs');
-      const dir = resolve(positional[0] ?? '.');
-      const themeFile = [join(dir, 'design', 'theme.json'), join(dir, 'app', 'design', 'theme.json')].find((file) => existsSync(file));
-      const themeBytes = themeFile ? new Uint8Array(await readFile(themeFile)) : null;
-      try {
-        process.stdout.write(options.json ? `${JSON.stringify(designCatalogue(themeBytes), null, 2)}
-` : designMarkdown(themeBytes));
-      } catch (error) {
-        if (error?.code !== 'design.theme') throw error;
-        process.stderr.write(`design.theme: ${error.message}
-${error.remediation}
-`);
-        return 1;
-      }
-      return 0;
-    }
     case 'demo': {
       if (rest[0] !== 'tamper' || rest.length > 2 || Object.keys(options).length > 0) return usage('demo takes tamper [<app.holo>]');
       const path = rest[1] ?? (await (await import('../src/model-cli.mjs')).modelBuilt('.'))?.path;
@@ -1340,6 +1322,24 @@ ${error.remediation}
       }
       process.stdout.write(tamperText(shown, path));
       return shown.refused ? 0 : 1;
+    }
+    case 'design': {
+      if (positional.length > 1) return usage('design takes [<dir>] [--json]');
+      const { designCatalogue, designMarkdown } = await import('../src/design/describe.mjs');
+      const dir = resolve(positional[0] ?? '.');
+      const themeFile = [join(dir, 'design', 'theme.json'), join(dir, 'app', 'design', 'theme.json')].find((file) => existsSync(file));
+      const themeBytes = themeFile ? new Uint8Array(await readFile(themeFile)) : null;
+      try {
+        process.stdout.write(options.json ? `${JSON.stringify(designCatalogue(themeBytes), null, 2)}
+` : designMarkdown(themeBytes));
+      } catch (error) {
+        if (error?.code !== 'design.theme') throw error;
+        process.stderr.write(`design.theme: ${error.message}
+${error.remediation}
+`);
+        return 1;
+      }
+      return 0;
     }
     case 'skill': {
       if (rest[0] !== 'verify') return positional.length === 0 ? commandSkillCopy(options) : usage('skill takes --out <dir>, or verify [<dir>]');
