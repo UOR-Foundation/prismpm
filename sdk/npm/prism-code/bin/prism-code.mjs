@@ -44,6 +44,7 @@
  *   prism-code pull <reference> [<out.holo>]          fetch a holo, verify it, then write it
  *   prism-code build [<dir>] [--out <dir>] [--no-sources] [--json]  check, then write the app, in this process
  *   prism-code verify <app.holo | dir> [--json]      replay every acceptance vector and prove the holo again; for a project, check it again first
+ *   prism-code guide [<topic>]                       print one of the guides this package ships, or list them
  *   prism-code skill --out <dir>                     copy the Prism skill into a project folder
  *   prism-code design [<dir>] [--json]               the design system an app's page is built from, with its theme
  *   prism-code <plugin> [args]                        run prism-<plugin> from the PATH (experimental)
@@ -253,6 +254,9 @@ Usage:
   prism-code design [<dir>] [--json]                the design system an app's page is built from: its theme's tokens,
                                                     every component with its variants, states and an example, the
                                                     utilities, and what check refuses; --json prints prism.design/1
+  prism-code guide [<topic>]                        print one of the guides this package ships: the language, the page, the
+                                                    design system, the contract and whole apps to imitate; without a
+                                                    topic, list them. Reads only this package and reaches no network
   prism-code skill --out <dir>                      copy the Prism skill, SKILL.md and its references, into <dir>;
                                                     reads only this package and reaches no network
   prism-code skill verify [<dir>]                   judge an installed skill again: its SKILL.md has the label prism-code
@@ -342,6 +346,7 @@ Usage:
   prism-code verify [<dir>|<holo>]   judge what was built again, from the file alone
   prism-code eval <request>...       what the rules answer now, before anything is built
   prism-code lock [<dir>]            write lexlean.lock again after the project changed
+  prism-code guide [<topic>]         read a guide: the language, the page, the design system, whole apps
 
   prism-code <command> --help        everything one command takes
   prism-code --help --all            every command
@@ -1316,6 +1321,17 @@ ${error.remediation}
 `);
         return 1;
       }
+      return 0;
+    }
+    case 'guide': {
+      if (rest.length > 1) return usage('guide takes at most one topic');
+      const { guideList, readGuide } = await import('../src/skills.mjs');
+      const text = rest.length === 0 ? guideList() : readGuide(rest[0]);
+      if (text === null) {
+        process.stderr.write(`guide: there is no guide ${JSON.stringify(rest[0])}.\n\n${guideList()}`);
+        return 64;
+      }
+      process.stdout.write(text);
       return 0;
     }
     case 'skill': {

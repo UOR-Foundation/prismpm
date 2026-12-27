@@ -74,15 +74,41 @@ export async function servedTools() {
 
 /**
  * `prism-code skill --out <dir>`: copy the skill this package ships, SKILL.md and its references, into `dir`.
- * Reads only the package and reaches no network. Returns `{ directory, files }`.
+ * Reads only the package and reaches no network. Returns `{ directory, files }`. Without `references`, as `init` asks,
+ * SKILL.md alone: `prism-code guide <topic>` prints each reference from the package.
  */
-export function copySkill(directory, { from = SKILL_DIR } = {}) {
-  const shipped = files(from).filter((p) => p === 'SKILL.md' || p.startsWith('references/')).sort();
+export function copySkill(directory, { from = SKILL_DIR, references = true } = {}) {
+  const shipped = files(from).filter((p) => p === 'SKILL.md' || (references && p.startsWith('references/'))).sort();
   for (const p of shipped) {
     mkdirSync(dirname(join(directory, p)), { recursive: true });
     writeFileSync(join(directory, p), readFileSync(join(from, p)));
   }
   return { directory, files: shipped };
+}
+
+/** What each guide is for, in the order they are listed. The text is the reference of the same subject. */
+const GUIDES = Object.freeze([
+  ['lexlean', 'references/lexlean-1.2.md', 'the language a model is written in: read it before the first edit'],
+  ['page', 'references/page.md', "how to build the app's page, and how an app keeps state"],
+  ['design', 'references/design.md', 'every token and component a page may use'],
+  ['contract', 'references/template-contract.md', 'the rules check holds a project to, and what each refusal means'],
+  ['chess', 'references/apps/chess.md', 'a whole app to imitate: a board game'],
+  ['budget', 'references/apps/budget.md', 'a whole app to imitate: sums and limits'],
+  ['messenger', 'references/apps/messenger.md', 'a whole app to imitate: a conversation'],
+  ['dashboard', 'references/apps/dashboard.md', 'a whole app to imitate: figures and charts'],
+  ['booking', 'references/apps/booking.md', 'a whole app to imitate: steps and choices'],
+].map(([topic, file, what]) => Object.freeze({ topic, file, what })));
+
+/** The guides `prism-code guide` prints: `{ topic, file, what }`, `file` within the skill this package ships. */
+export const guides = () => GUIDES;
+
+/** The list `prism-code guide` prints. */
+export const guideList = () => `Guides, printed from this package with no network:\n\n${GUIDES.map((g) => `  ${g.topic.padEnd(12)}${g.what}\n`).join('')}\n  prism-code guide <topic>\n`;
+
+/** One guide's text, or null when there is no such topic. */
+export function readGuide(topic, { from = SKILL_DIR } = {}) {
+  const guide = GUIDES.find((g) => g.topic === topic);
+  return guide ? readFileSync(join(from, ...guide.file.split('/')), 'utf8') : null;
 }
 
 /**
@@ -91,7 +117,7 @@ export function copySkill(directory, { from = SKILL_DIR } = {}) {
  */
 export function skillPointer(folder, { from = SKILL_DIR } = {}) {
   const front = /^---\n[\s\S]*?\n---\n/.exec(readFileSync(join(from, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n'))[0];
-  return `${front}\nThe Prism skill is kept once in this project. Read \`${folder}/SKILL.md\`, from the project's own folder, now, and follow it. Its references are beside it.\n`;
+  return `${front}\nThe Prism skill is kept once in this project. Read \`${folder}/SKILL.md\`, from the project's own folder, now, and follow it. \`npx prism-code@<version> guide\` lists the longer guides.\n`;
 }
 
 /** The facts about the folder itself: links outside the skill's hosts, credential-shaped strings, non-text files. */

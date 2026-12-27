@@ -58,6 +58,11 @@
     },
     {
       "kind": "verb",
+      "place": "prism-code guide",
+      "name": "guide"
+    },
+    {
+      "kind": "verb",
       "place": "prism-code images",
       "name": "images"
     },
