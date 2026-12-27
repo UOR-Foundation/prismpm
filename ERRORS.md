@@ -1017,6 +1017,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `core.exports` |  | `DK-41` | The guest exports differ from the exports its ABI expects. |
 | `core.request` |  | `DK-41` | A request to the guest is not a Uint8Array. |
 | `core.response` |  | `DK-41` | The guest response lies outside the guest's memory. |
+| `demo.altered` |  | `DK-41` | prism-code demo tamper was given a holo that is altered already, so there is no whole file to compare a changed copy with. |
 | `design.class` |  | `DK-54` | A class on an app's page that is not in the design system's vocabulary: an arbitrary value, a palette colour or a name that does not exist; check names the nearest utility. |
 | `design.color` |  | `DK-54` | An app's page writes a colour as a value (hex, rgb(), hsl(), oklch() or a named colour) in its HTML, CSS or script instead of a colour role. |
 | `design.contrast` |  | `DK-54` | A pair of text and surface the design system sets is under 4.5:1 in a mode of the app's theme; check names the roles to change. |

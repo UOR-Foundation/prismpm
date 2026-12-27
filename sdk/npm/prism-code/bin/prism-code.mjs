@@ -43,6 +43,7 @@
  *                                                     or, to ipfs or github:<owner>/<repo>, share it with one link anyone opens
  *   prism-code pull <reference> [<out.holo>]          fetch a holo, verify it, then write it
  *   prism-code build [<dir>] [--out <dir>] [--no-sources] [--json]  check, then write the app, in this process
+ *   prism-code demo tamper [<app.holo>]              change one byte in a copy of a built app, and see it refused
  *   prism-code verify <app.holo | dir> [--json]      replay every acceptance vector and prove the holo again; for a project, check it again first
  *   prism-code guide [<topic>]                       print one of the guides this package ships, or list them
  *   prism-code skill --out <dir>                     copy the Prism skill into a project folder
@@ -252,6 +253,9 @@ Usage:
                                                     theorems again and LexLean reads its sources again, from the holo
                                                     alone. The report says each apart: sealed, vectors, reproved, sources. A project: check it again, then the same
                                                     for what build wrote, which must be the build of the model on disk
+  prism-code demo tamper [<app.holo>]               change one byte in a copy of a built app, held in memory, and judge the
+                                                    copy as check does; without a file, the app built here. Exits 0 when
+                                                    the copy was refused. Your file is only read; no network
   prism-code design [<dir>] [--json]                the design system an app's page is built from: its theme's tokens,
                                                     every component with its variants, states and an example, the
                                                     utilities, and what check refuses; --json prints prism.design/1
@@ -1309,6 +1313,25 @@ async function main(argv) {
     case 'edit': {
       const { runEdit } = await import('../src/edit-cli.mjs');
       return runEdit(rest);
+    }
+    case 'demo': {
+      if (rest[0] !== 'tamper' || rest.length > 2 || Object.keys(options).length > 0) return usage('demo takes tamper [<app.holo>]');
+      const path = rest[1] ?? (await (await import('../src/model-cli.mjs')).modelBuilt('.'))?.path;
+      if (!path) {
+        process.stderr.write('demo tamper: no app is built here from the model as it is. Run prism-code build first, or name a .holo\n');
+        return 2;
+      }
+      const { demoTamper, tamperText } = await import('../src/tamper-demo.mjs');
+      let shown;
+      try {
+        shown = await demoTamper(new Uint8Array(await readFile(resolve(path))));
+      } catch (error) {
+        if (!(error instanceof PrismError)) throw error;
+        process.stderr.write(`demo tamper: ${error.check ?? error.code}: ${error.message}\n`);
+        return 2;
+      }
+      process.stdout.write(tamperText(shown, path));
+      return shown.refused ? 0 : 1;
     }
     case 'design': {
       if (positional.length > 1) return usage('design takes [<dir>] [--json]');

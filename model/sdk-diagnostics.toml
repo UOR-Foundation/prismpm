@@ -483,6 +483,11 @@ capability = "DK-41"
 statement = "The guest response lies outside the guest's memory."
 
 [[error]]
+code = "demo.altered"
+capability = "DK-41"
+statement = "prism-code demo tamper was given a holo that is altered already, so there is no whole file to compare a changed copy with."
+
+[[error]]
 code = "design.class"
 capability = "DK-54"
 statement = "A class on an app's page that is not in the design system's vocabulary: an arbitrary value, a palette colour or a name that does not exist; check names the nearest utility."
