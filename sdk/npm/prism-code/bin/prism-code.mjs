@@ -987,7 +987,8 @@ async function commandRun(positional, options) {
   if (opening) (await import('../src/dev-cli.mjs')).openBrowser(opens);
   const { onLauncherGone } = await import('../src/launcher.mjs');
   await new Promise((done) => {
-    const stop = () => { Promise.all([stopWatching(), close()]).then(done, done); };
+    let stopping = null;
+    const stop = () => { stopping ??= Promise.all([stopWatching(), close()]).then(done, done); };
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, stop);
     onLauncherGone(stop);
   });
@@ -1393,7 +1394,7 @@ start.then(
       process.stderr.write(`ENOENT: there is no ${error.path}.\n`);
     } else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error?.code) && error.path) {
       // The folder's doing, not a fault of prism-code: the file and the reason, no trace.
-      process.stderr.write(`${error.code}: ${error.path} cannot be ${error.syscall === 'open' || error.syscall === 'mkdir' ? 'opened or written' : 'changed'}: ${error.code === 'ENOSPC' ? 'the disk is full' : 'this user has no permission, or the folder is read-only'}.${`${resolve(error.path)}${sep}`.startsWith(`${resolve(prismHome())}${sep}`) ? ' Set PRISM_HOME to a directory you can write, and run the same command again.' : ''}\n`);
+      process.stderr.write(`${error.code}: ${error.path} cannot be ${error.syscall === 'open' || error.syscall === 'mkdir' ? 'opened or written' : 'changed'}: ${error.code === 'ENOSPC' ? 'the disk is full' : 'this user has no permission, or the folder is read-only'}.${error.code !== 'ENOSPC' && `${resolve(error.path)}${sep}`.startsWith(`${resolve(prismHome())}${sep}`) ? ' Set PRISM_HOME to a directory you can write, and run the same command again.' : ''}\n`);
     } else {
       process.stderr.write(thrownText(error, faultOf()));
     }

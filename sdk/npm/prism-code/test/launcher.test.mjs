@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,42 +10,54 @@ import { fileURLToPath } from 'node:url';
 const LAUNCHER = new URL('../src/launcher.mjs', import.meta.url).href;
 const windows = process.platform === 'win32';
 const skip = windows && 'on Windows node ends the programs it started with itself';
-// The app: it says it is up, then `stopped` when its launcher is gone. Left alone it ends by itself, saying `alone`.
+// The app says its parent once it is up, then `stopped` when its launcher is gone. Left alone it ends by itself, saying `alone`.
 const APP = `import { onLauncherGone } from ${JSON.stringify(LAUNCHER)};
 onLauncherGone(() => { console.log('stopped'); process.exit(0); }, { every: 50 });
-setTimeout(() => console.log('up ' + process.pid), 400); setTimeout(() => { console.log('alone'); process.exit(0); }, 4000);`;
-/** A program that starts `args` as its child, says its own process id, and waits. */
-const starts = (args) => ['--input-type=module', '-e', `import { spawn } from 'node:child_process';
-console.log('pid ' + process.pid); spawn(process.execPath, ${JSON.stringify(args)}, { stdio: 'inherit' }); setInterval(() => {}, 1000);`];
+setTimeout(() => console.log('up ' + process.ppid), 400); setTimeout(() => { console.log('alone'); process.exit(0); }, 4000);`;
+// What stands for npx, or for a terminal: it says its process id, runs one command line with sh, and waits.
+const STARTER = `import { spawn } from 'node:child_process';
+console.log('pid ' + process.pid); spawn('sh', ['-c', process.argv[2]], { stdio: 'inherit' }); setInterval(() => {}, 1000);`;
 
-/** Start the chain npx, shell, app; end the one `which` names once the app is up; resolve what the app said last. */
-function ended(which, env) {
-  const child = spawn(process.execPath, starts(starts(['--input-type=module', '-e', APP])), { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
+/** Start `line` under a starter; once the app is up end `first` (the outermost starter) or `parent` (the app's own); resolve what the app says last. */
+function ended(which, line, env = { npm_command: 'exec' }) {
+  const dir = mkdtempSync(join(tmpdir(), 'prism-launcher-'));
+  writeFileSync(join(dir, 'app.mjs'), APP);
+  writeFileSync(join(dir, 'starter.mjs'), STARTER);
+  const child = spawn(process.execPath, ['starter.mjs', line], { cwd: dir, env: { ...process.env, NODE: process.execPath, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
   return new Promise((done) => {
     let said = '';
     let sent = false;
     child.stdout.on('data', (d) => {
       said += d;
       const pids = [...said.matchAll(/^pid (\d+)$/gm)].map((m) => Number(m[1]));
-      if (!sent && /^up /m.test(said)) { sent = true; process.kill(pids[which === 'npx' ? 0 : 1], 'SIGKILL'); }
+      const up = /^up (\d+)$/m.exec(said);
+      if (!sent && up) { sent = true; process.kill(which === 'first' ? pids[0] : Number(up[1]), 'SIGKILL'); }
       const last = /^(stopped|alone)$/m.exec(said);
       if (!last) return;
       for (const pid of pids) try { process.kill(pid, 'SIGKILL'); } catch { /* it has ended */ }
+      rmSync(dir, { recursive: true, force: true });
       done(last[1]);
     });
   });
 }
+// A command after the app keeps the shell between npx and the app; `exec` puts the app in the shell's place.
+const KEPT = '"$NODE" app.mjs; :';
+const REPLACED = 'exec "$NODE" app.mjs';
 
 test('an app npx started stops when the shell that npx started it with ends', { timeout: 30000, skip }, async () => {
-  assert.equal(await ended('shell', { npm_command: 'exec' }), 'stopped');
+  assert.equal(await ended('parent', KEPT), 'stopped');
 });
 
-test('an app npx started stops when npx itself ends and the shell stays', { timeout: 30000, skip }, async () => {
-  assert.equal(await ended('npx', { npm_command: 'exec' }), 'stopped');
+test('an app npx started stops when npx itself ends, whether or not a shell stays between them', { timeout: 30000, skip }, async () => {
+  assert.deepEqual(await Promise.all([ended('first', KEPT), ended('first', REPLACED)]), ['stopped', 'stopped']);
+});
+
+test('an app npx started outlives the terminal npx was started from', { timeout: 30000, skip }, async () => {
+  assert.equal(await ended('first', `exec "$NODE" starter.mjs '${REPLACED}'`), 'alone');
 });
 
 test('an app started any other way outlives the program that started it', { timeout: 30000, skip }, async () => {
-  assert.equal(await ended('shell', { npm_command: '' }), 'alone');
+  assert.equal(await ended('parent', KEPT, { npm_command: '' }), 'alone');
 });
 
 test('a home that cannot be written is told with what to set', { timeout: 60000, skip: (windows || process.getuid?.() === 0) && 'every folder can be written here' }, () => {

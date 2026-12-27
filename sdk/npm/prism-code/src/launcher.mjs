@@ -5,11 +5,28 @@
  * programs it started with itself, so there is nothing to watch. Imports only node: modules.
  */
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 
-/** The parent of process `pid`, or null where this machine does not say. */
-const parentOf = (pid) => new Promise((done) => {
-  execFile('ps', ['-o', 'ppid=', '-p', String(pid)], { timeout: 5000 }, (error, stdout) => done(error ? null : Number(stdout) || null));
-});
+/** Process `pid`'s parent and command line, or null where this machine does not say. Linux tells it without `ps`, which a small container lacks. */
+async function processOf(pid) {
+  if (process.platform === 'linux') {
+    const read = (name) => readFile(`/proc/${pid}/${name}`, 'utf8');
+    try {
+      return { parent: Number(/^PPid:\s*(\d+)$/m.exec(await read('status'))[1]), command: (await read('cmdline')).split('\0').join(' ') };
+    } catch {
+      return null;
+    }
+  }
+  return new Promise((done) => {
+    execFile('ps', ['-o', 'ppid=,args=', '-p', String(pid)], { timeout: 5000 }, (error, stdout) => {
+      const m = error ? null : /^\s*(\d+)\s+(.*)$/m.exec(stdout);
+      done(m && { parent: Number(m[1]), command: m[2] });
+    });
+  });
+}
+
+/** Whether `command` is a shell given one command to run, as npm starts a package's program. */
+const isShell = (command) => /^(\S*\/)?(ba|da|z|k|a)?sh -c /.test(command);
 
 const alive = (pid) => {
   try {
@@ -26,12 +43,13 @@ const alive = (pid) => {
  */
 export function onLauncherGone(gone, { env = process.env, every = 1000 } = {}) {
   if (env.npm_command !== 'exec' || process.platform === 'win32') return () => {};
-  const shell = process.ppid;
+  const parent = process.ppid;
   let npx = null;
-  // A parent of 1 or less is the system's own first process, which started no npx.
-  parentOf(shell).then((pid) => { if (pid > 1) npx = pid; });
+  // Some shells start their last command in their own place, and then the parent is npx itself. Only past a shell is
+  // the next one up npx; anything else there is the user's own terminal, which may close while npx goes on.
+  processOf(parent).then((p) => { if (p && p.parent > 1 && isShell(p.command)) npx = p.parent; });
   const timer = setInterval(() => {
-    if (process.ppid === shell && (npx === null || alive(npx))) return;
+    if (process.ppid === parent && (npx === null || alive(npx))) return;
     clearInterval(timer);
     gone();
   }, every);
