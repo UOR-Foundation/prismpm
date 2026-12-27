@@ -183,7 +183,7 @@ test('a damaged release.json costs no download while the files it names are here
     writeFileSync(join(dir, 'releases', 'r1', 'space.html'), 'CORRUPTED');
     await start();
     assert.deepEqual(told.slice(1), [pin.files[1].bytes]);
-    assert.ok(!ipfs.asked.slice(first).some((url) => url.includes('/index.html')), JSON.stringify(ipfs.asked));
+    assert.ok(ipfs.asked.slice(first).every((url) => url.includes('/space.html')), `only the missing file is asked for, never the whole release: ${JSON.stringify(ipfs.asked)}`);
   } finally {
     await ipfs.close();
   }

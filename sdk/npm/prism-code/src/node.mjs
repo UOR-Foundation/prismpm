@@ -372,6 +372,9 @@ async function syncShell(shell) {
 }
 
 /** The files a pinned release names, by path: `{ bytes, blake3 }`. */
+/** Up to this many missing files of a release are fetched one by one, not as the whole release. */
+const FEW_FILES = 24;
+
 const pinnedFiles = (pin) => new Map(pin.files.map((f) => [f.path, f]));
 
 /** `bytes` when they are the file `want` pins, else null. */
@@ -410,8 +413,10 @@ async function syncPinned(shell) {
   const part = join(shell.dir, 'releases', `${pin.version}.part`);
   await rm(part, { recursive: true, force: true });
   // The whole release as one CAR, checked block by block, when a gateway gives one; each file is still admitted by its
-  // BLAKE3 label. A file it does not yield is asked for on its own below.
-  const tree = await fetchTree(pin.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
+  // BLAKE3 label. A file it does not yield is asked for on its own below, and so is each of a few missing files: a CAR
+  // is every file again.
+  const whole = missing.length === files.length || missing.length > FEW_FILES;
+  const tree = !whole ? null : await fetchTree(pin.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
   const fromTree = (want) => {
     try {
       return tree ? admitted(Buffer.from(fileAt(tree.blocks, tree.rootKey, want.path)), want) : null;
