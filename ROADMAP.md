@@ -101,11 +101,27 @@ After the feature freeze, only fixes and documentation go in. The public beta op
 
 These are targets, not promises. The next release is planned in detail and later ones in outline. **Later** holds good ideas without a date.
 
+### Who leads what
+
+One lead per release, one owner per item. **Open** means nobody has taken it yet, and you can.
+
+| Release | Lead | Working on it now |
+|---|---|---|
+| **v0.5** | [@trinityinvestor](https://github.com/trinityinvestor) | @trinityinvestor on most SDK items, [@Knapp-Kevin](https://github.com/Knapp-Kevin) on the SDK release ([194](https://github.com/UOR-Foundation/prismpm/issues/194)), [@afflom](https://github.com/afflom) on reviews |
+| **v0.6** | **Open** | @trinityinvestor on the browser editor and prover ([997](https://github.com/UOR-Foundation/prismpm/issues/997), [964](https://github.com/UOR-Foundation/prismpm/issues/964)) |
+| **v0.7** to **v1.0** | **Open** | Nobody yet |
+
+- **A lead** keeps one release moving: its goal, its dates, and what moves to the next release. A lead does not assign work to others.
+- **An owner** builds one item and decides how. The live names are under Assignees on the [board](https://github.com/orgs/UOR-Foundation/projects/12/views/2).
+- **To lead a release,** [open an issue](https://github.com/UOR-Foundation/prismpm/issues/new/choose) that says which one. **To hand over,** say so there and name who follows, if you know.
+
+We check this table at every sprint planning. The habit comes from [Ethereum](https://eips.ethereum.org/EIPS/eip-1), [Rust](https://goals.rust-lang.org/2026/goals.html) and [Kubernetes](https://github.com/kubernetes/sig-release/tree/master/release-team), which name one person for each piece of work and show what still needs one.
+
 ### Risks we watch
 
 | Risk | What we do |
 |---|---|
-| **Most planned items have no owner** | They are open to claim. An item without an owner has not started |
+| **Most releases have no lead, and most items no owner** | Both are open to take. An item without an owner has not started |
 | **The MCP plan is not agreed with its maintainers yet** | MCP items never hold a release |
 | **One code owner for the whole repository** | Reviews from others are welcome, and so are new maintainers |
 
