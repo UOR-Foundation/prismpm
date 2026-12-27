@@ -891,7 +891,7 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-47" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 4)],
+            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 9)],
             "600000",
         ),
         // The WebGPU bridge's proved rules (step S5d); the headless GPU run is test/webgpu-headless.test.mjs.
@@ -913,7 +913,89 @@ pub fn run_at(root: &Path, id: &str) {
         "DK-51" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/canonical-template.test.mjs", 11)],
+            &[("sdk/npm/prism-code/test/canonical-template.test.mjs", 15)],
+            "600000",
+        ),
+        // An app's own page (view/), carried as its holo's View with prism.js, served under the page policy.
+        "DK-52" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/app-view.test.mjs", 10)],
+            "600000",
+        ),
+        // An app's page changed where it runs (src/edit/): its own files written, versioned, sealed, never in a holo.
+        "DK-53" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/on-screen-edit.test.mjs", 14)],
+            "600000",
+        ),
+        // The design system: tokens from the brand kit, the catalogue, the compiled sheet and runtime, and the gate.
+        "DK-54" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/design.test.mjs", 17)],
+            "600000",
+        ),
+        // A template project served and published beside its holo, for the IDE to show as the template keeps it.
+        "DK-55" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/template-workspace.test.mjs", 5)],
+            "600000",
+        ),
+        // A template project edited in the IDE: saved back through run, and held to the template contract in the browser.
+        "DK-56" => node_suite::verify_exact(
+            root,
+            id,
+            &[(
+                "sdk/npm/prism-code/test/template-workspace-write.test.mjs",
+                7,
+            )],
+            "600000",
+        ),
+        // One link names a holo anywhere, resolved over the stores it names and those known, only by its label.
+        "DK-57" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/stores.test.mjs", 7),
+                ("sdk/npm/prism-code/test/push-github.test.mjs", 6),
+            ],
+            "600000",
+        ),
+        // A model's proofs found once, published by its key, and judged by Lean's kernel instead of found again.
+        "DK-58" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/proof-cache.test.mjs", 14)],
+            "600000",
+        ),
+        "DK-59" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/report-honesty-model.test.mjs", 5),
+                ("sdk/npm/prism-code/test/brief.test.mjs", 9),
+            ],
+            "600000",
+        ),
+        // The four answers a theorem is given, each with its reason, and the examples beside them.
+        "DK-60" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/verdict-model.test.mjs", 4),
+                ("sdk/npm/prism-code/test/refute.test.mjs", 14),
+                ("sdk/npm/prism-code/test/examples.test.mjs", 3),
+            ],
+            "600000",
+        ),
+        // A page's files: each script and stylesheet it names is there, and each script it has is named.
+        "DK-61" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/page-links.test.mjs", 5)],
             "600000",
         ),
         "DK-50" => node_suite::verify_exact(
@@ -931,6 +1013,7 @@ pub fn run_at(root: &Path, id: &str) {
                 ("sdk/npm/prism-code/test/model-site.test.mjs", 2),
                 ("sdk/npm/prism-code/test/build-core.test.mjs", 7),
                 ("sdk/npm/prism-code/test/prove-core.test.mjs", 6),
+                ("sdk/npm/prism-code/test/proof-record.test.mjs", 7),
             ],
             "600000",
         ),

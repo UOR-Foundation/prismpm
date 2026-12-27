@@ -62,8 +62,8 @@ jobs:
           # Each edit is to text no theorem or acceptance vector reads, so the build still succeeds.
           # The canonical template is what init writes; the starters are fixtures init no longer offers.
           - starter: template
-            from: against its locked BLAKE3 label.
-            to: against the BLAKE3 label it is locked to.
+            from: A Prism application.
+            to: A Prism application with one rule.
           - starter: decision-app
             from: from the hours parked and the vehicle type.
             to: from the hours parked and the kind of vehicle.

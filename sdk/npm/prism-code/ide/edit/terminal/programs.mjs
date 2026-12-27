@@ -27,9 +27,12 @@ const requestOf = (table, text) => text.trim().split(/\s+/).map((word, i) => (ta
  */
 export function createPrograms({ check, snapshotOf, prove, judge, rules, modelLabel = null, build = null, verify = null }) {
   const { ruleTable, tableWords, judgeTable, OPS } = rules;
+  // LexLean gave no answer, which says nothing about the model.
+  const unanswered = (reply) => 'LexLean did not answer: ' + reply.error;
   // A model's guarantees as the kernel judged them, for `prove` and `audit`.
   async function judged(files) {
     const taken = await snapshotOf(files);
+    if (taken.error) return { why: unanswered(taken) };
     if (!taken.snapshot) return { why: 'The model does not check, so there is nothing to prove. Run check.' };
     let table;
     try { table = ruleTable(JSON.parse(taken.snapshot)); } catch (error) { return { why: 'This model is not a rule table, so its guarantees are not proved in this tab: ' + (error?.message ?? error) }; }
@@ -42,7 +45,7 @@ export function createPrograms({ check, snapshotOf, prove, judge, rules, modelLa
   return {
     async check(files) {
       const reply = await check(files);
-      if (reply.error) return { text: 'LexLean did not answer: ' + reply.error, keep: false };
+      if (reply.error) return { text: unanswered(reply), keep: false };
       const r = reply.result;
       const lines = r.diagnostics.map((d) => (d.primary ? `${d.primary.path.replace(/^\//, '')}:${d.primary.line_start}:${d.primary.column_start} ` : '') + `${d.code}: ${d.message}`);
       lines.push(r.success ? `The model checks.${modelLabel ? ` Its label is ${modelLabel(files)}.` : ''}` : `${r.diagnostics.length} problem${r.diagnostics.length === 1 ? '' : 's'}.`);
@@ -50,6 +53,7 @@ export function createPrograms({ check, snapshotOf, prove, judge, rules, modelLa
     },
     async snapshot(files) {
       const taken = await snapshotOf(files);
+      if (taken.error) return { text: unanswered(taken), keep: false };
       return taken.snapshot ? { text: taken.snapshot } : { text: 'The model does not check, so it has no snapshot. Run check.', keep: false };
     },
     async prove(files) {
@@ -74,7 +78,11 @@ export function createPrograms({ check, snapshotOf, prove, judge, rules, modelLa
       if (!build) return { text: 'This page cannot build. Open the model in the workbench and type build there.', keep: false };
       let made;
       try { made = await build(files); } catch (error) { return { text: 'Not built: ' + String(error?.message ?? error), keep: false }; }
-      if (!made?.holo) return { text: `Not built${made?.stage ? ` (stopped at ${made.stage})` : ''}: ${made?.message ?? made?.error ?? 'no answer'}`, keep: false };
+      if (!made?.holo) {
+        // A build that stopped on a theorem says which, where it is stated and what to do about it, as the package gives them.
+        const unproved = (made?.unproved ?? []).map((t) => `${t.file ? `${String(t.file).replace(/^\//, '')}:${t.line} ` : ''}${t.theorem}: ${t.status}${t.remedy ? '\n  ' + t.remedy : ''}`);
+        return { text: [`Not built${made?.stage ? ` (stopped at ${made.stage})` : ''}: ${made?.message ?? made?.error ?? 'no answer'}`, ...unproved].join('\n'), keep: false };
+      }
       const lines = [`Built ${made.holo.name || 'app'}.holo: ${made.holo.bytes} bytes, ${made.holo.label}${made.ms != null ? `, in ${made.ms} ms` : ''}.`];
       if (made.theorems) lines.push(`Proved: Lean's kernel accepted ${made.theorems.proved} of ${made.theorems.total} theorems.`);
       if (made.vectors) lines.push(`Tested: ${made.vectors.passed} of ${made.vectors.total} examples give their recorded answer through it.`);

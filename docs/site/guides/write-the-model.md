@@ -7,7 +7,7 @@ A Prism application's one source of truth is its LexLean model under `app/src/`.
 
 ## Start from the canonical template
 
-`npx prism-code@latest init` starts every app from the same template, `UOR-Foundation/template`, which the package carries with every file under the BLAKE3 label of its bytes, so it fetches nothing. Its model in `app/src/` is a small working app, a checker that proves its verdict, to replace with yours. Beside it, `model/ids.toml` lists each capability by ID with the theorems that prove it, and `features/suites/` holds one scenario for each.
+`npx prism-code@latest init` starts every app from the same template, which the package keeps with every file under the BLAKE3 label of its bytes, so it fetches nothing. Its model in `app/src/` is a small working app, a checker that proves its verdict, to replace with yours. Beside it, `model/ids.toml` lists each capability by ID with the theorems that prove it, and `features/suites/` holds one scenario for each.
 
 ## Check, prove, build
 

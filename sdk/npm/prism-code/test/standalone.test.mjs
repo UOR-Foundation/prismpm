@@ -10,11 +10,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readSession, startApp, writeSession } from '../src/journey/project.mjs';
+import { kappa } from '../src/blake3.mjs';
 
 const PACKAGE = fileURLToPath(new URL('../', import.meta.url));
 const bin = join(PACKAGE, 'bin', 'prism-code.mjs');
@@ -43,7 +44,10 @@ test('nothing shipped names the hosted verifier, a server tool, a cloud build or
     ['the hosted verifier', /mcp\.uor\.foundation/],
     ['a retired server tool', /prism_start/],
     ['a cloud build dispatch', /gh workflow/],
-    ['the URL handler', /holo:\/\//],
+    // The retired handler: links the OS opened to start an agent (holo://build?agent=..., holo://open), and the scheme's
+    // registration with the OS. A holo link, holo://blake3:<hex>, names a holo by its label and is resolved in this
+    // process over Prism stores (journey/stores.mjs): no handler is registered and nothing is started by it.
+    ['the URL handler', /holo:\/\/(?!blake3:|\$\{|'|`|\.\.\.|<)|x-scheme-handler|setAsDefaultProtocolClient|registerProtocolHandler|URL Protocol/],
     ['an agent configuration file', /\.mcp\.json|\.claude\.json/],
   ];
   const found = [];
@@ -102,7 +106,7 @@ test('setup, mcp and open are not verbs, and the model verbs refuse the flags th
     assert.equal(r.code, 64, verb);
     assert.match(r.err, new RegExp(`^unknown command ${verb}`), verb);
   }
-  const help = run(['--help'], { cwd }).out;
+  const help = run(['--help', '--all'], { cwd }).out;
   for (const verb of ['init', 'manifest', 'check', 'build', 'verify', 'vectors', 'generate', 'skill']) assert.match(help, new RegExp(`^  prism-code ${verb} `, 'm'), verb);
   assert.doesNotMatch(help, /prism-code (setup|mcp|open) /);
   for (const flag of ['--local', '--hosted', '--remote=github']) {
@@ -212,6 +216,27 @@ function journey(t, { starter = null, model = 'app' } = {}) {
   const alone = run(['verify', join(out, readdirSync(out)[0]), '--json'], { cwd: root, env: OFFLINE });
   assert.equal(alone.code, 0, alone.out);
 
+  // run of the project runs what was built, which no signature covers: the build proved it and replayed it here.
+  if (readdirSync(out)[0].endsWith('.holo')) {
+    const ran = run(['run', '--input', 'x', '--rm'], { cwd: root, env: OFFLINE });
+    assert.match(ran.err, /the build of the model as it is on disk/, ran.err);
+    assert.doesNotMatch(ran.err, /run refused|no verdict/, ran.err);
+    const named = run(['run', root, 'x', '--rm'], { cwd: scratch(), env: OFFLINE });
+    assert.doesNotMatch(named.err, /run refused|no verdict/, named.err);
+    // The same holo named as a file is a holo from anywhere. It carries its proof record, so the one who runs it
+    // proves it again, here, and then runs it: no signature, and no word of the builder's.
+    const foreign = run(['run', join(out, readdirSync(out)[0]), 'x', '--rm'], { cwd: scratch(), env: OFFLINE });
+    assert.match(foreign.err, /proved again here: \d+ theorems? by Lean's kernel/, foreign.err);
+    assert.doesNotMatch(foreign.err, /run refused|no verdict/, foreign.err);
+    // A holo that carries no proof record is not proved here, and the default policy refuses it as before.
+    const bare = run(['run', join(PACKAGE, 'fixtures', 'Calculator.holo'), 'x', '--rm'], { cwd: scratch(), env: OFFLINE });
+    assert.equal(bare.code, 1, bare.err);
+    assert.match(bare.err, /run refused/);
+    assert.doesNotMatch(bare.err, /proved again here/);
+    // A project is judged by its build, so the flags that judge a holo do not go with it.
+    assert.equal(run(['run', '--input', 'x', '--allow-unverified'], { cwd: root, env: OFFLINE }).code, 64);
+  }
+
   // An edit to the model makes what is built stale: verify refuses it until it is built again.
   const source = readdirSync(join(at, 'src')).filter((f) => f.endsWith('.lex.tex'))[0];
   writeFileSync(join(at, 'src', source), `${readFileSync(join(at, 'src', source), 'utf8')}\n`);
@@ -227,11 +252,11 @@ test('in a template workspace, check runs the contract ratchet: a kept contract 
     mkdirSync(join(root, path, '..'), { recursive: true });
     writeFileSync(join(root, path), body);
   };
-  // The template as init writes it keeps its own contract: two IDs, each proved, one of them a refusal.
+  // The template as init writes it keeps its own contract: one ID, proved.
   const kept = run(['check', '--json'], { cwd: root, env: OFFLINE });
   assert.equal(kept.code, 0, kept.out);
   const report = JSON.parse(kept.out);
-  assert.deepEqual([report.summary.spec, report.summary.idsRegistered, report.summary.scenarios, report.summary.contractViolations], ['template/2', 2, 2, 0]);
+  assert.deepEqual([report.summary.spec, report.summary.idsRegistered, report.summary.scenarios, report.summary.contractViolations], ['template/2', 1, 1, 0]);
   assert.ok(report.summary.lexiconEntriesBound > 0, 'the template binds its lexicon');
 
   // A scenario for an ID nobody registered: the model still proves, and the gate fails on the contract alone.
@@ -245,6 +270,21 @@ test('in a template workspace, check runs the contract ratchet: a kept contract 
 });
 
 test('a standalone app goes from init to a verified build in this process, fetching nothing', { timeout: 600000 }, (t) => journey(t));
+
+test('the commands a new project tells an agent to run, run in the order it gives them, on the app it was given', { timeout: 600000 }, () => {
+  const root = scratch();
+  assert.equal(run(['init', root, '--no-skill']).code, 0);
+  const told = [...readFileSync(join(root, 'AGENTS.md'), 'utf8').matchAll(/^npx prism-code@<version> (.*?)\s+# (.*)$/gm)].map(([, command, why]) => [command, why]);
+  assert.deepEqual(told.map(([command]) => command.split(' ')[0]), ['check', 'eval', 'build', 'verify', 'run']);
+  for (const [command, why] of told) {
+    // `run` alone keeps the app open, so it is run as the page says it answers once.
+    const args = command === 'run' ? ['run', ...why.match(/With (--input) /).slice(1), 'ada'] : command.replace('"<request>"', 'ada').split(' ');
+    const r = run(args, { cwd: root, env: OFFLINE });
+    assert.equal(r.code, 0, `${args.join(' ')}: ${r.err || r.out}`);
+    if (command.endsWith('--json')) assert.equal(JSON.parse(r.out).ok, true, command);
+    else assert.match(r.out, /accepted/, command);
+  }
+});
 
 test('a rule app does the same: its guarantees are proved, and its vectors pass through the rule judge', { timeout: 600000 }, (t) => journey(t, { starter: 'rule-app', model: '.' }));
 
@@ -265,6 +305,248 @@ test('R6: a lockfile whose digest is not the project\'s is refused by check, by 
   assert.equal(report.ok, false);
   assert.deepEqual([report.diagnostics[0].code, report.diagnostics[0].file], ['LLC0102', 'lexlean.lock']);
   assert.equal(report.summary.theoremsVerified, 0, 'nothing is proved from a model whose lock is not its own');
+});
+
+// init is the one entry point, so an app of either kind must go from it to a running holo under its own module names:
+// the template's entrypoint, src/App.lex.tex, is then gone, and the lock that pins lexlean.toml stays as it is.
+for (const [starter, theorem, input] of [['decision-app', 'ParkingFeeTierProofs.inv001Holds', '0 car'], ['stateful-app', 'DinnerSeatsProofs.startInBounds', 'x'], ['arcade-app', 'Game.tunnel_keeps_board', 'new']]) {
+  test(`init, then a ${starter} model under its own module names: check, build, verify and run`, { timeout: 600000 }, () => {
+    const root = scratch();
+    assert.equal(run(['init', root], { cwd: root }).code, 0);
+    const src = join(root, 'app', 'src');
+    rmSync(join(src, 'App.lex.tex'));
+    const from = new URL(`./fixtures/starters/${starter}/src/`, import.meta.url);
+    for (const file of readdirSync(from)) writeFileSync(join(src, file), readFileSync(new URL(file, from)));
+    // The registers name the app's own guarantee in place of the template's one.
+    const ids = readFileSync(join(root, 'model', 'ids.toml'), 'utf8');
+    writeFileSync(join(root, 'model', 'ids.toml'), `${ids.slice(0, ids.indexOf('[[id]]'))}[[id]]\nid = "AP-01"\nlevel = "build"\nsuite = "app"\nstatement = "The first guarantee holds"\ntheorems = ["${theorem}"]\n`);
+    rmSync(join(root, 'features', 'suites', 'app.feature'));
+    writeFileSync(join(root, 'features', 'suites', 'app.feature'), 'Feature: app\n\n  @AP-01 @build\n  Scenario: The first guarantee holds\n    Given the model in app/src\n    When prism-code check has the kernel prove it\n    Then it holds\n');
+    const build = run(['build', '--json'], { cwd: root, env: OFFLINE });
+    assert.equal(build.code, 0, build.out + build.err);
+    const built = JSON.parse(build.out).summary;
+    assert.ok(built.theoremsDeclared > 0 && built.theoremsVerified === built.theoremsDeclared && built.vectorsPassed === built.vectorsTotal && built.vectorsTotal > 0);
+    assert.doesNotMatch(built.artifact, /template-contract/, 'the holo is named for the app, not the template');
+    // The app's address is its UOR content address: the BLAKE3 kappa-label of the holo's bytes, and nothing else.
+    assert.match(built.address, /^blake3:[0-9a-f]{64}$/);
+    assert.equal(built.address, kappa(new Uint8Array(readFileSync(join(root, built.artifact)))));
+    const verify = run(['verify', '--json'], { cwd: root, env: OFFLINE });
+    assert.equal(verify.code, 0, verify.out);
+    const ran = run(['run', '--input', input, '--rm'], { cwd: root, env: OFFLINE });
+    assert.equal(ran.code, 0, ran.err);
+    assert.doesNotMatch(ran.err, /run refused|no verdict/, ran.err);
+    assert.ok(ran.out.length > 0, 'the app answered');
+    // eval previews the model on disk; it answers what the built app answers, and its stated examples all hold (DK-46).
+    const previewed = run(['eval', input, '--vectors', '--json'], { cwd: root, env: OFFLINE });
+    assert.equal(previewed.code, 0, previewed.out + previewed.err);
+    const preview = JSON.parse(previewed.out).summary;
+    assert.equal(preview.answers[0].response, ran.out.replace(/\r?\n$/, ''), 'eval answers what the built app answers');
+    assert.equal(preview.vectorsPassed, preview.vectorsTotal);
+  });
+}
+
+test('init gives each project an ID of its own, keeps it, and no build reads it', { timeout: 600000 }, () => {
+  const idOf = (root) => /^id = "([0-9a-f]{64})"$/m.exec(readFileSync(join(root, 'prism.project'), 'utf8'))?.[1];
+  const [one, two] = [join(scratch(), 'app'), join(scratch(), 'app')];
+  for (const root of [one, two]) {
+    mkdirSync(root);
+    const init = run(['init', root], { cwd: root });
+    assert.equal(init.code, 0, init.err);
+    assert.match(init.out, /prism\.project +a new project ID/);
+  }
+  // Two projects of one name, from the one template: two IDs.
+  assert.ok(idOf(one) && idOf(two) && idOf(one) !== idOf(two));
+  // The ID is kept by a second init.
+  const first = idOf(one);
+  assert.match(run(['init', one], { cwd: one }).out, /prism\.project +the project ID, kept/);
+  assert.equal(idOf(one), first);
+  // No build reads it: the two projects build the same bytes, and so the same address, and neither holo holds an ID.
+  const built = [one, two].map((root) => {
+    const build = run(['build', '--json'], { cwd: root, env: OFFLINE });
+    assert.equal(build.code, 0, build.out);
+    return JSON.parse(build.out).summary;
+  });
+  assert.equal(built[0].address, built[1].address);
+  // And that address is the UOR content address of the bytes: their BLAKE3 kappa-label, recomputed here.
+  assert.match(built[0].address, /^blake3:[0-9a-f]{64}$/);
+  for (const [root, id] of [[one, idOf(one)], [two, idOf(two)]]) {
+    const holo = readFileSync(join(root, 'app', '.prism', 'build', readdirSync(join(root, 'app', '.prism', 'build')).find((f) => f.endsWith('.holo'))));
+    assert.equal(holo.includes(Buffer.from(id)), false, 'the holo does not hold the project ID');
+    assert.equal(kappa(new Uint8Array(holo)), built[0].address);
+  }
+  // A file that states no ID is left as it is, and init says so.
+  writeFileSync(join(two, 'prism.project'), 'id = "not an id"\n');
+  assert.match(run(['init', two], { cwd: two }).out, /prism\.project +states no project ID; left as it is/);
+  assert.equal(readFileSync(join(two, 'prism.project'), 'utf8'), 'id = "not an id"\n');
+});
+
+test('one model, one address: the folder a project was started in and its prism.toml do not move it; its name does', { timeout: 600000 }, () => {
+  // Three projects of one name from the one template, in three folders, as init names an app for its folder.
+  const roots = ['same', 'same', 'same'].map((name) => {
+    const root = join(scratch(), name);
+    mkdirSync(root);
+    assert.equal(run(['init', root], { cwd: root }).code, 0);
+    assert.match(readFileSync(join(root, 'prism.toml'), 'utf8'), new RegExp(`^name = "${name}"$`, 'm'));
+    return root;
+  });
+  // The third also changes what else prism.toml holds, and the fourth has no prism.toml at all, as a page's build has none.
+  writeFileSync(join(roots[2], 'prism.toml'), readFileSync(join(roots[2], 'prism.toml'), 'utf8').replace('version = "0.1.0"', 'version = "9.9.9"').replace(/^description = .*$/m, 'description = "Something else."'));
+  const bare = join(scratch(), 'same');
+  mkdirSync(bare);
+  assert.equal(run(['init', bare], { cwd: bare }).code, 0);
+  rmSync(join(bare, 'prism.toml'));
+  const built = [...roots, bare].map((root) => {
+    const build = run(['build', '--json'], { cwd: root, env: OFFLINE });
+    assert.equal(build.code, 0, build.out);
+    const { address, artifact } = JSON.parse(build.out).summary;
+    // The address is the BLAKE3 kappa-label of the holo's bytes, and the holo holds no prism.toml and none of its names.
+    const holo = readFileSync(join(root, artifact));
+    assert.equal(kappa(new Uint8Array(holo)), address);
+    assert.equal(holo.includes(Buffer.from(root)) || holo.includes(Buffer.from('Something else.')), false);
+    return address;
+  });
+  assert.deepEqual(built, [built[0], built[0], built[0], built[0]]);
+  assert.match(built[0], /^blake3:[0-9a-f]{64}$/);
+  // The name is the app's own, in its model: another name is another app, at another address.
+  const other = join(scratch(), 'another-name');
+  mkdirSync(other);
+  assert.equal(run(['init', other], { cwd: other }).code, 0);
+  const renamed = JSON.parse(run(['build', '--json'], { cwd: other, env: OFFLINE }).out).summary;
+  assert.match(renamed.artifact, /another-name\.holo$/);
+  assert.notEqual(renamed.address, built[0]);
+});
+
+test('lock writes the lock again after the project changes, and only what LexLean accepts', { timeout: 600000 }, () => {
+  const root = scratch();
+  assert.equal(run(['init', root], { cwd: root }).code, 0);
+  const app = join(root, 'app');
+  const config = () => readFileSync(join(app, 'lexlean.toml'), 'utf8');
+  const lock = () => readFileSync(join(app, 'lexlean.lock'), 'utf8');
+  const report = (args) => {
+    const r = run(['lock', ...args, '--json'], { cwd: root, env: OFFLINE });
+    return { code: r.code, ...JSON.parse(r.out) };
+  };
+  // The template's own lock is the one this command would write, byte for byte: nothing is written.
+  const shipped = lock();
+  const untouched = report([]);
+  assert.deepEqual([untouched.code, untouched.summary.current, untouched.summary.written], [0, true, false]);
+  assert.equal(lock(), shipped);
+
+  // The app takes its own name. check then refuses the lock, and says which command writes it again.
+  writeFileSync(join(app, 'lexlean.toml'), config().replace(/^name = "[^"\n]*"$/m, 'name = "chess"'));
+  const refused = JSON.parse(run(['check', '--json'], { cwd: root, env: OFFLINE }).out);
+  assert.equal(refused.diagnostics.at(-1).code, 'LLC0102');
+  assert.match(refused.diagnostics.at(-1).remediation, /prism-code lock/);
+  const stale = report(['--check']);
+  assert.deepEqual([stale.code, stale.diagnostics.at(-1).code, stale.summary.written], [1, 'lock.stale', false]);
+  assert.equal(lock(), shipped, '--check writes nothing');
+  const written = report([]);
+  assert.deepEqual([written.code, written.summary.written], [0, true]);
+  assert.equal(run(['check', '--json'], { cwd: root, env: OFFLINE }).code, 0);
+
+  // A lexicon of the app's own, added in a folder and configured in its sorted place, is locked with the rest.
+  mkdirSync(join(app, 'language', 'chess.terms', 'entries'), { recursive: true });
+  writeFileSync(join(app, 'language', 'chess.terms', 'lexicon.toml'), readFileSync(join(app, 'language', 'prism.arch', 'lexicon.toml'), 'utf8').replace('package = "prism.arch"', 'package = "chess.terms"'));
+  writeFileSync(join(app, 'language', 'chess.terms', 'entries', 'arch-concern.toml'), readFileSync(join(app, 'language', 'prism.arch', 'entries', 'arch-concern.toml')));
+  const sorted = config().replace('[[lexicon_source]]', '[[lexicon_source]]\npackage = "chess.terms"\nkind = "path"\npath = "language/chess.terms"\n\n[[lexicon_source]]');
+  writeFileSync(join(app, 'lexlean.toml'), sorted);
+  const added = report([]);
+  assert.deepEqual([added.code, added.summary.written, added.summary.packages], [0, true, written.summary.packages + 1], JSON.stringify(added.diagnostics));
+  assert.match(lock(), /id = "chess\.terms"\nversion = "1\.0\.0"\nkind = "path"\nsource = "language\/chess\.terms"/);
+
+  // What LexLean does not accept is not written: here a lexicon configured out of order, which LexLean's own rule refuses.
+  const before = lock();
+  writeFileSync(join(app, 'lexlean.toml'), `${config()}\n[[lexicon_source]]\npackage = "a.first"\nkind = "path"\npath = "language/chess.terms"\n`);
+  const unaccepted = report([]);
+  assert.equal(unaccepted.code, 2);
+  assert.ok(['lock.refused', 'lock.unresolved'].includes(unaccepted.diagnostics.at(-1).code), JSON.stringify(unaccepted.diagnostics));
+  assert.equal(lock(), before);
+
+  // A package embedded in LexLean that the lock does not hold cannot be added here, and the refusal says so.
+  writeFileSync(join(app, 'lexlean.toml'), `${sorted}\n[[lexicon_source]]\npackage = "lexlean.std.zzz"\nkind = "builtin"\n`);
+  const embedded = report([]);
+  assert.deepEqual([embedded.code, embedded.diagnostics.at(-1).code], [2, 'lock.unresolved']);
+  assert.equal(lock(), before);
+});
+
+test('a theorem the kernel does not prove is reported where the model states it, with what to try', { timeout: 600000 }, () => {
+  const root = scratch();
+  startApp(root, 'decision-app');
+  // The planted defect: the first guarantee claims its breaking case always happens.
+  const file = join(root, 'src', 'ParkingFeeTierProofs.lex.tex');
+  const source = readFileSync(file, 'utf8');
+  assert.ok(source.includes(' = false)'));
+  writeFileSync(file, source.replace(' = false)', ' = true)'));
+  const check = run(['check', '--json'], { cwd: root, env: OFFLINE });
+  assert.equal(check.code, 1, check.out);
+  const rejected = JSON.parse(check.out).diagnostics.filter((d) => d.code === 'proof.rejected');
+  assert.equal(rejected.length, 1, check.out);
+  assert.match(rejected[0].message, /^inv001Holds is refuted\./, 'the search runs in the shipped command');
+  const stated = source.split(/\r?\n/).findIndex((l) => /^\s*name: inv001Holds,/.test(l)) + 1;
+  assert.deepEqual([rejected[0].file, rejected[0].line], ['src/ParkingFeeTierProofs.lex.tex', stated]);
+  assert.match(rejected[0].remediation, /never weaken the theorem/);
+  // And run refuses a project that does not build, with the report, before anything is instantiated.
+  const ran = run(['run', '--input', '0 car', '--rm'], { cwd: root, env: OFFLINE });
+  assert.equal(ran.code, 1, ran.err);
+  assert.match(ran.err, /run refused: the project did not build/);
+});
+
+test("Lean's kernel proves the models the four answers and the lock follow", { timeout: 600000 }, () => {
+  for (const [name, theorems] of [['verdict', 20], ['lock-rule', 7]]) {
+    const r = run(['check', join(PACKAGE, 'model', name), '--json'], { cwd: scratch(), env: OFFLINE });
+    assert.equal(r.code, 0, `${name}: ${r.out}${r.err}`);
+    const { summary } = JSON.parse(r.out);
+    assert.deepEqual([summary.theoremsVerified, summary.theoremsDeclared], [theorems, theorems], name);
+  }
+});
+
+test('a build says what it judged and what it kept, and a changed rule shows its examples beside the failed proof', { timeout: 600000 }, () => {
+  const root = scratch();
+  startApp(root, 'decision-app');
+  const built = (verb = 'build') => { const r = run([verb, '--json'], { cwd: root, env: OFFLINE }); return { code: r.code, ...JSON.parse(r.out) }; };
+  const first = built();
+  assert.equal(first.code, 0, JSON.stringify(first.diagnostics));
+  // A branch no example reaches is told, and fails nothing.
+  const branches = first.diagnostics.filter((d) => d.code === 'examples.branch');
+  assert.ok(branches.length > 0 && branches.every((d) => d.severity === 'warning'));
+  assert.deepEqual([first.summary.examples.run, first.summary.examples.passed], [first.summary.examples.total, first.summary.examples.total]);
+  // Nothing changed, so nothing was judged now, and no answer says it was.
+  const again = built();
+  assert.ok(again.summary.reused.build);
+  assert.equal(again.summary.theorems.length, 3);
+  for (const t of again.summary.theorems) assert.equal(t.when, 'kept from an earlier build', t.theorem);
+  // A rule changed so that a motorcycle is no longer free.
+  const file = join(root, 'src', 'ParkingFeeTier.lex.tex');
+  const source = readFileSync(file, 'utf8'), rule = 'body: ((project request vehicle) =? (vehicleMotorcycle))';
+  assert.equal(source.split(rule).length, 2);
+  writeFileSync(file, source.replace(rule, 'body: ((project request vehicle) =? 9)'));
+  const broken = built('check');
+  assert.equal(broken.code, 1);
+  assert.equal(broken.summary.verdicts.refuted, 1, JSON.stringify(broken.summary.verdicts));
+  const examples = broken.diagnostics.filter((d) => d.code === 'eval.vector');
+  assert.ok(examples.length > 0 && examples.every((d) => d.severity === 'error'));
+  assert.ok(examples.some((d) => d.message.includes('"1 motorcycle"') && d.message.includes('"free"') && d.message.includes('"standard"')), JSON.stringify(examples));
+});
+
+test('an example the rules answer otherwise fails check as it fails build, with every theorem proved', { timeout: 600000 }, () => {
+  const root = scratch();
+  assert.equal(run(['init', root], { cwd: root }).code, 0);
+  const judged = (verb) => { const r = run([verb, '--json'], { cwd: root, env: OFFLINE }); return { code: r.code, ...JSON.parse(r.out) }; };
+  const before = judged('check');
+  assert.deepEqual([before.code, before.ok], [0, true], JSON.stringify(before.diagnostics));
+  // Only an example is wrong: "ada" is stated to be refused, and the rule, which no theorem fails, accepts it.
+  const file = join(root, 'app', 'src', 'App.lex.tex');
+  const source = readFileSync(file, 'utf8'), example = 'request := (prim utf8_encode "ada" : Bytes), response := (prim utf8_encode "accepted" : Bytes)';
+  assert.equal(source.split(example).length, 2);
+  writeFileSync(file, source.replace(example, example.replace('"accepted"', '"refused"')));
+  const checked = judged('check');
+  assert.deepEqual([checked.code, checked.ok, checked.checked], [1, false, undefined]);
+  assert.equal(checked.summary.theoremsVerified, checked.summary.theoremsDeclared, 'every theorem is still proved');
+  const wrong = checked.diagnostics.filter((d) => d.code === 'eval.vector');
+  assert.deepEqual(wrong.map((d) => d.severity), ['error']);
+  assert.match(wrong[0].message, /"ada": the model states "refused", and its rules now answer "accepted"/);
+  const built = judged('build');
+  assert.deepEqual([built.code, built.diagnostics.at(-1).code], [1, 'build.vectors']);
 });
 
 test('a proof names each theorem as Module.theorem, and a build hands on the vectors it replayed, as bytes', { timeout: 600000 }, async () => {
