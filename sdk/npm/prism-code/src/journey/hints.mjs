@@ -101,7 +101,7 @@ export function hintFor(diagnostic, files, scope) {
 
 /**
  * Notation an author writes from habit that a model does not take, and the form that it does. LexLean's lexicon names
- * `-` and `/`, so they read as available, but the linker refuses them as terms; `%` opens a TeX comment. Each entry is
+ * `-` and `/`, so they read as available, but the linker refuses them as terms; `%` is refused everywhere: a model has no comments. Each entry is
  * the form the evaluator and Lean's kernel both run (model-eval.mjs, PRIMITIVES).
  */
 export const NOTATION = Object.freeze([
