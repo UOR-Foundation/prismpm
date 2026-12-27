@@ -343,16 +343,34 @@ async function designDiagnostics(dir) {
   return [...unread, ...absent, ...idle, ...checkDesign(files)].map((d) => diagnostic({ code: d.code, severity: d.severity, message: d.message, file: forward(relative(process.cwd(), join(dir, d.file)) || d.file), line: d.line, remediation: d.remediation }));
 }
 
+/**
+ * What `work` answers for `command`, of the one text the project held from beginning to end (journey/one-text.mjs). A
+ * project saved meanwhile gets no answer, passed or failed, and is told to be asked again. `work` is given that text;
+ * a stand-in engine that reads nothing is given none.
+ */
+async function answerOfOneText(command, started, project, engine, work) {
+  const { beginText, uncheckedError, unlessChanged, withOneText } = await import('./journey/one-text.mjs');
+  const text = !engine || engine.keeps ? await unlessChanged(project.root, () => beginText(project.root, project.dir, { salt: 'sources=true' })) : undefined;
+  const answered = text === null ? null : await unlessChanged(project.root, () => withOneText(text, () => work(text)));
+  if (answered && text?.isChanged() !== true) return answered;
+  return answer(command, started, EXIT.REFUSED, {}, [...project.diagnostics, diagnostic({ ...coded(uncheckedError()), remediation: 'Run the same command again.' })]);
+}
+
 /** `check`: the model checks and every theorem is proved. Writes nothing in the project. */
 export async function modelCheck(path, { project: explicit = null, env = process.env, log = () => {}, engine = null } = {}) {
   const started = Date.now();
   const project = await openProject(path, explicit);
   if (project.refused) return answer('check', started, EXIT.REFUSED, {}, project.diagnostics);
+  return answerOfOneText('check', started, project, engine, (text) => checkOf(project, text, { started, env, log, engine }));
+}
+
+/** `check` of an open project, whose files are `text`'s. */
+async function checkOf(project, text, { started, env, log, engine }) {
   // A model whose inputs a past build judged (build-cache.mjs) is not checked or proved again, as in build; the
   // contract and the design gate still judge the files as they are now.
   const cache = engine ? null : await import('./journey/build-cache.mjs');
   // The model is judged the same whether its build carries sources or not: either build's record serves.
-  const keys = cache ? ['sources=true', 'sources=false'].map((salt) => cache.buildKeys(project.root, project.dir, { salt }).model) : [];
+  const keys = cache ? ['sources=true', 'sources=false'].map((salt) => cache.buildKeys(project.root, project.dir, { salt, read: text.keys.read }).model) : [];
   const key = keys.find((k) => cache.keptModel(project.dir, k)) ?? null;
   const kept = key ? cache.keptModel(project.dir, key) : null;
   if (kept) log(`The model is the one an earlier build judged (${key}): not checked or proved again.`);
@@ -890,6 +908,11 @@ export async function modelVerify(target, { project: explicit = null, policy = n
   }
   const project = await openProject(path, explicit);
   if (project.refused) return answer('verify', started, EXIT.REFUSED, {}, project.diagnostics);
+  return answerOfOneText('verify', started, project, engine, () => verifyOf(project, { started, policy, env, log, engine }));
+}
+
+/** `verify` of an open project: check it again, then judge what `build` wrote for it. */
+async function verifyOf(project, { started, policy, env, log, engine }) {
   const session = readSession(project.dir);
   const gated = await gate(project, session, { env, log, engine });
   if (gated.code !== null) return answer('verify', started, gated.code, gated.summary, gated.diagnostics);
