@@ -13,6 +13,7 @@ import { parseToml } from '../src/toml.mjs';
 import { readManifest } from '../src/node.mjs';
 import { canonicalTemplate } from '../src/journey/template.mjs';
 import { kappa } from '../src/blake3.mjs';
+import { guides } from '../src/skills.mjs';
 
 const bin = fileURLToPath(new URL('../bin/prism-code.mjs', import.meta.url));
 const createBin = fileURLToPath(new URL('../../create-prism-code/bin/create-prism-code.mjs', import.meta.url));
@@ -216,6 +217,23 @@ test('npm create prism-code is prism-code init', () => {
 });
 
 
+test('guide lists the guides, prints each as the package ships it, and names them all when asked for one that is not there', () => {
+  const list = run(bin, ['guide']);
+  assert.equal(list.code, 0, list.err);
+  const shipped = readdirSync(new URL('../skill/references/', import.meta.url), { recursive: true }).map((f) => `references/${String(f).replaceAll('\\', '/')}`).filter((f) => f.endsWith('.md'));
+  assert.deepEqual(guides().map((g) => g.file).sort(), shipped.sort(), 'every reference has a topic');
+  for (const { topic, file } of guides()) {
+    assert.match(list.out, new RegExp(`^  ${topic} `, 'm'));
+    const r = run(bin, ['guide', topic]);
+    assert.deepEqual([r.code, r.err], [0, ''], topic);
+    assert.equal(r.out, readFileSync(new URL(`../skill/${file}`, import.meta.url), 'utf8'), topic);
+  }
+  const none = run(bin, ['guide', 'nothing']);
+  assert.deepEqual([none.code, none.out], [64, '']);
+  assert.match(none.err, /there is no guide "nothing"[\s\S]*lexlean/);
+  assert.equal(run(bin, ['guide', 'page', 'design']).code, 64);
+});
+
 test('init is the one command an app starts with: the canonical template, named for the folder, and the skill beside it', () => {
   const dir = join(scratch(), 'fee-tier');
   const r = run(bin, ['init', dir]);
@@ -224,9 +242,12 @@ test('init is the one command an app starts with: the canonical template, named 
   assert.match(readFileSync(join(dir, 'prism.toml'), 'utf8'), /^name = "fee-tier"$/m);
   assert.ok(existsSync(join(dir, 'app', 'src', 'App.lex.tex')));
   assert.match(readFileSync(join(dir, 'app', 'lexlean.toml'), 'utf8'), /^module_prefix = "PrismFeeTier"$/m, 'the template\'s app is named for the folder');
-  for (const f of ['SKILL.md', 'references/design.md', 'references/lexlean-1.2.md', 'references/template-contract.md']) {
-    assert.ok(readFileSync(join(dir, '.agents/skills/prism', f)).equals(readFileSync(new URL(`../skill/${f}`, import.meta.url))), f);
-  }
+  assert.ok(readFileSync(join(dir, '.agents/skills/prism/SKILL.md')).equals(readFileSync(new URL('../skill/SKILL.md', import.meta.url))));
+  // The long guides stay in the package. What a new project gives a person or an agent to read is under 40 KB.
+  assert.equal(existsSync(join(dir, '.agents/skills/prism/references')), false);
+  const text = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => readFileSync(join(e.parentPath ?? e.path, e.name)).length);
+  assert.ok(text.reduce((sum, n) => sum + n, 0) < 40960, `${text.reduce((sum, n) => sum + n, 0)} bytes`);
+  assert.match(readFileSync(join(dir, '.agents/skills/prism/SKILL.md'), 'utf8'), /prism-code@<version> guide lexlean/);
   // Nothing is written outside the folder, and nothing of the machine is configured.
   assert.doesNotMatch(r.out + r.err, /setup|server|registered/i);
 

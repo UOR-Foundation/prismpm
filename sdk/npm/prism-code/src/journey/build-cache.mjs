@@ -73,11 +73,11 @@ function keyOf(read, files, salt) {
 /**
  * The two keys of the project at `root` whose model is in `dir`. `salt` names what else changes the result (for a
  * build, whether it carries the sources). The page and the theme are the model folder's `view/`, `design/` and
- * `DESIGN.md`. `read` is the files the keys name: a build takes its text from them.
+ * `DESIGN.md`. `read` is the files the keys name: a build takes its text from them. Given `read`, the keys are of
+ * those files, and nothing is read again.
  */
-export function buildKeys(root, dir, { salt = '' } = {}) {
-  const files = inputFiles(root);
-  const read = new Map(files.map((f) => [f, readFileSync(join(root, f))]));
+export function buildKeys(root, dir, { salt = '', read = new Map(inputFiles(root).map((f) => [f, readFileSync(join(root, f))])) } = {}) {
+  const files = [...read.keys()];
   const model = relative(root, dir).split(sep).join('/');
   const under = (p) => (model === '' ? p : `${model}/${p}`);
   const page = (f) => f.startsWith(under('view/')) || f.startsWith(under('design/')) || f === under('DESIGN.md');

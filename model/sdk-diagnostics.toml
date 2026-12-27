@@ -298,6 +298,11 @@ capability = "CT-12"
 statement = "The declared world exceeds the granted capabilities, or the runtime denied a guest import or a resource."
 
 [[error]]
+code = "check.changed"
+capability = "DK-41"
+statement = "The project was saved while check or verify was judging it, so there is no answer for it as it is now: neither a pass nor a failure is reported."
+
+[[error]]
 code = "checkpoint.address"
 capability = "HO-48"
 statement = "openAt was given state bytes that do not hash to the checkpoint label, or a label that is not a BLAKE3 kappa label; no instance was made and the guest did not run."

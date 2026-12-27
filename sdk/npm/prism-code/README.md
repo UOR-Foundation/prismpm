@@ -79,10 +79,12 @@ LexLean and Lean's kernel run as WebAssembly and ship in this package, under
 `wasm/pinned/`, about 10 MB. Each file is admitted only when its bytes have the
 BLAKE3 label this package pins, so a first run fetches nothing.
 
+With no network, `npx` itself waits about a minute before it starts the copy it kept. `npx --prefer-offline prism-code@<version> <command>` starts it at once.
+
 ## The skill your agent reads
 
-`init` writes the `prism` skill this package ships, `SKILL.md` and its
-references, into `.agents/skills/prism` of the project, and a pointer to it
+`init` writes the `prism` skill this package ships, `SKILL.md`, into
+`.agents/skills/prism` of the project, and a pointer to it
 into `.claude/skills/prism`, where Claude Code looks, so any agent that works
 there knows the one path. `--no-skill` leaves both out.
 
@@ -90,7 +92,8 @@ there knows the one path. `--no-skill` leaves both out.
 npx prism-code skill --out <dir>
 ```
 
-`skill --out` copies the same files into any folder you name. It reads only the package, reaches no
+`prism-code guide <topic>` prints one of the longer guides, and `prism-code guide` lists them. `skill --out` copies
+the skill and every guide into any folder you name. It reads only the package, reaches no
 network and changes nothing else on the machine. `skill verify <dir>` judges a
 copy again: its bytes have the pinned label, every command it names ships, and
 Lean's kernel proves the skill gate's theorems here.

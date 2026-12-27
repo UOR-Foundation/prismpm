@@ -45,6 +45,7 @@
  *   prism-code build [<dir>] [--out <dir>] [--no-sources] [--json]  check, then write the app, in this process
  *   prism-code demo tamper [<app.holo>]              change one byte in a copy of a built app, and see it refused
  *   prism-code verify <app.holo | dir> [--json]      replay every acceptance vector and prove the holo again; for a project, check it again first
+ *   prism-code guide [<topic>]                       print one of the guides this package ships, or list them
  *   prism-code skill --out <dir>                     copy the Prism skill into a project folder
  *   prism-code design [<dir>] [--json]               the design system an app's page is built from, with its theme
  *   prism-code <plugin> [args]                        run prism-<plugin> from the PATH (experimental)
@@ -257,6 +258,9 @@ Usage:
   prism-code design [<dir>] [--json]                the design system an app's page is built from: its theme's tokens,
                                                     every component with its variants, states and an example, the
                                                     utilities, and what check refuses; --json prints prism.design/1
+  prism-code guide [<topic>]                        print one of the guides this package ships: the language, the page, the
+                                                    design system, the contract and whole apps to imitate; without a
+                                                    topic, list them. Reads only this package and reaches no network
   prism-code skill --out <dir>                      copy the Prism skill, SKILL.md and its references, into <dir>;
                                                     reads only this package and reaches no network
   prism-code skill verify [<dir>]                   judge an installed skill again: its SKILL.md has the label prism-code
@@ -346,11 +350,13 @@ Usage:
   prism-code verify [<dir>|<holo>]   judge what was built again, from the file alone
   prism-code eval <request>...       what the rules answer now, before anything is built
   prism-code lock [<dir>]            write lexlean.lock again after the project changed
+  prism-code guide [<topic>]         read a guide: the language, the page, the design system, whole apps
 
   prism-code <command> --help        everything one command takes
   prism-code --help --all            every command
 
 Add --json to check, build, verify, eval or lock for a report a program reads.
+With no network, npx waits about a minute before it starts the copy it kept: npx --prefer-offline prism-code@<version> does not.
 `;
 
 function usage(message) {
@@ -966,7 +972,7 @@ async function commandRun(positional, options) {
   // The page is the release this prism-code pins, kept from IPFS and served only as the bytes the pin names.
   const { holospaceRelease } = await import('../src/holospace-link.mjs');
   const { prismHome } = await import('../src/home.mjs');
-  const shell = { pin: await holospaceRelease(), dir: join(prismHome(), 'cache', 'holospace-shell') };
+  const shell = { pin: await holospaceRelease(), dir: join(prismHome(), 'cache', 'holospace-shell'), fetching: (bytes) => process.stderr.write(`Fetching the page apps open in, ${Math.ceil(bytes / 1e6)} MB, once; later runs read it from this machine. This can take a minute.\n`) };
   // A holo built in a project made from the canonical template has that project served beside it, so its IDE shows the
   // template's own tree (template-workspace.mjs). The holo itself carries only what decides its model.
   const { workspaceOfHolo } = await import('../src/template-workspace.mjs');
@@ -1339,6 +1345,17 @@ ${error.remediation}
 `);
         return 1;
       }
+      return 0;
+    }
+    case 'guide': {
+      if (rest.length > 1) return usage('guide takes at most one topic');
+      const { guideList, readGuide } = await import('../src/skills.mjs');
+      const text = rest.length === 0 ? guideList() : readGuide(rest[0]);
+      if (text === null) {
+        process.stderr.write(`guide: there is no guide ${JSON.stringify(rest[0])}.\n\n${guideList()}`);
+        return 64;
+      }
+      process.stdout.write(text);
       return 0;
     }
     case 'skill': {
