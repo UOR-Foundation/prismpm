@@ -197,7 +197,7 @@ To serve the site, point a Mintlify project at the `docs-site` branch with `mint
 It is committed, because an agent installs it from the repository with `npx skills add`, and it is hand-written prose around four blocks the generator owns, each between `<!-- generated:<name>:begin -->` and `:end` markers: the command table and exit codes (from `prismCode` in `cli.json`), the executed three-call example, the commands to try, and the docs links (from `pages.json`).
 The `<!-- mcp:begin -->` spot is left for the MCP section.
 
-`prismCode` in `cli.json` lists the `prism-code` verbs that ship today. A test compares them with the command's own `--help`, so they cannot drift from the binary, and the CLI reference renders them above the `prism` verbs, which have not shipped.
+`prismCode` in `cli.json` lists the `prism-code` verbs that ship today. A test compares them with the command's own `--help --all`, so they cannot drift from the binary, and the CLI reference renders them above the `prism` verbs, which have not shipped.
 `skill.mjs --check` fails when a block is stale, and when the skill:
 
 - names a `prism-code` verb or flag `prismCode` does not list, or any `prism` or `prismpm` command;

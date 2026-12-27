@@ -57,9 +57,11 @@ export function nearest(name, scope, limit = 3) {
   const bare = name.includes('::') ? name.slice(name.lastIndexOf('::') + 2) : name;
   if (scope.has(bare)) return [];
   const max = Math.max(1, Math.floor(bare.length / 3));
+  // A namespace the name is written in (`Bool` for `Bool.and_eq_true`) is where it was looked for, never what to write instead.
+  const namespace = (n) => bare.startsWith(`${n}.`);
   // A name that one of them begins (`Boolean` for `Bool`) is as near as one edit.
   const prefix = (n) => n.length >= 3 && (bare.toLowerCase().startsWith(n.toLowerCase()) || n.toLowerCase().startsWith(bare.toLowerCase()));
-  return [...scope].map((n) => [n, prefix(n) ? 1 : distance(bare, n, max)]).filter(([, d]) => d <= max).sort((x, y) => x[1] - y[1] || x[0].localeCompare(y[0])).slice(0, limit).map(([n]) => n);
+  return [...scope].filter((n) => !namespace(n)).map((n) => [n, prefix(n) ? 1 : distance(bare, n, max)]).filter(([, d]) => d <= max).sort((x, y) => x[1] - y[1] || x[0].localeCompare(y[0])).slice(0, limit).map(([n]) => n);
 }
 
 /**
@@ -97,9 +99,54 @@ export function hintFor(diagnostic, files, scope) {
   return hint;
 }
 
+/**
+ * Notation an author writes from habit that a model does not take, and the form that it does. LexLean's lexicon names
+ * `-` and `/`, so they read as available, but the linker refuses them as terms; `%` is refused everywhere: a model has no comments. Each entry is
+ * the form the evaluator and Lean's kernel both run (model-eval.mjs, PRIMITIVES).
+ */
+export const NOTATION = Object.freeze([
+  { when: /`-` is not a term/, write: '(prim subtract a b : Nat), which stops at zero' },
+  { when: /`\/` is not a term/, write: '(prim quotient a b 0 : Nat), whose last argument is the answer for a zero divisor' },
+  { when: /`\*` is not a term/, write: '(prim multiply a b : Nat)' },
+  { when: /raw percent character/, write: '(prim remainder a b 0 : Nat) for a remainder; a model never holds a percent sign' },
+]);
+const LET_FORM = '(let name : Type := value; body), one binding to a let';
+
+/** The form to write in place of what the diagnostic refused, or null; `text` is the line the diagnostic names. */
+export function notationFor(diagnostic, text = '') {
+  const message = String(diagnostic.message);
+  const known = NOTATION.find((n) => n.when.test(message));
+  if (known) return known.write;
+  if (/expected `(:|;)`/.test(message) && /\(let\s/.test(text)) return LET_FORM;
+  return null;
+}
+
+/** About 70 characters of `text` around `column` (1-based), with the column marked, for a line too long to read whole. */
+export function around(text, column, width = 70) {
+  if (!column || text.length <= width + 20) return null;
+  const at = Math.max(0, Math.min(text.length, column - 1));
+  const from = Math.max(0, at - Math.floor(width / 2));
+  const to = Math.min(text.length, from + width);
+  return `${from > 0 ? '…' : ''}${text.slice(from, at)}⟨here⟩${text.slice(at, to)}${to < text.length ? '…' : ''}`;
+}
+
+/** The line a diagnostic's span names, from the model's sources, or ''. */
+const spanText = (diagnostic, files) => {
+  const f = diagnostic.span && files.find((x) => x.path === diagnostic.span.file);
+  return f ? (f.text.split('\n')[(diagnostic.span.line ?? 1) - 1] ?? '') : '';
+};
+
 /** Hints for each diagnostic, read from the model under `dir`. */
 export function hints(diagnostics, dir) {
   const files = sources(dir);
   const scope = new Set([...BUILTIN, ...declaredNames(files)]);
-  return diagnostics.map((d) => hintFor(d, files, scope));
+  return diagnostics.map((d) => {
+    const hint = hintFor(d, files, scope);
+    const text = spanText(d, files);
+    const notation = notationFor(d, text);
+    if (notation) hint.notation = notation;
+    const near = around(text, d.span?.column);
+    if (near) hint.near = near;
+    return hint;
+  });
 }

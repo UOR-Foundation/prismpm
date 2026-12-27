@@ -926,6 +926,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `archive.directory` |  | `AL-07` | The application directory of the .holo archive is missing, has no wasm layer, or names a label that is not a content blob of the archive. |
 | `archive.extension` |  | `AL-07` | An extension section of the .holo archive is shorter than its name length or its name overruns the section. |
 | `archive.flags` |  | `AL-07` | The .holo archive header carries flags other than 0, which this version does not read. |
+| `archive.identity` |  | `AL-07` | The .holo archive has no application identity: it does not verify, or its layers have no AppManifest form, so no application κ is derived (ADR-019). |
 | `archive.input` |  | `AL-07` | The archive was given as something other than bytes (a Uint8Array or an ArrayBuffer). |
 | `archive.kind` |  | `AL-07` | A section of the .holo archive has a kind this version does not know; it is refused, never skipped. |
 | `archive.magic` |  | `AL-07` | The bytes do not start with the .holo magic, so they are not a holo archive. |
@@ -933,6 +934,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `archive.metadata` |  | `AL-07` | The .holo archive has more than one metadata section. |
 | `archive.model` |  | `AL-07` | The model document of the .holo archive is not JSON, or names no application. |
 | `archive.provenance` |  | `AL-07` | The .holo archive has no model extension, or its model extension names no model_content_kappa, so the model cannot be bound to the archive. |
+| `archive.sources` |  | `AL-07` | The sources object of a holo v6 does not read, lists no file, names a file that does not decide the model, or holds other bytes than its index names. |
 | `archive.version` |  | `AL-07` | The .holo archive has a physical version other than the one this version reads. |
 | `attest.unavailable` |  | `AL-07` | Signing or verifying an attestation needs the optional Sigstore packages, which are not installed or need a newer Node; no signature was made or checked. |
 | `attestation.bundle` |  | `AL-07` | An attestation line is not a UTF-8 JSON object with the Sigstore bundle media type. |
@@ -947,12 +949,23 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `attestation.subject` |  | `AL-07` | A statement subject has no digest set, or its digests are not exactly blake3 and sha256 as 64 lowercase hex characters (ADR-015). |
 | `attestation_not_found` | `AttestationNotFoundError` | `CT-12` | Verify-attestation found no attestation bundle for the holo. |
 | `auth.unavailable` |  | `SE-09` | prism.auth reads and writes Docker's credential stores, which this build of prism-code leaves out; use it in Node. |
+| `brief.accept-unknown` |  | `DK-59` | prism-code brief --accept named an ID that no row of model/ids.toml has. |
+| `brief.accept-unproved` |  | `DK-59` | prism-code brief --accept named a row that no build of the model as it is now proved, or whose theorems that build kept no statement key for: there is no judged statement to accept. |
+| `brief.defect-missed` |  | `DK-41` | A defect model/brief.toml names was planted in a copy of the workspace, and the model still checked and answered every stated example as before: the guarantee it names does not catch it. |
+| `brief.defect-unplantable` |  | `DK-41` | A defect model/brief.toml names cannot be planted: its file is not in the workspace, or its find text does not occur exactly once. |
+| `brief.limit-untested` |  | `DK-41` | A limit model/brief.toml names has no stated acceptance vector for its request below, at or above the threshold. |
+| `brief.missing` |  | `DK-41` | prism-code defects was run in a workspace with no model/brief.toml to read defects from. |
+| `brief.page-decides` |  | `DK-41` | The app page's scripts hold a limit or constant model/brief.toml names as a literal, with no page_may_show reason, so the page would decide what the model decides. |
+| `brief.schema` |  | `DK-41` | model/brief.toml cannot be read, is not prism/brief/1, or a row lacks a field it needs. |
+| `brief.workspace` |  | `DK-41` | prism-code brief or defects was run outside a Prism workspace: there is no model/ids.toml there or above. |
+| `build.changed` |  | `DK-41` | The project was saved while it was being built, so the build is of no one text: it is not recorded as the build of this project. |
 | `build.failed` |  | `DK-41` | A build did not produce an app it can stand behind, and the step that failed named no code of its own. |
 | `build.frontend-unavailable` |  | `DK-46` | LexLean's front end is not available: LexLean as WebAssembly is not on this machine and could not be fetched, or PRISM_CODE_TIER=offline fetches nothing. Nothing about the app is sent anywhere instead. |
 | `build.guest-differs` |  | `DK-50` | The app's holo is not built: its guest answered a request otherwise than the model's own definitions do. This is a fault of the builder and says nothing about the app. |
 | `build.guest-uncovered` |  | `DK-50` | The app's holo is not built: its model uses a construct, a profile or a capability the evaluator guest does not run yet, named in the message. Lean's kernel proved its theorems; this is a limit of the builder, not a verdict on the app. |
-| `build.host-not-allowed` |  | `DK-45` | A build asked a host outside its serverless boundary: not HTTPS, not GitHub's static hosts or the user's Pages site, or the hosted verifier, which is never asked. Nothing was sent, and there is no fallback. |
+| `build.host-not-allowed` |  | `DK-45` | A build asked a host outside its serverless boundary: not an /ipfs/ read on a named IPFS gateway, not HTTPS to GitHub's static hosts or the user's Pages site, or the hosted verifier, which is never asked. Nothing was sent, and there is no fallback. |
 | `build.publish-unavailable` |  | `DK-46` | Publishing an app to GitHub is not available until the template's ID rows, scenarios and tests are written from the model's semantic snapshot. |
+| `build.thread` |  | `DK-41` | The thread a build under run runs on ended before the build answered, so there is no verdict on the model. |
 | `build.vectors` |  | `DK-50` | The app's holo is not built: the model has no acceptance vectors, or one of them is not what the model's own rules answer. |
 | `bundle.altered` |  | `DK-49` | An object of a pulled app does not re-derive its κ-label (BLAKE3): it was altered, and nothing was written. |
 | `bundle.exists` |  | `DK-49` | A pulled model file would replace a file that holds other bytes; pull into an empty project. |
@@ -967,6 +980,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `capabilities.kind` |  | `AL-07` | A capability names a kind this version does not know. |
 | `capabilities.path` |  | `DK-41` | The capability file the manifest names does not exist. |
 | `capability_denied` | `CapabilityDeniedError` | `CT-12` | The declared world exceeds the granted capabilities, or the runtime denied a guest import or a resource. |
+| `check.changed` |  | `DK-41` | The project was saved while check or verify was judging it, so there is no answer for it as it is now: neither a pass nor a failure is reported. |
 | `checkpoint.address` |  | `HO-48` | openAt was given state bytes that do not hash to the checkpoint label, or a label that is not a BLAKE3 kappa label; no instance was made and the guest did not run. |
 | `checkpoint.state` |  | `HO-48` | openAt was given state bytes longer than the state maximum the application declares; no instance was made and the guest did not run. |
 | `checkpoint.unsupported` |  | `HO-48` | checkpoint or openAt was called on an application whose guest is not the checkpoint world hologram:guest/core-wasm@3, which alone exports its state. |
@@ -1003,11 +1017,32 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `core.exports` |  | `DK-41` | The guest exports differ from the exports its ABI expects. |
 | `core.request` |  | `DK-41` | A request to the guest is not a Uint8Array. |
 | `core.response` |  | `DK-41` | The guest response lies outside the guest's memory. |
+| `demo.altered` |  | `DK-41` | prism-code demo tamper was given a holo that is altered already, so there is no whole file to compare a changed copy with. |
+| `design.class` |  | `DK-54` | A class on an app's page that is not in the design system's vocabulary: an arbitrary value, a palette colour or a name that does not exist; check names the nearest utility. |
+| `design.color` |  | `DK-54` | An app's page writes a colour as a value (hex, rgb(), hsl(), oklch() or a named colour) in its HTML, CSS or script instead of a colour role. |
+| `design.contrast` |  | `DK-54` | A pair of text and surface the design system sets is under 4.5:1 in a mode of the app's theme; check names the roles to change. |
+| `design.font` |  | `DK-54` | An app's page names a font family outside its theme, declares @font-face or @import, or links a stylesheet from elsewhere. |
+| `design.fork` |  | `DK-54` | A rule of an app's own stylesheet targets a catalogue component's data-slot: a local copy of a component. |
+| `design.icon` |  | `DK-54` | A data-icon on an app's page names no icon of the catalogue (a pinned lucide subset); check names the nearest ones. |
+| `design.import` |  | `DK-54` | A script of an app's page imports another of its files, which a holospace cannot follow because it inlines each file. |
+| `design.inline-style` |  | `DK-54` | An app's page sets its look with a style attribute, a <style> element, or a script that sets a style to a raw value. |
+| `design.slot` |  | `DK-54` | A data-slot on an app's page is not a catalogue component, is put on an element the component is not made for, or names a variant the component does not have. |
+| `design.system` |  | `DK-54` | An app's page that uses the design system uses a component that needs prism-ui.js without loading it. |
+| `design.theme` |  | `DK-54` | An app's design/theme.json is not a prism/theme/1 theme: not JSON, an unknown role, radius or family, or a value of the wrong form. |
+| `design.value` |  | `DK-54` | An app's own stylesheet writes a size, space, radius or duration as a value, or var() of something that is not a token; check names the nearest token. |
 | `determinism_violation` | `DeterminismViolationError` | `CT-12` | A replay diverged from its recorded history. |
 | `dev.path` |  | `DK-41` | prism-code dev was given a path that is not a directory. |
 | `dev.port` |  | `DK-41` | The port the studio serves on is in use; the studio never moves to another port by itself. |
 | `dev.project` |  | `DK-41` | The directory has no prism.toml or prismpm.toml and no --build command was given, so there is nothing to build. |
 | `digest_mismatch` | `DigestMismatchError` | `CT-12` | Bytes read from a registry or a remote build differ from the digest they were named by. |
+| `edit.failed` |  | `DK-53` | prism-code edit could not make an edit for a reason that is not the edit's, such as a file it could not write; the version before it stays the head. |
+| `edit.model` |  | `DK-53` | The model's sources changed since prism-code edit took the model, or LexLean refused them, so a page edit is kept as a version and not sealed until a build proves the model again. |
+| `edit.no-page` |  | `DK-53` | prism-code edit was given an app with no page of its own: view/index.html is not there. |
+| `edit.port` |  | `DK-53` | The port the editor or the app's page is served on is in use; the editor never moves to another port by itself, and leaves nothing running. |
+| `edit.refused` |  | `DK-53` | An edit the editor does not make: a request from another origin or not JSON, a value that is not a token the page defines or the editor's scale declares, a property or selector the editor does not write, or a file that is not the page's or is prism.js; nothing is written. |
+| `edit.source` |  | `DK-53` | An on-screen edit names an element whose text index.html does not hold as plain text, or a page that links no stylesheet of its own; nothing is written. |
+| `edit.store` |  | `DK-53` | A file kept by prism-code edit does not derive to the BLAKE3 label it is kept under, or a label is not a BLAKE3 label; the version is not written back. |
+| `eval.model` |  | `DK-46` | prism-code eval was asked for an answer from a model LexLean refuses, so the model has no program to run; nothing is answered, and check names what to fix. |
 | `export.directory` |  | `OC-11` | The export directory or the release tarball cannot be read: the directory is absent or unreadable, or the tarball is not a well-formed ustar archive. |
 | `export.exists` |  | `OC-11` | A file or directory the export would write already exists; an export never replaces one. |
 | `export.reference` |  | `OC-11` | The release reference given to export is not a registry-qualified immutable reference, NAME@sha256:DIGEST. |
@@ -1020,6 +1055,8 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `generate.wit` |  | `DK-41` | The WIT file holds something outside the subset generate reads. |
 | `generate.world` |  | `DK-41` | The world has no WIT file, or the writer has no binding for it, such as a world with imports. |
 | `holo.identities` |  | `DK-41` | The identities a holo states are not the identities of its bytes. |
+| `holo.link` |  | `DK-57` | A holo link is not holo://blake3:<64 hex digits> followed only by from=<store>, each store github:<owner>/<repo>[@<branch>] or an https address; nothing is fetched. |
+| `holo.unresolved` |  | `DK-57` | No store a holo link names, and none this machine knows, serves bytes that are the label the link names; bytes that are not that label are never taken, and nothing is run. |
 | `identity_mismatch` | `IdentityMismatchError` | `CT-12` | The attestation was signed by an identity other than the one required. |
 | `image.ambiguous` |  | `OC-12` | An image id prefix names more than one stored image; nothing was read or changed. |
 | `image.corrupt` |  | `OC-12` | The bytes the local image store keeps for an image no longer match its digests, or are missing; they are never served. |
@@ -1029,10 +1066,11 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `image.store` |  | `OC-12` | The local image store cannot be read or written, or its index is not prism/image-store/1; nothing changed. |
 | `image.tagged` |  | `OC-12` | prism.images.remove named by digest an image that has more than one tag; it is refused unless forced. |
 | `images.unavailable` |  | `OC-11` | prism.images reads files and registries, which this build of prism-code leaves out; use it in Node. |
-| `init.exists` |  | `DK-51` | init was asked to start an app in a folder that already holds prism.toml, so nothing was written; --force overwrites. |
+| `init.exists` |  | `DK-51` | init was asked to start an app in a folder that already holds prism.toml, so nothing was written; it prints the command that starts in a new folder beside it. |
 | `init.template` |  | `DK-41` | init was asked for a template it does not have, or the template already holds a generated file. |
 | `inspect.kind` |  | `OC-11` | inspect was given a directory or a closure, which has no section table; it reads a .holo archive. |
 | `inspect.selector` |  | `OC-11` | The inspect selector is malformed; it is a dotted path such as sections[0].digest.sha256. |
+| `kernel.unavailable` |  | `DK-41` | Lean's kernel, or the files it needs, could not be had or run on this machine, so there is no verdict on the model or the holo. |
 | `lean-prover.axiom-policy` |  | `LP-01` | A declaration's observed axioms differ from its declared policy. |
 | `lean-prover.blob-kappa` |  | `LP-02` | A blob decodes to bytes whose BLAKE3 label is not its manifest label. |
 | `lean-prover.blob-missing` |  | `LP-02` | A blob is not in the store and could not be fetched. |
@@ -1046,12 +1084,16 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `lean-prover.library-unofficial` |  | `LP-05` | An Init file's BLAKE3 label differs from the official Lean release. |
 | `lean-prover.manifest-unpinned` |  | `LP-02` | The manifest's BLAKE3 label is not the one prism-code pins. |
 | `lexlean.wasm-failed` |  | `DK-47` | LexLean as WebAssembly gave no command result. |
+| `lexlean.wasm-memory` |  | `DK-47` | The device refused LexLean as WebAssembly the memory it needs, so there is no verdict on the model. |
 | `lexlean.wasm-mismatch` |  | `DK-47` | The bytes of LexLean as WebAssembly, kept, fetched or named by PRISM_LEXLEAN_WASM, are not the pinned ones. |
 | `lexlean.wasm-unavailable` |  | `DK-47` | LexLean as WebAssembly is not on this machine and no public copy is pinned to fetch it from. |
 | `load.fetch` |  | `DK-41` | The URL a holo was loaded from answered with an HTTP error. |
 | `load.path` |  | `OC-11` | The holo path cannot be read, or is not a local file. |
 | `load.source` |  | `OC-11` | load or images.push was given a source that is not bytes, a Blob, a path or a URL; until the local image store (#349) a pushed image comes as options.source. |
 | `lock.image` |  | `OC-11` | prismpm.lock does not select an immutable SDK image, or the image named is not immutable. |
+| `lock.refused` |  | `DK-46` | LexLean does not accept, as the lock it would have written, the lexlean.lock that prism-code lock proposes for the project, so nothing was written. |
+| `lock.stale` |  | `DK-46` | lexlean.lock is not the lock of the project as it is: lexlean.toml, a workspace file or a lexicon changed since it was written, and prism-code lock --check only says so. |
+| `lock.unresolved` |  | `DK-46` | prism-code lock cannot write the lock from the project's files: an embedded package the lock does not hold, a Git package, a source package or a PDF provider, or a lexicon folder with no lexicon.toml; or Prism IDE cannot move a project to the Lean toolchain LexLean pins: no reference lock for that toolchain, another LexLean language, or no lexlean.toml, lean_toolchain or lock to move. |
 | `manifest.env` |  | `DK-41` | A manifest variable reads an environment variable that is not set. |
 | `manifest.invalid` |  | `DK-41` | The manifest is missing, is not TOML text or bytes, or has a member it does not allow. |
 | `manifest.overlay` |  | `DK-41` | A manifest overlay is not a table, or names no target or an unknown one. |
@@ -1072,10 +1114,18 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `networks.protected` |  | `DK-39` | prism.networks.remove named the default set, which a capability file must have. |
 | `networks.store` |  | `DK-39` | prism.networks has no store to read the capability file from, or none to write it to, so nothing changed. |
 | `networks.unavailable` |  | `DK-39` | The call needs host effects (#216, #217), which this version does not have; nothing changed and no traffic can flow. |
+| `page.bounds` |  | `DK-52` | An app's page under view/ holds more files or bytes than a HOLOVIEW bundle carries, less prism.js; nothing is built. |
+| `page.entry` |  | `DK-52` | An app's view/ holds files and no index.html, the page's entry; nothing is built. |
+| `page.missing` |  | `DK-61` | An app's page names a script or a stylesheet that is not among its files, so a browser goes on without it; the file, the line and a file of nearly that name are said. |
+| `page.path` |  | `DK-52` | A file of an app's page has a path that is not portable (a parent step, a backslash, a drive, a control character, or past 1024 bytes), or two differ only by case; nothing is built. |
+| `page.reserved` |  | `DK-52` | An app's page holds its own prism.js, the file build writes as the page's way to the model; nothing is built. |
+| `page.syntax` |  | `DK-52` | A script of an app's page cannot be read as JavaScript, so a browser would run none of it; the file and line are named. |
+| `page.unnamed` |  | `DK-61` | A script among an app's page files is named by no file of the page, so nothing loads it; a warning, which fails no check. |
 | `policy_denied` | `PolicyDeniedError` | `CT-12` | A rule of a policy file denied the holo. |
 | `policy_evaluation_failed` | `PolicyEvaluationError` | `CT-12` | A policy file could not be evaluated, so no verdict was reached. |
 | `policy_parse_failed` | `PolicyParseError` | `CT-12` | A policy file could not be parsed, so no verdict was reached. |
 | `prism_error` | `PrismError` | `CT-12` | The base class of every error prism-code throws; a code of its own is set only where no subclass fits. |
+| `proof.not-judged` |  | `DK-41` | The prover does not cover a form the model uses, so the model was not put to Lean's kernel and no theorem was judged; this says nothing about the app. |
 | `proof.rejected` |  | `DK-41` | Lean's kernel did not accept a proof of a theorem of the model. |
 | `proof_mismatch` | `ProofMismatchError` | `CT-12` | A proof.* check of a verdict failed. |
 | `provenance.archive` |  | `OC-11` | The archive does not verify, so no provenance statement is made about it. |
@@ -1090,6 +1140,15 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `publish-model.identity` |  | `DK-46` | The holo names no model identity in its provenance, so a model published beside it could be held to nothing; publish-model writes nothing. |
 | `publish-model.model` |  | `DK-46` | The folder given to publish-model is not a LexLean project that can be published: it is absent, or its lexlean.toml names no entrypoint that is in it; publish-model writes nothing. |
 | `pull_verification_failed` | `PullVerificationError` | `CT-12` | A pulled image failed verification, so nothing was written. |
+| `push.github` |  | `OC-11` | GitHub refused to read or write the repository a push to github:<owner>/<repo> names, or answered otherwise than its API states; nothing is published. |
+| `push.github-auth` |  | `OC-11` | A push to github:<owner>/<repo> has no GitHub token (GH_TOKEN, GITHUB_TOKEN or gh auth token), or the token cannot write to that repository; nothing is published. |
+| `push.github-private` |  | `OC-11` | A push to github:<owner>/<repo> names a repository that is not public, so a browser that is not the author's could not read the holo; nothing is published. |
+| `push.github-repo` |  | `OC-11` | A push to github:<owner>/<repo> names a repository the token cannot see; nothing is published, and the message says how to make it, public. |
+| `push.ipfs` |  | `OC-11` | The IPFS node a push to ipfs adds to (PRISM_IPFS_API, default this machine's kubo) could not be reached, refused the add, or named no directory for the store; nothing is shared. |
+| `push.reference` |  | `OC-11` | A push target is not github:<owner>/<repo>[@<branch>] with a valid owner, repository and branch name. |
+| `push.source` |  | `OC-11` | A push to GitHub was given something other than the bytes of a holo. |
+| `push.too-large` |  | `OC-11` | The holo a push to GitHub would publish is larger than GitHub takes as one file (100 MiB); nothing is published. |
+| `push.unconfirmed` |  | `OC-11` | The holo pushed to GitHub could not be read back as the bytes of its label within the wait, so no link is given; the file may still be served later. |
 | `reference_invalid` | `ReferenceInvalidError` | `CT-12` | The image reference is not valid. |
 | `referrers_unsupported` | `ReferrersUnsupportedError` | `CT-12` | The registry has no referrers API and the tag fallback is turned off. |
 | `registry_auth_failed` | `RegistryAuthError` | `CT-12` | The registry refused the credentials, or asked for credentials that were not given. |
@@ -1119,7 +1178,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `system.lock` |  | `DK-41` | prismpm.lock cannot be read, or this client cannot read files. |
 | `system.option` |  | `DK-41` | prism.system was given options that are not a plain object, an option it does not have, or a time that is not a Date, an ISO 8601 time or milliseconds. |
 | `template.altered` |  | `DK-51` | A file of the canonical template this package carries is not the bytes its BLAKE3 label names, or the template's index is not the one its label names, so nothing was written. |
-| `template.exists` |  | `DK-51` | The folder already holds a file of the canonical template with other bytes, so init wrote nothing; --force overwrites. |
+| `template.exists` |  | `DK-51` | The folder already holds a file of the canonical template with other bytes, so init wrote nothing; it prints the command that starts in a new folder beside it. |
 | `tier.project` |  | `DK-41` | The LexLean project of a build tier cannot be found: --project is outside the root or has no project file, or more than one project is there. |
 | `transparency_failed` | `TransparencyError` | `CT-12` | The attestation's transparency log entry does not verify. |
 | `trust_root_invalid` | `TrustRootError` | `CT-12` | The trusted root is missing or malformed. |
@@ -1127,7 +1186,9 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `vectors.failed` |  | `DK-41` | An acceptance vector answers otherwise than the model states. |
 | `vectors.none` |  | `DK-41` | An artifact carries no acceptance vector, so verify replayed nothing. |
 | `verification_failed` | `VerificationError` | `CT-12` | No verdict could be reached, or the holo failed a check about the archive itself, its documents or its provenance. |
-| `verify.stale` |  | `DK-41` | What is built is the build of an earlier model: the sources changed since, so verify refuses it until it is built again. |
+| `verify.reproved` |  | `DK-50` | A holo carries a proof record, its semantic snapshot or its kernel-proof statement, and Lean's kernel, run again on that snapshot from the holo alone, does not bear it out: the holo does not verify, the snapshot or the statement is not this holo's, or the kernel does not accept a proof of every theorem the snapshot states. |
+| `verify.sources` |  | `DK-50` | A holo carries its model's sources, and LexLean, reading them and nothing else, does not write the snapshot the holo carries. |
+| `verify.stale` |  | `DK-41` | What is built is the build of an earlier model or page: the sources or the files under view/ changed since, so verify refuses it until it is built again. |
 | `verify.unbuilt` |  | `DK-41` | The model checks and is proved, and nothing is built from it yet, so verify has nothing to replay. |
 | `view.bounds` |  | `OC-11` | The HOLOVIEW bundle is shorter than its header, or an entry or file overruns it. |
 | `view.entry` |  | `OC-11` | The HOLOVIEW entry is not one of the bundled files. |
@@ -1137,4 +1198,7 @@ Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modu
 | `webgpu.plan-refused` |  | `DK-48` | A WebGPU plan breaks a rule of model/webgpu-bridge: its WGSL is not the text its BLAKE3 address names, a binding has no buffer or an empty one, no binding is read_write, a buffer or the workgroup count is past the device's limits, or WebGPU refused the kernel. Nothing was dispatched. |
 | `webgpu.readback-refused` |  | `DK-48` | A read_write buffer came back from the GPU as other than its own number of whole u32 words, so its words are not compared. |
 | `webgpu.unavailable` |  | `DK-48` | This host has no WebGPU or no adapter, so the kernel did not run; the CPU result stands alone and is never reported as agreement. |
+| `workspace.origin` |  | `DK-56` | A save of the template workspace came from another origin than the run server that serves it, or named a host that is not that server on a loopback address, so nothing is written. |
+| `workspace.policy` |  | `DK-56` | A save of the template workspace named a universal policy file template.lock binds, or the lock itself, which stay byte for byte the template release's, so nothing is written. |
+| `workspace.write` |  | `DK-56` | A save of the template workspace named no text file the workspace carries: a path outside the project, with a . or .. segment, through a link, left out of the workspace, missing or not text, or a body that is not { path, text } as JSON, so nothing is written. |
 | `world_mismatch` | `WorldMismatchError` | `CT-12` | The guest does not have the interface of the WIT world it declares, or the world is not the one the caller pinned. |

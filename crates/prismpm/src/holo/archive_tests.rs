@@ -525,3 +525,245 @@ fn a_v6_composition_and_a_v5_upgraded_to_v6_keep_the_basis_an_oci_digest() {
     let v5 = compose_application(&input).unwrap();
     assert_eq!(upgrade_application_v6(&v5.bytes).unwrap(), composed.bytes);
 }
+
+#[test]
+fn an_evaluator_provenance_is_held_to_the_archive_objects() {
+    let bytes = include_bytes!("../../testdata/evaluator-proof-record.v6.holo");
+    let objects = v5::read_objects(bytes, v5::APPLICATION_BUDGET).unwrap();
+    assert!(is_evaluator_provenance(objects[2]));
+    let manifest: ManifestV5 = serde_json::from_slice(objects[0]).unwrap();
+    let contract = declared_contract(&manifest.layers);
+    let label = |b: &[u8]| v5::label(v5::Format::V6, b);
+    let optional = optional_roles(v5::Format::V6, objects[0]);
+    let snapshot = optional
+        .iter()
+        .position(|role| *role == "snapshot")
+        .map(|i| label(objects[ROLES_V5.len() + i]));
+    let (application, guest, view, model) = (
+        label(objects[0]),
+        label(objects[4]),
+        label(objects[5]),
+        label(objects[6]),
+    );
+    let held = |guest_kappa: &str| {
+        evaluator_provenance(
+            objects[2],
+            &EvaluatorObjects {
+                contract: &contract,
+                application_kappa: &application,
+                guest_kappa,
+                view_kappa: &view,
+                model_kappa: &model,
+                snapshot_kappa: snapshot.as_deref(),
+                guest: objects[4],
+                view: objects[5],
+                model: objects[6],
+            },
+        )
+    };
+    let provenance = held(&guest).unwrap();
+    assert_eq!(provenance.builder.guest, guest);
+    let other = format!("blake3:{}", "0".repeat(64));
+    let refused = held(&other).unwrap_err();
+    assert!(
+        refused.contains("guest_content_kappa") && refused.contains("builder.guest"),
+        "{refused}"
+    );
+}
+
+/// ADR-019 §1: every container twin in `tests/data/holo-app-identity.json`
+/// derives its group's application κ, the one `src/archive.mjs` derives too.
+#[test]
+fn every_container_of_an_application_has_the_one_application_kappa() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let vectors: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("tests/data/holo-app-identity.json")).unwrap(),
+    )
+    .unwrap();
+    let groups = vectors["groups"].as_array().unwrap();
+    assert!(!groups.is_empty());
+    for group in groups {
+        let expected = group["application_kappa"].as_str().unwrap();
+        for member in group["members"].as_array().unwrap() {
+            let path = member["holo"].as_str().unwrap();
+            let mut bytes = std::fs::read(root.join(path)).unwrap();
+            if member["upgrade"].as_str() == Some("v6") {
+                bytes = upgrade_application_v6(&bytes).unwrap();
+            }
+            assert_eq!(
+                application_identity(&bytes).unwrap(),
+                expected,
+                "{path} {:?}",
+                member.get("upgrade")
+            );
+        }
+    }
+}
+
+#[test]
+fn a_changed_byte_leaves_a_holo_with_no_application_identity() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut bytes =
+        std::fs::read(root.join("sdk/npm/conformance/corpus/Calculator.v6.holo")).unwrap();
+    let at = bytes.len() - 40;
+    bytes[at] ^= 1;
+    assert!(application_identity(&bytes).is_err());
+}
+
+#[test]
+fn only_the_modeled_layer_shape_has_an_app_manifest_form() {
+    let layer = |kind: &str, entry: &str, contract: Option<&str>, surface: Option<&str>| LayerV5 {
+        kind: kind.to_owned(),
+        kappa: String::new(),
+        entry: entry.to_owned(),
+        contract: contract.map(str::to_owned),
+        surface: surface.map(str::to_owned),
+    };
+    let capabilities = wire::emptyCapabilities();
+    let view = |surface| layer("view", "index.html", None, Some(surface));
+    let modeled = [
+        layer("wasm", "holo_run", Some("hologram:guest/core-wasm@1"), None),
+        view("portable"),
+    ];
+    let manifest = app_manifest_of(&modeled, &capabilities, b"\0asm", b"HOLOVIEW").unwrap();
+    assert_eq!(manifest.len(), 356);
+
+    let session = [
+        layer(
+            "wasm",
+            "holo_step",
+            Some("hologram:guest/core-wasm@2"),
+            None,
+        ),
+        view("portable"),
+    ];
+    let refused = app_manifest_of(&session, &capabilities, b"\0asm", b"HOLOVIEW").unwrap_err();
+    assert_eq!(refused.code, "PP3011");
+    assert!(
+        refused.message.contains("has no AppManifest form yet"),
+        "{}",
+        refused.message
+    );
+
+    let reversed = [modeled[1].clone(), modeled[0].clone()];
+    assert!(app_manifest_of(&reversed, &capabilities, b"\0asm", b"HOLOVIEW").is_err());
+    let elsewhere = [modeled[0].clone(), view("native(ios)")];
+    assert!(app_manifest_of(&elsewhere, &capabilities, b"\0asm", b"HOLOVIEW").is_err());
+}
+
+/// ADR-019 step 2: `upgrade_application_v4` writes, byte for byte, the
+/// canonical v4 holo `prism-code`'s `upgradeToV4` writes for each case of
+/// `tests/data/holo-v4-upgrade.json`, keeps its application κ, and reads back.
+#[test]
+fn a_holo_v6_is_re_emitted_as_the_canonical_v4_javascript_writes() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let vectors: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("tests/data/holo-v4-upgrade.json")).unwrap(),
+    )
+    .unwrap();
+    let cases = vectors["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 4);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let mut bytes = std::fs::read(root.join(case["holo"].as_str().unwrap())).unwrap();
+        if case["strip"].as_bool() == Some(true) {
+            bytes = strip_attestations(&bytes).unwrap();
+        }
+        let v4 = upgrade_application_v4(&bytes).unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        assert_eq!(v4_label(&v4), case["v4_kappa"].as_str().unwrap(), "{name}");
+        assert_eq!(
+            v4.len() as u64,
+            case["v4_length"].as_u64().unwrap(),
+            "{name}"
+        );
+        assert_eq!(
+            upgrade_application_v4(&bytes).unwrap(),
+            v4,
+            "{name}: two runs"
+        );
+        let expected = case["application_kappa"].as_str().unwrap();
+        assert_eq!(application_identity(&v4).unwrap(), expected, "{name}");
+        assert_eq!(application_identity(&bytes).unwrap(), expected, "{name}");
+        let parsed = parse_application(&v4).unwrap();
+        assert_eq!(parsed.identities.application_kappa, expected, "{name}");
+        assert_eq!(parsed.identities.archive_kappa, v4_label(&v4), "{name}");
+    }
+}
+
+#[test]
+fn a_canonical_v4_holo_whose_rows_disagree_is_refused() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let v6 = std::fs::read(root.join("sdk/npm/conformance/corpus/Calculator.v6.holo")).unwrap();
+    let v4 = upgrade_application_v4(&v6).unwrap();
+    // Any byte changed before the footer is an integrity failure.
+    let mut changed = v4.clone();
+    changed[300] ^= 1;
+    assert!(parse_application(&changed).is_err());
+    // A resealed change to the embedded manifest's `requires` keeps its JSON
+    // canonical and the frame whole, but the AppManifest it derives is no
+    // longer the AppManifest section.
+    let field = b"\"requires\":\"blake3:";
+    let at = v4
+        .windows(field.len())
+        .position(|window| window == field)
+        .unwrap()
+        + field.len();
+    let mut retargeted = v4.clone();
+    retargeted[at] = if retargeted[at] == b'0' { b'1' } else { b'0' };
+    let footer = retargeted.len() - 32;
+    let digest = blake3::hash(&retargeted[..footer]);
+    retargeted[footer..].copy_from_slice(digest.as_bytes());
+    assert!(parse_application(&retargeted).is_err());
+    // A signed holo, and a v4 one, are not upgraded.
+    let signed =
+        std::fs::read(root.join("crates/prismpm/testdata/evaluator-proof-record.v6.holo")).unwrap();
+    assert_eq!(upgrade_application_v4(&signed).unwrap_err().code, "PP3016");
+    assert_eq!(upgrade_application_v4(&v4).unwrap_err().code, "PP3001");
+    // The legacy v4 holo keeps its own reader and its identity.
+    let legacy = std::fs::read(root.join("sdk/npm/conformance/corpus/Calculator.holo")).unwrap();
+    assert_eq!(
+        application_identity(&legacy).unwrap(),
+        application_identity(&v4).unwrap()
+    );
+}
+
+/// ADR-019 with ADR-016 §4.2: a canonical v4 holo is signed with its
+/// attestation in key order, to the bytes `prism-code`'s `appendAttestations`
+/// writes, and stripping it gives back the unsigned holo byte for byte.
+#[test]
+fn a_canonical_v4_holo_is_signed_in_key_order_and_strips_to_its_unsigned_bytes() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let vectors: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("tests/data/holo-v4-upgrade.json")).unwrap(),
+    )
+    .unwrap();
+    let case = vectors["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["signed_v4_kappa"].is_string())
+        .unwrap();
+    let signed_v6 = std::fs::read(root.join(case["holo"].as_str().unwrap())).unwrap();
+    let (_, payload) = split_v5(&signed_v6).unwrap();
+    let lines: Vec<Vec<u8>> = payload
+        .unwrap()
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(<[u8]>::to_vec)
+        .collect();
+    let v4 = upgrade_application_v4(&strip_attestations(&signed_v6).unwrap()).unwrap();
+    let signed = attach_attestations(&v4, &lines).unwrap();
+    assert_eq!(v4_label(&signed), case["signed_v4_kappa"].as_str().unwrap());
+    assert_eq!(strip_attestations(&signed).unwrap(), v4);
+    assert_eq!(strip_attestations(&v4).unwrap(), v4);
+    assert!(parse_application(&signed).is_ok());
+    assert_eq!(
+        attach_attestations(&signed, &lines).unwrap_err().code,
+        "PP3016"
+    );
+    let legacy = std::fs::read(root.join("sdk/npm/conformance/corpus/Calculator.holo")).unwrap();
+    assert_eq!(
+        attach_attestations(&legacy, &lines).unwrap_err().code,
+        "PP3001"
+    );
+}
