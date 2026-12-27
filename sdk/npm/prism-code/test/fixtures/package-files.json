@@ -200,6 +200,7 @@
   "src/studio/studio.mjs",
   "src/studio/tabs.mjs",
   "src/system.mjs",
+  "src/tamper-demo.mjs",
   "src/template-workspace.mjs",
   "src/thrown.mjs",
   "src/tiers.mjs",

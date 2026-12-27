@@ -28,6 +28,11 @@
     },
     {
       "kind": "verb",
+      "place": "prism-code demo",
+      "name": "demo"
+    },
+    {
+      "kind": "verb",
       "place": "prism-code design",
       "name": "design"
     },
