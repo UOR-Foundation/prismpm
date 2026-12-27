@@ -1,5 +1,11 @@
 # prism-code
 
+Start here:
+
+```sh
+npx prism-code@latest init my-app
+```
+
 JavaScript runtime/CLI for Prism SDK applications: open `.holo` archives and
 browser closures (v1, six files; v2, plus Hologram fonts, icons and a web app
 manifest), verify identities, dispatch Core-Wasm and replay
@@ -9,14 +15,20 @@ model, in this process.
 ESM, Node 22+ or browser, no required dependencies. Only signing/attestation
 checks load optional Sigstore packages (Node 22.22.2+).
 
-```sh
-npm install prism-code
-```
+To use it as a library in code of your own: `npm install prism-code`.
 
 Offline quickstart/API map; [complete guide][guide] for detailed examples,
 output and design references. Source, TypeScript types, templates and
-Calculator fixtures ship here. `prism-code --help` lists CLI arguments.
+Calculator fixtures ship here. `prism-code --help` lists the everyday commands, and `prism-code --help --all` every one.
 Experimental APIs remain experimental; repository `SPEC.md` is normative.
+
+## Start with your coding agent
+
+Paste this into any coding agent that can run commands:
+
+```text
+Set up a Prism app for me: run npx prism-code@latest init my-app, read my-app/.agents/skills/prism/SKILL.md and follow it from inside my-app. You are done when verify exits 0. The app I want: <say it in one sentence>.
+```
 
 ## Build a verified app
 
@@ -27,23 +39,29 @@ is sent anywhere.
 ```sh
 npx prism-code@latest init my-app   # the canonical template, its model to edit, and the Prism skill for your agent
 cd my-app
-npx prism-code check --json     # prism.toml, the model, and every theorem proved by Lean's kernel
-npx prism-code build --json     # check, then write the app under app/.prism/build with nothing compiled
-npx prism-code verify --json    # check again, then replay every acceptance vector on a fresh instance
+npx prism-code@<version> check --json     # prism.toml, the model, and every theorem proved by Lean's kernel
+npx prism-code@<version> build --json     # check, then write the app under app/.prism/build with nothing compiled
+npx prism-code@<version> verify --json    # check again, then replay every acceptance vector on a fresh instance
 ```
 
-`npx prism-code@latest init` is the one command every Prism app starts with;
-`npm create prism-code@latest` runs the same code. It writes only inside the
+`<version>` is the one `prism.project` names; `init` prints each command with it filled in.
+
+The holo `build` writes carries what it takes to check it again: the model's semantic snapshot, the sources LexLean
+read (`build --no-sources` leaves them out), and an unsigned record of Lean's kernel's verdict on every theorem.
+`npx prism-code@latest verify app/.prism/build/<name>.holo --json` then needs nothing but the holo: it runs the kernel on the
+carried snapshot and LexLean on the carried sources, offline, and reports four separate answers, `sealed`, `vectors`,
+`reproved` and `sources`. The record is never taken as evidence; only the kernel's answer now is.
+
+`npx prism-code@latest init` is the one command every Prism app starts with. It writes only inside the
 folder, and fetches nothing. Every app, simple or complex, starts from one
-canonical template, [`UOR-Foundation/template`](https://github.com/UOR-Foundation/template)
-(contract 2, the standalone frame), which this package carries in
+canonical template (contract 2, the standalone frame), kept in this package in
 `templates/canonical`: every file under the BLAKE3 label of its bytes, each
 admitted by that label before any is written. There is no other template to
 choose. It writes:
 
 | Path | What it is |
 | --- | --- |
-| `app/` | the app's one source of truth, its LexLean model in `app/src/`: the template's contract checker, to replace with your app |
+| `app/` | the app's one source of truth, its LexLean model in `app/src/`: the template's starter app, one claim proved and replayed, named for your app |
 | `model/ids.toml` | every capability by ID, with its level and the theorems of the model that prove it; a refusal with the exact response it answers |
 | `features/suites/` | one scenario for each ID |
 | `AGENTS.md`, `VERIFICATION.md`, `template-contract.json`, `template.lock` | the universal policy, bound by BLAKE3 label |
@@ -59,7 +77,8 @@ still has its label.
 `summary`, and `diagnostics`, each with a `code`, a `file`, a `line`, a
 `message` and often a `remediation`. They exit 0 when the gate passed, 1 when a
 theorem is not proved, the template contract is violated or a vector fails, and
-2 when the manifest or the model does not check. In a workspace that keeps the
+2 when the manifest or the model does not check, or the project was saved while it
+was built. They exit 70 when prism-code itself failed, as when Lean's kernel did not open: nothing was judged. In a workspace that keeps the
 template's ledgers (`model/ids.toml`), `check` also runs the contract's ratchet
 over them and the scenarios. Guarantees are proved; the reading of requests and the examples
 are tested.
@@ -68,18 +87,31 @@ LexLean and Lean's kernel run as WebAssembly and ship in this package, under
 `wasm/pinned/`, about 10 MB. Each file is admitted only when its bytes have the
 BLAKE3 label this package pins, so a first run fetches nothing.
 
+With no network, `npx` itself waits about a minute before it starts the copy it kept. `npx --prefer-offline prism-code@<version> <command>` starts it at once.
+
+## Give an agent your app
+
+```sh
+npx prism-code@<version> run app/.prism/build/<name>.holo --mcp
+```
+
+This serves the app to an agent as one tool, over the Model Context Protocol (MCP) on standard input and output. The holo
+is checked first, and one that fails is refused. The tool carries examples from the model, and every answer is the
+model's own.
+
 ## The skill your agent reads
 
-`init` writes the `prism` skill this package ships, `SKILL.md` and its
-references, into `.claude/skills/prism` and `.agents/skills/prism` of the
-project, so an agent that works there knows the one path. `--no-skill` leaves
-it out.
+`init` writes the `prism` skill this package ships, `SKILL.md`, into
+`.agents/skills/prism` of the project, and a pointer to it
+into `.claude/skills/prism`, where Claude Code looks, so any agent that works
+there knows the one path. `--no-skill` leaves both out.
 
 ```sh
 npx prism-code skill --out <dir>
 ```
 
-`skill --out` copies the same files into any folder you name. It reads only the package, reaches no
+`prism-code guide <topic>` prints one of the longer guides, and `prism-code guide` lists them. `skill --out` copies
+the skill and every guide into any folder you name. It reads only the package, reaches no
 network and changes nothing else on the machine. `skill verify <dir>` judges a
 copy again: its bytes have the pinned label, every command it names ships, and
 Lean's kernel proves the skill gate's theorems here.
@@ -99,6 +131,9 @@ one pinned evaluator guest runs the model's program, and the build is refused un
 model's own examples as the model's definitions do (tested, not proved). A model the guest does not run yet
 is refused by name with `build.guest-uncovered`; a step with nothing to run on fails with
 `build.frontend-unavailable`.
+
+A page's scripts are only read, never run: `page.syntax` names one no browser could read. A file with an `export` or
+`import` statement that a plain `<script>` tag loads passes, and does not run in a browser: load it with `type="module"`.
 
 ### What the journey reports, and how to turn it off
 
@@ -252,16 +287,16 @@ guest imports fail `capabilities.import` regardless of grants. A policy's
 ## Create, configure and build (experimental)
 
 ```sh
-npx prism-code init calculator
-# equivalent: npm create prism-code calculator
+npx prism-code@latest init calculator   # the one command every app starts with
 cd calculator
-npx prism-code check
-npx prism-code build
+npx prism-code@<version> check
+npx prism-code@<version> build
 ```
 
 `init` writes the canonical template and `prism.toml` (version 0.1.0, nothing
-granted). A file already there with other bytes requires `--force`; a folder
-that already holds a model keeps it and gets only the skill.
+granted). It writes over no file of yours: a `README.md`, `LICENSE` or `.gitignore`
+that is there stays, any other file in the way stops it before it writes, and a
+folder that already holds a model keeps it and gets only the skill.
 
 `check`, `build` and `verify` run in this process: LexLean checks the model and
 Lean's kernel proves every theorem, both as WebAssembly, and `build` writes the
@@ -324,9 +359,9 @@ Studio watches, rebuilds and checks at `http://localhost:4100`; `--port`
 changes it, conflicts fail. Check shows verdict/reasons, edit-to-verdict
 time and agreement with the browser verifier. Failed builds retain a
 visibly stale verdict. The studio Replay tab remains unavailable. The page
-loads nothing externally. Without `--build` or `[model].build`, dev uses
-`build --update`, rewriting `prismpm.lock` pins: commit it with source.
-This needs Docker/lock; configured build commands run with your permissions.
+loads nothing externally. Without `--build` or `[model].build`, dev runs
+`prism-code build`, which writes `lexlean.lock` again when it is out of date: commit it with source.
+Configured build commands run with your permissions.
 
 ## Inspect and verify offline (experimental)
 

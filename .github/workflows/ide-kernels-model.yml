@@ -80,10 +80,10 @@ jobs:
           grep -q '^FAILED' defect.log
           rm defect.log
           git checkout -- model/ide-audit/src/App.lex.tex
-      - name: The terminal command table, 19 guarantees
-        run: node model/ide-prove-rule-app.mjs model/ide-terminal-commands 19
-      - name: The terminal reach table, 22 guarantees
-        run: node model/ide-prove-rule-app.mjs model/ide-terminal-reach 22
+      - name: The terminal command table, 21 guarantees
+        run: node model/ide-prove-rule-app.mjs model/ide-terminal-commands 21
+      - name: The terminal reach table, 24 guarantees
+        run: node model/ide-prove-rule-app.mjs model/ide-terminal-reach 24
       - name: The terminal outside effects, 17 guarantees
         run: node model/ide-prove-rule-app.mjs model/ide-terminal-effects 17
       - name: The terminal flow control, 5 guarantees
@@ -102,7 +102,7 @@ jobs:
           PY
           ! git diff --quiet -- model/ide-terminal-commands/src/App.lex.tex
           set +e
-          node model/ide-prove-rule-app.mjs model/ide-terminal-commands 19 > defect.log 2>&1
+          node model/ide-prove-rule-app.mjs model/ide-terminal-commands 21 > defect.log 2>&1
           code=$?
           set -e
           cat defect.log
@@ -126,7 +126,7 @@ jobs:
           PY
           ! git diff --quiet -- model/ide-terminal-reach/src/App.lex.tex
           set +e
-          node model/ide-prove-rule-app.mjs model/ide-terminal-reach 22 > defect.log 2>&1
+          node model/ide-prove-rule-app.mjs model/ide-terminal-reach 24 > defect.log 2>&1
           code=$?
           set -e
           cat defect.log
@@ -207,8 +207,22 @@ jobs:
         run: node ide/tools/gate-facts-test.mjs
       - name: An earlier build of the site opens by its label after the next is published
         run: node ide/tools/kappa-store-test.mjs
+      - name: What a holospace answers is said as it answered it
+        run: node ide/tools/host-words-test.mjs
+      - name: A model that was not judged keeps no earlier verdict in the workbench
+        run: node ide/tools/verdicts-test.mjs
+      - name: Across an origin the IDE reaches its holospace only by holospace-ide/1 calls, each the message the contract names
+        run: node ide/tools/host-channel-test.mjs
+      - name: The Holospace Agent is admitted by its labels, and holospace.call is answered for its extension host alone
+        run: node ide/tools/holospace-agent-test.mjs
+      - name: A folder a person opens is read as the package reads a project
+        run: node ide/tools/folder-model-test.mjs
+      - name: The workbench's theme is what the brand kit's tokens generate, with the contrast asked
+        run: node ide/tools/theme-test.mjs --fetch
       - name: The site's worker serves a listed file only as the bytes its label names, and from its store with the network off
         run: node ide/tools/offline-test.mjs
+      - name: A build pinned by its label is served only as the listing and files that label names, and boots on a first visit
+        run: node ide/tools/pinned-build-test.mjs
       # The terminal's command line is tested against the tables above, with xterm.js as the lockfile installs it.
       - name: Install the IDE's pinned dependencies
         working-directory: sdk/npm/prism-code/ide
@@ -256,14 +270,22 @@ jobs:
           node-version: '22'
       - name: Install the IDE's pinned dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
+      # The webviews of this test build run on a webview host the agent test serves on this machine (another origin
+      # than the IDE's); the published build takes the pinned one (src/webview-host.json).
       - name: Build the workbench page
         run: npx vite build -c vite.model.config.js
+        env: { VITE_PRISM_WEBVIEW_ORIGIN: 'http://localhost:4193' }
       # The driver is not one of the IDE's dependencies; it is installed for this job alone, at one version.
       - name: Install the browser driver
         run: npm install --no-save --ignore-scripts --no-audit --no-fund puppeteer-core@23.11.1
       # The six budgets of phase 2f are measured here, on the runner, and written to the job summary.
       - name: Both terminals answer nine lines, 1000 keys are each drawn, and the budgets are measured
         run: node tools/terminal-browser-test.mjs --require-workbench --budgets
+      # The Holospace Agent in the workbench, framed by a stubbed holospace: its panel in the secondary side bar, its
+      # holospace.call answered, another extension's refused. Its files are fetched from the commit the pins name.
+      - name: The Holospace Agent loads in the secondary side bar and only it reaches the holospace
+        run: node tools/holospace-agent-browser-test.mjs
+        env: { VITE_PRISM_WEBVIEW_ORIGIN: 'http://localhost:4193' }
 
   scope:
     name: Lean proves the scope kernel
