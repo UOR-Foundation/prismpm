@@ -8,11 +8,6 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 
 ## [0.12.0](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.21...prism-code-v0.12.0) (2026-12-28)
 
-
-### ⚠ BREAKING CHANGES
-
-* **prism-code:** prism-code check exits 1, not 0, for a model whose rules answer a stated example otherwise.
-
 ### Features Added
 
 * **prism-code:** check fails when the rules answer an example otherwise than stated ([1d3c499](https://github.com/UOR-Foundation/prismpm/commit/1d3c4990a82eca5361fb2f79dc06b64253a5eb98)), closes [#1032](https://github.com/UOR-Foundation/prismpm/issues/1032)
@@ -25,6 +20,9 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 * **prism-code:** the built-in page has no box around it ([f732a1b](https://github.com/UOR-Foundation/prismpm/commit/f732a1b064fefaa681b9b743712130255846f2a4))
 * **prism-code:** the built-in page has no box around it ([ef862ef](https://github.com/UOR-Foundation/prismpm/commit/ef862ef0f120df21cc0411989af367a92ad84ab6))
 
+### Breaking Changes
+
+* **prism-code:** prism-code check exits 1, not 0, for a model whose rules answer a stated example otherwise.
 
 ### Bugs Fixed
 
@@ -39,7 +37,6 @@ To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.m
 * **prism-code:** the skill names every key a brief needs, and defects refuses a row without them ([797285e](https://github.com/UOR-Foundation/prismpm/commit/797285e212a0f9dff0b4ca59f87818527652745a))
 * **prism-code:** the skill names every key a brief needs, and defects refuses a row without them ([37eff88](https://github.com/UOR-Foundation/prismpm/commit/37eff884664f055638fa39a58416995e7f2234f4))
 * **prism-ide:** no Preview tab of its own for an app whose machine draws its screen beside the editor ([0b4b0a2](https://github.com/UOR-Foundation/prismpm/commit/0b4b0a2dd0527a19eedb609762ef1a98e38e0fad))
-
 
 ### Other Changes
 
