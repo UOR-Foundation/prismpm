@@ -14,7 +14,7 @@ sha256 = "b1e282a8b41d8ce6172db40d73ded55e7d9db39b9145c3f5bbc160ce6c74100d"
 [[dependency.artifact]]
 kind = "tree-manifest"
 path = "vendor/lean4-prod/rust/MANIFEST.sha256"
-sha256 = "14226c4973154aee8b657e6b7c20ba055befbf6501b95eb1041adbb403041012"
+sha256 = "319126e60e8275beab6cecf3fe646f7b8f5a523ad2cbff535639b6fe30fb6bf5"
 tree_root = "vendor/lean4-prod/rust"
 
 [[dependency.artifact]]
@@ -25,7 +25,7 @@ sha256 = "3072374800280030ab1f03db059676f93d7f3d62df431895e32fe8c9eae8229e"
 [[dependency.artifact]]
 kind = "file"
 path = "vendor/lean4-prod/crates/prod-codegen-0.1.0.crate"
-sha256 = "d4b843670a47c89edad97c8364821428d5cbdbf756da014361213dbebf87fe6f"
+sha256 = "ad1ce1db122bc9c25b242667b379d2e2fb09e6ccd59dea8a9deb0efa0ccab5aa"
 
 [[dependency.artifact]]
 kind = "file"
