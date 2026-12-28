@@ -30,7 +30,7 @@ on:
       - sdk/npm/spec/predicates/replay-v1.schema.json
       - sdk/npm/verify/src/statements.mjs
       - sdk/npm/verify/src/level.mjs
-      # templates/text-request is a byte copy of this fixture (#281); sync-templates --check holds them equal.
+      # templates/text-request is a copy of this fixture (#281), but for the LexLean formats; sync-templates --check holds them equal.
       - tests/fixtures/holo/ho-11-text-application/project/**
       - sdk/npm/create-prism-code/**
       # test/reference-archives.test.mjs is written with @prism-code/testing (#286).
@@ -56,7 +56,7 @@ on:
       - sdk/npm/spec/predicates/replay-v1.schema.json
       - sdk/npm/verify/src/statements.mjs
       - sdk/npm/verify/src/level.mjs
-      # templates/text-request is a byte copy of this fixture (#281); sync-templates --check holds them equal.
+      # templates/text-request is a copy of this fixture (#281), but for the LexLean formats; sync-templates --check holds them equal.
       - tests/fixtures/holo/ho-11-text-application/project/**
       - sdk/npm/create-prism-code/**
       # test/reference-archives.test.mjs is written with @prism-code/testing (#286).
