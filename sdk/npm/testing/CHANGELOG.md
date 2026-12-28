@@ -2,6 +2,9 @@
 
 ## [0.1.2](https://github.com/UOR-Foundation/prismpm/compare/prism-code-testing-v0.1.1...prism-code-testing-v0.1.2) (2026-12-28)
 
+### Breaking Changes
+
+None.
 
 ### Other Changes
 
