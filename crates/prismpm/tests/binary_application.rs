@@ -310,6 +310,13 @@ fn the_projection_is_valid_against_model_document_9() {
             .map(|error| error.to_string())
             .collect();
         assert!(errors.is_empty(), "{errors:?}");
+        for bad in ["a".repeat(64), format!("blake3:{}", "A".repeat(64))] {
+            let mut mixed = document.clone();
+            mixed["provenance"]["semantic_id"] = Value::String(bad);
+            assert!(!validator.is_valid(&mixed));
+            let mixed: ModelDocument = serde_json::from_value(mixed).unwrap();
+            assert!(prismpm::holo::validate::validate(&mixed).is_err());
+        }
         // The projection round-trips through the closed model document.
         let typed: ModelDocument = serde_json::from_value(document).unwrap();
         prismpm::holo::validate::validate(&typed).unwrap();

@@ -52,6 +52,19 @@ PrismPM's security claims are specific, so these are in scope:
 
 A standards claim beyond what `standards.lock` records is not a vulnerability, since the release makes no such claim. Please file those as ordinary issues.
 
+## Known advisories in the SDK image
+
+Every release scans the SDK image against locked OSV databases and refuses to
+build while a finding rated high or critical remains. The only findings a
+release may carry are the ones named in
+[`model/image-advisory-exceptions.json`](model/image-advisory-exceptions.json),
+each with its reason, approver, expiry date and tracking issue. The list is
+compiled into the CLI, is empty when no exception is in force, and never covers
+an image of your own project. Each scan record and each release's policy
+evidence states the list's digest and marks every excepted finding.
+[`scripts/image-advisory-exceptions.md`](scripts/image-advisory-exceptions.md)
+describes what the gate checks for each reason and what the approver attests.
+
 ## How to verify what you have
 
 To report accurately, or to check a fix, verify the artifact first.

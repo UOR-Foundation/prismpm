@@ -34,12 +34,23 @@ const walk = (root, dir = root, out = []) => {
 };
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-test('each template is its fixture, byte for byte, so the gate that checks the fixture vouches for the template', () => {
+test('each template is its fixture, byte for byte but for the LexLean formats it is written in, so the gate that checks the fixture vouches for the template', () => {
+  const spec = /^spec = "lexlean\/project\/\d+"$/m;
   for (const [name, template] of Object.entries(TEMPLATES)) {
     const origin = join(REPO, template.origin);
     const files = templateFiles(name);
     assert.deepEqual([...files.keys()].sort(), walk(origin).sort(), name);
-    for (const [path, bytes] of files) assert.equal(Buffer.from(bytes).toString('utf8'), readFileSync(join(origin, path), 'utf8').replaceAll('\r\n', '\n'), `${name}/${path}`);
+    for (const [path, bytes] of files) {
+      // The lock is in the format of the LexLean this package pins; test/lexlean-wasm.test.mjs has that LexLean read it.
+      if (path === template.ownFormat.lock) continue;
+      let [own, reviewed] = [Buffer.from(bytes).toString('utf8'), readFileSync(join(origin, path), 'utf8').replaceAll('\r\n', '\n')];
+      if (path === template.ownFormat.settings) {
+        assert.match(own, spec);
+        assert.match(reviewed, spec);
+        [own, reviewed] = [own.replace(spec, ''), reviewed.replace(spec, '')];
+      }
+      assert.equal(own, reviewed, `${name}/${path}`);
+    }
   }
   const sync = run(fileURLToPath(new URL('../scripts/sync-templates.mjs', import.meta.url)), ['--check']);
   assert.equal(sync.code, 0, sync.err);
@@ -298,6 +309,6 @@ test('next steps run prism-code again from where npx fetched it, when that was n
   assert.equal(installedFrom({ packageDir: '/x/node_modules/prism-code', readText: lock('http://127.0.0.1:4873/prism-code/-/prism-code-0.11.9.tgz') }), null);
   assert.equal(installedFrom({ packageDir: '/x', readText: () => { throw new Error('no file'); } }), null);
   assert.equal(installedFrom({ packageDir: '/x/node_modules/prism-code', readText: lock('http://h/a b;rm') }), null);
-  assert.match(nextSteps('app', { from: url }), new RegExp(`npx ${url.replace(/[.?/]/g, '\$&')} check --json`));
+  assert.match(nextSteps('app', { from: url }), new RegExp(`npx ${url.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')} check --json`));
   assert.match(nextSteps('app', { from: null }), /npx prism-code@\d+\.\d+\.\d+ check --json/);
 });

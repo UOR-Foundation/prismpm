@@ -11,11 +11,11 @@
 //! - The documents, references, model and world checks are the v4 ones.
 
 use super::{
-    attestation, document_object, holoview_version, model_schema_finding, model_sha256_finding,
-    model_sha256_of, wire, world_finding, Analysis, Finding, ModelProvenanceV1, NoVerdict, Row,
-    ViewBinding, BINARY_MODEL_DOCUMENT_SCHEMA, CHECK_ORDER, FORMAT_REVISION, HOLOVIEW_VERSION,
-    KIND_APP_MANIFEST, KIND_CONTENT_BLOB, KIND_EXTENSION, KIND_METADATA, MODEL_DOCUMENT_SCHEMAS,
-    REVISION_2026_11_18, SOURCE_MANIFEST_VERSION,
+    attestation, document_object, holoview_version, lexlean_identity_tuple, model_schema_finding,
+    model_sha256_finding, model_sha256_of, wire, world_finding, Analysis, Finding,
+    ModelProvenanceV1, NoVerdict, Row, ViewBinding, BINARY_MODEL_DOCUMENT_SCHEMA, CHECK_ORDER,
+    FORMAT_REVISION, HOLOVIEW_VERSION, KIND_APP_MANIFEST, KIND_CONTENT_BLOB, KIND_EXTENSION,
+    KIND_METADATA, MODEL_DOCUMENT_SCHEMAS, REVISION_2026_11_18, SOURCE_MANIFEST_VERSION,
 };
 use crate::holo::archive::{
     declared_contract, encode_json, evaluator_provenance as evaluator_provenance_of,
@@ -263,9 +263,11 @@ pub(super) fn analyze(bytes: &[u8]) -> Result<Analysis, NoVerdict> {
         if canonical.as_deref() != at(2).map(|row| &row.bytes[..]) {
             return Err("the model provenance is not canonical JSON".to_owned());
         }
-        serde_json::from_value::<ModelProvenanceV1>(value).map_err(|error| {
+        let provenance = serde_json::from_value::<ModelProvenanceV1>(value).map_err(|error| {
             format!("the model provenance does not have the {provenance_schema} shape: {error}")
-        })
+        })?;
+        lexlean_identity_tuple(&provenance, format == v5::Format::V6)?;
+        Ok(provenance)
     });
     match &evaluator_provenance {
         Some(Ok(_)) => add(

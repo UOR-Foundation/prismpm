@@ -20,11 +20,15 @@ const TEMPLATES_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'templ
 /**
  * The templates. Each is a copy of a reviewed fixture; a test keeps the copy
  * byte for byte equal to its origin, and `scripts/sync-templates.mjs`
- * refreshes it.
+ * refreshes it. `ownFormat` names LexLean's own two files, which are written
+ * for the LexLean this package pins while the fixture's are written for the
+ * SDK's: the settings may differ in their `spec` line only, and the pinned
+ * LexLean reads both (test/lexlean-wasm.test.mjs).
  */
 export const TEMPLATES = Object.freeze({
   'text-request': Object.freeze({
     origin: 'tests/fixtures/holo/ho-11-text-application/project',
+    ownFormat: Object.freeze({ settings: 'lexlean.toml', lock: 'lexlean.lock' }),
     description: 'A text application: a UTF-8 request in, a response out, six acceptance vectors (language 1.2).',
     model: 'src',
     watch: Object.freeze(['src/**/*.lex.tex', 'language/**/*.toml', 'lexlean.toml']),

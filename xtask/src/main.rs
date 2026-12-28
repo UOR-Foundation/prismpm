@@ -190,6 +190,7 @@ fn validate_contract() -> Result<(), Fail> {
     let id: &'static str = match id.as_str() {
         "prismpm/bootstrap-evidence/1" => "prismpm/bootstrap-evidence/1",
         "prismpm/bootstrap-evidence/2" => "prismpm/bootstrap-evidence/2",
+        "prismpm/bootstrap-evidence/3" => "prismpm/bootstrap-evidence/3",
         _ => return Err(format!("validate-contract does not expose {id}").into()),
     };
     let bytes = std::fs::read(&path)?;
@@ -313,6 +314,11 @@ fn audit_all(root: &Path) -> Result<(), Fail> {
             "scripts/product-sdk-check.test.mjs",
             "scripts/library-sdk-check.test.mjs",
             "scripts/library-sdk-check-shell.test.mjs",
+            "scripts/binary-sdk-check.test.mjs",
+            "scripts/binary-sdk-check-shell.test.mjs",
+            "scripts/binary-sdk-format-shell.test.mjs",
+            "scripts/semantic-source-bootstrap.test.mjs",
+            "scripts/sdk-owned-session.test.mjs",
             "scripts/installed-exporter-concurrency.test.mjs",
             "sdk/migration-qualification.test.mjs",
             "sdk/npm/prism-code/test/archive.test.mjs",
@@ -396,10 +402,12 @@ fn audit_all(root: &Path) -> Result<(), Fail> {
             "scripts/release-gate-evidence.test.mjs",
             "scripts/refresh-osv.test.mjs",
             "scripts/qualify-osv.test.mjs",
+            "scripts/image-advisory-exceptions.test.mjs",
             "scripts/ci-observe.test.mjs",
             "scripts/ci-disk-components.test.mjs",
             "scripts/vv-assemble.test.mjs",
             "scripts/ci-capacity.test.mjs",
+            "scripts/mnist-example-qualify.test.mjs",
             "scripts/vv-sdk-session.test.mjs",
             "scripts/reconcile-lexlean.test.mjs",
             "scripts/hologram-design.test.mjs",

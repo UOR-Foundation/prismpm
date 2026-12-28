@@ -169,8 +169,11 @@ remain required:
   (`prismpm/sdk-lock-update/2`) requiring compatibility, output diff, and security reviews.
 - Explicit `fetch --locked` enforces offline operation for all core commands after fetch;
   omitting `--locked` fails with PP1101, and installed input tampering fails with PP5401.
-- Bootstrap verification (`prismpm/bootstrap-evidence/2`) validates prior SDK
+- Bootstrap verification (`prismpm/bootstrap-evidence/3`) validates prior SDK
   projection compatibility, clean-root rebuild, and separate compiler semantics.
+  The prior SDK's SHA-256 LexLean identities and the current SDK's kappa labels
+  are compared only through exhibited common preimages; the complete gate has
+  not yet run with this contract.
 
 ## Release acceptance closure
 
