@@ -34,20 +34,20 @@ sha256 = "7cffc0251ee01ce97debe304a41a4e28f6be94ba41691fac1993c811919cdc21"
 
 [[dependency]]
 id = "lexlean"
-version = "0.4.3"
-revision = "fa271080652887976ae25d0aef84edc7472b0276"
+version = "0.4.4"
+revision = "a94aa0be5d5a84576ea4ddacf54e762859204806"
 source = "vendored"
 
 [[dependency.artifact]]
 kind = "tree-manifest"
 path = "vendor/lexlean/MANIFEST.sha256"
-sha256 = "b1864a366491a39477ed0dce2603f8ee4687e44cae37202de9a8fb4b605ec66b"
+sha256 = "791be4a010905ce8694ea9126e80f4e4a55b9495e7f0f5605a11cd03d8afa506"
 tree_root = "vendor/lexlean"
 
 [[dependency.artifact]]
 kind = "file"
-path = "vendor/lexlean/lexlean-0.4.3.crate"
-sha256 = "51b094a3b30cac06e15e05018a5f475125560cfdbe3373c00d7232e611c15dc1"
+path = "vendor/lexlean/lexlean-0.4.4.crate"
+sha256 = "147aff49d7e45e80742a20bc7f2387dbd3dcf1c385cc10502fbe1bed5339f6e6"
 
 [[dependency]]
 id = "hologram-live"
