@@ -168,7 +168,7 @@ test('text_v3_workbench strict result parser accepts exact Unicode and refuses m
   for (const value of invalid) assert.throws(() => parse(JSON.stringify(value), 'echo'));
   for (const field of Object.keys(good)) {const changed = {...good};delete changed[field];assert.throws(() => parse(JSON.stringify(changed), 'echo'));}
   const encoded = JSON.stringify(good);
-  for (const changed of [encoded.replace('{', '{"version":1,'), encoded.replace('{', '{"ver\\u0073ion":1,'), encoded + 'x', encoded.slice(0, -1) + ',}',
+  for (const changed of ['{"version":1,' + encoded.slice(1), '{"ver\\u0073ion":1,' + encoded.slice(1), encoded + 'x', encoded.slice(0, -1) + ',}',
     encoded.replace('"rows":1', '"rows":01'), encoded.replace('"rows":1', '"rows":1e0'), encoded.replace('"rows":1', '"rows":-0'),
     encoded.replace('"rows":1', '"rows":null'), encoded.replace('"message":', '"message":true,"unused":'), ' '.repeat(16385) + encoded])
     assert.throws(() => parse(changed, 'echo'));
@@ -191,7 +191,7 @@ test('text_v3_workbench strict-result negative control rejects a last-key-wins p
   const end = template.indexOf('\nasync function boundedEnvelope');assert(end > 0);
   const changed = template.slice(0, template.indexOf('export function parseResult'))
     + 'export function parseResult(text,operation){return JSON.parse(text);}\n' + template.slice(end);
-  const probe = async source => {const parse = await parser(viewData(), source);assert.throws(() => parse(JSON.stringify(reply()).replace('{', '{"version":1,'), 'echo'));};
+  const probe = async source => {const parse = await parser(viewData(), source);assert.throws(() => parse('{"version":1,' + JSON.stringify(reply()).slice(1), 'echo'));};
   await probe(template);await assert.rejects(probe(changed), assert.AssertionError);
 });
 

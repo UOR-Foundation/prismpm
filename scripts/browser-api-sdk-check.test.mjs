@@ -76,7 +76,7 @@ test('operation journal source closure binds every static and admitted dynamic m
    {input:bytes,encoding:'utf8',timeout:10000,maxBuffer:1048576,env:{NODE_NO_WARNINGS:'1',TZ:'UTC'}});
   assert.equal(parsed.error,undefined);assert.equal(parsed.signal,null);assert.equal(parsed.status,0,parsed.stderr);
   const dependencies=JSON.parse(parsed.stdout);
-  const expressions=[...source.matchAll(/\bimport(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*(?:\n|$))*\(/g)];
+  const expressions=[...source.matchAll(/\bimport(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?:\n|$))*\(/g)];
   const literals=[...source.matchAll(/\bimport\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g)];
   assert.equal(expressions.length,literals.length,'every dynamic import has a closed literal registration: '+path);
   dynamicCount+=literals.length;

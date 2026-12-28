@@ -166,7 +166,7 @@ test('inventory documents have closed canonical metadata and preserve exact fina
       if (mutation === 'command-digest') document.commands[0].sha256 = 'bad digest';
       if (mutation === 'command-relative') document.commands[0].executable = 'cargo';
       if (mutation === 'command-duplicate') document.commands.push(document.commands[0]);
-      const changed = mutation === 'duplicate-json-key' ? Buffer.from(bytes.toString().replace('{', '{"schema":"duplicated",')) : encode(document);
+      const changed = mutation === 'duplicate-json-key' ? Buffer.from('{"schema":"duplicated",' + bytes.toString().slice(1)) : encode(document);
       assert.throws(() => validateInventory(changed), mutation);
     }
   } finally { await rm(directory, {recursive: true, force: true}); }

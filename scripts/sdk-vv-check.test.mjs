@@ -531,11 +531,11 @@ test('actual process transport preserves failures and rejects timeout or oversiz
   const root = mkdtempSync(join(tmpdir(), 'prismpm-sdk-escaped-pipes-'));
   const marker = join(root, 'child.json'), token = randomBytes(16).toString('hex');
   const holder = 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({pid:process.pid,token:process.argv[2]}),{flag:"wx"});process.stdout.write("escaped-ready\\n");setTimeout(()=>{},15000);';
-  const parent = `const fs=require("node:fs");const child=require("node:child_process").spawn(process.execPath,["-e",${JSON.stringify(holder)},${JSON.stringify(marker)},${JSON.stringify(token)}],{detached:true,stdio:["ignore",1,2]});const ready=setInterval(()=>{if(fs.existsSync(${JSON.stringify(marker)})){clearInterval(ready);child.unref();process.exit(0);}},10);setTimeout(()=>process.exit(98),3000).unref();`;
+  const parent = `const fs=require("node:fs");const [holder,marker,token]=process.argv.slice(1);const child=require("node:child_process").spawn(process.execPath,["-e",holder,marker,token],{detached:true,stdio:["ignore",1,2]});const ready=setInterval(()=>{if(fs.existsSync(marker)){clearInterval(ready);child.unref();process.exit(0);}},10);setTimeout(()=>process.exit(98),3000).unref();`;
   const escapedStarted = Date.now();
   try {
     let failure;
-    try { await execute(process.execPath, ['-e', parent], {...options, timeout: 1000}); }
+    try { await execute(process.execPath, ['-e', parent, holder, marker, token], {...options, timeout: 1000}); }
     catch (error) { failure = error; }
     assert(failure, 'escaped pipe holder must prohibit acceptance');
     assert.match(failure.message, /bounded process timed out/);
@@ -570,11 +570,11 @@ for (const detached of [false, true]) test(`normal leader exit cannot accept an 
   const root = mkdtempSync(join(tmpdir(), 'prismpm-sdk-normal-descendant-'));
   const marker = join(root, 'child.json'), token = randomBytes(16).toString('hex');
   const holder = 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({pid:process.pid,token:process.argv[2]}),{flag:"wx"});setTimeout(()=>{},15000);';
-  const parent = `const fs=require("node:fs");const child=require("node:child_process").spawn(process.execPath,["-e",${JSON.stringify(holder)},${JSON.stringify(marker)},${JSON.stringify(token)}],{detached:${detached},stdio:"ignore"});const ready=setInterval(()=>{if(fs.existsSync(${JSON.stringify(marker)})){clearInterval(ready);child.unref();process.exit(0);}},10);setTimeout(()=>process.exit(98),3000).unref();`;
+  const parent = `const fs=require("node:fs");const [holder,marker,token]=process.argv.slice(1);const child=require("node:child_process").spawn(process.execPath,["-e",holder,marker,token],{detached:${detached},stdio:"ignore"});const ready=setInterval(()=>{if(fs.existsSync(marker)){clearInterval(ready);child.unref();process.exit(0);}},10);setTimeout(()=>process.exit(98),3000).unref();`;
   const started = Date.now();
   try {
     let result, failure;
-    try { result = await execute(process.execPath, ['-e', parent], {timeout:1000, limit:1024}); }
+    try { result = await execute(process.execPath, ['-e', parent, holder, marker, token], {timeout:1000, limit:1024}); }
     catch (error) { failure = error; result = error.result; }
     assert(failure, 'a still-running descendant must cause rejection at the original command deadline');
     assert.match(failure.message, /bounded process timed out/);
