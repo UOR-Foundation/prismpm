@@ -2,7 +2,6 @@
 
 ## [0.1.1](https://github.com/UOR-Foundation/prismpm/compare/prism-code-conformance-v0.1.0...prism-code-conformance-v0.1.1) (2026-12-28)
 
-
 ### Features Added
 
 * **holo:** builds write a holo v6, sealed and named by BLAKE3 (ADR-018 step 5) ([a6f12a5](https://github.com/UOR-Foundation/prismpm/commit/a6f12a5806bd6a4d7a931dbc3d8dccdd68309eff))
@@ -16,12 +15,14 @@
 * **prism-code:** a built holo carries its proof record, and verify proves it again from the holo alone ([cfdfac2](https://github.com/UOR-Foundation/prismpm/commit/cfdfac22cf5fb0d2525c63295573a0452aa21d7e))
 * **prismpm:** Rust reads, verifies and upgrades to a holo v6; v6 in the live OCI run (ADR-018) ([ee71335](https://github.com/UOR-Foundation/prismpm/commit/ee7133541db34739f1398992660c091018d7438f))
 
+### Breaking Changes
+
+None.
 
 ### Bugs Fixed
 
 * **conformance:** derive the canonical v4 reference instead of shipping it, and size the package for it ([064b057](https://github.com/UOR-Foundation/prismpm/commit/064b057c7a834b748a9805f3a45ef1631971fdaf))
 * **holo:** refresh the generator goldens and record the format-gate exemption for ADR-019 step 1 ([b0f88ba](https://github.com/UOR-Foundation/prismpm/commit/b0f88ba9a8fe34a0921e10d702ea6be926b5d05e))
-
 
 ### Other Changes
 
