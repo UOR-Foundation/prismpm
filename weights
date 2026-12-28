@@ -5,6 +5,6 @@ weight vv-sdk 1
 weight source-vv 13
 weight build 15
 weight gate 1
-weight oci-native 5
-weight crates 4
-weight release 4
+weight oci-native 4
+weight crates 3
+weight release 3
