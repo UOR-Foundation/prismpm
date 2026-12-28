@@ -1,0 +1,7 @@
+receipt 60c44534944ac55bb6ab9eff97d7d30d93804c42eefd557cd22429e1b522f6e0 pass
+obligation oci-native
+revision 773e9a05c759e9b49fa13d4a413540e4072e3d75
+run 52145035547 2
+recorded 1798437248
+expires 1800942848
+environment actions

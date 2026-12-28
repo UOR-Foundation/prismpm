@@ -2,9 +2,9 @@ weight policy 1
 weight factory-model 1
 weight plumbing 1
 weight vv-sdk 1
-weight source-vv 14
+weight source-vv 13
 weight build 15
-weight gate 2
-weight oci-native 6
+weight gate 1
+weight oci-native 5
 weight crates 4
 weight release 4
