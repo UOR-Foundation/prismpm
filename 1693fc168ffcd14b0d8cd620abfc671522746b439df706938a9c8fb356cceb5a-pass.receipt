@@ -1,0 +1,8 @@
+receipt 1693fc168ffcd14b0d8cd620abfc671522746b439df706938a9c8fb356cceb5a pass
+obligation vv-conformance
+revision 5abf6e07ab6b883bc0ea0e1eb4e0bab6abf294be
+sandbox prism/1 @devcontainer 1000:1000 0022 tmp/prismpm-home tmp daemon
+peer runner
+workflow UOR-Foundation/prismpm/.github/workflows/prism-delegation.yml@refs/heads/main
+run 52153943538-1
+output record sha256:de8e43811692b0199b8ac771f6f052aedf87be7ec6f6ea5bf825356b79a50615
