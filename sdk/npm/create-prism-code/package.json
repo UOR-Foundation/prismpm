@@ -1,6 +1,6 @@
 {
   "name": "create-prism-code",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "npm create prism-code: start a Prism app with prism-code init (the canonical template, prism.toml and the Prism skill).",
   "license": "MIT",
   "type": "module",
