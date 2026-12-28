@@ -6,6 +6,48 @@ Version 0.1.0 was a canonicalization library with no entry here; its API lives o
 
 To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.md).
 
+## [0.12.0](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.21...prism-code-v0.12.0) (2026-12-28)
+
+### Features Added
+
+* **prism-code:** check fails when the rules answer an example otherwise than stated ([1d3c499](https://github.com/UOR-Foundation/prismpm/commit/1d3c4990a82eca5361fb2f79dc06b64253a5eb98)), closes [#1032](https://github.com/UOR-Foundation/prismpm/issues/1032)
+* **prism-code:** demo tamper shows a changed app refused ([35a694a](https://github.com/UOR-Foundation/prismpm/commit/35a694aa8e4507149cd2acc07c1092edc0cb4763))
+* **prism-code:** demo tamper shows a changed app refused ([6ba3b49](https://github.com/UOR-Foundation/prismpm/commit/6ba3b492c13d4e6b0fd60dda519c00c404ea8a32)), closes [#1033](https://github.com/UOR-Foundation/prismpm/issues/1033)
+* **prism-code:** guide prints the long guides, and init writes only what a project needs ([e6156d4](https://github.com/UOR-Foundation/prismpm/commit/e6156d48b873068482cc8f7ec26c601123294621))
+* **prism-code:** guide prints the long guides, and init writes only what a project needs ([e8068d9](https://github.com/UOR-Foundation/prismpm/commit/e8068d9cae160e7ab0391c9ee30f18660bab7e37)), closes [#1034](https://github.com/UOR-Foundation/prismpm/issues/1034)
+* **prism-code:** start from one sentence, and serve an app to an agent ([40009ce](https://github.com/UOR-Foundation/prismpm/commit/40009cefd15ad71b9186df31f9ec2342d8126acb))
+* **prism-code:** start from one sentence, and serve an app to an agent ([3ac133b](https://github.com/UOR-Foundation/prismpm/commit/3ac133b2111843a5304a353d5fc2ed7fd867b158))
+* **prism-code:** the built-in page has no box around it ([f732a1b](https://github.com/UOR-Foundation/prismpm/commit/f732a1b064fefaa681b9b743712130255846f2a4))
+* **prism-code:** the built-in page has no box around it ([ef862ef](https://github.com/UOR-Foundation/prismpm/commit/ef862ef0f120df21cc0411989af367a92ad84ab6))
+
+### Breaking Changes
+
+* **prism-code:** prism-code check exits 1, not 0, for a model whose rules answer a stated example otherwise.
+
+### Bugs Fixed
+
+* **prism-code:** a damaged release record costs no download, and a full disk leaves no partial holo ([bee6671](https://github.com/UOR-Foundation/prismpm/commit/bee66714f17ed63fbc1ef2e2264012346bd545d4))
+* **prism-code:** a damaged release record costs no download, and a full disk leaves no partial holo ([dd3445e](https://github.com/UOR-Foundation/prismpm/commit/dd3445ef05489e8b71591d78fae3d1012d072719))
+* **prism-code:** check and verify give no answer for a project saved while they ran ([46d99fd](https://github.com/UOR-Foundation/prismpm/commit/46d99fd5bdac1d74295945d3c7cb5ca4c7f6e9aa))
+* **prism-code:** check and verify give no answer for a project saved while they ran ([9215831](https://github.com/UOR-Foundation/prismpm/commit/9215831eb719e70563d1f2380916ea37b15d6421)), closes [#1028](https://github.com/UOR-Foundation/prismpm/issues/1028)
+* **prism-code:** list containers made in the same millisecond in creation order ([5f2b3d3](https://github.com/UOR-Foundation/prismpm/commit/5f2b3d34ce47d267f5ecdf54f4fa91b5dbe19df4))
+* **prism-code:** stop with the npx that started it, and fetch only missing files ([d3da573](https://github.com/UOR-Foundation/prismpm/commit/d3da5734c8ff4ea96ae52bd9f96fd73bc2ef7ee1))
+* **prism-code:** stop with the npx that started it, and fetch only missing files ([9ca58bf](https://github.com/UOR-Foundation/prismpm/commit/9ca58bf9e59b9c13092ec1989aeab8537ceb54cc))
+* **prism-code:** tell npx from the terminal it was started in, without ps ([ab9838f](https://github.com/UOR-Foundation/prismpm/commit/ab9838f8986d36e3007426a6ebe83aba09e3b1e3))
+* **prism-code:** the skill names every key a brief needs, and defects refuses a row without them ([797285e](https://github.com/UOR-Foundation/prismpm/commit/797285e212a0f9dff0b4ca59f87818527652745a))
+* **prism-code:** the skill names every key a brief needs, and defects refuses a row without them ([37eff88](https://github.com/UOR-Foundation/prismpm/commit/37eff884664f055638fa39a58416995e7f2234f4))
+* **prism-ide:** no Preview tab of its own for an app whose machine draws its screen beside the editor ([0b4b0a2](https://github.com/UOR-Foundation/prismpm/commit/0b4b0a2dd0527a19eedb609762ef1a98e38e0fad))
+
+### Other Changes
+
+* merge main into the one-sentence start ([f96afc7](https://github.com/UOR-Foundation/prismpm/commit/f96afc758664a3b3326e844ea9a3148897dccfc0))
+* **prism-code:** a whole sample brief in the skill, and when to run defects and build again ([eecd735](https://github.com/UOR-Foundation/prismpm/commit/eecd735953bd29b2ecc78b5a38149b2c20fea676))
+* **prism-code:** keep the skill within a new project's 40 KB ([ec88c95](https://github.com/UOR-Foundation/prismpm/commit/ec88c9565279679a73353395cacc92fd79a8e7c4))
+* **prism-code:** list demo beside design, clear of the guide command ([72e6112](https://github.com/UOR-Foundation/prismpm/commit/72e61120ef7942d76e50428460ebbc2e6356060b))
+* **prism-code:** say that a model has no comments ([e5eb570](https://github.com/UOR-Foundation/prismpm/commit/e5eb5705c695d824cfb8d3b6872a21a33fab5c7c))
+* **prism-code:** state that 0.11.18 to 0.11.21 broke nothing ([ac8355c](https://github.com/UOR-Foundation/prismpm/commit/ac8355ce145edd81648f2af2db2a8b0097e98870))
+* **prism-code:** state that 0.11.18 to 0.11.21 broke nothing ([52e8881](https://github.com/UOR-Foundation/prismpm/commit/52e8881965570b26d5e634946d60d309a8209f33))
+
 ## [0.11.21](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.20...prism-code-v0.11.21) (2026-12-26)
 
 ### Features Added
