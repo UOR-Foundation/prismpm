@@ -136,6 +136,9 @@ jobs:
             --label "org.opencontainers.image.version=$VERSION"
       - name: Execute source-free binary qualification on the real native SDK
         shell: bash
+        env:
+          PRISMPM_SEMANTIC_SOURCE: ${{ runner.temp }}/binary-helper-target/debug/prismpm-semantic-source
+          CARGO_NET_OFFLINE: "true"
         run: |
           set -euo pipefail
           bash scripts/binary-sdk-qualify.sh \
