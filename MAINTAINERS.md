@@ -20,7 +20,7 @@ non-bot PRs, not a comprehensive historical contribution census.
 
 | GitHub account | Accepted work | Source |
 | --- | --- | --- |
-| @humuhumu33 | Page design-system composition | [Merged PR #894](https://github.com/UOR-Foundation/prismpm/pull/894) |
+| @trinityinvestor | Page design-system composition | [Merged PR #894](https://github.com/UOR-Foundation/prismpm/pull/894) |
 | @Knapp-Kevin | Governance CODEOWNERS update | [Merged PR #846](https://github.com/UOR-Foundation/prismpm/pull/846) |
 
 ## Keeping the directory accurate

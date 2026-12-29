@@ -2,7 +2,7 @@
 
 ## Reporting vulnerabilities
 
-Use the [Foundation security policy](https://github.com/UOR-Foundation/.github/blob/main/SECURITY.md) and its published private contact. Do not disclose sensitive details, credentials or user data publicly. Local private intake availability is NOT_ESTABLISHED.
+This application is part of PrismPM: report privately as [PrismPM's security policy](../../SECURITY.md) says, or through the private contact in the [Foundation security policy](https://github.com/UOR-Foundation/.github/blob/main/SECURITY.md). Do not disclose sensitive details, credentials or user data publicly.
 
 ## Response
 

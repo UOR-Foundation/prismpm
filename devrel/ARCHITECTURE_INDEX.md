@@ -11,9 +11,9 @@ Start with [README.md](README.md) for the reader journey and [AGENTS.md](AGENTS.
 | Site and publication | [site](site), [.github/workflows/pages.yml](.github/workflows/pages.yml) | Published tutorials, case studies and docs |
 | Generation | [.github/workflows/generate.yml](.github/workflows/generate.yml), [Justfile](Justfile) | Updates generated catalog from pinned subjects |
 | Native acceptance | [.github/workflows/bootstrap.yml](.github/workflows/bootstrap.yml), [prismpm.lock](prismpm.lock) | Full locked-SDK `just vv` boundary |
-| Governance and security | [GOVERNANCE.md](GOVERNANCE.md), [MAINTAINERS.md](MAINTAINERS.md), [SECURITY.md](SECURITY.md) | Authority status, people and private reporting status |
+| Governance and security | [GOVERNANCE.md](GOVERNANCE.md), [MAINTAINERS.md](MAINTAINERS.md), [SECURITY.md](SECURITY.md) | Authority status, people and private reporting |
 
-**Source boundaries:** Do not hand-edit the generated catalog, conformance records or pinned universal policy to manufacture a passing result. Follow `AGENTS.md`. The README's hosted site links may still reference the historic `afflom.github.io` publication origin; that is not evidence of an org Pages migration.
+**Source boundaries:** Do not hand-edit the generated catalog, conformance records or pinned universal policy to manufacture a passing result. Follow `AGENTS.md`. The site is not hosted since this folder moved into PrismPM.
 
 ## Architecture owner register
 

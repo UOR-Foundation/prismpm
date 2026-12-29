@@ -4,22 +4,14 @@
 </picture>
 
 <p align="center">
-  <a href="https://afflom.github.io/prism-devrel/case-studies/"><b>Case studies</b></a>
-  ·
-  <a href="https://afflom.github.io/prism-devrel/">App</a>
-  ·
-  <a href="https://afflom.github.io/prism-devrel/llms.txt">llms.txt</a>
-  ·
   <a href="https://uor.foundation/docs">Prism docs</a>
   ·
-  <a href="https://github.com/afflom/uorust">UORust</a>
+  <a href="https://github.com/UOR-Foundation/Lifters">UORust</a>
   ·
   <a href="AGENTS.md">Agent rules</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/afflom/prism-devrel/actions/workflows/bootstrap.yml"><img src="https://github.com/afflom/prism-devrel/actions/workflows/bootstrap.yml/badge.svg?branch=main" alt="bootstrap"></a>
-  <a href="https://github.com/afflom/prism-devrel/actions/workflows/pages.yml"><img src="https://github.com/afflom/prism-devrel/actions/workflows/pages.yml/badge.svg?branch=main" alt="pages"></a>
   <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License: MIT OR Apache-2.0">
 </p>
 
@@ -27,7 +19,7 @@
 
 Developers evaluating a formal application need more than a source tree: they need learning resources that explain its behavior, design and limitations. This project connects those resources to the records of a pinned Prism model.
 
-**Start here:** Read [What is published](#what-is-published), then inspect [CONFORMANCE.md](CONFORMANCE.md) for `DR-01` and `DR-02`. The first describes catalog coverage; the second describes refusal of uncovered records or undeclared resources. These are registered obligations, not a new execution result. For the published learning experience, use the case-study link above.
+**Start here:** Read [What is published](#what-is-published), then inspect [CONFORMANCE.md](CONFORMANCE.md) for `DR-01` and `DR-02`. The first describes catalog coverage; the second describes refusal of uncovered records or undeclared resources. These are registered obligations, not a new execution result. To read the learning resources themselves, assemble the site with `just site`.
 
 **Contents:** [Published resources](#what-is-published) · [Application builder](#one-prompt-a-whole-prism-app) · [Catalog generation](#how-the-catalog-is-made) · [Model](#the-model) · [Commands](#everyday-commands)
 
@@ -56,6 +48,8 @@ its pinned commit and the count per facet, generated from that commit rather
 than restated here.
 
 ## What is published
+
+The site is not hosted today. This project was folded into [PrismPM](../README.md#repositories-folded-in) from the standalone repository, now read-only at [The-UOR-Foundation-Archive/prism-devrel](https://github.com/The-UOR-Foundation-Archive/prism-devrel); `uor-foundation.github.io/prism-devrel` redirects to this folder, and GitHub does not run workflows from here. `just site` assembles the site locally without the holo. The rest of this file describes what the site build and the workflows in `.github/workflows` do when they run.
 
 The Pages site has the app at its root, one case study per subject under
 `case-studies/<slug>/`, and one concept page per Prism facet under `facets/`,
@@ -103,15 +97,15 @@ Prism application, laid out as a repository created from
 [UOR-Foundation/template](https://github.com/UOR-Foundation/template). The
 site documents it as [Diátaxis](https://diataxis.fr) documentation along the
 developer journey of Lewko and Parton, *Developer Relations* (Apress, 2021):
-the [tutorial](https://afflom.github.io/prism-devrel/start/) (Learn) runs the
-builder in the browser; the [how-to guides](https://afflom.github.io/prism-devrel/examples/)
+the tutorial (Learn) runs the
+builder in the browser; the how-to guides
 (Build) are 33 example apps, each grounded in a real afflom or UOR-Foundation
-repository, built from one prompt and verified; the [reference](https://afflom.github.io/prism-devrel/start/reference/)
+repository, built from one prompt and verified; the reference
 (Build) is the MCP tool's own input schema, and the
-[Prism source](https://afflom.github.io/prism-devrel/start/source/) (Build) is
+Prism source (Build) is
 every Foundation, Production and language module each app carries, with its
 recorded upstream source (`DR-19`); and the
-[explanation](https://afflom.github.io/prism-devrel/start/explanation/)
+explanation
 (Evaluate) says why one prompt determines every facet. Every page declares its
 type and stage (`DR-14`), with the identifiers the DevRel model uses.
 

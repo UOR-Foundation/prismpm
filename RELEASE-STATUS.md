@@ -6,6 +6,11 @@ do not establish execution, publication or downstream adoption. All six release
 obligations below remain mandatory. [Verification evidence](VERIFICATION.md#prismpm-v030-sdk-and-ecosystem-acceptance-closure)
 distinguishes component checks from actual release acceptance.
 
+SDK [v0.4.0](https://github.com/UOR-Foundation/prismpm/releases/tag/v0.4.0) was published on 11 November 2026
+and [v0.5.0](https://github.com/UOR-Foundation/prismpm/releases/tag/v0.5.0) on 28 December 2026.
+Publication does not close any of the six obligations, and this page has not been
+reassessed against either release.
+
 Gate 15 (`cargo xtask package-api`) passes completely in the clean devcontainer,
 verifying generated `prism-stdlib` and generic compiler packages (`prod-ir`, `prod-codegen`)
 without public Hologram dependencies. The historical receipt `target/vv-evidence.json`
@@ -24,7 +29,7 @@ records the exact remediation, package digests, and receipt bindings.
 | Cargo ecosystem | The owner has deferred first-party crates.io publication until Foundry is published and verified. No bootstrap fixture authorizes an upload or establishes registry ownership. |
 
 The source run is
-[36331431587](https://github.com/UOR-Foundation/PrismPM/actions/runs/36331431587),
+[36331431587](https://github.com/UOR-Foundation/prismpm/actions/runs/36331431587),
 tested merge revision `08861e3caf1db0c8c9332d750b513506dec4b8e8`.
 Its first invocation exited zero; the second did not finish. This is not a
 two-pass receipt, branch-head receipt, SDK release or Foundry acceptance.
@@ -38,6 +43,7 @@ checks fields under diagnostic `PP4103`, including dependency ordering
 bootstrap shortcuts, post-bootstrap trusted publishing configuration, and downstream
 lock consumption declarations. Its synthetic fixtures do not establish public
 registration, ownership, upload checksums or actual downstream consumption.
+On 29 December 2026 only `lexlean` was on crates.io (0.4.4 among its versions); the other four were not.
 The owner requires Foundry publication and live verification before those
 uploads. Public Cargo publication is therefore not a prerequisite for the
 Foundry stage: use a separately verified, immutable OCI SDK with its complete
@@ -126,7 +132,7 @@ All 15 generic compiler contributions follow established fork-PR flows to `auser
 One vendored change has no upstream issue or pull request yet. `Prod/Lower.lean` and
 `Prod/Export.lean` in `vendor/lean4-prod/lean.tar` name a definition that shares its last
 component with another definition of the closure by its qualified name
-(PrismPM [issue 644](https://github.com/UOR-Foundation/PrismPM/issues/644), SPEC §7, HO-46).
+(PrismPM [issue 644](https://github.com/UOR-Foundation/prismpm/issues/644), SPEC §7, HO-46).
 The vendored archive is the release artifact (ADR-006). Until the change is proposed to
 `auser/lean4-prod` and merged there, it is an unlinked dependency change under the rule below.
 
