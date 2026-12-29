@@ -43,7 +43,6 @@ checks fields under diagnostic `PP4103`, including dependency ordering
 bootstrap shortcuts, post-bootstrap trusted publishing configuration, and downstream
 lock consumption declarations. Its synthetic fixtures do not establish public
 registration, ownership, upload checksums or actual downstream consumption.
-On 29 December 2026 only `lexlean` was on crates.io (0.4.4 among its versions); the other four were not.
 The owner requires Foundry publication and live verification before those
 uploads. Public Cargo publication is therefore not a prerequisite for the
 Foundry stage: use a separately verified, immutable OCI SDK with its complete
