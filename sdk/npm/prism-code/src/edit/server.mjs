@@ -18,10 +18,11 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismCodeError } from '../errors.mjs';
-import { PAGE_CLIENT } from '../journey/app-view.mjs';
+import { PAGE_CLIENT, intentPayload } from '../journey/app-view.mjs';
 import { VIEW_CONTENT_SECURITY_POLICY } from '../node.mjs';
 import { pageElements, plainText, replaceText, rootTokens, setDeclaration, stylesheetOf } from './source.mjs';
 import { SCALES } from './scales.mjs';
+import { editAgent } from './embed.mjs';
 import { changedPaths, pageLabel, readPage, versionStore, writePage } from './store.mjs';
 
 /** The editor's port; the page is served on the next. A port in use is an error, never a silent move. */
@@ -79,10 +80,7 @@ export function withAgent(html) {
   return doctype ? doctype[0] + AGENT_TAG + html.slice(doctype[0].length) : AGENT_TAG + html;
 }
 
-/** The map the agent aligns the page with: each element of index.html as `{ tag, id, classes, text }`. */
-export function pageMap(html) {
-  return pageElements(html).map((el) => ({ tag: el.tag, id: el.id, classes: el.classes.filter((c) => /^[A-Za-z_-][A-Za-z0-9_-]*$/.test(c)), text: el.text ? html.slice(el.text.start, el.text.end) : null }));
-}
+export { pageMap } from './embed.mjs';
 
 /**
  * How the running page takes the step from one page to another, without losing its state where it can:
@@ -302,9 +300,7 @@ export async function startEditor({ dir, app, sealer, trust = null, port = EDIT_
     const url = new URL(request.url ?? '/', 'http://page');
     if (request.method === 'POST' && url.pathname === '/_hologram/intent') {
       try {
-        const body = JSON.parse((await readBody(request)).toString('utf8'));
-        if (body.version !== 1 || body.name !== 'application.invoke' || typeof body.payload !== 'string') throw new Error('not an application.invoke intent');
-        const result = await app.dispatch(enc.encode(body.payload));
+        const result = await app.dispatch(enc.encode(intentPayload((await readBody(request)).toString('utf8'))));
         response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ version: 1, outputs: [dec.decode(result)] }));
       } catch (error) {
         response.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }).end(JSON.stringify({ version: 1, error: String(error.message ?? error) }));
@@ -322,9 +318,9 @@ export async function startEditor({ dir, app, sealer, trust = null, port = EDIT_
     let type = typeOf(path);
     const files = current;
     if (path === '_prism/agent.mjs') {
-      body = enc.encode((await readFile(here('./agent.mjs'), 'utf8')).replace('__PRISM_EDITOR_ORIGIN__', editorOrigin).replace('/*__PRISM_PAGE_MAP__*/ []', JSON.stringify(pageMap(dec.decode(files.get('index.html'))))));
-    } else if (path === '_prism/protocol.mjs') {
-      body = await readFile(here('./protocol.mjs'));
+      // The same agent every host adds (embed.mjs), served as a file of the page's own origin: the page policy allows
+      // no inline script here.
+      body = enc.encode(editAgent({ editor: editorOrigin, html: dec.decode(files.get('index.html')) }));
     } else if (path.startsWith('_prism/v/')) {
       // A version shown as it was, read only: its files, without the agent.
       const m = /^_prism\/v\/(\d{1,9})\/(.*)$/.exec(path);

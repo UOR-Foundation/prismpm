@@ -98,9 +98,9 @@ for Lean 4.32.1.
 
 Vendored release artifacts and tree manifests are locked to immutable SHA-256 digests:
 - `vendor/lean4-prod/lean.tar`: `b1e282a8b41d8ce6172db40d73ded55e7d9db39b9145c3f5bbc160ce6c74100d`
-- `vendor/lean4-prod/rust/MANIFEST.sha256`: `14226c4973154aee8b657e6b7c20ba055befbf6501b95eb1041adbb403041012`
+- `vendor/lean4-prod/rust/MANIFEST.sha256`: `319126e60e8275beab6cecf3fe646f7b8f5a523ad2cbff535639b6fe30fb6bf5`
 - `vendor/lean4-prod/crates/prod-alloc-counter-0.1.0.crate`: `3072374800280030ab1f03db059676f93d7f3d62df431895e32fe8c9eae8229e`
-- `vendor/lean4-prod/crates/prod-codegen-0.1.0.crate`: `d4b843670a47c89edad97c8364821428d5cbdbf756da014361213dbebf87fe6f`
+- `vendor/lean4-prod/crates/prod-codegen-0.1.0.crate`: `ad1ce1db122bc9c25b242667b379d2e2fb09e6ccd59dea8a9deb0efa0ccab5aa`
 - `vendor/lean4-prod/crates/prod-ir-0.1.0.crate`: `7cffc0251ee01ce97debe304a41a4e28f6be94ba41691fac1993c811919cdc21`
 
 Because `afflom/lean4-prod` has issues disabled, dependency tracking and closure evidence
@@ -169,8 +169,11 @@ remain required:
   (`prismpm/sdk-lock-update/2`) requiring compatibility, output diff, and security reviews.
 - Explicit `fetch --locked` enforces offline operation for all core commands after fetch;
   omitting `--locked` fails with PP1101, and installed input tampering fails with PP5401.
-- Bootstrap verification (`prismpm/bootstrap-evidence/2`) validates prior SDK
+- Bootstrap verification (`prismpm/bootstrap-evidence/3`) validates prior SDK
   projection compatibility, clean-root rebuild, and separate compiler semantics.
+  The prior SDK's SHA-256 LexLean identities and the current SDK's kappa labels
+  are compared only through exhibited common preimages; the complete gate has
+  not yet run with this contract.
 
 ## Release acceptance closure
 

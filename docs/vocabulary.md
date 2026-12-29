@@ -56,4 +56,4 @@ intent. Every LexLean build uses the
 [prism-stdlib](../SPEC.md#5-prism-stdlib-contract). The output is one holo.
 A user runs it, a developer rebuilds it, and a security officer audits it.
 
-The roadmap is the [Prism SDK v1.0 board](https://github.com/orgs/UOR-Foundation/projects/12).
+The roadmap is [ROADMAP.md](../ROADMAP.md), and its live items are on the [Prism board](https://github.com/orgs/UOR-Foundation/projects/12).

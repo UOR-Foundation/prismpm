@@ -122,6 +122,10 @@ jobs:
           RESULT_NAME: sdk-${{ matrix.arch }}
         run: |
           set -euo pipefail
+          # These two folders are mounted over the image's copies, which belong
+          # to root and which nobody else may write; the check refuses others.
+          sudo chown -R root:root root-a/scripts root-a/sdk
+          sudo chmod -R go-w root-a/scripts root-a/sdk
           PRISMPM_QUALIFY_SOURCE="$GITHUB_WORKSPACE/root-c" bash root-a/scripts/library-sdk-check.sh \
             "$(cat .shipped-image/sdk-image.txt)" "$CANDIDATE_REVISION" > "$RESULT_NAME-library-sdk.log" 2>&1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

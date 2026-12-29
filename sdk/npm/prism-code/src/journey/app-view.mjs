@@ -62,6 +62,16 @@ export function pageFiles(files) {
   return page;
 }
 
+/** What a caller sends, said where a request that is not one is refused. */
+const INTENT_SHAPE = '{"version":1,"name":"application.invoke","payload":"<request>"}';
+/** The request text of an intent's body; refuses anything else, and says what to send. */
+export function intentPayload(text) {
+  let body = null;
+  try { body = JSON.parse(text); } catch { /* refused below, with the form to send */ }
+  if (body?.version !== 1 || body.name !== 'application.invoke' || typeof body.payload !== 'string') throw new Error(`not a request this server reads; send ${INTENT_SHAPE}`);
+  return body.payload;
+}
+
 /**
  * `prism.js`, the page's one way to the model: `invoke(text)` posts the text as an `application.invoke` intent and
  * resolves to the model's answer. A module, so a page imports it or reads `globalThis.prism` once it has loaded.

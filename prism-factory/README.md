@@ -45,7 +45,7 @@ by the certified core in every place it runs, including the release run itself.
 | `policy` | hermetic | release contracts, `@mode`, `@run` | `policy` |
 | `factory-model` | hermetic, host | `prism-factory/`, `vendor/lexlean/`, both workflows | the `factory` job, hermetically |
 | `plumbing` | hermetic | everything, `@run` | `devcontainer-image` |
-| `vv-sdk` | fetch | the source without the plumbing, its job | `vv-sdk` |
+| `vv-sdk` | fetch | the whole source, plumbing included, and its job | `vv-sdk` |
 | `source-vv` | fetch | the source without the plumbing, and `vv-sdk` | `source-vv` (8 parts) and `gate` |
 | `build` | fetch | the source without the plumbing, the build plumbing and jobs | `image-platforms`, `images`, `reproducibility`, `installed-sdk`, `native` |
 | `gate` | hermetic | everything, `@run` | `gate` |
@@ -59,6 +59,11 @@ checks, the gate and publication. The release plumbing (the list in
 `scripts/factory.mjs`, plus `prism-factory/`) is excluded from source V&V and from
 the build, except the three plumbing scripts the build executes and its own
 job fragments, which a longer inclusion brings back.
+`vv-sdk` excludes nothing: its image carries the tracked source as its
+conformance root, and the source-free capture (OC-10) refuses an image whose
+root is not the complete tracked source of the workspace it compiled. So a
+change to the plumbing rebuilds that image, and with it re-establishes what
+needs it.
 
 ## What the kernel proves
 

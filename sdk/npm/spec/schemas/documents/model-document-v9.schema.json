@@ -254,7 +254,7 @@
       "additionalProperties": false,
       "properties": {
         "compiler_semantics_id": {
-          "$ref": "#/$defs/sha256"
+          "type": "string"
         },
         "emitter_semantics_id": {
           "$ref": "#/$defs/sha256"
@@ -267,13 +267,13 @@
           "type": "array"
         },
         "semantic_id": {
-          "$ref": "#/$defs/sha256"
+          "type": "string"
         },
         "snapshot_id": {
-          "$ref": "#/$defs/sha256"
+          "type": "string"
         },
         "source_id": {
-          "$ref": "#/$defs/sha256"
+          "type": "string"
         }
       },
       "required": [
@@ -284,7 +284,63 @@
         "snapshot_id",
         "source_id"
       ],
-      "type": "object"
+      "type": "object",
+      "oneOf": [
+        {
+          "properties": {
+            "compiler_semantics_id": {
+              "$ref": "#/$defs/sha256"
+            },
+            "semantic_id": {
+              "$ref": "#/$defs/sha256"
+            },
+            "snapshot_id": {
+              "$ref": "#/$defs/sha256"
+            },
+            "source_id": {
+              "$ref": "#/$defs/sha256"
+            },
+            "facet_packages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "content_id": {
+                    "$ref": "#/$defs/sha256"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "compiler_semantics_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "semantic_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "snapshot_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "source_id": {
+              "$ref": "#/$defs/kappa"
+            },
+            "facet_packages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "content_id": {
+                    "$ref": "#/$defs/kappa"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "sha256": {
       "pattern": "^[0-9a-f]{64}$",
@@ -525,7 +581,7 @@
       "additionalProperties": false,
       "properties": {
         "content_id": {
-          "$ref": "#/$defs/sha256"
+          "type": "string"
         },
         "package": {
           "enum": [
@@ -952,6 +1008,11 @@
           ]
         }
       ]
+    },
+    "kappa": {
+      "type": "string",
+      "pattern": "^blake3:[0-9a-f]{64}$",
+      "maxLength": 71
     }
   }
 }

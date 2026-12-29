@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * npm create prism-code [<dir>] [-- --sdk-image <ref>]
+ * npm create prism-code [<dir>] [-- --name <name>]
  *
- * The scaffolder for issue #281. It is `prism-code init` and nothing else:
+ * The scaffolder. It is `prism-code init` and nothing else:
  * one implementation, so `npm create prism-code` and `npx prism-code init`
  * write the same project. In this repository it resolves prism-code from
  * the sibling package; installed from npm, from its dependency.
