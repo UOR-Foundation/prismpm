@@ -2,7 +2,7 @@
 
 ## Reporting vulnerabilities
 
-Follow the [Foundation security policy](https://github.com/UOR-Foundation/.github/blob/main/SECURITY.md) and its published private contact. Do not put sensitive vulnerability details, credentials or private data in public issues or pull requests. Repository-specific private advisory availability has not been verified; use the Foundation policy rather than guessing a contact.
+This example is part of PrismPM: report privately as [PrismPM's security policy](../../SECURITY.md) says, or through the private contact in the [Foundation security policy](https://github.com/UOR-Foundation/.github/blob/main/SECURITY.md). Do not put sensitive vulnerability details, credentials or private data in public issues or pull requests.
 
 ## Response
 

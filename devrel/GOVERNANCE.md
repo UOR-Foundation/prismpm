@@ -1,6 +1,6 @@
 # Repository governance
 
-Repository: [UOR-Foundation/prism-devrel](https://github.com/UOR-Foundation/prism-devrel). This is an **evidence-bounded onboarding proposal**. It does not independently establish an accountable owner, reviewer appointments, waiver authority, or GitHub protections.
+This folder was the repository `UOR-Foundation/prism-devrel`, now read-only at [The-UOR-Foundation-Archive/prism-devrel](https://github.com/The-UOR-Foundation-Archive/prism-devrel). It lives in PrismPM under `devrel`, and [PrismPM's governance record](../GOVERNANCE.md) governs the repository this folder is in. Observations below about `main`, rulesets, Pages and workflows describe the standalone repository. This is an **evidence-bounded onboarding proposal**. It does not independently establish an accountable owner, reviewer appointments, waiver authority, or GitHub protections.
 
 ## Roles and decision authority
 
@@ -32,7 +32,7 @@ CI runner minutes, merge latency and monetary impact: **NOT_MEASURED**.
 
 The [Foundation Framework v2.3](https://github.com/UOR-Foundation/.github/blob/main/governance/GOVERNANCE.md) and [Repository Standards](https://github.com/UOR-Foundation/.github/blob/main/STANDARDS.md) apply, including the neutral baseline in section 6.3. Qortara Logic is preferred, not a universal runtime dependency. Use approved connected or native tools where available, or the portable issue/PR procedure; distinguish actual qualification from advisory evaluation. Preserve locked product acceptance and record exact revision, applicable requirements, results, authority and readback. Never fabricate ledger or Shadow Genome evidence.
 
-The earlier Tier 0 observation in [issue #30](https://github.com/UOR-Foundation/prism-devrel/issues/30) is historical. Current connected observations at base `dbd4e76d` report `main protected: false` and 0 returned rulesets including parents. Reconcile the discrepancy through authorized effective-policy inspection; do not infer a settings change or waive stronger controls. Generated-catalog direct-push automation and Pages publication require separate enforcement and authority review. Local appointments and exceptions remain NOT_ESTABLISHED.
+The earlier Tier 0 observation in [issue #30](https://github.com/The-UOR-Foundation-Archive/prism-devrel/issues/30) is historical. Current connected observations at base `dbd4e76d` report `main protected: false` and 0 returned rulesets including parents. Reconcile the discrepancy through authorized effective-policy inspection; do not infer a settings change or waive stronger controls. Generated-catalog direct-push automation and Pages publication require separate enforcement and authority review. Local appointments and exceptions remain NOT_ESTABLISHED.
 
 ## Amendments
 

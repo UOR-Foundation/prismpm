@@ -1,9 +1,9 @@
 # Migration history
 
 `mnist.bundle` is the complete Git history of
-[UOR-Foundation/mnist](https://github.com/UOR-Foundation/mnist) as it stood on
-2026-12-22. That repository is still active: it is to be archived in place once
-the example is verified here. The example itself lives in [`examples/mnist`](../examples/mnist).
+the standalone `UOR-Foundation/mnist` repository as it stood on 2026-12-22. That
+repository was archived on 2026-12-29 and is now read-only at
+[The-UOR-Foundation-Archive/mnist](https://github.com/The-UOR-Foundation-Archive/mnist). The example itself lives in [`examples/mnist`](../examples/mnist).
 
 ## What the bundle holds
 
@@ -26,7 +26,8 @@ in this repository changed the example, starting with the rebinding to the
 LexLean v0.4.4 release commit; `git log -- examples/mnist` shows them.
 
 Issues, pull request discussion and workflow runs are not Git objects and are
-not in the bundle. They stay readable in the archived repository.
+not in the bundle. Open issues moved to this repository; the rest stays readable
+in the archived repository.
 
 ## Check and restore
 

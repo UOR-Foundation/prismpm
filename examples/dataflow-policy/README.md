@@ -5,7 +5,7 @@
 
 # dataflow-policy
 
-**dataflow-policy checks whether declared dataflows satisfy memory limits and encryption-routing rules.** This repository contains the Prism application, its LexLean model, and the verification gates for the generated command-line program and browser view. It is not the general-purpose npm prism-code SDK, nor a guarantee that an external pipeline actually encrypts or stays within its runtime memory budget.
+**dataflow-policy checks whether declared dataflows satisfy memory limits and encryption-routing rules.** This folder contains the Prism application, its LexLean model, and the verification gates for the generated command-line program and browser view. It is not the general-purpose npm prism-code SDK, nor a guarantee that an external pipeline actually encrypts or stays within its runtime memory budget.
 
 [Development status](#status) · [Evaluate the checker](#evaluate-the-checker) · [Capabilities](#what-it-does) · [Command line](#command-line) · [Repository layout](#repository-layout) · [Codespaces](#open-in-a-codespace) · [Toolchain](#toolchain)
 
@@ -21,9 +21,9 @@ written by hand outside the model.
 
 ## Status
 
-Development, model-declared version 0.1.0. The authoritative model and immutable SDK binding are committed. The existing main revision `5ed6fd5` passed [bootstrap acceptance on AMD64 and ARM64](https://github.com/UOR-Foundation/prism-code/actions/runs/45465494932), which includes SDK-generated CLI and browser verification. This is historical source/build evidence, not a fresh acceptance result for this README, a published binary release, or proof of a live Pages deployment. The current repository is prism-code; the application and model-declared URLs still use dataflow-policy. The [Pages workflow](.github/workflows/publish-pages.yml) targets publication after bootstrap; no live endpoint was exercised in this revision.
+Development, model-declared version 0.1.0. The authoritative model and immutable SDK binding are committed. Revision `5ed6fd5` of the standalone repository passed [bootstrap acceptance on AMD64 and ARM64](https://github.com/The-UOR-Foundation-Archive/prism-code/actions/runs/45465494932), which includes SDK-generated CLI and browser verification. This is historical source/build evidence, not a fresh acceptance result for this README, a published binary release, or proof of a live Pages deployment. The application was folded into [PrismPM](../../README.md#repositories-folded-in) from the standalone repository prism-code, now read-only at [The-UOR-Foundation-Archive/prism-code](https://github.com/The-UOR-Foundation-Archive/prism-code); the model-declared URLs still use dataflow-policy. GitHub does not run workflows from this folder, so the bootstrap and [Pages](.github/workflows/publish-pages.yml) workflows do not run today, and the old Pages address redirects here.
 
-The work is tracked in the dataflow-policy GitHub project and its milestones. The dependency proposal [#78](https://github.com/UOR-Foundation/prism-code/pull/78) must be requalified against the newer serde_json advisories; a historical green run is not current security acceptance.
+Work is now tracked in PrismPM's issues. The dependency proposal [prism-code#78](https://github.com/The-UOR-Foundation-Archive/prism-code/pull/78) was made in the standalone repository and must be requalified against the newer serde_json advisories; a historical green run is not current security acceptance.
 
 The model is LexLean language 1.2 notation, built with LexLean v0.4 and locked
 in `lexlean.lock` (`lexlean/lock/2`). Its product identifiers (`dataflow-policy`, the
@@ -165,9 +165,7 @@ sources. They fail, rather than skip, when no program has been built.
 
 ## Open in a codespace
 
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/UOR-Foundation/prism-code?quickstart=1&devcontainer_path=.devcontainer%2Fcodespaces%2Fdevcontainer.json)
-
-The configured Codespaces entrypoint is intended to open the digest-pinned SDK image with Docker, Lean and Rust ready; nothing is installed on your machine. Its configuration is
+This entrypoint belonged to the standalone repository, which is archived; it is not offered from PrismPM. It was intended to open the digest-pinned SDK image with Docker, Lean and Rust ready; nothing is installed on your machine. Its configuration is
 [`.devcontainer/codespaces/devcontainer.json`](.devcontainer/codespaces/devcontainer.json),
 separate from the local [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json),
 which is template policy bound by `template.lock` and stays as it is. The

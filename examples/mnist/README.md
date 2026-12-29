@@ -2,7 +2,7 @@
 
 ![MNIST: verified handwritten digit classification](assets/readme-banner.webp)
 
-This example is maintained in [UOR-Foundation/prismpm](https://github.com/UOR-Foundation/prismpm) under `examples/mnist`. It was migrated from the standalone repository [UOR-Foundation/mnist](https://github.com/UOR-Foundation/mnist), branch `consolidation/mnist-sdk-194` at `d1bf800e65235a10a21dc617e5816ec8d755b35d`; that repository is kept for its history and is not where this example is maintained. The complete history of that branch is recoverable from [`migration-history/mnist.bundle`](../../migration-history/mnist.bundle). References written `mnist#N` below are issues and pull requests of that source repository, cited as provenance.
+This example is maintained in [UOR-Foundation/prismpm](https://github.com/UOR-Foundation/prismpm) under `examples/mnist`. It was migrated from the standalone repository `UOR-Foundation/mnist`, branch `consolidation/mnist-sdk-194` at `d1bf800e65235a10a21dc617e5816ec8d755b35d`; that repository was archived on 2026-12-29 and is read-only at [The-UOR-Foundation-Archive/mnist](https://github.com/The-UOR-Foundation-Archive/mnist). The complete history of that branch is recoverable from [`migration-history/mnist.bundle`](../../migration-history/mnist.bundle). References written `mnist#N` below are issues and pull requests of that source repository, cited as provenance; its open issues now continue in this repository.
 
 A neural network can classify an image correctly in a test and still leave questions about how its arithmetic and generated implementation behave. This project is a reference example of expressing an existing handwritten-digit classifier in a formal model, deriving a Rust library and attaching evidence that can be checked separately from the model source.
 
@@ -17,8 +17,8 @@ The checked claim is narrower than universal classification accuracy: the model 
   lexlean production verify-artifact dist
   ```
 
-  The expected result is successful artifact verification (exit status zero); the conformance suite checks that invocation against the committed bundle. No fresh execution is claimed here. The full SDK gate (`just vv`) is separate and remains blocked on the missing `prismpm.lock` and `template.lock`; binding them to a published signed SDK is tracked in [UOR-Foundation/prismpm#194](https://github.com/UOR-Foundation/prismpm/issues/194) (originally [mnist#11](https://github.com/UOR-Foundation/mnist/issues/11)).
-- **Understand the evidence:** read [what is established and what is measured](#what-is-established-and-what-is-measured), [conformance tests](crates/conformance/tests/mnist.rs) and [verification policy](VERIFICATION.md). The model, lock and bundle committed here are the LexLean 0.4.4 and Lean v4.32.2 migration proposed in the source repository as [mnist#26](https://github.com/UOR-Foundation/mnist/pull/26), rebound to the commit the LexLean `v0.4.4` tag names; this README describes that migrated model, not the source repository's `main` branch.
+  The expected result is successful artifact verification (exit status zero); the conformance suite checks that invocation against the committed bundle. No fresh execution is claimed here. The full SDK gate (`just vv`) is separate and remains blocked on the missing `prismpm.lock` and `template.lock`; binding them to a published signed SDK is tracked in [#1062](https://github.com/UOR-Foundation/prismpm/issues/1062) (originally mnist#11), and the SDK release it needs in [#194](https://github.com/UOR-Foundation/prismpm/issues/194).
+- **Understand the evidence:** read [what is established and what is measured](#what-is-established-and-what-is-measured), [conformance tests](crates/conformance/tests/mnist.rs) and [verification policy](VERIFICATION.md). The model, lock and bundle committed here are the LexLean 0.4.4 and Lean v4.32.2 migration proposed in the source repository as [mnist#26](https://github.com/The-UOR-Foundation-Archive/mnist/pull/26), rebound to the commit the LexLean `v0.4.4` tag names; this README describes that migrated model, not the source repository's `main` branch.
 
 ## Contents
 
@@ -73,7 +73,7 @@ library before the LexLean 0.4.4 migration contained self-calling fold drivers
 loops, but no check in this example establishes that the whole generated
 crate is free of recursion. See [rendering evidence](docs/evidence/rendering.md)
 for the distinction between the registered effect analysis and runtime
-behavior, originally tracked as [mnist#4](https://github.com/UOR-Foundation/mnist/issues/4).
+behavior, now tracked in [#1069](https://github.com/UOR-Foundation/prismpm/issues/1069) (originally mnist#4).
 The `MN-02` register row still says the runtime closure contains no recursion
 and has not been restated.
 
@@ -163,14 +163,17 @@ This example was instantiated from
 `prismpm lock check` and the full `just vv` gate cannot pass here, and no
 such result is claimed. Both locks have to be rendered from a published
 signed PrismPM SDK whose LexLean accepts this model's language-1.2 lock;
-[UOR-Foundation/prismpm#194](https://github.com/UOR-Foundation/prismpm/issues/194)
-tracks that SDK and the binding. The signed PrismPM v0.4.0 SDK is not that
+[#194](https://github.com/UOR-Foundation/prismpm/issues/194) tracks that SDK
+and [#1062](https://github.com/UOR-Foundation/prismpm/issues/1062) the binding.
+PrismPM v0.5.0, released on 2026-12-28, packages the LexLean 0.4.4 this model
+is locked to, but neither lock has been rendered from it and no example
+qualification has run against its image. The signed PrismPM v0.4.0 SDK is not that
 SDK: in the source repository's
-[run 49399762075](https://github.com/UOR-Foundation/mnist/actions/runs/49399762075)
+[run 49399762075](https://github.com/The-UOR-Foundation-Archive/mnist/actions/runs/49399762075)
 its LexLean 0.4.0 reported language 1.0, where this model is language 1.2,
 and rejected that repository's `lexlean.lock` with `LLC0102`, so the model
 and artifact checks after it did not run (originally recorded in
-[mnist#11](https://github.com/UOR-Foundation/mnist/issues/11)). The full
+mnist#11). The full
 acceptance requirement is unchanged; that failed probe is not permission to
 replace the lock or to weaken the gate.
 

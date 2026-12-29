@@ -8,6 +8,6 @@ Read [AGENTS.md](AGENTS.md), [GOVERNANCE.md](GOVERNANCE.md), and [ARCHITECTURE_I
 4. Run `just vv` in the exact SDK image pinned by `prismpm.lock`, or rely on the repository's full native PR bootstrap only while honestly marking local execution NOT_RUN.
 5. Submit a pull request with the exact evidence and remaining limitations. CI passing alone is not an appointment, review approval or proof of runtime behavior.
 
-Before using the prompt builder with `prism-code@0.11.x`, review [compatibility issue #27](https://github.com/UOR-Foundation/prism-devrel/issues/27).
+Before using the prompt builder with `prism-code@0.11.x`, review [compatibility issue #993](https://github.com/UOR-Foundation/prismpm/issues/993).
 
-For security matters, [SECURITY.md](SECURITY.md) has no verified private intake yet. Never submit sensitive vulnerability details in public.
+For security matters, follow [SECURITY.md](SECURITY.md). Never submit sensitive vulnerability details in public.

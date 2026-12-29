@@ -33,7 +33,7 @@ This page is the one entry point to the product, the roadmap and how we work. Th
 | **Users** | Developers who ship what AI helped write, and anyone who must decide whether to run it |
 | **Promise** | Every claim in the model is checked before the app runs, and anyone can repeat the check without our server |
 | **Product** | One product, two ways in: the **SDK** on your computer and the **MCP** server in your assistant |
-| **Built on** | [LexLean](https://github.com/UOR-Foundation/LexLean), the language of the model, and the Lean proof checker |
+| **Built on** | [LexLean](https://github.com/UOR-Foundation/lexlean), the language of the model, and the Lean proof checker |
 
 **In scope:** describe, build, check, run and share an app.
 
