@@ -1,4 +1,5 @@
 // Canonical data formatting only. A record is not proof of construction.
+import {kappa} from './npm/prism-code/src/blake3.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {constants,closeSync,fstatSync,lstatSync,openSync,readdirSync,readSync} from 'node:fs';
@@ -15,7 +16,7 @@ export function renderAccountGenesisBinding(value) {
   closed(value,names);
   assert.equal(value.schema,'prismpm/account-genesis-binding/1');
   for(const name of names.filter(name=>name!=='schema'&&name!=='wasm_bytes'))
-    {assert.equal(typeof value[name],'string');assert.match(value[name],/^[a-f0-9]{64}$/);}
+    {assert.equal(typeof value[name],'string');assert.match(value[name],name==='model_source_id' ? /^(?:blake3:)?[a-f0-9]{64}$/ : /^[a-f0-9]{64}$/);}
   assert(Number.isSafeInteger(value.wasm_bytes)&&value.wasm_bytes>=8&&value.wasm_bytes<=67108864);
   return '// Generated from verified LexLean/kernel/IR and two equal generated Wasm artifacts.\n'
     +'// Package integrity requires the independently verified SDK inventory.\n'
@@ -87,10 +88,20 @@ export function verifyAccountGenesisConstruction(sdkRoot, expectedInputs) {
   assert.equal(sha(installed[1]),record.binding.wasm_sha256);
   const proofs = rows(record.proofs,['attestation.json','build-manifest.json','kernel.ir'],'share/account-genesis/');
   const attestation = JSON.parse(proofs[0]), manifest = JSON.parse(proofs[1]);
-  assert.equal(attestation.spec,'lexlean/attestation/2');assert.equal(attestation.status,'verified');
+  assert.equal(attestation.status,'verified');
   assert.equal(attestation.source_id,record.binding.model_source_id);
   assert.equal(manifest.source_id,record.binding.model_source_id);
-  assert.equal(attestation.build_manifest.sha256,sha(proofs[1]));
+  if (record.binding.model_source_id.startsWith('blake3:')) {
+    assert.equal(attestation.spec,'lexlean/attestation/4');
+    assert.equal(manifest.spec,'lexlean/build-manifest/2');
+    assert.match(manifest.build_id,/^blake3:[0-9a-f]{64}$/);
+    closed(attestation.build_manifest,['byte_length','kappa']);
+    assert.equal(attestation.build_manifest.byte_length,proofs[1].length);
+    assert.equal(attestation.build_manifest.kappa,kappa(proofs[1]));
+  } else {
+    assert.equal(attestation.spec,'lexlean/attestation/2');
+    assert.equal(attestation.build_manifest.sha256,sha(proofs[1]));
+  }
   assert.equal(attestation.build_id,manifest.build_id);
   assert.equal(sha(proofs[2]),record.binding.ir_sha256);
   assert(record.inputs && Object.getPrototypeOf(record.inputs) === Object.prototype);

@@ -1,0 +1,53 @@
+\begin{lexlean}{ReportHonesty}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\title{Boolean}
+\begin{semanticmodule}
+structure{
+  name: Row,
+  type_parameters: [],
+  parameters: [],
+  fields: [
+    {name: hasTheorem, type: Nat},
+    {name: kernelProved, type: Nat},
+    {name: hasAccepted, type: Nat},
+    {name: keyNow, type: Nat},
+    {name: keyAccepted, type: Nat},
+    {name: reachesEntry, type: Nat}
+  ]
+}
+
+definition{
+  name: judged,
+  parameters: [r : Row],
+  result: Bool,
+  body: (((project r hasTheorem) =? 1) && ((project r kernelProved) =? 1))
+}
+
+definition{name: statusProved, parameters: [], result: Nat, body: 0}
+
+definition{name: statusChanged, parameters: [], result: Nat, body: 1}
+
+definition{name: statusNotAccepted, parameters: [], result: Nat, body: 2}
+
+definition{name: statusNotProved, parameters: [], result: Nat, body: 3}
+
+definition{
+  name: status,
+  parameters: [r : Row],
+  result: Nat,
+  body: (if (judged r) then (if ((project r hasAccepted) =? 1) then (if ((project r keyNow) =? (project r keyAccepted)) then (statusProved) else (statusChanged)) else (statusNotAccepted)) else (statusNotProved))
+}
+
+definition{name: scopeNamesAnswer, parameters: [], result: Nat, body: 0}
+
+definition{name: scopeRuleOnly, parameters: [], result: Nat, body: 1}
+
+definition{
+  name: scope,
+  parameters: [r : Row],
+  result: Nat,
+  body: (if ((project r reachesEntry) =? 1) then (scopeNamesAnswer) else (scopeRuleOnly))
+}
+\end{semanticmodule}
+\end{lexlean}

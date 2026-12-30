@@ -83,7 +83,7 @@ export function corpusModule(index) {
         branch('Result.error', ['error'], match(variable('error'), errors.map(name =>
           branch(`NativeLeaseError.${name}`, [], boolean(name === row.expected.error), module))))])};
   });
-  return {declarations, spec: 'lexlean/semantic-module/2'};
+  return {declarations, spec: 'lexlean/semantic-module/3'};
 }
 export function canonical(value) {
   return Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'

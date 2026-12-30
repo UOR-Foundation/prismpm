@@ -15,8 +15,7 @@
  */
 import { fail } from './errors.mjs';
 import { writeObjects } from './uorc.mjs';
-import { asBytes, parseArchive, KIND, MAGIC, VERSION, HEADER_LENGTH, TABLE_ENTRY_LENGTH, FOOTER_LENGTH } from './archive.mjs';
-import { blake3 } from './blake3.mjs';
+import { asBytes, parseArchive, encodeArchive, canonicalOrder, isCanonicalV4, KIND } from './archive.mjs';
 
 export const ATTESTATION_EXTENSION = 'https://uor.foundation/extension/attestation-bundle/v1';
 export const BUNDLE_MEDIA_TYPE = 'application/vnd.dev.sigstore.bundle.v0.3+json';
@@ -61,7 +60,8 @@ export function attestationSection(source) {
   if (rows.length === 0) return null;
   if (rows.length > 1) fail('attestation.duplicate', `${rows.length} attestation sections, at most one is allowed`);
   const [row] = rows;
-  if (row.section !== parsed.sections.length - 1) {
+  // Canonical v4 keeps it in key order among the extensions (ADR-016 §4.2); every other container keeps it last.
+  if (!isCanonicalV4(parsed) && row.section !== parsed.sections.length - 1) {
     fail('attestation.position', `attestation section is row ${row.section}, it must be the last row (${parsed.sections.length - 1})`);
   }
   return { section: row.section, payload: row.payload };
@@ -177,32 +177,8 @@ export function readAttestations(source) {
   return splitLines(row.payload).map((line, index) => ({ index, ...decodeBundle(line, labels) }));
 }
 
-/**
- * Encode a physical v4 archive from its rows: header, table, contiguous bodies,
- * then the BLAKE3 footer over every earlier byte.
- */
-export function encodeArchive(sections, { version = VERSION, flags = 0 } = {}) {
-  if (sections.length > 0xffff) fail('archive.bounds', 'more than 65535 sections');
-  const tableEnd = HEADER_LENGTH + sections.length * TABLE_ENTRY_LENGTH;
-  const bodyLength = sections.reduce((n, s) => n + s.body.length, tableEnd);
-  const out = new Uint8Array(bodyLength + FOOTER_LENGTH);
-  const view = new DataView(out.buffer);
-  for (let i = 0; i < 4; i++) out[i] = MAGIC.charCodeAt(i);
-  view.setUint16(4, version, true);
-  view.setUint16(6, flags, true);
-  view.setUint16(8, sections.length, true);
-  let offset = tableEnd;
-  sections.forEach((section, i) => {
-    const at = HEADER_LENGTH + i * TABLE_ENTRY_LENGTH;
-    view.setBigUint64(at, BigInt(section.kind), true);
-    view.setBigUint64(at + 8, BigInt(offset), true);
-    view.setBigUint64(at + 16, BigInt(section.body.length), true);
-    out.set(section.body, offset);
-    offset += section.body.length;
-  });
-  out.set(blake3(out.subarray(0, bodyLength)), bodyLength);
-  return out;
-}
+// The physical v4 encoder lives in archive.mjs, which also writes canonical v4 (ADR-019); it is exported here as before.
+export { encodeArchive };
 
 function extensionBody(name, payload) {
   const nameBytes = encoder.encode(name);
@@ -229,14 +205,17 @@ function hex(bytes) {
 
 /**
  * Return a new archive with `bundles` added to its attestation section,
- * creating the section as the last row when absent. Every other row's body is
- * copied byte for byte; offsets shift by one table row and the footer is
- * recomputed. The input must already verify, so nothing is signed over a
- * corrupted archive. Pure: the input is not modified.
+ * creating the section when absent: as the last row of a holo v5 or v6, and in
+ * key order among the extensions of a canonical v4 holo (ADR-016 §4.2,
+ * ADR-019). Every other row's body is copied byte for byte; offsets shift by
+ * one table row and the footer or seal is recomputed. The input must already
+ * verify, so nothing is signed over a corrupted archive. A legacy v4 holo is
+ * read-only. Pure: the input is not modified.
  */
 export function appendAttestations(source, bundles) {
   const parsed = parsedOf(source);
-  if (parsed.format < 5) fail('attestation.format', 'a physical-v4 holo is read-only; rebuild it as a holo v5 or v6 before signing (ADR-017, ADR-018)');
+  const canonical = isCanonicalV4(parsed);
+  if (!(parsed.format >= 5) && !canonical) fail('attestation.format', 'a legacy physical-v4 holo is read-only; re-emit it as canonical v4 (ADR-019), or rebuild it, before signing');
   if (!parsed.verification.footer) fail('attestation.footer', 'the archive footer does not verify; refusing to append');
   if (!Array.isArray(bundles) || bundles.length === 0) fail('attestation.input', 'appendAttestations takes a non-empty array of bundles');
   const existing = attestationSection(parsed);
@@ -257,6 +236,10 @@ export function appendAttestations(source, bundles) {
     payload.set(line, at);
     payload[line.length + at] = LF;
     at += line.length + 1;
+  }
+  if (canonical) {
+    const rows = parsed.sections.filter((s) => !existing || s.index !== existing.section).map(({ kind, body }) => ({ kind, body }));
+    return encodeArchive(canonicalOrder([...rows, { kind: KIND.EXTENSION, body: extensionBody(ATTESTATION_EXTENSION, payload) }]));
   }
   const kept = parsed.sections.filter((s) => !existing || s.index !== existing.section).map((s) => s.body);
   return writeObjects([...kept, payload], parsed.format);

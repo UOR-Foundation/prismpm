@@ -1,1 +1,1 @@
-{"declarations":[{"id":"3fb2cfc5014a8d5998304cd2483caadeadda61ca4e5e3ec917dd2a4f2eabc335","kind":"inductive","name":"PortableError","references":[]}],"module":"Foundation.Outcome","spec":"lexlean/declarations/1"}
+{"declarations":[{"id":"blake3:9430866653a52f3662dfe9eb4244ead40ea83acddf19fc303bc624af64d58441","kind":"inductive","name":"PortableError","references":[]}],"module":"Foundation.Outcome","spec":"lexlean/declarations/2"}

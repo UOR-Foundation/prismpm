@@ -9,7 +9,7 @@
  * The application's own name lives in `prism.toml` (#280).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fail } from './errors.mjs';
 import { parseManifest, MANIFEST_FILE } from './manifest.mjs';
@@ -20,11 +20,15 @@ const TEMPLATES_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'templ
 /**
  * The templates. Each is a copy of a reviewed fixture; a test keeps the copy
  * byte for byte equal to its origin, and `scripts/sync-templates.mjs`
- * refreshes it.
+ * refreshes it. `ownFormat` names LexLean's own two files, which are written
+ * for the LexLean this package pins while the fixture's are written for the
+ * SDK's: the settings may differ in their `spec` line only, and the pinned
+ * LexLean reads both (test/lexlean-wasm.test.mjs).
  */
 export const TEMPLATES = Object.freeze({
   'text-request': Object.freeze({
     origin: 'tests/fixtures/holo/ho-11-text-application/project',
+    ownFormat: Object.freeze({ settings: 'lexlean.toml', lock: 'lexlean.lock' }),
     description: 'A text application: a UTF-8 request in, a response out, six acceptance vectors (language 1.2).',
     model: 'src',
     watch: Object.freeze(['src/**/*.lex.tex', 'language/**/*.toml', 'lexlean.toml']),
@@ -78,10 +82,13 @@ export function manifestText(name, template = DEFAULT_TEMPLATE) {
   return text;
 }
 
-/** A project name from a directory name: lower case, `-` for anything else, starting with a letter. */
+/**
+ * A project name from a directory name: lower case, `-` for anything else, starting with a letter. The model's project
+ * is named `prism-<name>` (template.mjs, `appNames`) and LexLean takes 63 characters, so a name has at most 57.
+ */
 export function nameFromDirectory(directory) {
   const base = directory.split(/[\\/]/).filter(Boolean).pop() ?? '';
-  const name = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').replace(/-+$/, '').slice(0, 63);
+  const name = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 57).replace(/-+$/, '');
   return name || 'app';
 }
 
@@ -112,16 +119,80 @@ export function planInit({ name, template = DEFAULT_TEMPLATE }) {
  * wrote the project: a bare `npx prism-code` in a folder that installs nothing runs whichever version npx last
  * kept, which may be an older one whose verbs differ.
  */
-export function nextSteps(directory) {
-  const run = `npx prism-code@${VERSION}`;
-  const step = (verb, what) => `  ${`${run} ${verb}`.padEnd(run.length + 18)}${what}`;
+/** `node <path>`, the path quoted when it holds a space, and no character a shell reads as another command. */
+const SAFE_RUNNER = /^node (?:"[^"\r\n;&|`$]+"|[^\s"\r\n;&|`$]+)$/;
+
+export function nextSteps(directory,{ shadow = null, from = installedFrom() } = {}) {
+  // Started by the IPFS bootstrap (bootstrap/prism-init.mjs), the gates run it again; a prism-code npx fetched from
+  // somewhere other than the registry (an IPFS gateway) is run again from there, so the
+  // gates below work with the registry unreachable; else the registry's version by number.
+  const runner = process.env.PRISM_CODE_RUNNER;
+  // A runner is used only when it is `node <path>` and nothing a shell would read as another command.
+  const run = typeof runner === 'string' && SAFE_RUNNER.test(runner) ? runner : from ? `npx ${from}` : `npx prism-code@${VERSION}`;
+  const step = (verb, what) => `  ${`${run} ${verb}`.padEnd(run.length + 26)}${what}`;
+  // npx runs the first prism-code it finds in a node_modules at or above the folder before it fetches one asked for
+  // by name alone, and that one may be older, with other verbs. Say which, so the pinned spelling is not a matter of taste.
+  const warning = shadow ? [`Note: prism-code ${shadow.version} is installed in ${shadow.folder}: a bare \`npx prism-code\` here runs it, not ${VERSION}. Use the commands below, which name ${VERSION}, or remove that install.`, ''] : [];
+  // One command starts everything, so it comes first and alone; the gates it runs are named after it, for the author
+  // or agent who wants each on its own.
   return [
-    'Next, every step in this process:',
-    `  cd ${directory}`,
+    ...warning,
+    'Next:',
+    `  cd ${/^[\w./\:-]+$/.test(directory) ? directory : JSON.stringify(directory)}`,
+    step('run', 'checks, proves and builds the app, then opens it in its own holospace, with its editor'),
+    '',
+    'The gates run does, each on its own, every step in this process:',
     step('check --json', 'the model checks and every theorem is proved'),
     step('build --json', 'check, then write the app'),
     step('verify --json', 'judge what was built and replay every acceptance vector'),
-    step('run', 'build when the model changed, then serve the app; --input <text> for one request'),
+    step('run --input <text>', 'one request, answered and printed'),
+    '',
+    'To share it:',
+    step('push ipfs', 'shares the app on IPFS through your IPFS node and prints the link anyone runs or opens'),
     '',
   ].join('\n');
+}
+
+/**
+ * Where `npx` fetched this prism-code from, when that was not a registry: the tarball URL its own install records
+ * (`.package-lock.json` beside it, as `npm exec` writes one into its cache). Null when it came from npm's registry or
+ * a mirror of it (a registry's tarball path), or was not installed by npm at all, as in a checkout.
+ */
+export function installedFrom({ packageDir = fileURLToPath(new URL('..', import.meta.url)), readText = (path) => readFileSync(path, 'utf8') } = {}) {
+  try {
+    const lock = JSON.parse(readText(join(packageDir, '..', '.package-lock.json')));
+    const resolved = lock?.packages?.['node_modules/prism-code']?.resolved;
+    if (typeof resolved !== 'string' || !/^https?:\/\//.test(resolved)) return null;
+    // A registry, npm's or a mirror, keeps a version at /prism-code/-/prism-code-<version>.tgz: npx asks it by name.
+    if (/\/prism-code\/-\/prism-code-[^/]+\.tgz$/.test(new URL(resolved).pathname)) return null;
+    return /^[\w./:%@+~-]+$/.test(resolved) ? resolved : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The prism-code a bare `npx prism-code` would run in `directory` instead of this one: the nearest
+ * node_modules/prism-code at or above it, when its version is not this package's; otherwise null. Reads package.json
+ * files only, and never fails: a folder it cannot read is a folder with no install.
+ */
+export function shadowingInstall(directory, { readText = (path) => readFileSync(path, 'utf8'), version = VERSION } = {}) {
+  for (let at = resolve(directory); ; at = dirname(at)) {
+    let text = null;
+    try {
+      text = readText(join(at, 'node_modules', 'prism-code', 'package.json'));
+    } catch {
+      text = null;
+    }
+    if (text !== null) {
+      let found = null;
+      try {
+        found = JSON.parse(text).version ?? null;
+      } catch {
+        found = null;
+      }
+      return found && found !== version ? { version: found, folder: join(at, 'node_modules') } : null;
+    }
+    if (dirname(at) === at) return null;
+  }
 }

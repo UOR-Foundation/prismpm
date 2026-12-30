@@ -1,0 +1,155 @@
+\begin{lexlean}{Conv}
+\useglossary{lexlean.std.nat@1.2.0}
+\importmodule{Core}
+\title{Natural number}
+\begin{semanticmodule}
+definition{
+  name: fusedRow,
+  parameters: [
+    k00 : Int,
+    k01 : Int,
+    k02 : Int,
+    k03 : Int,
+    k04 : Int,
+    k10 : Int,
+    k11 : Int,
+    k12 : Int,
+    k13 : Int,
+    k14 : Int,
+    k20 : Int,
+    k21 : Int,
+    k22 : Int,
+    k23 : Int,
+    k24 : Int,
+    k30 : Int,
+    k31 : Int,
+    k32 : Int,
+    k33 : Int,
+    k34 : Int,
+    k40 : Int,
+    k41 : Int,
+    k42 : Int,
+    k43 : Int,
+    k44 : Int,
+    acc : (List Int),
+    r1 : (List Int),
+    r2 : (List Int),
+    r3 : (List Int),
+    r4 : (List Int),
+    r5 : (List Int)
+  ],
+  result: (List Int),
+  body: (second (second (second (second (second (prim list_fold (fun [k00, k01, k02, k03, k04, k10, k11, k12, k13, k14, k20, k21, k22, k23, k24, k30, k31, k32, k33, k34, k40, k41, k42, k43, k44] (s : (((((List Int) * ((List Int) * (List Int))) * ((List Int) * ((List Int) * Int))) * ((Int * (Int * Int)) * ((Int * Int) * (Int * Int)))) * (((Int * (Int * Int)) * ((Int * Int) * (Int * Int))) * ((Int * (Int * Int)) * ((Int * Int) * (Int * (List Int))))))) (x1 : Int) => (let nr1l : ((((List Int) * ((List Int) * (List Int))) * ((List Int) * ((List Int) * Int))) * ((Int * (Int * Int)) * ((Int * Int) * (Int * Int)))) := (first s); (let nr1ll : (((List Int) * ((List Int) * (List Int))) * ((List Int) * ((List Int) * Int))) := (first nr1l); (let nr1lll : ((List Int) * ((List Int) * (List Int))) := (first nr1ll); (let nr1lllr : ((List Int) * (List Int)) := (second nr1lll); (let nr1llr : ((List Int) * ((List Int) * Int)) := (second nr1ll); (let nr1llrr : ((List Int) * Int) := (second nr1llr); (let nr1lr : ((Int * (Int * Int)) * ((Int * Int) * (Int * Int))) := (second nr1l); (let nr1lrl : (Int * (Int * Int)) := (first nr1lr); (let nr1lrlr : (Int * Int) := (second nr1lrl); (let nr1lrr : ((Int * Int) * (Int * Int)) := (second nr1lr); (let nr1lrrl : (Int * Int) := (first nr1lrr); (let nr1lrrr : (Int * Int) := (second nr1lrr); (let nr1r : (((Int * (Int * Int)) * ((Int * Int) * (Int * Int))) * ((Int * (Int * Int)) * ((Int * Int) * (Int * (List Int))))) := (second s); (let nr1rl : ((Int * (Int * Int)) * ((Int * Int) * (Int * Int))) := (first nr1r); (let nr1rll : (Int * (Int * Int)) := (first nr1rl); (let nr1rllr : (Int * Int) := (second nr1rll); (let nr1rlr : ((Int * Int) * (Int * Int)) := (second nr1rl); (let nr1rlrl : (Int * Int) := (first nr1rlr); (let nr1rlrr : (Int * Int) := (second nr1rlr); (let nr1rr : ((Int * (Int * Int)) * ((Int * Int) * (Int * (List Int)))) := (second nr1r); (let nr1rrl : (Int * (Int * Int)) := (first nr1rr); (let nr1rrlr : (Int * Int) := (second nr1rrl); (let nr1rrr : ((Int * Int) * (Int * (List Int))) := (second nr1rr); (let nr1rrrl : (Int * Int) := (first nr1rrr); (let nr1rrrr : (Int * (List Int)) := (second nr1rrr); (let x2p : (Int * (List Int)) := (match (first nr1lll)
+    | List.nil => ((0 : Int), (nil Int))
+    | List.cons x2h n2t => (x2h, n2t)); (let x2 : Int := (first x2p); (let n2 : (List Int) := (second x2p); (let x3p : (Int * (List Int)) := (match (first nr1lllr)
+    | List.nil => ((0 : Int), (nil Int))
+    | List.cons x3h n3t => (x3h, n3t)); (let x3 : Int := (first x3p); (let n3 : (List Int) := (second x3p); (let x4p : (Int * (List Int)) := (match (second nr1lllr)
+    | List.nil => ((0 : Int), (nil Int))
+    | List.cons x4h n4t => (x4h, n4t)); (let x4 : Int := (first x4p); (let n4 : (List Int) := (second x4p); (let x5p : (Int * (List Int)) := (match (first nr1llr)
+    | List.nil => ((0 : Int), (nil Int))
+    | List.cons x5h n5t => (x5h, n5t)); (let x5 : Int := (first x5p); (let n5 : (List Int) := (second x5p); (let accvp : (Int * (List Int)) := (match (first nr1llrr)
+    | List.nil => ((0 : Int), (nil Int))
+    | List.cons accvh accrestt => (accvh, accrestt)); (let accv : Int := (first accvp); (let accrest : (List Int) := (second accvp); (let emit : Bool := (prim less_than (3 : Int) (first nr1rrrr) : Bool); (let o : Int := (prim subtract accv (prim negate (prim subtract (prim subtract (prim subtract (prim subtract (prim multiply k00 (second nr1llrr) : Int) (prim negate (prim subtract (prim multiply k01 (first nr1lrl) : Int) (prim negate (prim multiply k02 (first nr1lrlr) : Int) : Int) : Int) : Int) : Int) (prim negate (prim subtract (prim multiply k03 (second nr1lrlr) : Int) (prim negate (prim subtract (prim multiply k04 x1 : Int) (prim negate (prim multiply k10 (first nr1lrrl) : Int) : Int) : Int) : Int) : Int) : Int) : Int) (prim negate (prim subtract (prim subtract (prim multiply k11 (second nr1lrrl) : Int) (prim negate (prim subtract (prim multiply k12 (first nr1lrrr) : Int) (prim negate (prim multiply k13 (second nr1lrrr) : Int) : Int) : Int) : Int) : Int) (prim negate (prim subtract (prim multiply k14 x2 : Int) (prim negate (prim subtract (prim multiply k20 (first nr1rll) : Int) (prim negate (prim multiply k21 (first nr1rllr) : Int) : Int) : Int) : Int) : Int) : Int) : Int) : Int) : Int) (prim negate (prim subtract (prim subtract (prim subtract (prim multiply k22 (second nr1rllr) : Int) (prim negate (prim subtract (prim multiply k23 (first nr1rlrl) : Int) (prim negate (prim multiply k24 x3 : Int) : Int) : Int) : Int) : Int) (prim negate (prim subtract (prim multiply k30 (second nr1rlrl) : Int) (prim negate (prim subtract (prim multiply k31 (first nr1rlrr) : Int) (prim negate (prim multiply k32 (second nr1rlrr) : Int) : Int) : Int) : Int) : Int) : Int) : Int) (prim negate (prim subtract (prim subtract (prim multiply k33 (first nr1rrl) : Int) (prim negate (prim subtract (prim multiply k34 x4 : Int) (prim negate (prim multiply k40 (first nr1rrlr) : Int) : Int) : Int) : Int) : Int) (prim negate (prim subtract (prim subtract (prim multiply k41 (second nr1rrlr) : Int) (prim negate (prim multiply k42 (first nr1rrrl) : Int) : Int) : Int) (prim negate (prim subtract (prim multiply k43 (second nr1rrrl) : Int) (prim negate (prim multiply k44 x5 : Int) : Int) : Int) : Int) : Int) : Int) : Int) : Int) : Int) : Int) : Int) : Int) : Int); (let nout : (List Int) := (if emit then (cons o (second nr1rrrr)) else (second nr1rrrr)); (let nacc : (List Int) := (if emit then accrest else (first nr1llrr)); ((((n2, (n3, n4)), (n5, (nacc, (first nr1lrl)))), (((first nr1lrlr), ((second nr1lrlr), x1)), (((second nr1lrrl), (first nr1lrrr)), ((second nr1lrrr), x2)))), ((((first nr1rllr), ((second nr1rllr), (first nr1rlrl))), ((x3, (first nr1rlrr)), ((second nr1rlrr), (first nr1rrl)))), ((x4, ((second nr1rrlr), (first nr1rrrl))), (((second nr1rrrl), x5), ((prim subtract (first nr1rrrr) (prim negate (1 : Int) : Int) : Int), nout)))))))))))))))))))))))))))))))))))))))))))))))))) ((((r2, (r3, r4)), (r5, (acc, (0 : Int)))), (((0 : Int), ((0 : Int), (0 : Int))), (((0 : Int), (0 : Int)), ((0 : Int), (0 : Int))))), ((((0 : Int), ((0 : Int), (0 : Int))), (((0 : Int), (0 : Int)), ((0 : Int), (0 : Int)))), (((0 : Int), ((0 : Int), (0 : Int))), (((0 : Int), (0 : Int)), ((0 : Int), (nil Int)))))) r1 : (((((List Int) * ((List Int) * (List Int))) * ((List Int) * ((List Int) * Int))) * ((Int * (Int * Int)) * ((Int * Int) * (Int * Int)))) * (((Int * (Int * Int)) * ((Int * Int) * (Int * Int))) * ((Int * (Int * Int)) * ((Int * Int) * (Int * (List Int)))))))))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: convAcc,
+  parameters: [
+    k00 : Int,
+    k01 : Int,
+    k02 : Int,
+    k03 : Int,
+    k04 : Int,
+    k10 : Int,
+    k11 : Int,
+    k12 : Int,
+    k13 : Int,
+    k14 : Int,
+    k20 : Int,
+    k21 : Int,
+    k22 : Int,
+    k23 : Int,
+    k24 : Int,
+    k30 : Int,
+    k31 : Int,
+    k32 : Int,
+    k33 : Int,
+    k34 : Int,
+    k40 : Int,
+    k41 : Int,
+    k42 : Int,
+    k43 : Int,
+    k44 : Int,
+    padded : (List (List Int)),
+    accPlane : (List (List Int))
+  ],
+  result: (List (List Int)),
+  body: (second (second (second (prim list_fold (fun [k00, k01, k02, k03, k04, k10, k11, k12, k13, k14, k20, k21, k22, k23, k24, k30, k31, k32, k33, k34, k40, k41, k42, k43, k44] (s : (((List Int) * ((List Int) * (List Int))) * (((List Int) * (List (List Int))) * (Int * (List (List Int)))))) (r : (List Int)) => (let nr2l : ((List Int) * ((List Int) * (List Int))) := (first s); (let nr2lr : ((List Int) * (List Int)) := (second nr2l); (let nr2r : (((List Int) * (List (List Int))) * (Int * (List (List Int)))) := (second s); (let nr2rl : ((List Int) * (List (List Int))) := (first nr2r); (let nr2rr : (Int * (List (List Int))) := (second nr2r); (let ap : ((List Int) * (List (List Int))) := (match (second nr2rl)
+    | List.nil => ((nil Int), (nil (List Int)))
+    | List.cons arowh arestt => (arowh, arestt)); (let arow : (List Int) := (first ap); (let arest : (List (List Int)) := (second ap); (let emit : Bool := (prim less_than (3 : Int) (first nr2rr) : Bool); (let o : (List Int) := (fusedRow k00 k01 k02 k03 k04 k10 k11 k12 k13 k14 k20 k21 k22 k23 k24 k30 k31 k32 k33 k34 k40 k41 k42 k43 k44 arow (first nr2l) (first nr2lr) (second nr2lr) (first nr2rl) r); (let nout : (List (List Int)) := (if emit then (cons o (second nr2rr)) else (second nr2rr)); (let nacc : (List (List Int)) := (if emit then arest else (second nr2rl)); (((first nr2lr), ((second nr2lr), (first nr2rl))), ((r, nacc), ((prim subtract (first nr2rr) (prim negate (1 : Int) : Int) : Int), nout)))))))))))))))) (((nil Int), ((nil Int), (nil Int))), (((nil Int), accPlane), ((0 : Int), (nil (List Int))))) padded : (((List Int) * ((List Int) * (List Int))) * (((List Int) * (List (List Int))) * (Int * (List (List Int))))))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: convKernel,
+  parameters: [k : (List Int), padded : (List (List Int)), accPlane : (List (List Int))],
+  result: (List (List Int)),
+  body: (match k
+    | List.nil => (nil (List Int))
+    | List.cons k0 t0 => (match t0
+      | List.nil => (nil (List Int))
+      | List.cons k1 t1 => (match t1
+        | List.nil => (nil (List Int))
+        | List.cons k2 t2 => (match t2
+          | List.nil => (nil (List Int))
+          | List.cons k3 t3 => (match t3
+            | List.nil => (nil (List Int))
+            | List.cons k4 t4 => (match t4
+              | List.nil => (nil (List Int))
+              | List.cons k5 t5 => (match t5
+                | List.nil => (nil (List Int))
+                | List.cons k6 t6 => (match t6
+                  | List.nil => (nil (List Int))
+                  | List.cons k7 t7 => (match t7
+                    | List.nil => (nil (List Int))
+                    | List.cons k8 t8 => (match t8
+                      | List.nil => (nil (List Int))
+                      | List.cons k9 t9 => (match t9
+                        | List.nil => (nil (List Int))
+                        | List.cons k10 t10 => (match t10
+                          | List.nil => (nil (List Int))
+                          | List.cons k11 t11 => (match t11
+                            | List.nil => (nil (List Int))
+                            | List.cons k12 t12 => (match t12
+                              | List.nil => (nil (List Int))
+                              | List.cons k13 t13 => (match t13
+                                | List.nil => (nil (List Int))
+                                | List.cons k14 t14 => (match t14
+                                  | List.nil => (nil (List Int))
+                                  | List.cons k15 t15 => (match t15
+                                    | List.nil => (nil (List Int))
+                                    | List.cons k16 t16 => (match t16
+                                      | List.nil => (nil (List Int))
+                                      | List.cons k17 t17 => (match t17
+                                        | List.nil => (nil (List Int))
+                                        | List.cons k18 t18 => (match t18
+                                          | List.nil => (nil (List Int))
+                                          | List.cons k19 t19 => (match t19
+                                            | List.nil => (nil (List Int))
+                                            | List.cons k20 t20 => (match t20
+                                              | List.nil => (nil (List Int))
+                                              | List.cons k21 t21 => (match t21
+                                                | List.nil => (nil (List Int))
+                                                | List.cons k22 t22 => (match t22
+                                                  | List.nil => (nil (List Int))
+                                                  | List.cons k23 t23 => (match t23
+                                                    | List.nil => (nil (List Int))
+                                                    | List.cons k24 t24 => (convAcc k0 k1 k2 k3 k4 k5 k6 k7 k8 k9 k10 k11 k12 k13 k14 k15 k16 k17 k18 k19 k20 k21 k22 k23 k24 padded accPlane)))))))))))))))))))))))))),
+  axioms: [propext],
+  executable: true
+}
+\end{semanticmodule}
+\end{lexlean}

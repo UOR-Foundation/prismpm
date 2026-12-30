@@ -1,3 +1,4 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 import { readSemantic, writeSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -77,7 +78,7 @@ test('canonical binding data cannot substitute for an actual unmutated model con
   const sourceDigest = '1'.repeat(64), packages = {'account-genesis-a': {'src/lib.rs': '2'.repeat(64)}};
   const inputs = {'stdlib/src/Fixture.lex.tex': sourceDigest};
   const kernel = Buffer.from('synthetic reader-only IR, not an executable model');
-  const binding = {...accountGenesisBinding,ir_sha256:sha(kernel),
+  const binding = {...accountGenesisBinding,model_source_id:sha(Buffer.from('legacy fixture source')),ir_sha256:sha(kernel),
     model_closure_sha256:sha(Buffer.from(JSON.stringify({Fixture:sourceDigest}))),
     package_sha256:sha(Buffer.from(JSON.stringify(packages['account-genesis-a'])))};
   const manifest = Buffer.from(JSON.stringify({source_id:binding.model_source_id,build_id:'fixture'}));
@@ -122,6 +123,33 @@ test('canonical binding data cannot substitute for an actual unmutated model con
   }
   writeFileSync(join(root,'share/account-genesis/construction.json'),originals.get('share/account-genesis/construction.json'));
   assert.deepEqual(verify(),binding);
+  // Recompute the outer inventory after every change to exercise the receipt reader itself.
+  const current = {...binding, model_source_id:kappa(Buffer.from('fixture source'))};
+  const model = {spec:'lexlean/build-manifest/2',source_id:current.model_source_id,
+    build_id:kappa(Buffer.from('fixture build'))};
+  const modelBytes = Buffer.from(JSON.stringify(model));
+  const receipt = {spec:'lexlean/attestation/4',status:'verified',build_id:model.build_id,
+    source_id:model.source_id,build_manifest:{byte_length:modelBytes.length,kappa:kappa(modelBytes)}};
+  function stage(proof) {
+    originals.set('browser/account-genesis-binding.mjs',Buffer.from(renderAccountGenesisBinding(current)));
+    originals.set('share/account-genesis/build-manifest.json',modelBytes);
+    originals.set('share/account-genesis/attestation.json',Buffer.from(JSON.stringify(proof)));
+    const updated = {...record,binding:current,
+      installed:rows(record.installed.map(row=>row.path),'browser/'),
+      proofs:rows(record.proofs.map(row=>row.path),'share/account-genesis/')};
+    originals.set('share/account-genesis/construction.json',Buffer.from(JSON.stringify(updated)+'\n'));
+    for(const [path,content] of originals) writeFileSync(join(root,path),content);
+  }
+  stage(receipt);
+  assert.deepEqual(verify(),current);
+  for (const mutate of [p=>{p.spec='lexlean/attestation/2';},p=>{p.build_manifest.byte_length++;},
+    p=>{p.build_manifest.kappa=p.source_id;},p=>{p.build_manifest.sha256=sha(modelBytes);},
+    p=>{p.build_id=p.source_id;}]) {
+    const changed=structuredClone(receipt);mutate(changed);stage(changed);assert.throws(verify);
+  }
+  assert.throws(()=>renderAccountGenesisBinding({...current,ir_sha256:current.model_source_id}));
+  assert.throws(()=>renderAccountGenesisBinding({...current,model_source_id:'sha256:'+binding.model_source_id}));
+
 });
 
 test('canonical source and every canonical mutant bind one changed module and a real counterexample', () => {
