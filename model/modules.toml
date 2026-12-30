@@ -546,6 +546,10 @@ path = "sdk/npm/prism-code/src/networks.mjs"
 module = "networks"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/node-globals.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/node.mjs"
 module = "client"
 
