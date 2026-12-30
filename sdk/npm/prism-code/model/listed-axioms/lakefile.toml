@@ -1,6 +1,6 @@
-name = "prism_listed_host"
+name = "PrismListed"
 version = "0.1.0"
-defaultTargets = ["PrismListedHost"]
+defaultTargets = ["PrismListed"]
 
 [[lean_lib]]
-name = "PrismListedHost"
+name = "PrismListed"
