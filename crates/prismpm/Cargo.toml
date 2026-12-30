@@ -65,7 +65,7 @@ include = [
     "stdlib/release.json",
     "stdlib/generated/prism-stdlib-0.2.0.crate",
     "stdlib/src/**",
-    "standards/corpora/cosign-3.1.3/**",
+    "standards/corpora/cosign-3.1.7/**",
     "standards/corpora/blake3-1.5.5/**",
     "standards/corpora/devcontainer-c95ffeed/**",
     "standards/corpora/github-signed-tags/**",

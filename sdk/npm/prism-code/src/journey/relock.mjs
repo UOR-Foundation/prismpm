@@ -63,9 +63,10 @@ function lockedPackages(lock) {
 /**
  * The lock the project's files call for, as text. `files` is the project: a Map, pairs or an object of path to
  * bytes or text, paths relative to the folder that holds `lexlean.toml`. Throws `lock.unresolved` when the lock
- * cannot be written here; the message says what stands in the way.
+ * cannot be written here; the message says what stands in the way. `seed` gives the text of a lock to start from when
+ * the project has none, the carried template's; LexLean judges what is made from it like any other.
  */
-export function lockCandidate(files) {
+export function lockCandidate(files, { seed = null } = {}) {
   const project = relative(files);
   const configBytes = project.get('lexlean.toml');
   if (!configBytes) throw unresolved('The project has no lexlean.toml.');
@@ -80,9 +81,9 @@ export function lockCandidate(files) {
     pdf: blocks.some((b) => b.startsWith('[pdf]')),
   };
   const lockfile = config.lockfile ?? 'lexlean.lock';
-  const held = project.get(lockfile);
+  const held = project.get(lockfile) ?? seed?.();
   if (!held) throw unresolved(`The project has no ${lockfile} to write again: a lock starts from the one the template ships, which holds LexLean's own hashes of its embedded packages.`);
-  const lock = text(held).replace(/\r\n/g, '\n');
+  const lock = (typeof held === 'string' ? held : text(held)).replace(/\r\n/g, '\n');
   if (/^\[\[source_package\]\]$|^\[pdf\]$/m.test(lock) || config.source_package || config.pdf) throw unresolved('The project declares a source package or a PDF provider, which this command does not lock.');
   const head = {};
   for (const name of ['spec', 'language', 'compiler_semantics', 'lean_toolchain']) {
@@ -130,4 +131,87 @@ export function lockCandidate(files) {
     out.push('', '[[package]]', `id = ${quoted(row.id)}`, `version = ${quoted(row.version)}`, `kind = ${quoted(row.kind)}`, `source = ${quoted(row.source)}`, `revision = ${quoted(row.revision)}`, `tree_sha256 = ${quoted(row.tree)}`, `manifest_sha256 = ${quoted(row.manifest)}`, `imports = [${row.imports.map(quoted).join(', ')}]`);
   }
   return { lockfile, text: `${out.join('\n')}\n` };
+}
+
+/**
+ * Whether a path, relative to the folder that holds `lexlean.toml`, is a file of the model: what is published and what
+ * an editor opens. No name starting with a dot, nothing under target/, node_modules/ or a folder in `skip`, no notes,
+ * logs or JSON but lake-manifest.json, and not prism.project, the project's ID to a holospace, which no check reads.
+ */
+export function isModelPath(path, skip = []) {
+  const parts = path.split('/');
+  const name = parts.pop();
+  if ([...parts, name].some((part) => part.startsWith('.'))) return false;
+  if (parts.some((part) => part === 'target' || part === 'node_modules' || skip.includes(part))) return false;
+  return path !== 'prism.project' && (!/\.(md|json|log)$/.test(name) || name === 'lake-manifest.json');
+}
+
+/** The lexicon prism-code ships, which a project may leave out of its folder and pin in its lock alone. */
+export const SHIPPED_LEXICON = 'prism.arch';
+
+/**
+ * The project's files with the shipped lexicon among them. When the lock pins `prism.arch` from a folder the project
+ * has no file of, the shipped copy is put there, but only if its tree is exactly the one the lock pins; otherwise the
+ * files are returned as they came, and LexLean refuses the missing folder. `files` is a Map of path to bytes, with or
+ * without a leading slash; `shipped` gives the shipped copy, a Map of paths inside the lexicon's folder to bytes, and
+ * is asked only when it is needed.
+ */
+export function withShippedLexicon(files, shipped) {
+  const project = relative(files);
+  const configText = text(project.get('lexlean.toml') ?? new Uint8Array()).replace(/\r\n/g, '\n');
+  const held = project.get(headOf(configText, 'lockfile') ?? 'lexlean.lock');
+  const row = held && lockedPackages(text(held).replace(/\r\n/g, '\n')).get(SHIPPED_LEXICON);
+  if (row?.kind !== 'path' || !row.source || row.source.split('/').some((part) => part === '' || part.startsWith('.'))) return files;
+  if ([...project.keys()].some((path) => path.startsWith(`${row.source}/`))) return files;
+  const copy = shipped();
+  if (treeDigest(copy) !== row.tree) return files;
+  const slash = [...files.keys()][0].startsWith('/') ? '/' : '';
+  return new Map([...files, ...[...copy].map(([path, bytes]) => [`${slash}${row.source}/${path}`, bytes])]);
+}
+
+/** The value of a top-level `name = "value"` line of a lock or of `lexlean.toml`, or null. */
+const headOf = (body, name) => new RegExp(`^${name} = "([^"\\n]*)"$`, 'm').exec(body)?.[1] ?? null;
+
+/**
+ * The files that move a project to the Lean toolchain another LexLean project is locked for: `lean_toolchain` in
+ * `lexlean.toml`, the `lean-toolchain` file, and the lock written again. `reference` is that other project's
+ * `{ lock, toolchain }`: a lock LexLean wrote, such as the one `prism-code init` ships, and its `lean-toolchain`.
+ *
+ * A lock's `lean_toolchain` and `compiler_semantics` are LexLean's own, read from the toolchain it pins, and are not
+ * computed here: they are taken from the reference lock, and everything that follows from them (the hash of
+ * `lexlean.toml`, of each workspace file the lock names) is written by `lockCandidate`. As with `lockCandidate`, the
+ * caller keeps the files only when LexLean, checking the project with them, accepts them.
+ *
+ * Resolves nothing; returns a Map of the changed paths to their new text. Throws `lock.unresolved` when the move
+ * cannot be written here, and when the reference names a different LexLean language than the project.
+ */
+export function moveToToolchain(files, reference) {
+  const project = relative(files);
+  const pinned = String(reference?.toolchain ?? '').trim();
+  const referenceLock = String(reference?.lock ?? '').replace(/\r\n/g, '\n');
+  if (!/^[^\s"]+$/.test(pinned)) throw unresolved('The reference names no Lean toolchain to move to.');
+  if (headOf(referenceLock, 'lean_toolchain') !== pinned) throw unresolved(`The reference lock is not locked for ${pinned}, the toolchain the reference names.`);
+  const config = project.get('lexlean.toml');
+  if (!config) throw unresolved('The project has no lexlean.toml.');
+  const configText = text(config).replace(/\r\n/g, '\n');
+  if (headOf(configText, 'lean_toolchain') === null) throw unresolved('lexlean.toml names no lean_toolchain to move.');
+  const lockfile = headOf(configText, 'lockfile') ?? 'lexlean.lock';
+  const held = project.get(lockfile);
+  if (!held) throw unresolved(`The project has no ${lockfile} to write again.`);
+  let lock = text(held).replace(/\r\n/g, '\n');
+  if (headOf(lock, 'language') !== headOf(referenceLock, 'language')) {
+    throw unresolved(`The project is LexLean language ${headOf(lock, 'language')} and the reference ${headOf(referenceLock, 'language')}; moving between languages is not a toolchain move.`);
+  }
+  for (const name of ['compiler_semantics', 'lean_toolchain']) {
+    const value = headOf(referenceLock, name);
+    if (value === null) throw unresolved(`The reference lock names no ${name}.`);
+    lock = lock.replace(new RegExp(`^${name} = "[^"\\n]*"$`, 'm'), `${name} = ${quoted(value)}`);
+  }
+  const changed = new Map([['lexlean.toml', configText.replace(/^lean_toolchain = "[^"\n]*"$/m, `lean_toolchain = ${quoted(pinned)}`)]]);
+  if (project.has('lean-toolchain')) changed.set('lean-toolchain', `${pinned}\n`);
+  const moved = new Map(project);
+  for (const [path, body] of changed) moved.set(path, new TextEncoder().encode(body));
+  moved.set(lockfile, new TextEncoder().encode(lock));
+  changed.set(lockfile, lockCandidate(moved).text);
+  return changed;
 }

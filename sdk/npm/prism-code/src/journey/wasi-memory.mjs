@@ -27,6 +27,14 @@ export class WasiExit extends Error {
   }
 }
 
+/** The engine did not give the instance the memory it asked for, at its start or later, so the program gave no answer. */
+export class WasiMemoryRefused extends Error {}
+
+/** Whether what `WebAssembly.instantiate` threw is a refusal of memory: a RangeError in Chromium and WebKit, a plain text in Firefox. */
+const refusedAtStart = (error) => /\bout of memory\b/i.test(String(error?.message ?? error));
+/** What a Rust program writes to stderr before it traps because an allocation failed. */
+const ALLOCATION_FAILED = /memory allocation of \d+ bytes failed/;
+
 /** The tree of a map of `path -> bytes`: each node `{ ino, dir, children | bytes }`. */
 function treeOf(files) {
   let ino = 1n;
@@ -49,10 +57,26 @@ function treeOf(files) {
  * Run a WASI command module. `files` maps `/`-rooted paths to bytes; `args`
  * are the arguments after the program name. Resolves `{ exit, stdout, stderr }`
  * with stdout and stderr as bytes. `module` is a compiled `WebAssembly.Module`,
- * which a caller keeps to run it again without compiling it again.
+ * which a caller keeps to run it again without compiling it again. Throws `WasiMemoryRefused` when the engine refuses
+ * the instance memory: a trap alone does not say so, the program's own last words do.
  */
-export async function runWasi(module, { files, args = [], env = {}, program = 'lexlean' }) {
-  const root = treeOf(files);
+export async function runWasi(module, options) {
+  return (await openWasi(module, options)).call(new Uint8Array(0));
+}
+
+/**
+ * The same module, instantiated once and kept, for a command that answers one request per call (`lexlean serve`).
+ * Resolves `{ call(input), setFiles(files), pages() }`. `call` gives the instance `input` on stdin, then the end of
+ * input, and enters it: `_start` the first time, the module's `__main_void` every time after (WASI's own name for
+ * the program's main, which a Rust binary exports), so the process is not started again. It gives
+ * `{ exit, stdout, stderr }` for that call alone. `setFiles` replaces what the instance sees from the next call on:
+ * the tree is read only, and every descriptor opened on the old one is closed. A trap is thrown as it comes; the
+ * instance is not to be called again after one.
+ */
+export async function openWasi(module, { files, args = [], env = {}, program = 'lexlean' }) {
+  let root = treeOf(files);
+  let stdin = new Uint8Array(0);
+  let stdinAt = 0;
   const out = { 1: [], 2: [] };
   // Open descriptors: 0-2 are the standard streams, 3 the preopened root.
   const fds = new Map([[3, { node: root, path: '/', cursor: 0 }]]);
@@ -175,7 +199,19 @@ export async function runWasi(module, { files, args = [], env = {}, program = 'l
     fd_read: (fd, iovs, count, nread) => {
       const open = fds.get(fd);
       if (fd === 0) {
-        view().setUint32(nread, 0, true);
+        // This call's input, then the end of input.
+        let given = 0;
+        for (let i = 0; i < count; i++) {
+          const v = view();
+          const buf = v.getUint32(iovs + i * 8, true);
+          const want = v.getUint32(iovs + i * 8 + 4, true);
+          const chunk = stdin.subarray(stdinAt, stdinAt + want);
+          bytesAt(buf, chunk.length).set(chunk);
+          stdinAt += chunk.length;
+          given += chunk.length;
+          if (chunk.length < want) break;
+        }
+        view().setUint32(nread, given, true);
         return E.SUCCESS;
       }
       if (!open) return E.BADF;
@@ -243,15 +279,15 @@ export async function runWasi(module, { files, args = [], env = {}, program = 'l
     path_unlink_file: () => E.ROFS,
   };
 
-  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi });
-  memory = instance.exports.memory;
-  let exit = 0;
+  let instance;
   try {
-    instance.exports._start();
+    instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi });
   } catch (error) {
-    if (!(error instanceof WasiExit)) throw error;
-    exit = error.code;
+    if (refusedAtStart(error)) throw new WasiMemoryRefused(String(error?.message ?? error));
+    throw error;
   }
+  memory = instance.exports.memory;
+  let calls = 0;
   const join = (chunks) => {
     const all = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
     let at = 0;
@@ -261,5 +297,33 @@ export async function runWasi(module, { files, args = [], env = {}, program = 'l
     }
     return all;
   };
-  return { exit, stdout: join(out[1]), stderr: join(out[2]) };
+  return {
+    pages: () => memory.buffer.byteLength / 65536,
+    setFiles(given) {
+      root = treeOf(given);
+      fds.clear();
+      fds.set(3, { node: root, path: '/', cursor: 0 });
+      next = 4;
+    },
+    call(input) {
+      if (calls > 0 && typeof instance.exports.__main_void !== 'function') throw new Error('the module exports no __main_void, so it answers one call only');
+      stdin = input;
+      stdinAt = 0;
+      out[1] = [];
+      out[2] = [];
+      let exit = 0;
+      try {
+        const returned = calls++ === 0 ? instance.exports._start() : instance.exports.__main_void();
+        if (typeof returned === 'number') exit = returned;
+      } catch (error) {
+        if (!(error instanceof WasiExit)) {
+          const said = error instanceof WebAssembly.RuntimeError ? ALLOCATION_FAILED.exec(dec.decode(join(out[2]))) : null;
+          if (said) throw new WasiMemoryRefused(said[0]);
+          throw error;
+        }
+        exit = error.code;
+      }
+      return { exit, stdout: join(out[1]), stderr: join(out[2]) };
+    },
+  };
 }

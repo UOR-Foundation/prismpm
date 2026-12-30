@@ -7,17 +7,20 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KERNEL_FILES, KernelMissing, ensureKernel, hasKernel, kernelFile, readKernelFile } from '../src/journey/kernel-store.mjs';
 import { kappa } from '../src/blake3.mjs';
+import { PINNED_OBJECTS_CID, ipfsUrls, pinnedObjectPath } from '../src/journey/ipfs.mjs';
 import { gunzipSync } from 'node:zlib';
 
 const real = (name) => readFileSync(new URL(`./fixtures/kernel/${name}`, import.meta.url));
 // A machine that holds nothing: an empty store, and the package's own copies set aside.
 const home = () => ({ PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-kernel-store-')), PRISM_CODE_BUNDLED: '0' });
-/** A stand-in for the network that keeps every URL it is asked for. */
+/** Each kernel file's name, by the path its label has under the pinned objects on IPFS. */
+const byPath = new Map(Object.entries(KERNEL_FILES).map(([name, f]) => [`/ipfs/${PINNED_OBJECTS_CID}/${pinnedObjectPath(f.kappa)}`, name]));
+/** A stand-in for the network that keeps every URL it is asked for, and answers each pinned path with its file. */
 function network(answer = (name) => ({ ok: true, status: 200, bytes: real(name) })) {
   const asked = [];
   const fetch = async (url, init) => {
     asked.push({ url, init });
-    const reply = answer(url.split('/').pop());
+    const reply = answer(byPath.get(new URL(url).pathname) ?? 'none');
     if (reply.error) throw Object.assign(new Error('fetch failed'), { cause: { code: reply.error } });
     return { ok: reply.ok, status: reply.status, arrayBuffer: async () => reply.bytes.buffer.slice(reply.bytes.byteOffset, reply.bytes.byteOffset + reply.bytes.byteLength) };
   };
@@ -27,6 +30,13 @@ function network(answer = (name) => ({ ok: true, status: 200, bytes: real(name) 
 test('the fixtures beside the tests are the pinned bytes, and the package ships them only by label, under wasm/pinned', () => {
   // Each is named by the label of its decoded bytes, and kept as served.
   for (const [name, want] of Object.entries(KERNEL_FILES)) assert.deepEqual([real(name).length, kappa(want.encoding === 'gzip' ? gunzipSync(real(name)) : real(name))], [want.encodedBytes ?? want.bytes, want.kappa], name);
+  // The manifest names the loader, the module and the library by the same labels, and so does its record that this
+  // kernel judged this library whole: a reader admits the three by BLAKE3 with nothing else to trust.
+  const manifest = JSON.parse(readFileSync(new URL('../src/journey/kernel/manifest.json', import.meta.url), 'utf8'));
+  for (const [part, bound] of [['glue', 'loaderKappa'], ['wasm', 'kernelKappa'], ['library', 'libraryKappa']]) {
+    const label = kappa(gunzipSync(real(manifest[part].file)));
+    assert.deepEqual([manifest[part].kappa, manifest.binding[bound], KERNEL_FILES[manifest[part].file].kappa], [label, label, label], part);
+  }
   assert.equal(hasKernel({ env: { PRISM_KERNEL_DIR: fileURLToPath(new URL('./fixtures/kernel/', import.meta.url)) } }), true);
   assert.deepEqual(readdirSync(new URL('../src/journey/kernel/', import.meta.url)).sort(), ['NOTICE.md', 'manifest.json']);
   const shipped = JSON.parse(readFileSync(new URL('./fixtures/package-files.json', import.meta.url), 'utf8'));

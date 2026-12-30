@@ -4,7 +4,7 @@
  * (`$PRISM_HOME/kappa/pinned/`) or `PRISM_KERNEL_DIR`. Nothing is ever fetched.
  *
  * Each file is named by the BLAKE3 κ-label of its decoded bytes at one commit
- * of UOR-Foundation/foundry, and kept as served; its SHA-256 is a secondary
+ * of UOR-Foundation/foundry (KERNEL_REPOSITORY and KERNEL_COMMIT say where they were built), and kept as served; its SHA-256 is a secondary
  * digest. A file is used only when it decodes to that label, so the disk is not trusted.
  */
 import { existsSync, readFileSync } from 'node:fs';

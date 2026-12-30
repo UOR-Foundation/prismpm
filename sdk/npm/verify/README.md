@@ -2,7 +2,7 @@
 
 `@prism-code/verify` checks a holo without running it. It ships no runtime, no WebAssembly engine and no network code. Use it in a browser, a service worker or Node. Confirm a holo first, then decide whether to fetch the runtime.
 
-This is 0.1.0 and Experimental (see [STABILITY.md](../../../STABILITY.md)). It checks everything a holo carries today. Signed statements, and with them levels above P0, arrive with the attestation bundle.
+This package is Experimental (see [STABILITY.md](../../../STABILITY.md)). It checks everything a holo carries today. Signed statements, and with them levels above P0, arrive with the attestation bundle.
 
 ## Install
 
