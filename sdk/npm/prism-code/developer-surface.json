@@ -28,6 +28,11 @@
     },
     {
       "kind": "verb",
+      "place": "prism-code demo",
+      "name": "demo"
+    },
+    {
+      "kind": "verb",
       "place": "prism-code design",
       "name": "design"
     },
@@ -55,6 +60,11 @@
       "kind": "verb",
       "place": "prism-code generate",
       "name": "generate"
+    },
+    {
+      "kind": "verb",
+      "place": "prism-code guide",
+      "name": "guide"
     },
     {
       "kind": "verb",
@@ -318,6 +328,11 @@
     },
     {
       "kind": "flag",
+      "place": "--accept",
+      "name": "accept"
+    },
+    {
+      "kind": "flag",
       "place": "--all",
       "name": "all"
     },
@@ -335,6 +350,11 @@
       "kind": "flag",
       "place": "--build",
       "name": "build"
+    },
+    {
+      "kind": "flag",
+      "place": "--by",
+      "name": "by"
     },
     {
       "kind": "flag",
@@ -430,6 +450,11 @@
       "kind": "flag",
       "place": "--lang",
       "name": "lang"
+    },
+    {
+      "kind": "flag",
+      "place": "--mcp",
+      "name": "mcp"
     },
     {
       "kind": "flag",
@@ -595,11 +620,6 @@
       "kind": "flag",
       "place": "--until",
       "name": "until"
-    },
-    {
-      "kind": "flag",
-      "place": "--update",
-      "name": "update"
     },
     {
       "kind": "flag",

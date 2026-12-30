@@ -223,9 +223,10 @@ const SINGLE = ['head', 'tail', 'value', 'condition', 'then_value', 'else_value'
  * Read a snapshot as a program. Returns `{ semanticId, application, entry, uncovered, dispatch, acceptance, reach }`.
  * `application` is the model's `TextApplication` record as plain values. `uncovered` lists, by name, what the
  * entry reaches that is not run here; `dispatch` and `acceptance` refuse (`eval.uncovered`) while it is not empty.
- * `primitives` replaces the table above: a test plants a defect with it.
+ * `primitives` replaces the table above: a test plants a defect with it. `onBranch` is told the body of each branch of
+ * an `if` or a `match` as it is taken (examples.mjs).
  */
-export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = STEP_LIMIT } = {}) {
+export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = STEP_LIMIT, onBranch = null } = {}) {
   if (snapshot?.spec !== SNAPSHOT_SPEC) refuse('eval.snapshot', `not a ${SNAPSHOT_SPEC}: ${snapshot?.spec}`);
   const modules = new Map(snapshot.modules.map((m) => [m.name, m]));
   const declared = new Map();
@@ -295,13 +296,13 @@ export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = ST
   const enter = (fn, argument) => [fn.lambda.body, new Map(fn.env).set(fn.lambda.parameters[0].name, argument), fn.here];
 
   let steps = 0;
-  function run(term, environment, module) {
+  function run(term, environment, module, most = stepLimit) {
     const stack = [];
     let t = term, env = environment, here = module, value, down = true;
     for (;;) {
       if (down) {
         steps += 1;
-        if (steps > stepLimit) refuse('eval.steps', `the request took more than ${stepLimit} steps`);
+        if (steps > most) refuse('eval.steps', `the request took more than ${most} steps`);
         down = false;
         switch (t.kind) {
           case 'var': value = env.get(t.name); break;
@@ -366,6 +367,7 @@ export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = ST
         case 'let': env = new Map(frame.env).set(frame.t.binder.name, value); t = frame.t.body; break;
         default: [t, env] = branchOf(frame.t, value, frame.env, frame.here); // match
       }
+      if (onBranch && (frame.t.kind === 'if' || frame.t.kind === 'match')) onBranch(t);
     }
   }
 
@@ -446,6 +448,10 @@ export function modelProgram(snapshot, { primitives = PRIMITIVES, stepLimit = ST
     return { total: application.acceptanceVectors.length, passed: application.acceptanceVectors.length - failed.length, failed };
   }
 
-  // `reach` is how this program reads names, for the one other reader of a snapshot's terms: the guest's encoder (model-guest.mjs).
-  return { semanticId: snapshot.semantic_id ?? null, application, entry, uncovered, dispatch, acceptance, reach: { declared, resolve, constructorName } };
+  /** The value of any one term of module `here`, its variables taken from `env`, within `most` steps (refute.mjs). */
+  const evaluate = (term, env, here, most = stepLimit) => guarded(() => run(term, env, here, most));
+
+  // `reach` is how this program reads names, for the other readers of a snapshot's terms: the guest's encoder
+  // (model-guest.mjs) and the search for a breaking input (refute.mjs).
+  return { semanticId: snapshot.semantic_id ?? null, application, entry, uncovered, dispatch, acceptance, evaluate, spent: () => steps, reach: { declared, resolve, constructorName } };
 }

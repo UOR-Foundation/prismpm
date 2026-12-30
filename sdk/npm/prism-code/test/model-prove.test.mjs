@@ -2,6 +2,7 @@
 // this process. The kernel files come from the lean-prover package beside this one, by PRISM_MODEL_KERNEL_DIR.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -163,10 +164,10 @@ test('a decide over a conjunction is planned without unfolding a branch its eval
 test('a theorem whose proof kind is not covered is not proved, and says why', { skip: !here && 'no lean-prover package beside this one' }, async () => {
   const s = snapshot('loan');
   const th = s.modules.flatMap((m) => m.semantic.declarations).find((d) => d.kind === 'theorem');
-  th.proof = { kind: 'induction' };
+  th.proof = { kind: 'calculation' }; // induction is covered since #967
   const r = await modelProve(s, { kernel: await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } }) });
   assert.equal(r.ok, false);
-  assert.match(r.theorems.find((t) => t.name.endsWith(`.${th.name}`)).status, /proof kind induction is not covered/);
+  assert.match(r.theorems.find((t) => t.name.endsWith(`.${th.name}`)).status, /proof kind calculation is not covered/);
 });
 
 test('a false statement is not proved', { skip: !here && 'no lean-prover package beside this one' }, async () => {
@@ -335,6 +336,40 @@ test("a statement LexLean declared that no longer type-checks refuses the model;
   assert.equal(r.theorems.length, 0);
 });
 
+test("induction, simplify by its hypothesis and named theorems, sums and a remainder by 2^32 are proved by Lean's kernel (#964, #967)", { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  // prover-gaps.lex.tex beside the snapshot: the issues' minimal cases. Before, the inductions were "not covered",
+  // the theorem that applies one with them, add_regroup rested on Quot.sound it does not declare, and the two nibble
+  // theorems sent the kernel counting to 2^32 one step at a time, until its stack ran into its memory.
+  const r = await modelProve(snapshot('prover-gaps'), { kernel: await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } }), fetch: noFetch });
+  assert.equal(r.refusal ?? null, null);
+  const by = Object.fromEntries(r.theorems.map((t) => [t.name.slice(t.name.lastIndexOf('.') + 1), t]));
+  assert.deepEqual(Object.keys(by).sort(), ['accumulator_is_the_total', 'add_regroup', 'every_list_comes_back', 'nibble_at_least_eight_is_minus_eight', 'nibble_below_eight_is_negative', 'the_total_bounds_the_start']);
+  for (const t of r.theorems) assert.match(t.status, /^proved/, `${t.name}: ${t.status}`);
+  // A sum regrouped rests on no axiom, so it passes as LexLean declares it, [propext].
+  assert.deepEqual(by.add_regroup.axioms, []);
+  assert.equal(r.ok, true);
+  // The induction is the kernel's to judge: the same model claiming a list comes back with one more element is not.
+  const wrong = structuredClone(snapshot('prover-gaps'));
+  const th = wrong.modules.flatMap((m) => m.semantic.declarations).find((d) => d.name === 'every_list_comes_back');
+  th.statement.right = { kind: 'cons', head: { kind: 'nat', value: '0' }, tail: th.statement.right };
+  const refused = await modelProve(wrong, { kernel: await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } }), fetch: noFetch });
+  assert.doesNotMatch(refused.theorems.find((t) => t.name.endsWith('.every_list_comes_back')).status, /^proved/);
+});
+
+test('after the kernel refuses a check, the next is judged by a kernel as it was before any check (#964)', { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  const { planOnce } = await import('../src/journey/prove-core.mjs');
+  const k = await openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } });
+  const p = planOnce(snapshot('prover-gaps'), k.library);
+  const good = p.file([p.theorems.find((t) => t.name.endsWith('.add_regroup')).name]).text;
+  // The proof's last line, its theorem, with its statement as its proof: a proposition is no proof of itself.
+  const lines = good.trimEnd().split('\n'), last = JSON.parse(lines.at(-1));
+  last.thm.value = last.thm.type;
+  const bad = [...lines.slice(0, -1), JSON.stringify(last)].join('\n') + '\n';
+  assert.notEqual(k.check(bad).exit, 0);
+  const again = k.check(good);
+  assert.equal(again.exit, 0, again.output);
+});
+
 test("text turned into its UTF-8 bytes is put to Lean's kernel: true bytes are proved, a wrong last byte is not", { skip: !here && 'no lean-prover package beside this one' }, async () => {
   // utf8_encode over "hello", "hé" (2-byte é) and "a😀" (4-byte emoji), each stated equal to its bytes. Before, lowering
   // refused the whole model ("primitive utf8_encode over string is not covered yet"). The kernel computes the bytes:
@@ -369,4 +404,34 @@ test("--theorem-ms names the theorem the kernel is slow on and proves the rest; 
   // The kernel thread stopped on the slow theorem is opened again: a later check is judged.
   const again = await modelProve(snapshot('png-crc'), { kernel, env: { PRISM_KAPPA_DIR: storeDir() }, fetch: noFetch, proofs: null });
   assert.equal(again.ok, true, JSON.stringify(again.theorems.map((t) => t.status)));
+});
+
+test("the kernel's memory is given back, and the next proof opens it again", { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  const { restModelKernel } = await import('../src/journey/model-prove.mjs');
+  const env = { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() };
+  const before = await openModelKernel({ env });
+  await restModelKernel();
+  await restModelKernel(); // with none open there is nothing to give back
+  assert.notEqual(await openModelKernel({ env }), before);
+  const after = await modelProve(snapshot('loan'), { env: { ...env, PRISM_KAPPA_DIR: storeDir() }, fetch: noFetch, proofs: null });
+  assert.equal(after.ok, true);
+});
+
+test("a kernel thread that ends while it is asked is an answer, never a wait, and the command ends by itself", { timeout: 60000 }, () => {
+  // A stand-in for the kernel: asked 'end' its thread ends, asked 'memory' it runs out of memory. In a process of its own,
+  // since a caller that waits for ever can only be stopped from outside.
+  const at = storeDir();
+  const loader = join(at, 'kernel.mjs');
+  writeFileSync(loader, `export default async (o) => { let text = ''; return { HEAPU8: new Uint8Array(64), FS: { writeFile: (p, t) => { text = t; }, unlink() {} }, ccall: (entry) => {
+    if (entry === 'check_suffix' && text === 'end') process.exit(1);
+    if (entry === 'check_suffix' && text === 'memory') for (const held = []; ;) held.push(new Array(1e6).fill(0.5));
+    return 0; } }; };`);
+  const script = `const { openKernelThread } = await import(${JSON.stringify(new URL('../src/journey/kernel-thread.mjs', import.meta.url).href)});
+    const k = await openKernelThread({ loader: ${JSON.stringify(loader)}, wasm: new Uint8Array(0), baseText: '', stackSizeMb: 4 });
+    const said = [];
+    for (const text of ['', 'end', '', 'memory', '']) { const r = k.check(text); said.push([r.exit, r.ended === true]); await k.restart(); }
+    console.log(JSON.stringify(said));`;
+  const r = spawnSync(process.execPath, ['--max-old-space-size=200', '--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(r.status, 0, `ended by ${r.signal}: ${r.stderr}`);
+  assert.deepEqual(JSON.parse(r.stdout), [[0, false], [3, true], [0, false], [3, true], [0, false]]);
 });

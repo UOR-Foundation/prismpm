@@ -499,9 +499,12 @@ async function withStudio(work, { state = { schema: 'prism/dev-state/1', revisio
 
 test('the port is 4100 and the documents agree', () => {
   assert.equal(STUDIO_PORT, 4100);
-  const help = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }).stdout;
+  const help = spawnSync(process.execPath, [bin, '--help', '--all'], { encoding: 'utf8' }).stdout;
   assert.match(help, /http:\/\/localhost:4100/);
   assert.match(help, /--port <n> +the studio's port, default 4100/);
+  // The build it names is one this package has: with no command given, dev runs `build` as it stands.
+  assert.match(help, /then prism-code build\n/);
+  assert.doesNotMatch(help, /build --update/);
   const verbs = JSON.parse(readFileSync(cliJson, 'utf8'));
   assert.equal(verbs.verbs.find((verb) => verb.name === 'dev').flags.find((flag) => flag.flag === '--port <n>').default, '4100');
   assert.ok(verbs.prismCode.verbs.find((verb) => verb.name === 'dev'));
@@ -709,7 +712,7 @@ test('dev refuses what it cannot serve: no project, a missing directory, a bad o
     assert.equal(bad.status, 64, `${args}: ${bad.stderr}`);
     assert.match(bad.stderr, /Usage: dev/);
   }
-  const help = run(['--help']);
+  const help = run(['--help', '--all']);
   assert.equal(help.status, 0);
   assert.match(help.stdout, /default 4100/);
 });
@@ -719,7 +722,7 @@ test('a bad manifest is refused at the start, and dev is a built-in verb no plug
   const refused = spawnSync(process.execPath, [bin, 'dev', root, '--no-open'], { encoding: 'utf8', timeout: 20000 });
   assert.equal(refused.status, 2, refused.stderr);
   assert.match(refused.stderr, /manifest\./);
-  assert.match(spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }).stdout, /prism-code dev \[<dir>\]/);
+  assert.match(spawnSync(process.execPath, [bin, '--help', '--all'], { encoding: 'utf8' }).stdout, /prism-code dev \[<dir>\]/);
 });
 
 test('Ctrl-C stops dev with exit 0 and frees the port', { skip: process.platform === 'win32' ? 'Windows has no signal to catch' : false, timeout: 30000 }, async () => {

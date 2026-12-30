@@ -260,11 +260,29 @@ async function readFolder() {
   }
   return read;
 }
+/**
+ * The model in a folder's files, by the package's rules (folder-model.mjs, relock.mjs). The shipped lexicon is taken
+ * from the template this page carries (edit/app/model/), and fetched only for a project that leaves it out.
+ */
+async function modelOf(read) {
+  const [{ folderModel }, rules] = await Promise.all([import(/* @vite-ignore */ EDIT + 'folder-model.mjs'), import(/* @vite-ignore */ EDIT + 'prism-code/journey/relock.mjs')]);
+  let missing = false;
+  const model = folderModel(read, rules, () => { missing = true; return new Map(); });
+  if (!missing) return model;
+  const folder = `language/${rules.SHIPPED_LEXICON}/`;
+  const { files: paths } = await json(EDIT + 'app/model/project.json');
+  const copy = new Map(await Promise.all(paths.filter((path) => path.startsWith(folder)).map(async (path) => {
+    const response = await fresh(EDIT + 'app/model/' + path);
+    if (!response.ok) throw new Error(`this page carries no ${path} (${response.status})`);
+    return [path.slice(folder.length), new Uint8Array(await response.arrayBuffer())];
+  })));
+  return folderModel(read, rules, () => copy);
+}
 async function openFolder() {
-  const [{ folderModel, sameFiles }, { kappa }] = await Promise.all([import(/* @vite-ignore */ EDIT + 'folder-model.mjs'), import(/* @vite-ignore */ EDIT + 'prism-code/blake3.mjs')]);
+  const [{ sameFiles }, { kappa }] = await Promise.all([import(/* @vite-ignore */ EDIT + 'folder-model.mjs'), import(/* @vite-ignore */ EDIT + 'prism-code/blake3.mjs')]);
   const read = await readFolder();
   if (read.size === 0) return null;
-  const model = folderModel(read);
+  const model = await modelOf(read);
   if (model.marker === null) throw Object.assign(new Error(`this folder has no ${PROJECT_MARKER}. Run npx prism-code@latest init in it, which writes one with the project's ID and changes nothing else, then open the folder again`), { code: 'project.id' });
   const h = await openLibrary();
   if (typeof h.project !== 'function') throw new Error("the Holospace library this site pins gives a project no holospace of its own yet");
@@ -345,8 +363,7 @@ async function workspaceProject() {
     const root = roots.includes(kept?.root) ? kept.root : roots[0];
     const inside = new Map();
     for (const path of there) if (path.startsWith(root + '/')) inside.set(path.slice(root.length + 1), await workspace.readFile('/' + path));
-    const { folderModel } = await import(/* @vite-ignore */ EDIT + 'folder-model.mjs');
-    const model = folderModel(inside);
+    const model = await modelOf(inside);
     const decoder = new TextDecoder('utf-8', { fatal: true });
     const files = {};
     for (const [path, bytes] of model.files) files['/' + path] = decoder.decode(bytes);
@@ -1542,6 +1559,10 @@ try {
   const runLog = document.getElementById('runLog');
   let running = null;
   let previewOpenedOnce = false;
+  // Whether the app that runs draws its own screen beside the editor (a machine with a display): said when the holospace
+  // connects and again with each app it runs (host-channel.mjs). Then no View is drawn here and the tab does not open itself.
+  let screenBeside = HOST?.app?.screen === true;
+  HOST?.channel?.on?.('running', (value) => { screenBeside = value?.screen === true; });
   let runningLabel = null; // the BLAKE3 label of the holo that is running
   let lastSent = null; // the last request typed in the box, sent again to the next build when Live is on
   // The app's own page, when its holo carries one: the View's files made into one document by Holospace's library
@@ -1608,10 +1629,12 @@ try {
         if (opened.live === true) runVerdict.textContent = `${opened.name ?? 'The app'} is running in this holospace; what is asked here is asked of it.`;
       }
       runForm.hidden = false;
-      // The preview tab takes the app's name, and opens to the side the first time an app runs on this page.
+      // The preview tab takes the app's name, and opens to the side the first time an app runs on this page; not for an
+      // app whose machine draws its screen beside the editor (screenBeside): that screen is its preview.
       previewName = `Preview ${opened.name ?? 'app'}`;
       previewInput.setName(previewName);
-      if (!previewOpenedOnce) { previewOpenedOnce = true; openPreview().catch(() => {}); }
+      if (screenBeside) runVerdict.textContent += ` Its screen is shown beside the editor, by the holospace; what is typed here is a command line to its machine.`;
+      else if (!previewOpenedOnce) { previewOpenedOnce = true; openPreview().catch(() => {}); }
       // A View that cannot be shown does not stop the app being run by request.
       try { state.run.view = await showView(opened); } catch (error) { state.run.view = { shown: false, why: String(error?.message ?? error) }; }
       if (state.run.view?.shown) runVerdict.textContent += ' Its own page is shown below, in a frame that can reach nothing but the app.';

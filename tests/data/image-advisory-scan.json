@@ -1,0 +1,934 @@
+{
+ "database_set": [],
+ "database_set_digest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+ "excepted_count": 0,
+ "exception_list": {
+  "exceptions": [],
+  "schema": "prismpm/image-advisory-exceptions/1"
+ },
+ "exception_list_digest": "sha256:10827a95fa2354295950713f5594c619ec0be590a34b9de4c727116fdbd2236e",
+ "finding_count": 13,
+ "findings": [
+  {
+   "aliases": [
+    "CVE-0000-0002",
+    "GO-0000-0002"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "Go",
+   "fix_state": "fix-stated",
+   "id": "GO-0000-0002",
+   "ids": [
+    "GO-0000-0002"
+   ],
+   "location": "/usr/local/bin/tool-a",
+   "package": "example.test/fixed",
+   "ratings": [
+    "scanner:8.1"
+   ],
+   "rejected": true,
+   "source_type": "artifact",
+   "version": "1.2.0"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0011",
+    "GHSA-0000-0000-0011",
+    "GO-0000-0011"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "Go",
+   "fix_state": "fix-stated",
+   "id": "GHSA-0000-0000-0011",
+   "ids": [
+    "GHSA-0000-0000-0011",
+    "GO-0000-0011"
+   ],
+   "location": "/usr/local/bin/tool-a",
+   "package": "example.test/two-records",
+   "ratings": [
+    "scanner:7.5"
+   ],
+   "rejected": true,
+   "source_type": "artifact",
+   "version": "2.0.0"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0001",
+    "GHSA-0000-0000-0001",
+    "GO-0000-0001"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "Go",
+   "fix_state": "no-fixed-version",
+   "id": "GO-0000-0001",
+   "ids": [
+    "GO-0000-0001"
+   ],
+   "location": "/usr/local/bin/tool-a",
+   "package": "example.test/unfixed",
+   "ratings": [
+    "scanner:9.8"
+   ],
+   "rejected": true,
+   "source_type": "artifact",
+   "version": "1.0.0"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0001",
+    "GHSA-0000-0000-0001",
+    "GO-0000-0001"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "Go",
+   "fix_state": "no-fixed-version",
+   "id": "GO-0000-0001",
+   "ids": [
+    "GO-0000-0001"
+   ],
+   "location": "/usr/local/bin/tool-b",
+   "package": "example.test/unfixed",
+   "ratings": [
+    "scanner:9.8"
+   ],
+   "rejected": true,
+   "source_type": "artifact",
+   "version": "1.0.0"
+  },
+  {
+   "aliases": [
+    "GHSA-0000-0000-0010"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "Go",
+   "fix_state": "fix-stated",
+   "id": "GHSA-0000-0000-0010",
+   "ids": [
+    "GHSA-0000-0000-0010"
+   ],
+   "location": "/usr/local/bin/tool-a",
+   "package": "example.test/vendor-high",
+   "ratings": [
+    "scanner:6.5",
+    "vendor:HIGH"
+   ],
+   "rejected": true,
+   "source_type": "artifact",
+   "version": "0.4.0"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0005",
+    "UBUNTU-CVE-0000-0005"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "Ubuntu:24.04",
+   "fix_state": "fix-stated",
+   "id": "UBUNTU-CVE-0000-0005",
+   "ids": [
+    "UBUNTU-CVE-0000-0005"
+   ],
+   "location": "/var/lib/dpkg/status",
+   "package": "pkg-archive",
+   "ratings": [
+    "scanner:7.8"
+   ],
+   "rejected": true,
+   "source_type": "os",
+   "version": "3.0-1"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0006",
+    "UBUNTU-CVE-0000-0006"
+   ],
+   "disposition": "accepted",
+   "ecosystem": "Ubuntu:24.04",
+   "fix_state": "no-fixed-version",
+   "id": "UBUNTU-CVE-0000-0006",
+   "ids": [
+    "UBUNTU-CVE-0000-0006"
+   ],
+   "location": "/var/lib/dpkg/status",
+   "package": "pkg-medium",
+   "ratings": [
+    "scanner:5.3"
+   ],
+   "rejected": false,
+   "source_type": "os",
+   "version": "4.0-1"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0003",
+    "UBUNTU-CVE-0000-0003"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "Ubuntu:24.04",
+   "fix_state": "no-fixed-version",
+   "id": "UBUNTU-CVE-0000-0003",
+   "ids": [
+    "UBUNTU-CVE-0000-0003"
+   ],
+   "location": "/var/lib/dpkg/status",
+   "package": "pkg-open",
+   "ratings": [
+    "scanner:7.5"
+   ],
+   "rejected": true,
+   "source_type": "os",
+   "version": "1.0-1"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0012",
+    "UBUNTU-CVE-0000-0012"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "Ubuntu:24.04",
+   "fix_state": "unverifiable",
+   "id": "UBUNTU-CVE-0000-0012",
+   "ids": [
+    "UBUNTU-CVE-0000-0012"
+   ],
+   "location": "/var/lib/dpkg/status",
+   "package": "pkg-other-release",
+   "ratings": [
+    "scanner:8.0"
+   ],
+   "rejected": true,
+   "source_type": "os",
+   "version": "6.0-1"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0004",
+    "UBUNTU-CVE-0000-0004"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "Ubuntu:24.04",
+   "fix_state": "pro-only-fix",
+   "id": "UBUNTU-CVE-0000-0004",
+   "ids": [
+    "UBUNTU-CVE-0000-0004"
+   ],
+   "location": "/var/lib/dpkg/status",
+   "package": "pkg-pro",
+   "ratings": [
+    "scanner:9.1"
+   ],
+   "rejected": true,
+   "source_type": "os",
+   "version": "2.0-1"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0007",
+    "UBUNTU-CVE-0000-0007"
+   ],
+   "disposition": "accepted",
+   "ecosystem": "Ubuntu:24.04",
+   "fix_state": "no-fixed-version",
+   "id": "UBUNTU-CVE-0000-0007",
+   "ids": [
+    "UBUNTU-CVE-0000-0007"
+   ],
+   "location": "/var/lib/dpkg/status",
+   "package": "pkg-unrated",
+   "ratings": [],
+   "rejected": false,
+   "source_type": "os",
+   "version": "5.0-1"
+  },
+  {
+   "aliases": [
+    "CVE-0000-0008",
+    "GHSA-0000-0000-0008"
+   ],
+   "disposition": "rejected",
+   "ecosystem": "npm",
+   "fix_state": "unverifiable",
+   "id": "GHSA-0000-0000-0008",
+   "ids": [
+    "GHSA-0000-0000-0008"
+   ],
+   "location": "/opt/tool/node_modules/.package-lock.json",
+   "package": "example-npm",
+   "ratings": [
+    "scanner:8.8"
+   ],
+   "rejected": true,
+   "source_type": "lockfile",
+   "version": "1.0.0"
+  },
+  {
+   "disposition": "rejected",
+   "ecosystem": "npm",
+   "fix_state": "no-fixed-version",
+   "id": "GHSA-0000-0000-0009",
+   "location": "/opt/tool/node_modules/.package-lock.json",
+   "package": "example-ungrouped",
+   "ratings": [
+    "CVSS_V3:CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "vendor:CRITICAL"
+   ],
+   "rejected": true,
+   "source_type": "lockfile",
+   "version": "2.0.0"
+  }
+ ],
+ "index_manifest": "{\"manifests\":[{\"digest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"platform\":{\"architecture\":\"amd64\",\"os\":\"linux\"},\"size\":1},{\"digest\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"platform\":{\"architecture\":\"arm64\",\"os\":\"linux\"},\"size\":1}],\"mediaType\":\"application/vnd.oci.image.index.v1+json\",\"schemaVersion\":2}",
+ "package_count": 14,
+ "platform": "linux/amd64",
+ "platform_descriptor": {
+  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "platform": {
+   "architecture": "amd64",
+   "os": "linux"
+  },
+  "size": 1
+ },
+ "policy": "reject-vendor-high-or-critical; except-only-sdk-image-findings-named-by-the-publisher; retain all rated and unrated findings",
+ "reference": "registry.test/prismpm-sdk@sha256:d9054806f41009d7efefc9631bca4f88c05b537c46de00b2bb4de0860107343a",
+ "rejected_count": 11,
+ "result": {
+  "results": [
+   {
+    "packages": [
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0001",
+         "GHSA-0000-0000-0001",
+         "GO-0000-0001"
+        ],
+        "ids": [
+         "GO-0000-0001"
+        ],
+        "max_severity": "9.8"
+       }
+      ],
+      "package": {
+       "ecosystem": "Go",
+       "name": "example.test/unfixed",
+       "version": "1.0.0"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Go",
+           "name": "example.test/unfixed"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             }
+            ],
+            "type": "SEMVER"
+           }
+          ]
+         }
+        ],
+        "id": "GO-0000-0001"
+       }
+      ]
+     },
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0002",
+         "GO-0000-0002"
+        ],
+        "ids": [
+         "GO-0000-0002"
+        ],
+        "max_severity": "8.1"
+       }
+      ],
+      "package": {
+       "ecosystem": "Go",
+       "name": "example.test/fixed",
+       "version": "1.2.0"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Go",
+           "name": "example.test/fixed"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             },
+             {
+              "fixed": "1.3.0"
+             }
+            ],
+            "type": "SEMVER"
+           }
+          ]
+         }
+        ],
+        "id": "GO-0000-0002"
+       }
+      ]
+     },
+     {
+      "groups": [
+       {
+        "aliases": [
+         "GHSA-0000-0000-0010"
+        ],
+        "ids": [
+         "GHSA-0000-0000-0010"
+        ],
+        "max_severity": "6.5"
+       }
+      ],
+      "package": {
+       "ecosystem": "Go",
+       "name": "example.test/vendor-high",
+       "version": "0.4.0"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Go",
+           "name": "example.test/vendor-high"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             },
+             {
+              "fixed": "0.5.0"
+             }
+            ],
+            "type": "SEMVER"
+           }
+          ]
+         }
+        ],
+        "database_specific": {
+         "severity": "HIGH"
+        },
+        "id": "GHSA-0000-0000-0010"
+       }
+      ]
+     },
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0011",
+         "GHSA-0000-0000-0011",
+         "GO-0000-0011"
+        ],
+        "ids": [
+         "GHSA-0000-0000-0011",
+         "GO-0000-0011"
+        ],
+        "max_severity": "7.5"
+       }
+      ],
+      "package": {
+       "ecosystem": "Go",
+       "name": "example.test/two-records",
+       "version": "2.0.0"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Go",
+           "name": "example.test/two-records"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             }
+            ],
+            "type": "SEMVER"
+           }
+          ]
+         }
+        ],
+        "id": "GO-0000-0011"
+       },
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Go",
+           "name": "example.test/two-records"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             },
+             {
+              "fixed": "2.0.1"
+             }
+            ],
+            "type": "SEMVER"
+           }
+          ]
+         }
+        ],
+        "id": "GHSA-0000-0000-0011"
+       }
+      ]
+     },
+     {
+      "groups": [],
+      "package": {
+       "ecosystem": "Go",
+       "name": "example.test/clean",
+       "version": "3.0.0"
+      },
+      "vulnerabilities": []
+     }
+    ],
+    "source": {
+     "path": "/usr/local/bin/tool-a",
+     "type": "artifact"
+    }
+   },
+   {
+    "packages": [
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0001",
+         "GHSA-0000-0000-0001",
+         "GO-0000-0001"
+        ],
+        "ids": [
+         "GO-0000-0001"
+        ],
+        "max_severity": "9.8"
+       }
+      ],
+      "package": {
+       "ecosystem": "Go",
+       "name": "example.test/unfixed",
+       "version": "1.0.0"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Go",
+           "name": "example.test/unfixed"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             }
+            ],
+            "type": "SEMVER"
+           }
+          ]
+         }
+        ],
+        "id": "GO-0000-0001"
+       }
+      ]
+     }
+    ],
+    "source": {
+     "path": "/usr/local/bin/tool-b",
+     "type": "artifact"
+    }
+   },
+   {
+    "packages": [
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0003",
+         "UBUNTU-CVE-0000-0003"
+        ],
+        "ids": [
+         "UBUNTU-CVE-0000-0003"
+        ],
+        "max_severity": "7.5"
+       }
+      ],
+      "package": {
+       "ecosystem": "Ubuntu:24.04",
+       "name": "pkg-open",
+       "os_package_name": "pkg-open",
+       "version": "1.0-1"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Ubuntu:24.04:LTS",
+           "name": "pkg-open"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             }
+            ],
+            "type": "ECOSYSTEM"
+           }
+          ]
+         }
+        ],
+        "id": "UBUNTU-CVE-0000-0003"
+       }
+      ]
+     },
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0004",
+         "UBUNTU-CVE-0000-0004"
+        ],
+        "ids": [
+         "UBUNTU-CVE-0000-0004"
+        ],
+        "max_severity": "9.1"
+       }
+      ],
+      "package": {
+       "ecosystem": "Ubuntu:24.04",
+       "name": "pkg-pro",
+       "os_package_name": "pkg-pro",
+       "version": "2.0-1"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Ubuntu:Pro:24.04:LTS",
+           "name": "pkg-pro"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             },
+             {
+              "fixed": "2.0-1ubuntu0.1~esm1"
+             }
+            ],
+            "type": "ECOSYSTEM"
+           }
+          ]
+         }
+        ],
+        "id": "UBUNTU-CVE-0000-0004"
+       }
+      ]
+     },
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0005",
+         "UBUNTU-CVE-0000-0005"
+        ],
+        "ids": [
+         "UBUNTU-CVE-0000-0005"
+        ],
+        "max_severity": "7.8"
+       }
+      ],
+      "package": {
+       "ecosystem": "Ubuntu:24.04",
+       "name": "pkg-archive",
+       "os_package_name": "pkg-archive",
+       "version": "3.0-1"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Ubuntu:24.04:LTS",
+           "name": "pkg-archive"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             },
+             {
+              "fixed": "3.0-1ubuntu0.2"
+             }
+            ],
+            "type": "ECOSYSTEM"
+           }
+          ]
+         }
+        ],
+        "id": "UBUNTU-CVE-0000-0005"
+       }
+      ]
+     },
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0006",
+         "UBUNTU-CVE-0000-0006"
+        ],
+        "ids": [
+         "UBUNTU-CVE-0000-0006"
+        ],
+        "max_severity": "5.3"
+       }
+      ],
+      "package": {
+       "ecosystem": "Ubuntu:24.04",
+       "name": "pkg-medium",
+       "os_package_name": "pkg-medium",
+       "version": "4.0-1"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Ubuntu:24.04:LTS",
+           "name": "pkg-medium"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             }
+            ],
+            "type": "ECOSYSTEM"
+           }
+          ]
+         }
+        ],
+        "id": "UBUNTU-CVE-0000-0006"
+       }
+      ]
+     },
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0007",
+         "UBUNTU-CVE-0000-0007"
+        ],
+        "ids": [
+         "UBUNTU-CVE-0000-0007"
+        ],
+        "max_severity": ""
+       }
+      ],
+      "package": {
+       "ecosystem": "Ubuntu:24.04",
+       "name": "pkg-unrated",
+       "os_package_name": "pkg-unrated",
+       "version": "5.0-1"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Ubuntu:24.04:LTS",
+           "name": "pkg-unrated"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             }
+            ],
+            "type": "ECOSYSTEM"
+           }
+          ]
+         }
+        ],
+        "id": "UBUNTU-CVE-0000-0007"
+       }
+      ]
+     },
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0012",
+         "UBUNTU-CVE-0000-0012"
+        ],
+        "ids": [
+         "UBUNTU-CVE-0000-0012"
+        ],
+        "max_severity": "8.0"
+       }
+      ],
+      "package": {
+       "ecosystem": "Ubuntu:24.04",
+       "name": "pkg-other-release",
+       "os_package_name": "pkg-other-release",
+       "version": "6.0-1"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "Ubuntu:22.04:LTS",
+           "name": "pkg-other-release"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             },
+             {
+              "fixed": "5.9-1ubuntu0.1"
+             }
+            ],
+            "type": "ECOSYSTEM"
+           }
+          ]
+         }
+        ],
+        "id": "UBUNTU-CVE-0000-0012"
+       }
+      ]
+     }
+    ],
+    "source": {
+     "path": "/var/lib/dpkg/status",
+     "type": "os"
+    }
+   },
+   {
+    "packages": [
+     {
+      "groups": [
+       {
+        "aliases": [
+         "CVE-0000-0008",
+         "GHSA-0000-0000-0008"
+        ],
+        "ids": [
+         "GHSA-0000-0000-0008"
+        ],
+        "max_severity": "8.8"
+       }
+      ],
+      "package": {
+       "ecosystem": "npm",
+       "name": "example-npm",
+       "version": "1.0.0"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "npm",
+           "name": "example-npm"
+          },
+          "versions": [
+           "1.0.0"
+          ]
+         }
+        ],
+        "id": "GHSA-0000-0000-0008"
+       }
+      ]
+     },
+     {
+      "package": {
+       "ecosystem": "npm",
+       "name": "example-ungrouped",
+       "version": "2.0.0"
+      },
+      "vulnerabilities": [
+       {
+        "affected": [
+         {
+          "package": {
+           "ecosystem": "npm",
+           "name": "example-ungrouped"
+          },
+          "ranges": [
+           {
+            "events": [
+             {
+              "introduced": "0"
+             }
+            ],
+            "type": "SEMVER"
+           }
+          ]
+         }
+        ],
+        "database_specific": {
+         "severity": "CRITICAL"
+        },
+        "id": "GHSA-0000-0000-0009",
+        "severity": [
+         {
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+          "type": "CVSS_V3"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "source": {
+     "path": "/opt/tool/node_modules/.package-lock.json",
+     "type": "lockfile"
+    }
+   }
+  ]
+ },
+ "result_digest": "sha256:7c7930cb6e0fecda19ed463120727acaa2fbdd33a8d47d336c7424bece8597cc",
+ "scanner_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+ "schema": "prismpm/image-advisory-scan/2",
+ "subject": "sha256:d9054806f41009d7efefc9631bca4f88c05b537c46de00b2bb4de0860107343a",
+ "subject_kind": "sdk-image"
+}

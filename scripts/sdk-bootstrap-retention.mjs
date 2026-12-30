@@ -39,7 +39,7 @@ export function validateBootstrapBytes(files) {
     return [name, value];
   }));
   const evidence = values.get('bootstrap-evidence.json'), manifest = values.get('bootstrap-source-manifest.json');
-  assert.equal(evidence.schema, 'prismpm/bootstrap-evidence/2'); assert.equal(evidence.status, 'passed');
+  assert.equal(evidence.schema, 'prismpm/bootstrap-evidence/3'); assert.equal(evidence.status, 'passed');
   assert.equal(evidence.source_manifest.digest, 'sha256:' + hash(files.get('bootstrap-source-manifest.json')));
   assert(Array.isArray(manifest.files) && manifest.files.length > 0);
   assert.equal(evidence.source_manifest.file_count, manifest.files.length);

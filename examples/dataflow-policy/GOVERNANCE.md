@@ -1,5 +1,7 @@
 # Repository governance
 
+This record was written for the standalone repository `UOR-Foundation/prism-code`, now read-only at [The-UOR-Foundation-Archive/prism-code](https://github.com/The-UOR-Foundation-Archive/prism-code). The application lives in PrismPM under `examples/dataflow-policy`, and [PrismPM's governance record](../../GOVERNANCE.md) governs the repository this folder is in.
+
 Apply the [Foundation Governance Framework](https://github.com/UOR-Foundation/.github/blob/main/governance/GOVERNANCE.md) and its neutral baseline section 6.3. Preserve the actual Prism Code (dataflow-policy) model, verification and publication obligations. The [common workflow](docs/governance-workflow.md) carries the accepted Template procedure without modifying byte-bound AGENTS.md.
 
 ## Roles

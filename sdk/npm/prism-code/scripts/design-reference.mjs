@@ -10,6 +10,8 @@ import { designMarkdown } from '../src/design/describe.mjs';
 
 const skill = fileURLToPath(new URL('../skill/references/', import.meta.url));
 const examples = fileURLToPath(new URL('../../../../examples/design/', import.meta.url));
+/** Examples kept in the repository only, to keep the package small. Chess already teaches what klondike does: a game whose state travels in each request. */
+const REPOSITORY_ONLY = ['klondike'];
 
 /** The reference for one app: what it shows, the head of its README, its model, and every file of its page and theme. */
 export function appReference(name, dir) {
@@ -38,7 +40,7 @@ export function designReferences() {
   const out = new Map([['design.md', designMarkdown()]]);
   if (existsSync(examples)) {
     for (const e of readdirSync(examples, { withFileTypes: true }).filter((x) => x.isDirectory()).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      if (existsSync(join(examples, e.name, 'app', 'view', 'index.html'))) out.set(`apps/${e.name}.md`, appReference(e.name, join(examples, e.name)));
+      if (!REPOSITORY_ONLY.includes(e.name) && existsSync(join(examples, e.name, 'app', 'view', 'index.html'))) out.set(`apps/${e.name}.md`, appReference(e.name, join(examples, e.name)));
     }
   }
   return out;

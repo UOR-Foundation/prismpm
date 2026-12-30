@@ -11,6 +11,7 @@ import { resolve, join, extname, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createPrism, loadArchive, loadClosure } from './index.mjs';
 import { createAuth } from './auth.mjs';
+import { intentPayload } from './journey/app-view.mjs';
 import { PrismCodeError, fail } from './errors.mjs';
 import { kappa } from './blake3.mjs';
 import { fetchFromIpfs, fetchTree } from './journey/ipfs.mjs';
@@ -63,6 +64,8 @@ export const VIEW_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'sel
 /** `run --watch`: the events that say a new holo is served, and the script that listens to them. */
 export const LIVE_EVENTS_PATH = '/_hologram/live';
 export const LIVE_SCRIPT_PATH = '/_hologram/live.js';
+/** The header that says whether an answer is from the last save, or from the version before it. */
+export const LIVE_HEADER = 'prism-served';
 
 /** One label for a page's files, path by path, so a swap can tell a changed page from a changed model. */
 function viewDigest(files) {
@@ -102,6 +105,22 @@ const LIVE_SCRIPT = `(() => {
       const result = await replace(bytes);
       if (result && result.replaced) named(label); else reopen(label);
     } catch { reopen(label); }
+  });
+  let note = null, later = null;
+  const words = { building: 'This is the version before your last save. The new one is being built.', failed: 'This is the version before your last save, which did not build. The terminal says why.' };
+  events.addEventListener('state', (event) => {
+    const text = words[JSON.parse(event.data).state];
+    clearTimeout(later);
+    if (!text) { if (note) note.remove(); note = null; return; }
+    later = setTimeout(() => {
+      if (!note) {
+        note = document.createElement('div');
+        note.setAttribute('role', 'status');
+        note.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:8px 16px;font:14px system-ui;text-align:center;color:#fff;background:#1f1f1e';
+        document.body.append(note);
+      }
+      note.textContent = text;
+    }, 300);
   });
 })();
 `;
@@ -241,10 +260,18 @@ export function fileContainerStore(directory = containersDirectory()) {
 }
 
 const INTENT_VERSION = 1;
-const INTENT_NAME = 'application.invoke';
 const MAX_INTENT_OUTPUTS = 16;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
+
+const portRefused = (error, port) => (error.code === 'EADDRINUSE' ? new PrismCodeError('edit.port', `port ${port} is in use; name another with --port, or leave --port out and a free one is taken`) : error);
+
+/** Resolves when `port` can be served on now, and rejects as `serve` would when it cannot. */
+export const portFree = (port, host) => new Promise((done, reject) => {
+  const probe = createServer();
+  probe.once('error', (error) => reject(portRefused(error, port)));
+  probe.listen(port, host, () => probe.close(() => done()));
+});
 
 function readBody(request, limit) {
   return new Promise((resolveBody, reject) => {
@@ -252,9 +279,10 @@ function readBody(request, limit) {
     let size = 0;
     request.on('data', (chunk) => {
       size += chunk.length;
+      // Over the limit, nothing more is kept, and the connection stays open long enough to say so.
       if (size > limit) {
-        reject(new Error('body too large'));
-        request.destroy();
+        chunks.length = 0;
+        reject(Object.assign(new Error(`the request is over the ${limit} bytes this server reads`), { status: 413 }));
         return;
       }
       chunks.push(chunk);
@@ -344,6 +372,9 @@ async function syncShell(shell) {
 }
 
 /** The files a pinned release names, by path: `{ bytes, blake3 }`. */
+/** Up to this many missing files of a release are fetched one by one, not as the whole release. */
+const FEW_FILES = 24;
+
 const pinnedFiles = (pin) => new Map(pin.files.map((f) => [f.path, f]));
 
 /** `bytes` when they are the file `want` pins, else null. */
@@ -359,17 +390,33 @@ async function pinnedFromIpfs(shell, want) {
  * Keep the pinned release of the holospace page (`shell.pin`, src/holospace-release.json): every file it names is
  * fetched from IPFS into a folder of its own and admitted by its BLAKE3 label, and only when all of them came is
  * release.json moved to name it. Nothing else is asked for: the release is the pin, not whatever a site serves now.
+ * A file an earlier run left here with its label is not fetched again, so a release.json that is damaged or gone costs
+ * nothing, and needs no network, while the release itself is whole. `shell.fetching` is told the bytes still to fetch.
  */
 async function syncPinned(shell) {
   const { pin } = shell;
   const kept = await keptRelease(shell);
   if (kept?.version === pin.version) return kept;
+  const dir = join(shell.dir, 'releases', pin.version);
+  const files = [...pin.files];
+  const here = (want) => readFile(join(dir, ...want.path.split('/'))).then((bytes) => admitted(bytes, want), () => null);
+  const missing = [];
+  for (const want of files) if (!(await here(want))) missing.push(want);
+  const keep = async () => {
+    const record = join(shell.dir, 'release.json.part');
+    await writeFile(record, JSON.stringify({ version: pin.version, cid: pin.cid, files: files.map((f) => f.path) }));
+    await rename(record, join(shell.dir, 'release.json'));
+    return { version: pin.version, dir, files: new Set(files.map((f) => f.path)) };
+  };
+  if (missing.length === 0) return keep();
+  shell.fetching?.(missing.reduce((sum, f) => sum + f.bytes, 0));
   const part = join(shell.dir, 'releases', `${pin.version}.part`);
   await rm(part, { recursive: true, force: true });
-  const files = [...pin.files];
   // The whole release as one CAR, checked block by block, when a gateway gives one; each file is still admitted by its
-  // BLAKE3 label. A file it does not yield is asked for on its own below.
-  const tree = await fetchTree(pin.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
+  // BLAKE3 label. A file it does not yield is asked for on its own below, and so is each of a few missing files: a CAR
+  // is every file again.
+  const whole = missing.length === files.length || missing.length > FEW_FILES;
+  const tree = !whole ? null : await fetchTree(pin.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
   const fromTree = (want) => {
     try {
       return tree ? admitted(Buffer.from(fileAt(tree.blocks, tree.rootKey, want.path)), want) : null;
@@ -382,7 +429,7 @@ async function syncPinned(shell) {
   const worker = async () => {
     while (!failed && next < files.length) {
       const want = files[next++];
-      const bytes = fromTree(want) ?? (await pinnedFromIpfs(shell, want).catch(() => null));
+      const bytes = (await here(want)) ?? fromTree(want) ?? (await pinnedFromIpfs(shell, want).catch(() => null));
       if (!bytes) { failed = true; return; }
       const target = join(part, ...want.path.split('/'));
       await mkdir(dirname(target), { recursive: true });
@@ -391,16 +438,13 @@ async function syncPinned(shell) {
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   if (failed) { await rm(part, { recursive: true, force: true }); return kept?.version === pin.version ? kept : null; }
-  const dir = join(shell.dir, 'releases', pin.version);
   await rm(dir, { recursive: true, force: true });
   await rename(part, dir);
-  const record = join(shell.dir, 'release.json.part');
-  await writeFile(record, JSON.stringify({ version: pin.version, cid: pin.cid, files: files.map((f) => f.path) }));
-  await rename(record, join(shell.dir, 'release.json'));
+  const release = await keep();
   for (const entry of await readdir(join(shell.dir, 'releases')).catch(() => [])) {
     if (entry !== pin.version) await rm(join(shell.dir, 'releases', entry), { recursive: true, force: true });
   }
-  return { version: pin.version, dir, files: new Set(files.map((f) => f.path)) };
+  return release;
 }
 
 /**
@@ -593,6 +637,11 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
   // Every holo this server has given, by label: the one running and, while live, the ones before it this run.
   const served = new Map(label ? [[label, holoBytes]] : []);
   const listeners = new Set();
+  // What the build being served is, next to the last save: `current`, or the one before it, while that save is
+  // `building` or because it `failed`. Every answer says so in a header, and every open page is told.
+  let state = 'current';
+  const said = () => (live ? { [LIVE_HEADER]: state === 'current' ? 'current' : `before-last-save; ${state}` } : {});
+  const stateEvent = () => `event: state\ndata: ${JSON.stringify({ state })}\n\n`;
   const withLive = (name, bytes) => {
     if (!live || !/\.html$/.test(name)) return bytes;
     const text = Buffer.from(bytes).toString('utf8');
@@ -636,7 +685,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
       asked = JSON.parse((await readBody(request, 1024 + 2 * WORKSPACE_WRITE_LIMIT)).toString('utf8'));
       if (typeof asked?.path !== 'string' || typeof asked.text !== 'string') throw new Error('the body is not { path, text }');
     } catch (error) {
-      refused(400, new PrismCodeError('workspace.write', `The write was not read: ${error.message}.`));
+      refused(error.status ?? 400, new PrismCodeError('workspace.write', `The write was not read: ${error.message}.`));
       return;
     }
     try {
@@ -662,6 +711,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     if (live && url.pathname === LIVE_EVENTS_PATH) {
       response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       response.write(`event: holo\ndata: ${JSON.stringify({ label, page: false })}\n\n`);
+      if (state !== 'current') response.write(stateEvent());
       listeners.add(response);
       request.on('close', () => listeners.delete(response));
       return;
@@ -685,7 +735,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
         return;
       }
       if (url.pathname === SERVED_HOLO_PATH) {
-        response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': holoBytes.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+        response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': holoBytes.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...said() });
         response.end(request.method === 'HEAD' ? undefined : holoBytes);
         return;
       }
@@ -705,19 +755,20 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     }
     if (request.method === 'POST' && url.pathname === '/_hologram/intent') {
       let outputs;
+      let from = said();
       try {
-        const body = JSON.parse((await readBody(request, bodyLimit)).toString('utf8'));
-        if (body.version !== INTENT_VERSION || body.name !== INTENT_NAME || typeof body.payload !== 'string') {
-          throw new Error('not an application.invoke intent');
-        }
-        const result = await current.dispatch(encoder.encode(body.payload));
+        const payload = intentPayload((await readBody(request, bodyLimit)).toString('utf8'));
+        // What is said of the build and the build that answers are taken together, once the whole request is here.
+        from = said();
+        const answering = current;
+        const result = await answering.dispatch(encoder.encode(payload));
         outputs = [decoder.decode(result)].slice(0, MAX_INTENT_OUTPUTS);
       } catch (error) {
-        response.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+        response.writeHead(error.status ?? 400, { 'content-type': 'application/json; charset=utf-8', ...from, ...(error.status === 413 ? { connection: 'close' } : {}) });
         response.end(JSON.stringify({ version: INTENT_VERSION, error: String(error.message ?? error) }));
         return;
       }
-      response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', ...from });
       response.end(JSON.stringify({ version: INTENT_VERSION, outputs }));
       return;
     }
@@ -728,7 +779,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     const name = url.pathname === '/' ? entry : decodeURIComponent(url.pathname.slice(1));
     const content = files.get(name) ? withLive(name, files.get(name)) : null;
     if (!content) {
-      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found');
+      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...said() }).end('not found');
       return;
     }
     response.writeHead(200, {
@@ -737,11 +788,12 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
       'cache-control': 'no-store',
       'content-security-policy': VIEW_CONTENT_SECURITY_POLICY,
       'x-content-type-options': 'nosniff',
+      ...said(),
     });
     response.end(request.method === 'HEAD' ? undefined : Buffer.from(content));
   });
   await new Promise((resolveListen, reject) => {
-    server.once('error', reject);
+    server.once('error', (error) => reject(portRefused(error, port)));
     server.listen(port, host, resolveListen);
   });
   const address = server.address();
@@ -774,9 +826,17 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
       if (changed) for (const listener of listeners) listener.write(`event: holo\ndata: ${JSON.stringify({ label, page })}\n\n`);
       return { label, changed, page };
     },
+    /** `live` only: what the build served is now, `current`, `building` or `failed`. */
+    saving: (now) => {
+      if (now === state) return;
+      state = now;
+      for (const listener of listeners) listener.write(stateEvent());
+    },
     close: () => new Promise((resolveClose) => {
       for (const listener of listeners) listener.end();
       server.close(() => resolveClose());
+      // An open page keeps its connections alive, and `close` waits for each: they are dropped, so stopping is at once.
+      server.closeAllConnections();
     }),
   };
 }

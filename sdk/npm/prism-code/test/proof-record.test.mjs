@@ -173,7 +173,7 @@ test('verify on a device that refuses LexLean memory gives no verdict on the sou
     const read = await relex(bytes, { lexlean: await lexleanModule({}) });
     assert.deepEqual([read.matchesSnapshot, read.code], [false, 'lexlean.wasm-memory']);
     const { code, report } = await modelVerify(built.holo);
-    assert.equal(code, 1, 'not verified is not a success');
+    assert.equal(code, 70, 'no verdict on the source: neither a success nor a refused holo');
     assert.equal(report.summary.reproved.passed, true, 'the kernel still ran');
     assert.deepEqual(report.diagnostics.map((d) => d.code), ['lexlean.wasm-memory']);
     assert.doesNotMatch(JSON.stringify(report.diagnostics), /Build the holo again/);
