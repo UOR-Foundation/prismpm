@@ -178,7 +178,11 @@ try {
   // overlapping, its parts in order, its search box on the middle, its menus evenly spaced. Asked again at four widths, the last too narrow for the search box on the window's middle.
   for (const width of [1440, 1280, 1024, 800]) {
     await page.setViewport({ width, height: 900 });
-    const layout = await until(`the title bar judged at ${width} px`, () => ideFrame.evaluate(() => (window.prismModel.judgeLayout?.()?.answer ? window.prismModel.layout : null)));
+    // Wait until the framed workbench has taken this width. A previous width's answer is not this width's judgment.
+    const layout = await until(`the title bar judged at ${width} px`, () => ideFrame.evaluate((want) => {
+      const layout = window.prismModel.judgeLayout?.();
+      return layout?.answer && layout.width === want && window.innerWidth === want ? layout : null;
+    }, width));
     assert.equal(layout.answer, 'pass', `the title bar at ${width} px: ${JSON.stringify(layout)}`);
   }
   await page.setViewport({ width: 1440, height: 900 });
