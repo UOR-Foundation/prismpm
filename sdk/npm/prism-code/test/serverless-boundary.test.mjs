@@ -8,11 +8,10 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ruleTable, tableWords } from '../src/journey/rule-table.mjs';
 import { ruleAppSnapshot } from './support/snapshot.mjs';
-import { HOSTED_HOST, buildFetch, networkLedger, optedIn, refusal } from '../src/journey/hosts.mjs';
+import { buildFetch, networkLedger, optedIn, refusal } from '../src/journey/hosts.mjs';
 import { kappaStore } from '../src/journey/kappa-store.mjs';
 import { kernelProve, openKernel } from '../src/journey/kernel-prove.mjs';
 import { ensureKernel } from '../src/journey/kernel-store.mjs';
-import { fetchPinned } from '../src/journey/github.mjs';
 import { publicStore, pullProofs } from '../src/journey/proof-store.mjs';
 
 const KERNEL_DIR = fileURLToPath(new URL('./fixtures/kernel/', import.meta.url));
@@ -28,9 +27,9 @@ test('the boundary admits GitHub\'s static hosts and the user\'s Pages site, and
   assert.equal(refusal('https://u:p@github.com/a'), 'carries credentials');
   assert.equal(refusal('https://example.com/a'), 'not an allowed host');
   assert.equal(refusal('https://github.com.example.com/a'), 'not an allowed host');
-  // Prism is serverless: the hosted verifier is refused like any other host, whatever the user sets or opts in to.
-  assert.equal(refusal(`https://${HOSTED_HOST}/`), 'hosted');
-  assert.equal(refusal(`https://${HOSTED_HOST}/`, { optIn: [HOSTED_HOST] }), 'hosted');
+  // Prism is serverless: a server that computes is refused like any other host, whatever the user sets or opts in to.
+  assert.equal(refusal('https://verifier.example.org/'), 'not an allowed host');
+  assert.equal(refusal('https://verifier.example.org/', { optIn: ['verifier.example.org'] }), 'not an allowed host');
   for (const tier of [undefined, 'hosted', 'offline']) assert.deepEqual(optedIn({ PRISM_CODE_TIER: tier }), []);
 });
 
@@ -39,15 +38,27 @@ test('planted defect B1: a build that reaches a non-allowed host is refused befo
   const fetch = async () => (sent++, new Response('x'));
   const guarded = buildFetch({ fetch, ledger: networkLedger() });
   await assert.rejects(guarded('https://example.com/telemetry'), (e) => e.name === 'PrismCodeError' && e.code === 'build.host-not-allowed' && e.url === 'https://example.com/telemetry');
-  await assert.rejects(guarded(`https://${HOSTED_HOST}/`), { code: 'build.host-not-allowed' });
+  await assert.rejects(guarded('https://verifier.example.org/'), { code: 'build.host-not-allowed' });
   assert.equal(sent, 0);
-  // The pinned kernel and the pinned template are read through the same boundary, with no fallback.
-  const env = { PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-boundary-k-')) };
+  // The pinned kernel is read through the same boundary, with no fallback.
+  const env = { PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-boundary-k-')), PRISM_CODE_BUNDLED: '0' };
   let asked = null;
   const spy = async (url) => ((asked = url), new Response('no', { status: 404 }));
   await assert.rejects(ensureKernel({ env, fetch: spy }), { code: 'kernel.unavailable' });
-  assert.match(asked, /^https:\/\/raw\.githubusercontent\.com\//);
-  await assert.rejects(fetchPinned('standards.lock', { fetch: spy }), /answered HTTP 404/);
+  // From IPFS, never GitHub: the last gateway asked, after every one answered 404.
+  assert.match(asked, /^https:\/\/[^/]+\/ipfs\/bafy[a-z2-7]+\//);
+});
+
+test('the boundary admits /ipfs/ reads on the named gateways, a local kubo over http included, and no other path or gateway', () => {
+  const cid = 'bafybeibnuijnquh62jtpfmquqmzpkglswt7s53nw7bz37z65gq2vz2bzxu';
+  for (const url of [`http://127.0.0.1:8080/ipfs/${cid}/ab/cd`, `https://trustless-gateway.link/ipfs/${cid}/x?format=car`, `https://ipfs.filebase.io/ipfs/${cid}`]) assert.equal(refusal(url, { env: {} }), null, url);
+  // Only content addressed reads: no API, no IPNS, no gateway that is not named, no http off this machine.
+  for (const url of ['http://127.0.0.1:5001/api/v0/add', `http://127.0.0.1:8080/ipns/${cid}/`, `https://example.com/ipfs/${cid}/x`, `http://ipfs.filebase.io/ipfs/${cid}/x`, `https://dweb.link/ipfs/${cid}/x`, 'https://ipfs.filebase.io/ipfs/QmNotACidv1/x']) assert.notEqual(refusal(url, { env: {} }), null, url);
+  // PRISM_IPFS_GATEWAYS replaces the list: a gateway it names is admitted, and the default ones are not.
+  const env = { PRISM_IPFS_GATEWAYS: 'http://127.0.0.1:8088, https://gw.example.org' };
+  assert.equal(refusal(`http://127.0.0.1:8088/ipfs/${cid}/x`, { env }), null);
+  assert.equal(refusal(`https://gw.example.org/ipfs/${cid}/x`, { env }), null);
+  assert.notEqual(refusal(`https://trustless-gateway.link/ipfs/${cid}/x`, { env }), null);
 });
 
 test('planted defect B2: a redirect from an allowed host to one outside the boundary is refused before it is followed', async () => {

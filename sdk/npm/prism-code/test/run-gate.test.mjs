@@ -53,7 +53,7 @@ test('an unchecked holo is refused: the default policy needs P2, every holo toda
 test('a holo that passes its policy runs, and says so', async () => {
   const r = await start([holo, '--policy', policy({ minimum: 'P0' })]);
   assert.equal(r.code, 'served', r.err);
-  assert.match(r.out, /^Calculator \(holo\) at http:\/\/127\.0\.0\.1:\d+\/\ncapabilities: none granted\nworld: hologram:guest\/core-wasm@1 within the grant, pure\ncheck: passed, P0, policy .*policy-[a-z0-9]+\.json\n$/);
+  assert.match(r.out, /^open: http:\/\/127\.0\.0\.1:\d+\/holospace\/space\.html#app=blake3:[0-9a-f]{64}&holo=%2F_hologram%2Fapp\.holo\nCalculator \(holo\) at http:\/\/127\.0\.0\.1:\d+\/\ncapabilities: none granted\nworld: hologram:guest\/core-wasm@1 within the grant, pure\ncheck: passed, P0, policy .*policy-[a-z0-9]+\.json\n$/);
   assert.equal(r.err, '');
 });
 
@@ -112,4 +112,26 @@ test('run judges the grant it will run under: world.capabilities sees the --capa
   const r = await start([holo, '--policy', policy({ minimum: 'P0' }), '--capabilities', caps, '--capability-set', 'online']);
   assert.equal(r.code, 'served', r.err);
   assert.match(r.out, /\ncapabilities: set online of .*caps\.json\n/);
+});
+
+test('a project served is one window: watched, its holospace opened with the IDE shown and saves written to disk; --no-watch builds it once', async () => {
+  const project = join(dir, 'one-window');
+  assert.equal(spawnSync(process.execPath, [bin, 'init', project, '--no-skill'], { encoding: 'utf8' }).status, 0);
+  const served = (args) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [bin, 'run', project, '--port', '0', '--no-open', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    let stopped = false;
+    child.stdout.on('data', (chunk) => {
+      out += chunk;
+      if (!stopped && /\nholospace: [^\n]*\n/.test(out)) { stopped = true; setTimeout(() => child.kill(), args.length ? 0 : 500); }
+    });
+    child.stderr.resume();
+    child.on('error', reject);
+    child.on('exit', () => resolve(out));
+  });
+  const watched = await served([]);
+  assert.match(watched, /^open: http:\/\/127\.0\.0\.1:\d+\/holospace\/space\.html#app=blake3:[0-9a-f]{64}&holo=%2F_hologram%2Fapp\.holo&dev&edit$/m);
+  assert.match(watched, /^workspace: /m, 'the project is served beside the holo, so the IDE shows and saves it');
+  const once = await served(['--no-watch']);
+  assert.match(once, /^open: http:\/\/[^\n]*&holo=%2F_hologram%2Fapp\.holo$/m, '--no-watch opens the app alone, as before');
 });

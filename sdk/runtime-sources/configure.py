@@ -12,8 +12,8 @@ import sys
 import tempfile
 
 
-SNAPSHOT = "https://snapshot.ubuntu.com/ubuntu/20260901T000000Z/"
-LOCK_SHA256 = "22cb82bbc6142c670dfc2b21b225d01edcd036c4e870ef4b668c9e3efa8bb6f1"
+SNAPSHOT = "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/"
+LOCK_SHA256 = "3f66f23b950e2313aeaa5f2d66a6f031807861e5de8385e4da9f02e06bb57ac0"
 LEGACY_SHA256 = "8ce6407d5487bed332b5fcb4aab26dacf3f516d811c26792efb0c67f06f1958b"
 KEYRING = "/usr/share/keyrings/ubuntu-archive-keyring.gpg"
 FIELDS = ("st_dev", "st_ino", "st_mode", "st_size", "st_uid", "st_gid",

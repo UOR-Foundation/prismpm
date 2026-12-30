@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { LEXLEAN_CARD } from '../src/journey/card.mjs';
 
-const root = new URL('../templates/starters/', import.meta.url);
+const root = new URL('./fixtures/starters/', import.meta.url);
 const sources = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) =>
   readdirSync(new URL(`${e.name}/src/`, root)).filter((f) => f.endsWith('.lex.tex')).map((f) => readFileSync(new URL(`${e.name}/src/${f}`, root), 'utf8')));
 const theorems = sources.flatMap((s) => [...s.matchAll(/theorem\{[\s\S]*?\n\}/g)].map((m) => m[0]));
@@ -37,10 +37,15 @@ test('a guarantee is the card\'s shape: its breaks definition stated false, by a
 test('the card\'s forms are the starters\': constants, records, fields, comparisons and types', () => {
   // Layout aside: a starter may break a record over lines where the card keeps it on one.
   const all = sources.join('\n').replace(/\s+/g, ' ');
-  for (const form of ['definition{name: ', 'structure{', 'type_parameters: [], parameters: [], fields: [', '(project ', ' =? ', ' <? ', ' <=? ', ' && ', '(not ', '(if ', 'result: Bool', 'result: Nat', '\\importmodule{']) {
+  for (const form of ['definition{name: ', 'structure{', 'type_parameters: [], parameters: [], fields: [', '(project ', ' =? ', ' <? ', ' <=? ', ' && ', '(not ', '(if ', '(ctor Option.some [Nat] ', '(ctor Option.none [Nat])', 'result: Bool', 'result: Nat', '\\importmodule{', '(prim subtract ', '(prim quotient ', '(prim remainder ', '(let ', '(prim equal ', '(prim length ', '(prim index ', '(prim slice ']) {
     assert.ok(all.includes(form), `the starters use ${form}`);
     assert.ok(LEXLEAN_CARD.includes(form.trim().replace(/\\\\/g, '\\')), `the card shows ${form}`);
   }
   // As types: the words may appear in a title or a string, never where a type is written.
   assert.doesNotMatch(all, /(result|type): (Boolean|Natural)\b/);
+});
+
+test('the skill reference an agent reads is this card, whole', () => {
+  const reference = readFileSync(new URL('../skill/references/lexlean-1.2.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(reference.includes(LEXLEAN_CARD), 'skill/references/lexlean-1.2.md no longer holds the card; write it again from src/journey/card.mjs');
 });

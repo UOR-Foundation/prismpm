@@ -131,7 +131,7 @@ test('keyless attest with no identity token exits 3 and says how to give one', (
 });
 
 test('the help names both verbs', () => {
-  const out = run('--help');
+  const out = run('--help', '--all');
   assert.match(out.stdout, /prism-code attest <app\.holo> --predicate <file> --type <uri>/);
   assert.match(out.stdout, /prism-code verify-attestation <app\.holo>/);
 });

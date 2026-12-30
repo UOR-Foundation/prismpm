@@ -1,10 +1,11 @@
 spec = "prismpm/emitter-inputs/1"
-digest = "265ad9e6febddc2f19c388c91972063a5dd46cb7975287915da05eefc2585956"
+digest = "6363582fa76aea220498739274087e6615edbf630103ae080a180feede315818"
 inputs = [
     "crates/prismpm/src/application_build.rs",
     "crates/prismpm/src/brand.rs",
     "crates/prismpm/src/holo/application.rs",
     "crates/prismpm/src/holo/application/workbench.rs",
+    "crates/prismpm/src/holo/binary_program.rs",
     "crates/prismpm/src/holo/browser_application.rs",
     "crates/prismpm/src/holo/browser_application/model.rs",
     "crates/prismpm/src/holo/browser_application/source.rs",
@@ -26,6 +27,7 @@ inputs = [
     "crates/prismpm/src/holo/text_cli.rs",
     "crates/prismpm/src/holo/validate.rs",
     "crates/prismpm/src/holo/workbench.rs",
+    "crates/prismpm/src/package_contracts.rs",
     "crates/prismpm/src/workbench.rs",
     "crates/prismpm/src/workbench/runtime.js",
     "crates/prismpm/src/workbench/style.css",
@@ -39,6 +41,7 @@ inputs = [
     "schemas/model-document-v7.schema.json",
     "schemas/model-document-v8.schema.json",
     "schemas/model-document-v9.schema.json",
+    "schemas/model-document-v10.schema.json",
     "schemas/model-document.schema.json",
     "schemas/workbench-view-projection.schema.json",
     "vendor/hologram-brand/fonts/Archivo-SemiBold.woff2",

@@ -868,3 +868,202 @@ fn the_no_verdict_diagnostic_is_registered_with_exit_two() {
     );
     assert_eq!(error.diagnostic().exit_code(), super::EXIT_NO_VERDICT);
 }
+
+/// The reference archive as a holo v6 (ADR-018), as `sdk/npm/prism-code`'s `upgradeToV6` wrote it.
+const CALCULATOR_V6_BY_JAVASCRIPT: &[u8] =
+    include_bytes!("../../../../sdk/npm/conformance/corpus/Calculator.v6.holo");
+
+#[test]
+fn rust_upgrades_a_v5_to_the_v6_javascript_writes_byte_for_byte() {
+    let upgraded = crate::holo::archive::upgrade_application_v6(CALCULATOR_V5).unwrap();
+    assert_eq!(upgraded, CALCULATOR_V6_BY_JAVASCRIPT);
+    assert_eq!(
+        crate::holo::archive::upgrade_application_v6(&upgraded).unwrap(),
+        upgraded,
+        "a v6 is left as it is"
+    );
+    let parsed = parse_application(&upgraded).unwrap();
+    let v5 = parse_application(CALCULATOR_V5).unwrap();
+    assert_eq!(parsed.blobs.len(), 4);
+    for (label, content) in &parsed.blobs {
+        assert_eq!(label, &format!("blake3:{}", blake3::hash(content).to_hex()));
+        assert!(
+            v5.blobs.values().any(|old| old == content),
+            "every content object keeps its bytes"
+        );
+    }
+    assert_eq!(
+        parsed.identities.archive_kappa,
+        format!("blake3:{}", blake3::hash(&upgraded).to_hex())
+    );
+}
+
+#[test]
+fn a_signed_or_legacy_holo_is_not_upgraded_to_v6() {
+    assert_eq!(
+        crate::holo::archive::upgrade_application_v6(SIGNED_BY_JAVASCRIPT)
+            .unwrap_err()
+            .code
+            .as_str(),
+        "PP3016"
+    );
+    assert_eq!(
+        crate::holo::archive::upgrade_application_v6(CALCULATOR)
+            .unwrap_err()
+            .code
+            .as_str(),
+        "PP3001"
+    );
+}
+
+#[test]
+fn a_v6_gets_the_verdict_of_its_v5_named_by_its_blake3_kappa() {
+    let five = verify(CALCULATOR_V5, &Policy::default()).unwrap().value();
+    let six = verify(CALCULATOR_V6_BY_JAVASCRIPT, &Policy::default())
+        .unwrap()
+        .value();
+    assert_eq!(six["level"], five["level"]);
+    assert_eq!(six["passed"], five["passed"]);
+    let checks = |verdict: &Value| {
+        verdict["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|reason| reason["check"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(checks(&six), checks(&five));
+    assert_eq!(
+        six["holo"],
+        json!(format!(
+            "blake3:{}",
+            blake3::hash(CALCULATOR_V6_BY_JAVASCRIPT).to_hex()
+        ))
+    );
+
+    let mut broken = CALCULATOR_V6_BY_JAVASCRIPT.to_vec();
+    let at = broken.len() - 64;
+    broken[at] ^= 1;
+    let verdict = verify(&broken, &p0()).unwrap().value();
+    assert_eq!(verdict["passed"], json!(false));
+    assert!(verdict["reasons"][0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("BLAKE3"));
+}
+
+#[test]
+fn the_inspection_of_a_v6_lists_both_digests_and_its_blake3_labels() {
+    let inspection = crate::inspect::inspect(CALCULATOR_V6_BY_JAVASCRIPT).unwrap();
+    assert_eq!(inspection["physical_version"], json!(6));
+    assert_eq!(
+        inspection["digest"],
+        json!({
+            "sha256": format!("{:x}", Sha256::digest(CALCULATOR_V6_BY_JAVASCRIPT)),
+            "blake3": blake3::hash(CALCULATOR_V6_BY_JAVASCRIPT).to_hex().to_string(),
+        })
+    );
+    for section in inspection["sections"].as_array().unwrap() {
+        assert_eq!(
+            section["label"],
+            json!(format!(
+                "blake3:{}",
+                section["digest"]["blake3"].as_str().unwrap()
+            ))
+        );
+    }
+}
+
+/// A holo v6 built by prism-code with nothing compiled: evaluator provenance,
+/// snapshot, sources and an unsigned kernel-proof statement (ADR-018).
+const EVALUATOR_V6: &[u8] = include_bytes!("../../testdata/evaluator-proof-record.v6.holo");
+
+#[test]
+fn an_evaluator_built_v6_has_its_documents_and_objects_accepted() {
+    crate::holo::archive::validate_application(EVALUATOR_V6).unwrap();
+    let verdict = verify(EVALUATOR_V6, &p0()).unwrap();
+    assert_valid(&verdict);
+    let failing = checks(&verdict);
+    for check in ["holo.documents", "holo.integrity", "holo.format"] {
+        assert!(
+            !failing.contains(&check),
+            "{check} failed: {:?}",
+            verdict.reasons
+        );
+    }
+    assert!(verdict.passed, "{:?}", verdict.reasons);
+}
+
+#[test]
+fn a_provenance_states_the_lexlean_identity_tuple_in_one_representation() {
+    use super::{lexlean_identity_tuple, ModelProvenanceV1};
+    // The @prism-code/spec fixture of a `prismpm/model-provenance/3`, and the
+    // cases its JavaScript reader holds the schema to (compiler-ids.test.mjs).
+    let original =
+        fixture("sdk/npm/spec/test/fixtures/documents/model-provenance-v3/calculator.json");
+    let keys = [
+        "compiler_semantics_id",
+        "semantic_id",
+        "snapshot_id",
+        "source_id",
+        "stdlib_semantics_id",
+    ];
+    let held = |value: &Value, labels: bool| {
+        lexlean_identity_tuple(
+            &serde_json::from_value::<ModelProvenanceV1>(value.clone()).expect("closed shape"),
+            labels,
+        )
+    };
+    // The tuple a LexLean 0.4.4 build records: the label of each identity.
+    let mut tagged = original.clone();
+    for key in keys {
+        tagged[key] = json!(format!("blake3:{}", original[key].as_str().unwrap()));
+    }
+    assert_eq!(held(&original, true), Ok(()));
+    assert_eq!(held(&original, false), Ok(()));
+    assert_eq!(held(&tagged, true), Ok(()));
+    // A revision no labelling LexLean wrote carries bare SHA-256 only.
+    assert!(held(&tagged, false)
+        .unwrap_err()
+        .contains("64 lowercase hex"));
+
+    for (valid, other) in [(&original, &tagged), (&tagged, &original)] {
+        for key in keys {
+            // One member in the other representation: a mixed tuple.
+            let mut mixed = valid.clone();
+            mixed[key] = other[key].clone();
+            assert!(
+                held(&mixed, true)
+                    .unwrap_err()
+                    .contains("in one representation"),
+                "{key}"
+            );
+            assert!(held(&mixed, false).is_err(), "{key}");
+        }
+    }
+    let digits = original["source_id"].as_str().unwrap();
+    for (malformed, case) in [
+        (format!("sha256:{digits}"), "another prefix"),
+        (format!("BLAKE3:{digits}"), "an uppercase prefix"),
+        (format!("blake3:{}", &digits[1..]), "a short label"),
+        (format!("blake3:{digits}0"), "a long label"),
+        (
+            format!("blake3:{}", digits.to_uppercase()),
+            "uppercase digits",
+        ),
+        (digits.to_uppercase(), "uppercase bare digits"),
+        (digits[1..].to_owned(), "short bare digits"),
+        (String::new(), "nothing"),
+    ] {
+        for valid in [&original, &tagged] {
+            let mut changed = valid.clone();
+            changed["source_id"] = json!(malformed);
+            assert!(held(&changed, true).is_err(), "{case}");
+            assert!(held(&changed, false).is_err(), "{case}");
+        }
+    }
+    // PrismPM's own identities are not members of the tuple.
+    let mut owned = tagged.clone();
+    owned["model_id"] = original["model_id"].clone();
+    assert_eq!(held(&owned, true), Ok(()));
+}

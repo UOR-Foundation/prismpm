@@ -11,8 +11,14 @@
 //   <out>/edit/holospace/            the Holospace library a built holo is opened and run with, each file the one
 //                                    tools/holospace-pins.json names by its BLAKE3 label
 //   <out>/edit/project/              the model the page opens when it is given no other, and project.json listing it
-//   <out>/edit/starters/<name>/      each starter as `prism-code start` makes it, with its project.json, so the
-//                                    page can open one that builds and runs: ?project=../starters/<name>/
+//   <out>/edit/app/                  the one template every Prism app starts from, as an app: what `prism-code init`
+//                                    then `prism-code build` write for a person with the package, run here. It holds
+//                                    app.holo, app.holo.json and model/ (the folder the build publishes), and
+//                                    template.json naming the template's BLAKE3 label. The page starts a new app
+//                                    from it (?project=../app/model/), and a holospace can open it by its holo.
+//   <out>/edit/holospace-agent/      Holospace's VS Code web extension for its AI, each file the one
+//                                    tools/holospace-agent-pins.json names by its BLAKE3 label; loaded by the
+//                                    workbench only when a holospace opened it (holospace-ide/1)
 //   <out>/edit/ide/                  the same loop in the VS Code workbench, when dist-model/ has been built
 //   <out>/edit/vendor/xterm/         xterm.js and its addons, the files npm ships, each the one terminal/pins.json names
 //   <out>/edit/terminal/tables.json  the proved tables the terminal asks, read from model/ide-terminal-* and model/ide-audit
@@ -29,11 +35,12 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEXLEAN_WASM, ensureLexleanWasm, lexleanWasmFile } from '../../src/journey/lexlean-wasm.mjs';
 import { ensureKernel, hasKernel, readKernelFile } from '../../src/journey/kernel-store.mjs';
-import { pinnedFile } from '../../src/journey/kappa-store.mjs';
+import { keptFile } from '../../src/journey/kappa-store.mjs';
 import { MODEL_KERNEL_FILES, ensureModelKernel } from '../../src/journey/model-prove.mjs';
 import { EVALUATOR_GUEST } from '../../src/journey/model-guest.mjs';
-import { appDir, startApp } from '../../src/journey/project.mjs';
-import { projectListing } from './edit-project.mjs';
+import { spawnSync } from 'node:child_process';
+import { canonicalTemplate } from '../../src/journey/template.mjs';
+import { modelFiles } from '../../src/journey/model-files.mjs';
 import { kappa } from '../../src/blake3.mjs';
 import { terminalTables, vendorFiles } from './terminal-site.mjs';
 
@@ -69,12 +76,13 @@ await ensureModelKernel();
 mkdirSync(join(site, 'model-kernel'));
 const modelPin = (name) => ({ kappa: MODEL_KERNEL_FILES[name].kappa, url: name, encoding: MODEL_KERNEL_FILES[name].encoding });
 for (const name of Object.keys(MODEL_KERNEL_FILES)) {
-  const kept = process.env.PRISM_MODEL_KERNEL_DIR ? join(process.env.PRISM_MODEL_KERNEL_DIR, name) : pinnedFile(MODEL_KERNEL_FILES[name].kappa);
+  const kept = process.env.PRISM_MODEL_KERNEL_DIR ? join(process.env.PRISM_MODEL_KERNEL_DIR, name) : keptFile(MODEL_KERNEL_FILES[name].kappa);
   cpSync(kept, join(site, 'model-kernel', name));
 }
 writeFileSync(join(site, 'model-kernel', 'pins.json'), JSON.stringify({ loader: modelPin('lean-kernel.mjs'), kernel: modelPin('lean-kernel.wasm.gz'), library: modelPin('base.ndjson.gz') }) + '\n');
 
-// Holospace's library: fetched once from where it is published, or read from PRISM_HOLOSPACE_DIR, and written
+// Holospace's library: fetched once from the release of the commit the pins name, whose address and bytes do not
+// change when Holospace publishes again, or read from PRISM_HOLOSPACE_DIR, and written
 // beside the page only when each file's bytes derive to its pinned label. At run time nothing is fetched from there.
 const holospace = JSON.parse(readFileSync(join(ide, 'tools', 'holospace-pins.json'), 'utf8'));
 for (const pin of holospace.files) {
@@ -82,8 +90,10 @@ for (const pin of holospace.files) {
   let bytes;
   if (local) bytes = new Uint8Array(readFileSync(local));
   else {
-    const response = await fetch(new URL(pin.path, holospace.from));
-    if (!response.ok) throw new Error(`${holospace.from}${pin.path} answered HTTP ${response.status}`);
+    // A release holds its files flat, so a file is asked for by the last part of its path.
+    const address = new URL(pin.path.split('/').pop(), holospace.from);
+    const response = await fetch(address);
+    if (!response.ok) throw new Error(`${address} answered HTTP ${response.status}`);
     bytes = new Uint8Array(await response.arrayBuffer());
   }
   const got = kappa(bytes);
@@ -92,28 +102,60 @@ for (const pin of holospace.files) {
   writeFileSync(join(site, 'holospace', pin.path), bytes);
 }
 
+// The Holospace Agent: Holospace's VS Code web extension for its AI, which the workbench loads only when a holospace
+// opened it (src/holospace-agent-load.js). Read from the commit the pins name, or from PRISM_HOLOSPACE_AGENT_DIR (a
+// folder holding the extension's files), and written beside the page only when each file's bytes derive to its
+// pinned label. The page admits each by the same label again before the workbench reads it.
+const agent = JSON.parse(readFileSync(join(ide, 'tools', 'holospace-agent-pins.json'), 'utf8'));
+for (const pin of agent.files) {
+  const local = process.env.PRISM_HOLOSPACE_AGENT_DIR ? join(process.env.PRISM_HOLOSPACE_AGENT_DIR, pin.path) : null;
+  let bytes;
+  if (local) bytes = new Uint8Array(readFileSync(local));
+  else {
+    const address = new URL(pin.path, agent.from);
+    const response = await fetch(address);
+    if (!response.ok) throw new Error(`${address} answered HTTP ${response.status}`);
+    bytes = new Uint8Array(await response.arrayBuffer());
+  }
+  const got = kappa(bytes);
+  if (got !== pin.kappa || bytes.length !== pin.bytes) throw new Error(`holospace-agent/${pin.path} is ${got}, ${bytes.length} bytes, not the pinned ${pin.kappa}, ${pin.bytes} bytes`);
+  mkdirSync(dirname(join(site, 'holospace-agent', pin.path)), { recursive: true });
+  writeFileSync(join(site, 'holospace-agent', pin.path), bytes);
+}
+
 // The terminal: xterm.js, refused here when an installed file is not the pinned one, and its tables.
 mkdirSync(join(site, 'vendor', 'xterm'), { recursive: true });
 for (const [name, bytes] of vendorFiles()) writeFileSync(join(site, 'vendor', 'xterm', name), bytes);
 writeFileSync(join(site, 'terminal', 'tables.json'), JSON.stringify(await terminalTables()) + '\n');
 
-const listing = projectListing(project);
-for (const path of listing.files) cpSync(join(project, path), join(site, 'project', path));
+const model = modelFiles(project, { skip: ['tools'] });
+const listing = { files: [...model.files.keys()], entry: model.entry };
+for (const [path, bytes] of model.files) { mkdirSync(dirname(join(site, 'project', path)), { recursive: true }); writeFileSync(join(site, 'project', path), bytes); }
 writeFileSync(join(site, 'project.json'), JSON.stringify(listing) + '\n');
 
-// The starters, each started here as `prism-code start` starts an app from it, so what the page opens is what a
-// person with the package would have. The model above need not declare an app; each of these does, and builds.
-const STARTERS = ['stateful-app', 'decision-app', 'rule-app'];
-const started = mkdtempSync(join(tmpdir(), 'prism-starters-'));
-for (const name of STARTERS) {
-  const root = join(started, name);
-  mkdirSync(root);
-  const dir = appDir(root);
-  startApp(dir, name);
-  const starter = projectListing(dir);
-  for (const path of starter.files) cpSync(join(dir, path), join(site, 'starters', name, path));
-  writeFileSync(join(site, 'starters', name, 'project.json'), JSON.stringify(starter) + '\n');
-}
+// The one template every Prism app starts from, made here into an app by the package's own two commands, as a
+// person with the package makes it: `prism-code init` in an empty folder, then `prism-code build`, which checks the
+// model, has Lean's kernel prove its theorems, and writes the holo and the folder an app publishes (app.holo,
+// app.holo.json, model/). Nothing is fetched for it and nothing here stands in for either command. The page starts
+// a new app from its model, and a holospace can open the app by its holo's label. The model above need not declare
+// an app; the template's does, and builds.
+const TEMPLATE_NAME = 'app';
+const started = mkdtempSync(join(tmpdir(), 'prism-template-'));
+const cli = join(pkg, 'bin', 'prism-code.mjs');
+const ran = (...args) => {
+  const done = spawnSync(process.execPath, [cli, ...args], { cwd: started, encoding: 'utf8' });
+  if (done.status !== 0) throw new Error(`prism-code ${args.join(' ')} stopped with ${done.status}: ${(done.stdout + done.stderr).trim().slice(-600)}`);
+  return done.stdout;
+};
+// The app is given its name here. Left to itself, init names an app after the folder it is run in, and a built
+// holo carries prism.toml, so in a temporary folder the published app's label would change with every deployment.
+// 'app' is the name `prism-code init app` gives, so this is the holo a person gets from that command.
+ran('init', '--name', TEMPLATE_NAME);
+const built = JSON.parse(ran('build', '--json'));
+if (built.ok !== true || typeof built.summary?.site !== 'string') throw new Error('prism-code build did not write the app: ' + JSON.stringify(built.diagnostics ?? built).slice(0, 400));
+if (built.summary.theoremsVerified !== built.summary.theoremsDeclared || built.summary.vectorsPassed !== built.summary.vectorsTotal) throw new Error('the template was built with a theorem unproved or an example failing');
+cpSync(join(started, built.summary.site), join(site, 'app'), { recursive: true });
+writeFileSync(join(site, 'app', 'template.json'), JSON.stringify({ schema: 'prism-ide/template/2', label: canonicalTemplate().label, holo: built.summary.address, theorems: built.summary.theoremsVerified, vectors: built.summary.vectorsPassed }) + '\n');
 rmSync(started, { recursive: true, force: true });
 
 // The workbench is built apart (npx vite build -c vite.model.config.js). Without that build the site has the plain page only.

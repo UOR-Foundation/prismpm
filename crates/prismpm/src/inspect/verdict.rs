@@ -785,6 +785,43 @@ struct ModelProvenanceV1 {
     application_kappa: String,
 }
 
+/// Hold a provenance's LexLean identity tuple to one representation.
+///
+/// The source, semantic, compiler and snapshot identities and the standard
+/// library's semantic identity are LexLean's. A record states all five as the
+/// bare SHA-256 LexLean 0.4.3 and earlier wrote or, where `labels` says its
+/// schema carries them, all five as the `blake3:` κ-labels LexLean 0.4.4
+/// writes. `holo::archive` composes and parses under the same rule. The
+/// closed shape alone admits any string, so a mixed tuple has the shape.
+fn lexlean_identity_tuple(provenance: &ModelProvenanceV1, labels: bool) -> Result<(), String> {
+    let tuple = [
+        provenance.source_id.as_str(),
+        provenance.semantic_id.as_str(),
+        provenance.compiler_semantics_id.as_str(),
+        provenance.snapshot_id.as_str(),
+        provenance.stdlib_semantics_id.as_str(),
+    ];
+    let bare = |value: &str| {
+        value.len() == 64
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    };
+    if tuple.iter().all(|value| bare(value)) {
+        return Ok(());
+    }
+    if !labels {
+        return Err("the model provenance does not state source_id, semantic_id, compiler_semantics_id, snapshot_id and stdlib_semantics_id as 64 lowercase hex".to_owned());
+    }
+    if tuple
+        .iter()
+        .all(|value| lexlean::Kappa::parse(value).is_ok())
+    {
+        return Ok(());
+    }
+    Err("the model provenance does not state source_id, semantic_id, compiler_semantics_id, snapshot_id and stdlib_semantics_id in one representation, all 64 lowercase hex or all blake3: labels".to_owned())
+}
+
 #[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(tag = "tag", rename_all = "lowercase", deny_unknown_fields)]
@@ -1241,12 +1278,20 @@ fn model_sha256_finding(
     row: &Row,
     source_manifest: &Result<Value, String>,
 ) -> (bool, String) {
+    model_sha256_of(&provenance.model_id, row, source_manifest)
+}
+
+/// The model.sha256 finding for a provenance's `model_id`, whichever provenance names it.
+fn model_sha256_of(
+    model_id: &str,
+    row: &Row,
+    source_manifest: &Result<Value, String>,
+) -> (bool, String) {
     let actual = sha256_hex(&row.content);
     let mut problems = Vec::new();
-    if provenance.model_id != actual {
+    if model_id != actual {
         problems.push(format!(
-            "the provenance model_id {} differs from the model document's sha256 {actual}",
-            provenance.model_id
+            "the provenance model_id {model_id} differs from the model document's sha256 {actual}"
         ));
     }
     let listed = source_manifest
@@ -1490,9 +1535,12 @@ fn analyze(bytes: &[u8]) -> Result<Analysis, NoVerdict> {
                 value.get("schema").cloned().unwrap_or(Value::Null)
             ));
         }
-        serde_json::from_value::<ModelProvenanceV1>(value).map_err(|error| {
+        let provenance = serde_json::from_value::<ModelProvenanceV1>(value).map_err(|error| {
             format!("the model provenance extension does not have the {PROVENANCE_SCHEMA} shape: {error}")
-        })
+        })?;
+        // No LexLean that named its identities by label wrote this revision.
+        lexlean_identity_tuple(&provenance, false)?;
+        Ok(provenance)
     });
     add(
         "provenance.schema",
@@ -2548,11 +2596,29 @@ pub(super) fn inspection_v5(bytes: &[u8]) -> Result<Value, PrismError> {
         )
     })?;
     let (objects, _) = uorc::layout(bytes, uorc::APPLICATION_BUDGET)?;
+    // A holo v6 names its objects by blake3, with sha256 beside it (ADR-018 §4); a v5 by sha256 alone.
+    let format = uorc::format_of(bytes).unwrap_or(uorc::Format::V5);
+    let digest_of = |content: &[u8]| match format {
+        uorc::Format::V5 => json!({ "sha256": sha256_hex(content) }),
+        uorc::Format::V6 => {
+            json!({ "sha256": sha256_hex(content), "blake3": blake3::hash(content).to_hex().to_string() })
+        }
+    };
+    let kappa_of = |content: &[u8]| uorc::label(format, content);
     let base = bytes.as_ptr() as usize;
+    let optional = objects
+        .first()
+        .map(|manifest| crate::holo::archive::optional_roles(format, manifest))
+        .unwrap_or_default();
     let role_of = |index: usize| {
         crate::holo::archive::ROLES_V5
             .get(index)
             .copied()
+            .or_else(|| {
+                optional
+                    .get(index - crate::holo::archive::ROLES_V5.len())
+                    .copied()
+            })
             .unwrap_or(crate::holo::archive::ROLE_ATTESTATIONS)
     };
     let sections = objects
@@ -2566,8 +2632,8 @@ pub(super) fn inspection_v5(bytes: &[u8]) -> Result<Value, PrismError> {
                 "role": role_of(index),
                 "offset": object.as_ptr() as usize - base,
                 "length": object.len(),
-                "digest": { "sha256": sha256_hex(object) },
-                "label": uorc::kappa(object),
+                "digest": digest_of(object),
+                "label": kappa_of(object),
             })
         })
         .collect::<Vec<_>>();
@@ -2603,7 +2669,7 @@ pub(super) fn inspection_v5(bytes: &[u8]) -> Result<Value, PrismError> {
         .get("application")
         .cloned()
         .unwrap_or(Value::Null);
-    let label = |index: usize| object(index).map(uorc::kappa);
+    let label = |index: usize| object(index).map(kappa_of);
     let member = |value: &Value, key: &str| super::member(value, key);
     let name = match member(&application, "name") {
         Value::Null => member(&manifest, "name"),
@@ -2625,7 +2691,7 @@ pub(super) fn inspection_v5(bytes: &[u8]) -> Result<Value, PrismError> {
         offset: 0,
         length: content.len() as u64,
         bytes: content.to_vec(),
-        label: Some(uorc::kappa(content)),
+        label: Some(kappa_of(content)),
         content: Some(content.to_vec()),
         name: None,
         role: "capabilities",
@@ -2646,7 +2712,10 @@ pub(super) fn inspection_v5(bytes: &[u8]) -> Result<Value, PrismError> {
                 "subjects": statement
                     .subjects
                     .iter()
-                    .map(|subject| json!({ "name": subject.name, "digest": { "sha256": subject.sha256 } }))
+                    .map(|subject| match &subject.blake3 {
+                        Some(blake3) => json!({ "name": subject.name, "digest": { "sha256": subject.sha256, "blake3": blake3 } }),
+                        None => json!({ "name": subject.name, "digest": { "sha256": subject.sha256 } }),
+                    })
                     .collect::<Vec<Value>>(),
             })
         })
@@ -2655,10 +2724,10 @@ pub(super) fn inspection_v5(bytes: &[u8]) -> Result<Value, PrismError> {
         "schema": super::INSPECTION_SCHEMA,
         "name": name,
         "revision": passed("format.revision").then_some(analysis.revision),
-        "physical_version": 5,
+        "physical_version": format.number(),
         "flags": 0,
         "size": bytes.len(),
-        "digest": { "sha256": sha256_hex(bytes) },
+        "digest": digest_of(bytes),
         "footer": hex(&bytes[bytes.len() - uorc::SEAL..]),
         "sections": sections,
         "manifest": if manifest.is_null() {
@@ -2691,7 +2760,7 @@ pub(super) fn inspection_v5(bytes: &[u8]) -> Result<Value, PrismError> {
                     "response": member(&application, "response_maximum"),
                     "guest_allocation": member(&application, "guest_allocation_maximum"),
                 },
-                "digest": { "sha256": sha256_hex(model) },
+                "digest": digest_of(model),
             }),
             _ => Value::Null,
         },

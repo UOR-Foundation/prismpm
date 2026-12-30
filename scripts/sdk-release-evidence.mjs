@@ -13,6 +13,8 @@ import {bootstrapNames, validateBootstrapRetention} from './sdk-bootstrap-retent
 import {assembleSourceEvidence, releaseContext, sourceEvidenceNames, validateNative} from './release-gate-evidence.mjs';
 
 const MAX_FILE = 64 * 1024 * 1024, MAX_STDOUT = 256 * 1024 * 1024, MAX_TOTAL = 1024 * 1024 * 1024;
+// An acquisition record is about 100 MiB; library-sdk-metadata-evidence.mjs gives the library check's own the same bound.
+const MAX_ACQUISITION = 288 * 1024 * 1024;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const canonical = value => JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
   ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
@@ -73,7 +75,8 @@ export function captureEvidence(directory, kind, context) {
     // sdk-vv-check retains the genuine CLI binary in one raw stdout, whose
     // producer limit is 256 MiB. Do not truncate it to the metadata bound.
     const maximum = (kind === 'full-sdk-vv' && /^\d{4}\.stdout$/.test(name)) || (originalGate && name.endsWith('.stdout')) ? MAX_STDOUT : MAX_FILE;
-    const bytes = regular(join(directory, name), Math.min(maximum, MAX_TOTAL - total));
+    const bound = kind === 'product-cli' && name === 'acquisition.json' ? MAX_ACQUISITION : maximum;
+    const bytes = regular(join(directory, name), Math.min(bound, MAX_TOTAL - total));
     total += bytes.length; assert(total <= MAX_TOTAL, 'complete evidence exceeds one GiB');
     files.set(name, bytes);
   }
