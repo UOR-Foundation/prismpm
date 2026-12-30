@@ -78,5 +78,5 @@ if (ideCid) {
   }
 }
 const out = fileURLToPath(new URL('../src/holospace-release.json', import.meta.url));
-writeFileSync(out, `${JSON.stringify(pin, null, 1)}\n`);
+writeFileSync(out, `${JSON.stringify(pin)}\n`);
 process.stdout.write(`${out}: release ${pin.version}, ${files.length} files, ${cid}\n`);

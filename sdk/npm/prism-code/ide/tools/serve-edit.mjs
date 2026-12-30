@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEXLEAN_WASM, ensureLexleanWasm, lexleanWasmFile } from '../../src/journey/lexlean-wasm.mjs';
-import { projectListing } from './edit-project.mjs';
+import { modelFiles } from '../../src/journey/model-files.mjs';
 import { ensureKernel, hasKernel, readKernelFile } from '../../src/journey/kernel-store.mjs';
 import { terminalTables, vendorFiles } from './terminal-site.mjs';
 
@@ -26,13 +26,13 @@ const wasm = lexleanWasmFile() ?? await ensureLexleanWasm();
 if (!hasKernel()) await ensureKernel();
 const KERNEL_FILES = new Set(['lean-kernel.mjs.gz', 'lean-kernel.wasm.gz', 'library.ndjson.gz']);
 
-const { files, entry } = projectListing(project);
+const { files, entry } = modelFiles(project, { skip: ['tools'] });
 // The terminal's two published pieces: xterm.js, held to its pins, and the proved tables it asks.
 const vendor = vendorFiles();
 const tables = await terminalTables();
 const json = (value) => ({ type: 'application/json', body: Buffer.from(JSON.stringify(value)) });
 const fixed = {
-  '/edit/project.json': json({ files, entry }),
+  '/edit/project.json': json({ files: [...files.keys()], entry }),
   '/edit/pin.json': json({ commit: LEXLEAN_WASM.commit, kappa: LEXLEAN_WASM.kappa, encoding: LEXLEAN_WASM.encoding }),
   '/edit/terminal/tables.json': json(tables),
 };
@@ -75,4 +75,4 @@ createServer(async (request, response) => {
     const body = await readFile(file);
     send(200, TYPES[extname(file)] ?? 'application/octet-stream', body);
   } catch { send(404, 'text/plain', 'not found'); }
-}).listen(Number(port), '127.0.0.1', () => console.log(`edit page: http://localhost:${port}/edit/  (${files.length} project files, entry ${entry})`));
+}).listen(Number(port), '127.0.0.1', () => console.log(`edit page: http://localhost:${port}/edit/  (${files.size} project files, entry ${entry})`));

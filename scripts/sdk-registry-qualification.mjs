@@ -332,9 +332,9 @@ async function run(destination) {
     assert(self.Id.startsWith(hostname)); assert(self.HostConfig.ReadonlyRootfs); assert.notEqual(self.HostConfig.NetworkMode, 'host');
     assert.equal(self.Config.Labels?.['org.uor.prismpm.registry-qualification-tools'], revision);
     writeFileSync(join(publicRoot, 'tool-container.json'), JSON.stringify(self) + '\n', {flag: 'wx'});
-    assert.equal((await execute('docker', ['version', '--format', '{{.Client.Version}}'])).stdout.toString().trim(), '28.4.0');
+    assert.equal((await execute('docker', ['version', '--format', '{{.Client.Version}}'])).stdout.toString().trim(), '29.10.2');
     const buildx = await execute('docker', ['buildx', 'version']);
-    assert.match(buildx.stdout.toString().trim(), /^github\.com\/docker\/buildx v0\.28\.0 b1281b81bba797b21d9eaf256e6a13eb14419836$/);
+    assert.match(buildx.stdout.toString().trim(), /^github\.com\/docker\/buildx v0\.39\.1 334b63fe2bb0f0e89a8fd067704a0d113f57ec25$/);
     await execute('oras', ['version']); await execute('openssl', ['version']);
     const python = await execute('/usr/bin/python3', ['-I', '-B', '-c', 'import sys; print(".".join(map(str,sys.version_info[:3])))']);
     assert.equal(python.stdout.toString().trim(), '3.11.2');

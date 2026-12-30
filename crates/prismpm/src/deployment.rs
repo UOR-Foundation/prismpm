@@ -213,7 +213,7 @@ pub(crate) fn required_oracles(
             (
                 "otel",
                 "opentelemetry-collector.json",
-                "otel-collector-0.136.0",
+                "otel-collector-0.167.0",
             ),
             ("compose", "compose.json", "compose-fee041b3"),
             ("kubernetes", "kubernetes.json", "kubernetes-1.36.4"),

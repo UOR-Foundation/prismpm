@@ -39,10 +39,16 @@ subject to explicit acceptance requirements. See the
 
 ## Start here
 
+New to Prism SDK? One command starts an app, with Node.js 22 or later:
+
+```sh
+npx prism-code@latest init my-app
+```
+
 | Surface | Where to start | Status boundary |
 | --- | --- | --- |
-| Portable JavaScript runtime and CLI | [prism-code package](sdk/npm/prism-code/README.md) | Package source declares 0.11.14; matching [release record](https://github.com/UOR-Foundation/prismpm/releases/tag/prism-code-v0.11.14). |
-| Native PrismPM SDK | [Calculator getting started](#calculator-getting-started) | Native 0.4.0 contract; production SDK and ecosystem acceptance are separate. |
+| Portable JavaScript runtime and CLI | [prism-code package](sdk/npm/prism-code/README.md) | Package source declares 0.12.0; matching [release record](https://github.com/UOR-Foundation/prismpm/releases/tag/prism-code-v0.12.0). |
+| Native PrismPM SDK | [Calculator getting started](#calculator-getting-started) | Latest SDK release [v0.5.0](https://github.com/UOR-Foundation/prismpm/releases/tag/v0.5.0); production SDK and ecosystem acceptance are separate. |
 | Planned unified `prism` CLI and other distribution surfaces | [Release roadmap](docs/site/reference/release-status.md) | Read the machine-readable [release register](docs/site/release-status.json); planned release IDs are not prism-code package versions. |
 
 The package's current release does not establish acceptance of the native SDK,
@@ -61,7 +67,7 @@ In a new local working directory with Node.js 22 or later and npm, install the
 version named by the inspected package source and release record:
 
 ```sh
-npm install prism-code@0.11.14
+npm install prism-code@0.12.0
 node --input-type=module <<'JS'
 import { load } from 'prism-code';
 const app = await load('node_modules/prism-code/fixtures/Calculator.holo');
@@ -91,15 +97,16 @@ and Hologram artifacts. Prism application behavior is never supplied by
 handwritten Lean or target-specific application code.
 
 The historical `v0.1.0` release is a systems-modeling prototype; `v0.2.0`
-introduced portable applications. The production-system SDK candidate is
-`v0.4.0`, and it is releasable only when the generated
+introduced portable applications. The production-system SDK was published as
+`v0.4.0` on 11 November 2026 and as `v0.5.0` on 28 December 2026. It is accepted
+as a production system only when the generated
 `prism-stdlib` and `prism-calculator` crates, `Calculator.holo`, the independent
 Hologram execution evidence, and the public `calculator-example` Pages
 application and complete CalculatorSystem reference all pass the atomic release
 contract in [SPEC.md](SPEC.md).
 
-Version 0.4.0 is not an accepted production-system release. Component tests,
-contract fixtures and a successful Pages upload do not establish that acceptance.
+Neither version is an accepted production-system release. Publication, component
+tests, contract fixtures and a successful Pages upload do not establish that acceptance.
 [Release status](RELEASE-STATUS.md) records the remaining release boundaries.
 ## Artifact model
 
@@ -113,13 +120,15 @@ authoritative .lex.tex + lock
              +-- generated Cargo crate and registry package
              +-- import-free hologram:guest/core-wasm@1 guest
              +-- evaluated View -> portable HOLOVIEW + browser adapter/assets
-             `-- binary Hologram v4 ApplicationName.holo
+             `-- binary ApplicationName.holo
 ```
 
 [`hologram-live`](https://github.com/Hologram-Technologies/hologram-live)
 is the `.holo` format authority. Holo/1 is the Prism profile defined by
-`prism-stdlib`; its physical container
-is Hologram archive version 4. The native contract described here specifies the `HOLO\x04\x00` prefix; do not apply that historical physical revision to every portable-runtime artifact.
+`prism-stdlib`, not a physical version. Builds today write a holo v6, a `UORC`
+archive sealed by BLAKE3 ([ADR-018](docs/adr/018-blake3-content-address.md)).
+Older holos stay readable: v5, also a `UORC` archive, and v4, the Hologram
+archive that begins with `HOLO` and little-endian physical version 4.
 `model.prism.json` is the separate canonical Prism model document. JSON is
 never accepted as a `.holo` archive.
 
@@ -148,7 +157,10 @@ Successful verification writes a content-addressed build beneath
 - generated Hologram and browser View artifacts; and
 - the model, Lean, LCNF, provenance, identity, and manifest evidence.
 
-Inspect and headlessly plan the archive with the pinned Hologram Live binary:
+Inspect an archive with `prismpm inspect path/to/Calculator.holo`. The pinned
+Hologram Live binary inspects and headlessly plans v4 archives only; it refuses the
+`UORC` archive a current build writes
+([ADR-019](docs/adr/019-one-holo-manifest-identity.md)):
 
 ```sh
 hologram --json holo inspect path/to/Calculator.holo
@@ -175,7 +187,7 @@ assert_eq!(calculate(Operation::Add, 20, 22), Ok(42));
 ```
 
 The public reference application is
-[`UOR-Foundation/calculator-example`](https://github.com/UOR-Foundation/calculator-example).
+[the calculator example](examples/calculator-example/).
 Its publication contract requires the exact content-addressed model, repeated
 PrismPM acceptance, the published registry crate and only the generated browser
 closure (six files before closure v2, sixteen since; see SPEC §1.2.1). Registry publication remains deferred as recorded in release status.
@@ -251,6 +263,18 @@ integrity against the release's own evidence, not deployment acceptance.
 - [CONFORMANCE.md](CONFORMANCE.md) — Conformance requirements
 - [COMPLIANCE.md](COMPLIANCE.md) — Generated matrix of which runtime passes which part of the runtime contract
 - [ERRORS.md](ERRORS.md) — Error code registry
+- [ROADMAP.md](ROADMAP.md) — Product definition, user journeys, releases, schedule and how to take part
 - [STABILITY.md](STABILITY.md) — Stability tiers and pre-1.0 versioning policy
 - [RELEASES.md](RELEASES.md) — How releases are cut, what each may contain, and support windows
 - [SECURITY.md](SECURITY.md) — How to report a vulnerability, and how to verify a release
+
+## Repositories folded in
+
+Use the local folder for current work. The archive preserves the original repository at the time of migration.
+
+| Current folder | Archived source | Source commit | Notes |
+| --- | --- | --- | --- |
+| [`examples/calculator-example/`](examples/calculator-example/) | [calculator-example](https://github.com/The-UOR-Foundation-Archive/calculator-example) | `3c2f3a00633a` | Reference app. Its own CI and Pages site are not ported yet; the SDK lock fix lands here. |
+| [`examples/dataflow-policy/`](examples/dataflow-policy/) | [prism-code](https://github.com/The-UOR-Foundation-Archive/prism-code) | `467b887500a8` | The dataflow-policy example app. Its own CI and Pages site are not ported yet. |
+| [`examples/mnist/`](examples/mnist/) | [mnist](https://github.com/The-UOR-Foundation-Archive/mnist) | `d1bf800e6523` | The MNIST classifier example, with its [full history](migration-history/README.md). Its own CI is not ported; its SDK lock files are still to be rendered ([#1062](https://github.com/UOR-Foundation/prismpm/issues/1062)). |
+| [`devrel/`](devrel/) | [prism-devrel](https://github.com/The-UOR-Foundation-Archive/prism-devrel) | `edfe0f7db53b` | Learning material for PrismPM models. Its own CI and site are not ported yet. |

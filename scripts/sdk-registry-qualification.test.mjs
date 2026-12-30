@@ -217,7 +217,7 @@ test('native qualification keeps pinned real actors, complete negative controls 
   assert(tools.includes('sys.version_info[:3] == (3, 11, 2)'));
   assert(workflow.includes('- scripts/sdk-command-owner.*'));
   assert(source.includes("await execute('docker', ['buildx', 'version'])"));
-  assert(source.includes("assert.match(buildx.stdout.toString().trim(), /^github\\.com\\/docker\\/buildx v0\\.28\\.0 b1281b81bba797b21d9eaf256e6a13eb14419836$/)"));
+  assert(source.includes("assert.match(buildx.stdout.toString().trim(), /^github\\.com\\/docker\\/buildx v0\\.39\\.1 334b63fe2bb0f0e89a8fd067704a0d113f57ec25$/)"));
   assert(source.includes("['docker-buildx', '/usr/local/libexec/docker/cli-plugins/docker-buildx']"));
   assert(source.includes('await acquireOwnedImageMetadata(reader, image, arch)'));
   assert(orchestrator.includes('await acquireOwnedImageMetadata(registryReader, image, arch)'));
