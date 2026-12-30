@@ -22,7 +22,7 @@ From 1.0 on, the latest minor of the previous major also gets security fixes for
 Nothing is Stable yet, as [STABILITY.md](STABILITY.md) section 5 says.
 A security fix may change an Experimental surface in any release.
 
-## What happens next
+## Response and disclosure
 
 These are the timelines of the [foundation's security policy](https://github.com/UOR-Foundation/.github/blob/main/SECURITY.md), which covers this repository.
 
