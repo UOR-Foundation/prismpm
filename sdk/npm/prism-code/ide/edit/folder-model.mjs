@@ -5,16 +5,15 @@
 // src/, language/) in app/. An older project, or a model on its own, has lexlean.toml at its root. The model is the
 // folder that holds lexlean.toml: the root if it is there, else the one folder directly under the root that has it.
 //
-// Which files are the model is the package's rule, src/journey/model-files.mjs, restated here because that module
-// reads a disk: names starting with a dot are skipped, as are the folders target, node_modules and tools; files
-// ending .md, .json or .log are skipped, lake-manifest.json excepted. tools/folder-model-test.mjs holds the two to
-// the same answer on a project init wrote.
+// Which files are the model, and when the lexicon prism-code ships is among them, are the package's rules
+// (src/journey/relock.mjs, isModelPath and withShippedLexicon), handed in by the caller: this page's copy of the
+// package is at another address than the repository's. The folder tools is skipped too.
 //
 // prism.project, the file init writes the project's ID into, is not a model file and is never read here: it is
 // handed on as it is, for the holospace to read.
 
 export const PROJECT_FILE = 'prism.project';
-const SKIPPED = new Set(['target', 'node_modules', 'tools']);
+const SKIPPED = ['tools'];
 const decoder = new TextDecoder();
 
 /** A path as the folder gives it, made plain: forward slashes, no leading slash. Null for one that leaves the folder. */
@@ -23,24 +22,16 @@ export function plainPath(path) {
   return parts.length === 0 || parts.includes('..') ? null : parts.join('/');
 }
 
-/** Whether a path, relative to the model's folder, is a file of the model. */
-export function isModelFile(path) {
-  const parts = path.split('/');
-  const name = parts[parts.length - 1];
-  if (parts.some((part) => part.startsWith('.'))) return false;
-  if (parts.slice(0, -1).some((part) => SKIPPED.has(part))) return false;
-  return !/\.(md|json|log)$/.test(name) || name === 'lake-manifest.json';
-}
-
 /**
- * The model in a folder. `files` is a Map or object of path to bytes (Uint8Array), relative to the folder opened.
+ * The model in a folder. `files` is a Map or object of path to bytes (Uint8Array), relative to the folder opened;
+ * `rules` is relock.mjs, and `shipped` gives the shipped lexicon, asked only when the project leaves it out.
  * Resolves nothing asynchronously: returns
  *   { root, files: Map(path relative to the model -> bytes), entry, marker }
  * `root` is '' or 'app/' (the model's folder inside the one opened), `entry` the file to open first, `marker` the
  * bytes of prism.project at the opened folder's root, or null when there is none.
  * Throws an error with `code` 'folder.model' when the folder holds no LexLean project or no module.
  */
-export function folderModel(files) {
+export function folderModel(files, { isModelPath, withShippedLexicon }, shipped) {
   const given = new Map();
   for (const [path, bytes] of files instanceof Map ? files : Object.entries(files ?? {})) {
     const plain = plainPath(path);
@@ -50,20 +41,20 @@ export function folderModel(files) {
   let root = null;
   if (given.has('lexlean.toml')) root = '';
   else {
-    const under = [...given.keys()].filter((path) => /^[^/]+\/lexlean\.toml$/.test(path) && !path.startsWith('.') && !SKIPPED.has(path.split('/')[0])).sort();
+    const under = [...given.keys()].filter((path) => /^[^/]+\/lexlean\.toml$/.test(path) && isModelPath(path, SKIPPED)).sort();
     // The template's own folder first; otherwise the only one there is.
     if (under.includes('app/lexlean.toml')) root = 'app/';
     else if (under.length === 1) root = under[0].slice(0, -'lexlean.toml'.length);
     else if (under.length > 1) fail(`this folder holds ${under.length} LexLean projects (${under.map((p) => p.split('/')[0]).join(', ')}); open the one to edit`);
   }
   if (root === null) fail('this folder holds no LexLean project: there is no lexlean.toml in it or in a folder directly under it');
-  const model = new Map();
-  for (const [path, bytes] of [...given].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+  const own = new Map();
+  for (const [path, bytes] of given) {
     if (!path.startsWith(root)) continue;
     const rel = path.slice(root.length);
-    // The project's ID file is never a file of the model, wherever the model's folder is.
-    if (rel !== PROJECT_FILE && isModelFile(rel)) model.set(rel, bytes);
+    if (isModelPath(rel, SKIPPED)) own.set(rel, bytes);
   }
+  const model = new Map([...withShippedLexicon(own, shipped)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   const named = /entrypoints\s*=\s*\[\s*"([^"]+)"/.exec(decoder.decode(model.get('lexlean.toml') ?? new Uint8Array()))?.[1];
   const modules = [...model.keys()].filter((path) => path.endsWith('.lex.tex')).sort();
   const entry = named && model.has(named) ? named : (modules.find((path) => /name:\s*application/.test(decoder.decode(model.get(path)))) ?? modules[0]);

@@ -31,7 +31,14 @@ import { kappa as label } from '../blake3.mjs';
 const kappa = label;
 import { ModelEvalRefused, modelProgram } from './model-eval.mjs';
 import { EVALUATOR_GUEST, admitEvaluator, encodeProgram, guestAgrees, linkGuest } from './model-guest.mjs';
-import { textViewBundle } from './text-view.mjs';
+import { appViewBundle } from './app-view.mjs';
+
+/**
+ * The name of one comparison of a guest with its model: the guest's κ-label, the model's semantic id and this
+ * builder's revision. A store given to `buildHolo` as `agreement` keeps, under it, only a comparison in which every
+ * request agreed.
+ */
+export const agreementKey = (guest, snapshot) => `${label(guest)} ${snapshot.semantic_id} ${HOLO_BUILDER}`;
 
 /** What built the holo: this path, and its revision. */
 export const HOLO_BUILDER = 'prism-code/evaluator-guest/1';
@@ -55,6 +62,17 @@ export const NO_CAPABILITIES_OBJECT = (() => {
 })();
 
 const refuse = (code, message) => { throw new ModelEvalRefused(code, message); };
+
+/** Bytes as a person reads them: quoted text when they are UTF-8, else hex; the first 80 of a long one. */
+function shownBytes(bytes) {
+  const some = bytes.slice(0, 80);
+  const more = bytes.length > some.length ? ` and ${bytes.length - some.length} more bytes` : '';
+  try {
+    return JSON.stringify(new TextDecoder('utf-8', { fatal: true }).decode(some)) + more;
+  } catch {
+    return `0x${[...some].map((b) => b.toString(16).padStart(2, '0')).join('')}${more}`;
+  }
+}
 const enc = new TextEncoder();
 const snake = (name) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const whole = (n, what) => (n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : refuse('holo.model', `${what} is too large`));
@@ -98,12 +116,19 @@ export function modelDocument(snapshot, application, { snapshotId = null } = {})
  * kernel-proof statement, which needs the snapshot it names. Each of the three is optional (ADR-018): a holo
  * without one says so in its manifest's rows, and a reader reports what is absent.
  *
- * Returns `{ bytes, label, kappa, name, semanticId, guest, vectors, compared, objects, carries }`. `label` is the
+ * `agreement`, `{ get(key), set(key, { total, agreed }) }`, keeps the comparison of the guest with the model between
+ * builds (`agreementKey`); `get` answers `{ total, agreed }` or null.
+ *
+ * `page`, the project's files (paths relative to the model root), gives the holo the app's own page when they hold
+ * `view/index.html` (app-view.mjs); without one the holo carries the generated text page.
+ *
+ * Returns `{ bytes, label, kappa, name, semanticId, guest, vectors, compared, objects, carries, page }`, `page` being
+ * `authored` or `generated`. `label` is the
  * holo's address, the UOR κ-label of its bytes (BLAKE3). `kappa` is the identity the holo v5 format gives itself and its
  * members, which is SHA-256 (ADR-017); it is kept because every reader of a holo checks it. `carries` is
  * `{ snapshot, sources, proof }`, each whether the holo holds it.
  */
-export async function buildHolo(snapshot, { evaluator, snapshotBytes = null, sources = null, proof = null } = {}) {
+export async function buildHolo(snapshot, { evaluator, snapshotBytes = null, sources = null, proof = null, page = null, agreement = null } = {}) {
   const program = modelProgram(snapshot);
   const app = program.application;
   if (app.profile !== TEXT_PROFILE) refuse('holo.profile', `the model's profile is ${JSON.stringify(app.profile)}, and this builder builds ${TEXT_PROFILE}`);
@@ -113,14 +138,27 @@ export async function buildHolo(snapshot, { evaluator, snapshotBytes = null, sou
 
   // The reference evaluator first: a model whose own examples it does not answer is not built.
   const reference = program.acceptance();
-  if (reference.failed.length) refuse('holo.vectors', `${reference.failed.length} of ${reference.total} acceptance vectors are not what the model's own rules answer`);
+  if (reference.failed.length) {
+    const [first] = reference.failed;
+    const { request, response } = app.acceptanceVectors[first.index];
+    const answers = first.fault ? `the rules stop: ${first.fault}` : `the rules answer ${shownBytes(first.got)}`;
+    refuse('holo.vectors', `${reference.failed.length} of ${reference.total} acceptance vectors are not what the model's own rules answer: for the request ${shownBytes(request)} vector ${first.index + 1} states ${shownBytes(response)}, and ${answers}`);
+  }
 
   const guest = linkGuest(admitEvaluator(evaluator), encodeProgram(snapshot).bytes);
   const module = await compileGuest(guest);
-  const compared = await guestAgrees(snapshot, (request) => runGuest(module, request));
+  // Comparing the guest with the model is a function of the guest's bytes and the model alone, and the slowest step
+  // of a build; an agreement already reached for the same pair is reused, so a change to the page alone does not
+  // compare them again. Only a full agreement is ever kept.
+  const key = agreementKey(guest, snapshot);
+  const stored = agreement?.get(key) ?? null;
+  const earlier = stored && Number.isSafeInteger(stored.total) && stored.total > 0 && stored.agreed === stored.total ? stored : null;
+  const compared = earlier ? { total: earlier.total, agreed: earlier.agreed, differ: [], reused: true } : await guestAgrees(snapshot, (request) => runGuest(module, request));
   if (compared.differ.length) refuse('holo.guest-differs', `the guest answers ${compared.differ.length} of ${compared.total} requests otherwise than the model does`);
+  if (!earlier && agreement) agreement.set(key, { total: compared.total, agreed: compared.agreed });
 
-  const view = textViewBundle(app.view, { requestMaximum: whole(app.requestMaximum, 'requestMaximum'), responseMaximum: whole(app.responseMaximum, 'responseMaximum') });
+  // The app's own page when the project holds one (app-view.mjs), else the text page its view's labels give.
+  const { bytes: view, kind: pageKind, design } = appViewBundle(app.view, { requestMaximum: whole(app.requestMaximum, 'requestMaximum'), responseMaximum: whole(app.responseMaximum, 'responseMaximum') }, page);
   const snapshotId = snapshotBytes ? sha256HexSync(new Uint8Array(snapshotBytes)) : null;
   const model = enc.encode(canonicalJson(modelDocument(snapshot, app, { snapshotId })));
   const modelId = sha256HexSync(model);
@@ -168,5 +206,5 @@ export async function buildHolo(snapshot, { evaluator, snapshotBytes = null, sou
   let bytes = writeObjects([manifest, source, provenance, capabilities, guest, view, model], 6);
   if (carries.snapshot || carries.sources) bytes = withModelFiles(bytes, { ...(carries.snapshot ? { snapshot: new Uint8Array(snapshotBytes) } : {}), ...(carries.sources ? { sources: kept } : {}) });
   if (carries.proof) bytes = withProofRecord(bytes, proof);
-  return { bytes, label: label(bytes), kappa: kappa(bytes), name: app.name, semanticId: snapshot.semantic_id, guest, vectors: { total: reference.total, passed: reference.passed }, compared: { total: compared.total, agreed: compared.agreed }, objects: readObjects(bytes).map((o) => o.length), carries };
+  return { bytes, label: label(bytes), kappa: kappa(bytes), name: app.name, semanticId: snapshot.semantic_id, guest, vectors: { total: reference.total, passed: reference.passed }, compared: { total: compared.total, agreed: compared.agreed, reused: compared.reused === true }, objects: readObjects(bytes).map((o) => o.length), carries, page: pageKind, design: design ?? null };
 }

@@ -248,7 +248,7 @@ function fakeDirectory(files = new Map(), dirs = new Map()) {
 }
 
 await test('each finite table as a lookup table answers every request as its rules do', async () => {
-  assert.deepEqual(Object.keys(made).sort(), ['audit', 'commands', 'effects', 'reach']);
+  assert.deepEqual(Object.keys(made).sort(), ['audit', 'commands', 'effects', 'reach', 'titlebar']);
   let requests = 0;
   for (const [name, lut] of Object.entries(made)) {
     assert.equal(lut.kappa, luts[name], `${name} has the label the site is built with`);
@@ -262,7 +262,8 @@ await test('each finite table as a lookup table answers every request as its rul
       if (f < 0) break;
     }
   }
-  assert.equal(requests, 888 + 296 + 108 + 108);
+  // The title bar's table: ten items, each with a project or not and an agent or not.
+  assert.equal(requests, 888 + 296 + 108 + 108 + 10 * 2 * 2);
   // A table with a number in it has no finite list of requests, and is judged rule by rule.
   assert.equal(materialize(tables.flow, judgeTable, kappa), null);
   assert.equal(judge('flow', { pending: 100000, paused: 'no' }), 'hold');
@@ -814,6 +815,16 @@ await test('build says what was proved and what was tested, and verify what was 
   // A page with no build of its own says so, and builds nothing.
   assert.equal((await bad.build({})).keep, false);
   assert.match((await bad.build({})).text, /cannot build/);
+});
+
+await test('a check that met no memory says nothing of the model: not that it does not check, not that it is no rule table', async () => {
+  const error = 'LexLean was refused the memory it needs, so there is no verdict on the model.';
+  const rules = { ruleTable: () => { throw new Error('unused'); }, tableWords: () => ({}), judgeTable, OPS: [] };
+  const refused = createPrograms({ rules, check: async () => ({ error }), snapshotOf: async () => ({ error }) });
+  for (const word of ['check', 'snapshot', 'prove', 'audit']) assert.deepEqual(await refused[word]({}), { text: 'LexLean did not answer: ' + error, keep: false }, word);
+  // A model LexLean does refuse is still said to be refused.
+  const bad = createPrograms({ rules, snapshotOf: async () => ({ snapshot: null }) });
+  for (const word of ['snapshot', 'prove', 'audit']) assert.match((await bad[word]({})).text, /^The model does not check/, word);
 });
 
 console.log(`${passed} tests passed` + (failed ? `, ${failed} FAILED` : ''));
