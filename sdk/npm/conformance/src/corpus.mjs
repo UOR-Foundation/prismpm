@@ -327,6 +327,23 @@ function v6Carried({ wrongSnapshot = false, outsideSources = false } = {}) {
 }
 
 /**
+ * The reference holo v6 as a LexLean 0.4.4 build records it: the provenance's LexLean identities, which are the
+ * source, the semantics, the compiler semantics, the snapshot and the standard library's semantics, are `blake3:`
+ * κ-labels where an older build wrote bare SHA-256. The provenance is the one object the manifest does not list, so
+ * nothing else moves and only the seal is recomputed.
+ */
+function v6LexleanLabels() {
+  const objects = readV5(new Uint8Array(readFileSync(REFERENCE_V6_PATH)));
+  const provenance = JSON.parse(new TextDecoder().decode(objects[2]));
+  for (const id of ['source_id', 'semantic_id', 'compiler_semantics_id', 'snapshot_id', 'stdlib_semantics_id']) {
+    if (!/^[0-9a-f]{64}$/.test(provenance[id])) throw new Error(`the reference holo v6 names its ${id} ${provenance[id]}`);
+    provenance[id] = `blake3:${provenance[id]}`;
+  }
+  objects[2] = enc.encode(canonicalV5(provenance));
+  return writeV6(objects);
+}
+
+/**
  * The reference holo v5 with `guest` under `contract` and `modelDocument` in
  * place of its own, every κ, length, digest and seal recomputed, so only the
  * guest, its contract and the document differ. The wasm layer is entered
@@ -436,6 +453,8 @@ export const ARCHIVES = Object.freeze({
   'reference-v6-carried': () => v6Carried(),
   'reference-v6-wrong-snapshot': () => v6Carried({ wrongSnapshot: true }),
   'reference-v6-outside-sources': () => v6Carried({ outsideSources: true }),
+  // Its provenance naming LexLean's five identities by κ-label, as a LexLean 0.4.4 build does.
+  'reference-v6-lexlean-labels': () => v6LexleanLabels(),
   // A holo v6 built with nothing compiled (ADR-018): its guest is the evaluator guest with the model's program, its
   // provenance is prismpm/evaluator-provenance/1 with the source manifest of such a build, and it carries its
   // semantic snapshot, its sources and one unsigned kernel-proof statement. Committed, not derived: `prism-code build`

@@ -51,6 +51,26 @@ function standardsEvidence(inventoryBytes, standardsBytes, authorityBytes) {
   return {standards_lock_digest: digest, authority_result_digest: sha(authorityBytes)};
 }
 
+// prismpm/check-result/1 identities. model_id is PrismPM's own SHA-256 content
+// identity. semantic_id and snapshot_id are LexLean's and share one form: bare
+// SHA-256 hex (LexLean 0.4.3 and earlier) or the `blake3:` kappa label that
+// LexLean 0.4.4 writes. A mixed pair, another axis or a kappa model_id fails.
+export function validateModelCheck(model) {
+  assert.equal(model?.schema, 'prismpm/check-result/1');
+  for (const field of ['model_id', 'semantic_id', 'snapshot_id']) assert.equal(typeof model[field], 'string');
+  assert.match(model.model_id, /^[0-9a-f]{64}$/);
+  const compiler = model.semantic_id.startsWith('blake3:') ? /^blake3:[0-9a-f]{64}$/ : /^[0-9a-f]{64}$/;
+  for (const field of ['semantic_id', 'snapshot_id']) assert.match(model[field], compiler);
+}
+
+// The shadowed-tool refusal is one prismpm/error-result/1 document and nothing
+// else. Construction-integrity reads it the same way, so recording refuses here
+// what the handoff would refuse later.
+export function validateTamper(tamper) {
+  assert.equal(tamper?.schema, 'prismpm/error-result/1');
+  assert.equal(tamper.diagnostic?.code, 'PP5401');
+}
+
 export function validateEvidence(evidence, architecture, revision, digest, inventoryBytes, standardsBytes, authorityBytes) {
   assert.deepEqual(evidence, {
     source_revision: revision, platform: `linux/${architecture}`, manifest_digest: digest,
@@ -98,9 +118,8 @@ function main([command, ...args]) {
       const [directory, architecture, revision, digest] = args;
       assert.equal(args.length, 4);
       assert.equal(json(`${directory}/cli.json`).schema, 'prismpm/completion-result/1');
-      const model = json(`${directory}/model-check.json`);
-      assert.equal(model.schema, 'prismpm/check-result/1');
-      for (const field of ['model_id', 'semantic_id', 'snapshot_id']) assert.match(model[field], /^[0-9a-f]{64}$/);
+      validateModelCheck(json(`${directory}/model-check.json`));
+      validateTamper(json(`${directory}/tamper.json`));
       const inventory = json(`${directory}/inventory.json`);
       assert.equal(inventory.schema, 'prismpm/sdk-inventory/1');
       assert.ok(inventory.commands.length > 0 && inventory.artifacts.length > 0);

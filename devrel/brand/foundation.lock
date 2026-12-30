@@ -1,0 +1,26 @@
+{
+  "spec": "prism/brand-authority/1",
+  "about": "uor.foundation, the brand authority of every brand and design facet: these files, copied byte for byte into brand/foundation/ (scripts/experience/authority.py).",
+  "source": {
+    "repository": "UOR-Foundation/website",
+    "commit": "98804a40db1cbb0cd367da569afe93fb52bd445f"
+  },
+  "files": [
+    {
+      "path": "index.html",
+      "sha256": "f0c0ce831c98f206db921e1b02f4a36c0a350ba226707ecffccac0c277476adf"
+    },
+    {
+      "path": "src/index.css",
+      "sha256": "18d8deac62e5ab1623eb12d27b0750a6a6861260a58184f56f9144814f30fbe1"
+    },
+    {
+      "path": "src/site/copy.ts",
+      "sha256": "a64fb0a98b18f1da668aeebcd9ff36ab589a9eb5f637af30a97ca39d7dfdb084"
+    },
+    {
+      "path": "public/favicon.png",
+      "sha256": "e8452c600dc9a40a33de1d6ee00acaba1ceff00f3acebc3d97ca90d559eb9681"
+    }
+  ]
+}

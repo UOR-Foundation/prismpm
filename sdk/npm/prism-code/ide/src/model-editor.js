@@ -66,6 +66,7 @@ import editorWorkerUrl from '@codingame/monaco-vscode-api/workers/editor.worker?
 import { LEXLEAN, registerLexLean, tokenTypes } from './lexlean-language.js';
 import { limitsSaid, replaceSaid, stoppedSaid } from './host-words.mjs';
 import { channelAsked, connectHost, sayDrawn } from './host-channel.mjs';
+import { forgetVerdict, refusedForMemory } from './verdicts.mjs';
 import { useWebviewHost } from './webview-host.mjs';
 import { prismTerminal } from './model-terminal.js';
 import { ITerminalService } from '@codingame/monaco-vscode-terminal-service-override';
@@ -259,11 +260,29 @@ async function readFolder() {
   }
   return read;
 }
+/**
+ * The model in a folder's files, by the package's rules (folder-model.mjs, relock.mjs). The shipped lexicon is taken
+ * from the template this page carries (edit/app/model/), and fetched only for a project that leaves it out.
+ */
+async function modelOf(read) {
+  const [{ folderModel }, rules] = await Promise.all([import(/* @vite-ignore */ EDIT + 'folder-model.mjs'), import(/* @vite-ignore */ EDIT + 'prism-code/journey/relock.mjs')]);
+  let missing = false;
+  const model = folderModel(read, rules, () => { missing = true; return new Map(); });
+  if (!missing) return model;
+  const folder = `language/${rules.SHIPPED_LEXICON}/`;
+  const { files: paths } = await json(EDIT + 'app/model/project.json');
+  const copy = new Map(await Promise.all(paths.filter((path) => path.startsWith(folder)).map(async (path) => {
+    const response = await fresh(EDIT + 'app/model/' + path);
+    if (!response.ok) throw new Error(`this page carries no ${path} (${response.status})`);
+    return [path.slice(folder.length), new Uint8Array(await response.arrayBuffer())];
+  })));
+  return folderModel(read, rules, () => copy);
+}
 async function openFolder() {
-  const [{ folderModel, sameFiles }, { kappa }] = await Promise.all([import(/* @vite-ignore */ EDIT + 'folder-model.mjs'), import(/* @vite-ignore */ EDIT + 'prism-code/blake3.mjs')]);
+  const [{ sameFiles }, { kappa }] = await Promise.all([import(/* @vite-ignore */ EDIT + 'folder-model.mjs'), import(/* @vite-ignore */ EDIT + 'prism-code/blake3.mjs')]);
   const read = await readFolder();
   if (read.size === 0) return null;
-  const model = folderModel(read);
+  const model = await modelOf(read);
   if (model.marker === null) throw Object.assign(new Error(`this folder has no ${PROJECT_MARKER}. Run npx prism-code@latest init in it, which writes one with the project's ID and changes nothing else, then open the folder again`), { code: 'project.id' });
   const h = await openLibrary();
   if (typeof h.project !== 'function') throw new Error("the Holospace library this site pins gives a project no holospace of its own yet");
@@ -344,8 +363,7 @@ async function workspaceProject() {
     const root = roots.includes(kept?.root) ? kept.root : roots[0];
     const inside = new Map();
     for (const path of there) if (path.startsWith(root + '/')) inside.set(path.slice(root.length + 1), await workspace.readFile('/' + path));
-    const { folderModel } = await import(/* @vite-ignore */ EDIT + 'folder-model.mjs');
-    const model = folderModel(inside);
+    const model = await modelOf(inside);
     const decoder = new TextDecoder('utf-8', { fatal: true });
     const files = {};
     for (const [path, bytes] of model.files) files['/' + path] = decoder.decode(bytes);
@@ -1541,6 +1559,10 @@ try {
   const runLog = document.getElementById('runLog');
   let running = null;
   let previewOpenedOnce = false;
+  // Whether the app that runs draws its own screen beside the editor (a machine with a display): said when the holospace
+  // connects and again with each app it runs (host-channel.mjs). Then no View is drawn here and the tab does not open itself.
+  let screenBeside = HOST?.app?.screen === true;
+  HOST?.channel?.on?.('running', (value) => { screenBeside = value?.screen === true; });
   let runningLabel = null; // the BLAKE3 label of the holo that is running
   let lastSent = null; // the last request typed in the box, sent again to the next build when Live is on
   // The app's own page, when its holo carries one: the View's files made into one document by Holospace's library
@@ -1607,10 +1629,12 @@ try {
         if (opened.live === true) runVerdict.textContent = `${opened.name ?? 'The app'} is running in this holospace; what is asked here is asked of it.`;
       }
       runForm.hidden = false;
-      // The preview tab takes the app's name, and opens to the side the first time an app runs on this page.
+      // The preview tab takes the app's name, and opens to the side the first time an app runs on this page; not for an
+      // app whose machine draws its screen beside the editor (screenBeside): that screen is its preview.
       previewName = `Preview ${opened.name ?? 'app'}`;
       previewInput.setName(previewName);
-      if (!previewOpenedOnce) { previewOpenedOnce = true; openPreview().catch(() => {}); }
+      if (screenBeside) runVerdict.textContent += ` Its screen is shown beside the editor, by the holospace; what is typed here is a command line to its machine.`;
+      else if (!previewOpenedOnce) { previewOpenedOnce = true; openPreview().catch(() => {}); }
       // A View that cannot be shown does not stop the app being run by request.
       try { state.run.view = await showView(opened); } catch (error) { state.run.view = { shown: false, why: String(error?.message ?? error) }; }
       if (state.run.view?.shown) runVerdict.textContent += ' Its own page is shown below, in a frame that can reach nothing but the app.';
@@ -1771,11 +1795,11 @@ try {
   liveJudge = async (project) => {
     if (!liveBox.checked || state.live.building) return null;
     state.live.building = true;
-    try { return await buildAsk(project); } catch { return null; } finally { state.live.building = false; }
+    try { return await buildAsk(project); } catch (error) { buildButton.disabled = false; return { error: String(error?.message ?? error) }; } finally { state.live.building = false; }
   };
   markBuilt = (label) => { builtModel = label; };
   liveShow = async (reply) => {
-    try { await liveDone(reply); } catch (error) { took.textContent = 'Not built: ' + String(error?.message ?? error); took.hidden = false; }
+    try { if (reply) await liveDone(reply); else took.hidden = true; } catch (error) { took.textContent = 'Not built: ' + String(error?.message ?? error); took.hidden = false; }
     if (liveAgain) { liveAgain = false; liveBuild(); }
   };
   liveBox.addEventListener('change', () => {
@@ -1810,7 +1834,9 @@ try {
     return { ...reply, model };
   }
   async function finishBuild(reply, { live = false } = {}) {
-    builtModel = reply.model ?? null;
+    // Only a build that reached an answer is not made again for the same model.
+    const answered = reply.built && reply.built.checked !== false && !/^lexlean\.wasm-/.test(reply.built.code ?? '');
+    builtModel = answered ? reply.model ?? null : null;
     const built = reply.built;
     if (!built) {
       state.built = { ok: false, error: reply.error ?? 'no answer' };
@@ -1969,7 +1995,17 @@ try {
     if (checkAgain) { checkAgain = false; queueMicrotask(run); }
     if (mine !== latest) return;
     state.checks++;
-    if (reply.error) { state.last = { error: reply.error }; say('LexLean did not answer: ' + reply.error, 'bad'); state.ready = true; return; }
+    const forget = (how = {}) => forgetVerdict({ state, contractUnjudged, proofChanged, clearMarks: (path, owner) => markers.changeOne(owner, uriOf(path), []), hideMatch: () => { matchLine.hidden = true; } }, Object.keys(project), how);
+    if (reply.error) {
+      // LexLean said nothing of these files, so nothing said of the ones before them stands.
+      forget({ unread: true });
+      offerMove(null);
+      state.last = { error: reply.error };
+      say('LexLean did not answer: ' + reply.error, 'bad');
+      state.markers = markers.read({}).length;
+      state.ready = true;
+      return;
+    }
     const result = reply.result;
     // Each diagnostic is marked in the file it is about; a file with none has its marks cleared.
     const fileOf = (d) => rooted(d.primary?.path ?? '');
@@ -1984,11 +2020,8 @@ try {
     showHidden(placed.map((d) => fileOf(d).slice(1))).catch(() => {});
     offerMove(result.success ? null : toolchainAskedFor(result.diagnostics));
     if (!result.success) {
-      contractUnjudged();
       // A model that does not check has no meaning to prove anything about.
-      markers.changeOne('prism-guarantees', resource, []);
-      state.proof = null;
-      matchLine.hidden = true;
+      forget();
       // A problem with no place in a file of the model is named in the strip, since no editor can show it.
       const elsewhere = result.diagnostics.find((d) => !placed.includes(d));
       say(`${result.diagnostics.length} problem${result.diagnostics.length === 1 ? '' : 's'} from LexLean, in ${reply.ms} ms, listed under Problems. Guarantees are not judged until the model checks.`
@@ -2000,6 +2033,14 @@ try {
     say(`The model checks, in ${reply.ms} ms. Judging its guarantees…`);
     const taken = await lexlean.ask({ files: project, snapshot: true });
     if (mine !== latest) return;
+    if (typeof taken.snapshot !== 'string') {
+      // LexLean gave no snapshot, so there is nothing to judge: not a rule table, not a theorem, and nothing stands proved.
+      forget();
+      say(`The model checks, in ${reply.ms} ms. Its guarantees are not judged: ${taken.error ?? 'LexLean gave no snapshot of it.'}`, 'bad');
+      state.markers = markers.read({}).length;
+      state.ready = true;
+      return;
+    }
     contractVectors(taken.snapshot);
     let table;
     try { table = ruleTable(JSON.parse(taken.snapshot)); } catch (e) {
@@ -2034,7 +2075,12 @@ try {
         say(`The model checks, in ${reply.ms} ms. Lean's kernel is judging its theorems in this tab` + (state.modelKernel?.ready ? '…' : '; the kernel is opened once, which takes some seconds…'));
         liveReply = appIsThis ? null : await liveJudge?.(project) ?? null;
         judgedByBuild = Array.isArray(liveReply?.built?.theorems);
-        put = judgedByBuild ? { result: { theorems: liveReply.built.theorems, via: 'the build', message: liveReply.built.message }, ms: null } : await theorems().ask({ files: project });
+        // A build whose files were edited meanwhile is not shown, and one that judged no theorem is said now: no later
+        // step would take its "Building" line away.
+        if (mine !== latest) { if (liveReply) await liveShow(null); return; }
+        if (liveReply && !judgedByBuild) await liveShow(liveReply);
+        const refused = refusedForMemory(liveReply); // the same worker is not asked again: it would meet the same memory
+        put = refused ? { error: refused } : judgedByBuild ? { result: { theorems: liveReply.built.theorems, via: 'the build', message: liveReply.built.message }, ms: null } : await theorems().ask({ files: project });
         const all = put.result?.theorems;
         if (verdictName && Array.isArray(all) && all.length > 0 && all.every((t) => t.status === 'proved')) ideKept.put('verdict-' + verdictName, { result: { theorems: all, via: put.result.via, message: put.result.message } });
       }
@@ -2045,8 +2091,9 @@ try {
       contractTheorems(proving?.theorems ?? null, project);
       if (!proving) {
         // The kernel could not be opened or did not answer: nothing is called proved, and the page says why.
+        forget({ read: true });
         state.proof = { table: false, error: put.error ?? 'no answer' };
-        say(`The model checks, in ${reply.ms} ms. Its theorems are not proved here: Lean's kernel could not judge them (${state.proof.error}).`, 'ok');
+        say(`The model checks, in ${reply.ms} ms. Its theorems are not proved here: ${refusedForMemory(liveReply) ?? refusedForMemory(put) ?? `Lean's kernel could not judge them (${state.proof.error})`}.`, 'bad');
         state.markers = markers.read({}).length;
         state.ready = true;
         return;
@@ -2162,7 +2209,8 @@ try {
     const moved = { ...project };
     for (const [path, body] of changed) moved['/' + path] = body;
     const reply = await lexlean.ask({ files: moved });
-    const refused = reply.error ?? (reply.result?.success ? null : reply.result.diagnostics.map((d) => `${d.code}: ${d.message}`).join('; '));
+    if (reply.error) throw new Error('LexLean did not answer on the moved project: ' + reply.error);
+    const refused = reply.result?.success ? null : reply.result.diagnostics.map((d) => `${d.code}: ${d.message}`).join('; ');
     if (refused) throw new Error('LexLean does not accept the moved project: ' + refused);
     for (const [path, body] of changed) changeNow.write('/' + path, body);
     state.toolchain = { to, moved: [...changed.keys()].sort() };

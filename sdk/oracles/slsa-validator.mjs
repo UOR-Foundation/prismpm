@@ -76,7 +76,7 @@ try {
   if (typeof source !== "string" || !source.startsWith(expectedSource)) {
     throw new Error("SLSA source does not match the source policy");
   }
-  process.stdout.write('{"oracle":"slsa/v1+cosign/3.1.3","valid":true}\n');
+  process.stdout.write('{"oracle":"slsa/v1+cosign/3.1.7","valid":true}\n');
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
   process.exit(4);

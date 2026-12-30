@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { PRIMITIVES, modelProgram } from '../src/journey/model-eval.mjs';
 import { EVALUATOR_GUEST, admitEvaluator, encodeProgram, guestAgrees, linkGuest, requestsFrom } from '../src/journey/model-guest.mjs';
 import { compileGuest, runGuest } from '../src/core.mjs';
@@ -44,6 +45,18 @@ for (const name of ['loan', 'seat']) {
     assert.deepEqual(result.differ, []);
   });
 }
+
+test('BLAKE3 as the standard library writes it, with iterate and small functions: the guest answers as the reference evaluator does, and both give the 35 official hashes', { skip }, async () => {
+  const snap = JSON.parse(gunzipSync(readFileSync(new URL('blake3-snapshot.json.gz', models))).toString('utf8'));
+  const program = modelProgram(snap);
+  const vectors = program.application.acceptanceVectors;
+  assert.equal(vectors.length, 35);
+  assert.equal(program.acceptance().passed, 35);
+  const { run } = await guestOf(snap);
+  const result = await guestAgrees(snap, run, { requests: vectors.map((v) => v.request) });
+  assert.deepEqual(result.differ, []);
+  for (const v of vectors) assert.deepEqual([...await run(v.request)], [...v.response]);
+});
 
 test('a long admitted request: the guest answers as the reference evaluator does, holding only the memory its live values take', { skip }, async () => {
   // The PNG encoder's longest frame under its 65536-byte request maximum: 127 by 127 pixels of 8-bit RGBA. An

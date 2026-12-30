@@ -21,6 +21,8 @@ sdk/npm/**/*.tex text eol=lf
 sdk/npm/**/*.sh text eol=lf
 sdk/npm/**/*.wit text eol=lf
 sdk/npm/**/*.lock text eol=lf
+sdk/npm/**/lean-toolchain text eol=lf
+sdk/npm/prism-code/LICENSE text eol=lf
 schemas/**/*.json text eol=lf
 # The matrix is generated and compared byte for byte; the corpus is hashed (#287).
 COMPLIANCE.md text eol=lf

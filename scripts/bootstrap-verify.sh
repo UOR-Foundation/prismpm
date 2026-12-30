@@ -54,8 +54,9 @@ fi
 node "$root/sdk/bootstrap/runner.mjs" "$prior" --project "$envelope" build --json >"$work/prior-build.json"
 node "$root/scripts/bootstrap-evidence.mjs" capture "$envelope" \
   "$work/prior-projection.json" "$work/prior-build.json" "$work/prior-capture.json"
-# The current LexLean locks only for the Lean toolchain it pins; the prior
-# capture above is of the source as committed.
+# The current LexLean locks only for the Lean toolchain it pins and reads only
+# the project schema it writes; the prior capture above is of the source as
+# committed.
 node "$root/scripts/bootstrap-evidence.mjs" retarget "$root" "$envelope"
 # Keep compilation out of the sealed dependency tree, including when a caller
 # supplies a Cargo target directory. The existing private workspace owns cleanup.
@@ -85,7 +86,7 @@ node "$root/scripts/bootstrap-evidence.mjs" emit "$root" "$work" \
 # Validate the emitted bytes through PrismPM's registered contract rather than
 # treating JSON parsing in this wrapper as conformance.
 cargo run --locked --offline --quiet --package xtask -- \
-  validate-contract prismpm/bootstrap-evidence/2 "$work/evidence.json"
+  validate-contract prismpm/bootstrap-evidence/3 "$work/evidence.json"
 node "$root/scripts/bootstrap-evidence.mjs" publish "$root" "$work"
 
 printf 'bootstrap SDK 0.2.0 verified compatibility content; current production semantic identity %s\n' \
