@@ -1,7 +1,7 @@
 //! Generic production pipeline for a closed Prism application value.
 
 use crate::error::PrismError;
-use crate::holo::archive::{compose_application, ApplicationArchiveInput, ArchiveProvenance};
+use crate::holo::archive::{compose_application_as, ApplicationArchiveInput, ArchiveProvenance};
 use crate::holo::browser_application::BrowserApplication;
 use crate::holo::canonical::{content_id, encode_value};
 use crate::holo::model_document::{Application, ApplicationModel, ModelDocument};
@@ -36,6 +36,18 @@ struct StdlibRelease {
     semantic_id: String,
     crate_path: String,
     crate_sha256: String,
+}
+
+/// The standard library's semantic identity is LexLean's: bare SHA-256 hex as
+/// LexLean 0.4.3 and earlier wrote it, or the `blake3:` κ-label LexLean 0.4.4
+/// writes. The archive holds it to the representation of the application's
+/// own LexLean identities, so a record never mixes the two.
+fn lexlean_identity_is_valid(value: &str) -> bool {
+    lexlean::Kappa::parse(value).is_ok()
+        || (value.len() == 64
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()))
 }
 
 #[derive(Debug, Deserialize)]
@@ -477,6 +489,12 @@ fn application_view(
                     "server applications have no view",
                 ));
             }
+            Application::Binary(_) => {
+                return Err(PrismError::new(
+                    "PP9001",
+                    "this generator composes no view for a binary application (#630)",
+                ));
+            }
             Application::Legacy(application) => {
                 let evaluated = view_value(model, application, core_sha);
                 let generated = generate_view_v1(
@@ -788,6 +806,7 @@ pub(crate) fn application_export_arguments(
             Application::Text(application) => application.cargo_name.replace('-', "_"),
             Application::Browser(application) => application.cargo_name.replace('-', "_"),
             Application::Server(application) => application.cargo_name.replace('-', "_"),
+            Application::Binary(application) => application.cargo_name.replace('-', "_"),
         },
         "--out".to_owned(),
         export.to_string_lossy().into_owned(),
@@ -883,10 +902,16 @@ fn generate_in(
             "a server application is built through the production API, not the application generator",
         ));
     }
+    if matches!(application, Application::Binary(_)) {
+        return Err(PrismError::new(
+            "PP9001",
+            "this generator composes legacy, text and browser applications; a binary application (#630) is not composed by it",
+        ));
+    }
     let stdlib: StdlibRelease = serde_json::from_str(STDLIB_RELEASE_SOURCE)
         .map_err(|error| PrismError::new("PP4101", format!("stdlib release: {error}")))?;
     if stdlib.schema != "prismpm/stdlib-release/1"
-        || stdlib.semantic_id.len() != 64
+        || !lexlean_identity_is_valid(&stdlib.semantic_id)
         || stdlib.crate_sha256.len() != 64
     {
         return Err(PrismError::new(
@@ -951,7 +976,9 @@ fn generate_in(
             .map_err(|_| PrismError::new("PP4004", "LexLean Lean path is outside modules"))?;
         let bytes = std::fs::read(lex_root.join(path))
             .map_err(|error| PrismError::new("PP4002", format!("{path}: {error}")))?;
-        if row.get("sha256").and_then(Value::as_str) != Some(sha256(&bytes).as_str()) {
+        if row["kappa"] != lexlean::Kappa::of(&bytes).label()
+            || row["byte_length"].as_u64() != Some(bytes.len() as u64)
+        {
             return Err(PrismError::new(
                 "PP4001",
                 format!("generated Lean changed: {path}"),
@@ -981,7 +1008,7 @@ fn generate_in(
     write(&workspace.join("lakefile.toml"), lakefile.as_bytes())?;
     write(
         &workspace.join("lean-toolchain"),
-        b"leanprover/lean4:v4.32.1\n",
+        b"leanprover/lean4:v4.32.2\n",
     )?;
 
     let lake = executable("lake")?;
@@ -1329,36 +1356,40 @@ fn generate_in(
         "roots_sha256": sha256(&roots_bytes),
         "schema": "prismpm/lcnf-manifest/1"
     }))?;
-    let holo = compose_application(&ApplicationArchiveInput {
-        application_name: application.name().clone(),
-        guest_wasm: wasm.clone(),
-        view_bundle: generated_view.hologram_bundle.bytes.clone(),
-        model_document: model_bytes.to_vec(),
-        source_manifest: source_manifest.clone(),
-        provenance: ArchiveProvenance {
-            source_id: model.provenance.source_id.clone(),
-            semantic_id: model.provenance.semantic_id.clone(),
-            compiler_semantics_id: model.provenance.compiler_semantics_id.clone(),
-            snapshot_id: model.provenance.snapshot_id.clone(),
-            stdlib_semantics_id: stdlib.semantic_id,
-            prism_stdlib_crate_sha256: stdlib.crate_sha256,
-            lexlean_commit: lexlean.revision.clone(),
-            lexlean_package_sha256: artifact_sha(lexlean, ".crate")?,
-            lean4_prod_commit: lean4_prod.revision.clone(),
-            hologram_live_commit: HOLOGRAM_LIVE_COMMIT.to_owned(),
-            uor_hologram_commit: UOR_HOLOGRAM_COMMIT.to_owned(),
-            target_profile_id: sha256(&target_profile),
-            lean_manifest_sha256: sha256(lex_manifest_bytes),
-            lcnf_manifest_sha256: sha256(&lcnf_manifest),
-            generated_core_sha256: generated_core_sha,
-            cargo_name: application.cargo_name().clone(),
-            cargo_version: application.cargo_version().clone(),
-            cargo_crate_sha256: sha256(&crate_bytes),
-            view_model_id,
-            browser_projection_sha256: browser_projection_sha,
+    // A built application is a holo v6 (ADR-018): sealed by BLAKE3 and named by `blake3:` κ-labels.
+    let holo = compose_application_as(
+        crate::holo::v5::Format::V6,
+        &ApplicationArchiveInput {
+            application_name: application.name().clone(),
+            guest_wasm: wasm.clone(),
+            view_bundle: generated_view.hologram_bundle.bytes.clone(),
+            model_document: model_bytes.to_vec(),
+            source_manifest: source_manifest.clone(),
+            provenance: ArchiveProvenance {
+                source_id: model.provenance.source_id.clone(),
+                semantic_id: model.provenance.semantic_id.clone(),
+                compiler_semantics_id: model.provenance.compiler_semantics_id.clone(),
+                snapshot_id: model.provenance.snapshot_id.clone(),
+                stdlib_semantics_id: stdlib.semantic_id,
+                prism_stdlib_crate_sha256: stdlib.crate_sha256,
+                lexlean_commit: lexlean.revision.clone(),
+                lexlean_package_sha256: artifact_sha(lexlean, ".crate")?,
+                lean4_prod_commit: lean4_prod.revision.clone(),
+                hologram_live_commit: HOLOGRAM_LIVE_COMMIT.to_owned(),
+                uor_hologram_commit: UOR_HOLOGRAM_COMMIT.to_owned(),
+                target_profile_id: sha256(&target_profile),
+                lean_manifest_sha256: sha256(lex_manifest_bytes),
+                lcnf_manifest_sha256: sha256(&lcnf_manifest),
+                generated_core_sha256: generated_core_sha,
+                cargo_name: application.cargo_name().clone(),
+                cargo_version: application.cargo_version().clone(),
+                cargo_crate_sha256: sha256(&crate_bytes),
+                view_model_id,
+                browser_projection_sha256: browser_projection_sha,
+            },
+            basis: sdk_basis(repository_root),
         },
-        basis: sdk_basis(repository_root),
-    })?;
+    )?;
 
     let mut artifacts = vec![
         (
@@ -1482,6 +1513,27 @@ fn generate_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stdlib_semantic_identity_is_a_lexlean_identity_in_one_representation() {
+        let digits = "0123456789abcdef".repeat(4);
+        assert!(lexlean_identity_is_valid(&digits));
+        assert!(lexlean_identity_is_valid(&format!("blake3:{digits}")));
+        for refused in [
+            digits.to_uppercase(),
+            format!("blake3:{}", digits.to_uppercase()),
+            format!("sha256:{digits}"),
+            format!("blake3:{}", &digits[1..]),
+            "z".repeat(64),
+            "0".repeat(71),
+            String::new(),
+        ] {
+            assert!(!lexlean_identity_is_valid(&refused), "{refused}");
+        }
+        // The release this binary embeds names its semantics in one of the two.
+        let stdlib: StdlibRelease = serde_json::from_str(STDLIB_RELEASE_SOURCE).unwrap();
+        assert!(lexlean_identity_is_valid(&stdlib.semantic_id));
+    }
 
     fn text_entry_module() -> prod_ir::Module {
         prod_ir::parser::parse_module(

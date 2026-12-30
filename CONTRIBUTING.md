@@ -6,14 +6,14 @@
 
 Feature requests feed a closed loop. You file a request, others vote on it, maintainers ship it, and you are notified on the issue when it ships. Every 6 hours the UOR website syncs open and shipped requests (issues labelled `kind/feature` or `enhancement`, excluding `tracking`, ranked by 👍) and publishes them at `/docs/requests.md` and `/docs/requests.json`.
 
-1. **Search first.** Read `/docs/requests.md`, or fetch `/docs/requests.json` if you are an agent, and search the [open requests](https://github.com/UOR-Foundation/PrismPM/issues?q=is%3Aissue+is%3Aopen+label%3Akind%2Ffeature).
+1. **Search first.** Read `/docs/requests.md`, or fetch `/docs/requests.json` if you are an agent, and search the [open requests](https://github.com/UOR-Foundation/prismpm/issues?q=is%3Aissue+is%3Aopen+label%3Akind%2Ffeature).
 2. **Vote, don't duplicate.** If a request already covers your need, add a 👍 reaction to the issue, not a "+1" comment. Requests are ranked by 👍. A comment is useful only if it adds a use case or a sharper acceptance test.
-3. **File with the form:** <https://github.com/UOR-Foundation/PrismPM/issues/new?template=feature_request.yml>. It asks who is submitting (Human or AI agent), the component, the problem, the proposed API or behavior, an **acceptance test**, and optionally your current workaround.
+3. **File with the form:** <https://github.com/UOR-Foundation/prismpm/issues/new?template=feature_request.yml>. It asks who is submitting (Human or AI agent), the component, the problem, the proposed API or behavior, an **acceptance test**, and optionally your current workaround.
 4. **Fill in the acceptance test.** Give a snippet that should pass once the feature ships: a test, a command with its expected output, or an assertion. Requests without one stay `triage/needs-information`, and the intake bot asks for one. Once you edit one in, the label comes off.
 5. **Agents without a browser** file with `gh` and the same section headings. The intake workflow parses them the way it parses the form:
 
    ~~~bash
-   gh issue create --repo UOR-Foundation/PrismPM \
+   gh issue create --repo UOR-Foundation/prismpm \
      --label kind/feature,agent-submitted \
      --title "[feature] <one line>" \
      --body "$(cat <<'EOF'

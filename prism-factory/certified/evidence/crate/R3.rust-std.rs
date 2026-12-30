@@ -641,6 +641,23 @@ impl Str {
     pub fn utf8_encode(&self) -> Bytes { tick(self.0.len() as u64); Bytes::lit(self.0.as_bytes()) }
     pub fn split_exact(&self, delimiter: &Str, maximum: u32) -> Option<List<Str>> { if delimiter.0.is_empty() { return None; }; chars(&self.0); let mut fields: Vec<Str> = Vec::new(); for piece in self.0.split(&*delimiter.0) { fields.push(Str::lit(piece)); }; if fields.len() as u128 > u128::from(maximum) { return None; }; Some(List::onto(fields, List::nil())) }
     pub fn join(texts: List<Str>, delimiter: &Str) -> Str { let mut out = String::new(); let mut first = true; let mut cursor = &texts; while let Repr::Cell(cell) = &cursor.0 { tick(1); if !first { chars(&delimiter.0); out.push_str(&delimiter.0); }; first = false; chars(&cell.head.0); out.push_str(&cell.head.0); cursor = &cell.tail; }; match &cursor.0 { Repr::Run { buffer, len } => { for text in buffer[..*len].iter().rev() { tick(1); if !first { chars(&delimiter.0); out.push_str(&delimiter.0); }; first = false; chars(&text.0); out.push_str(&text.0); } }, _ => { }, }; Str::lit(&out) }
+    pub fn parse_int(text: &Str) -> Option<Option<i64>> { match canonical_decimal(&text.0) { None => Some(None), Some(Some(n)) => match i64::try_from(n) { Ok(value) => Some(Some(value)), Err(_) => None, }, Some(None) => None, } }
+    pub fn format_u8(a: u8) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
+    pub fn parse_u8(text: &Str) -> Option<u8> { match canonical_decimal(&text.0) { Some(Some(n)) => u8::try_from(n).ok(), _ => None, } }
+    pub fn format_u16(a: u16) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
+    pub fn parse_u16(text: &Str) -> Option<u16> { match canonical_decimal(&text.0) { Some(Some(n)) => u16::try_from(n).ok(), _ => None, } }
+    pub fn format_u32(a: u32) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
+    pub fn parse_u32(text: &Str) -> Option<u32> { match canonical_decimal(&text.0) { Some(Some(n)) => u32::try_from(n).ok(), _ => None, } }
+    pub fn format_u64(a: u64) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
+    pub fn parse_u64(text: &Str) -> Option<u64> { match canonical_decimal(&text.0) { Some(Some(n)) => u64::try_from(n).ok(), _ => None, } }
+    pub fn format_i8(a: i8) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
+    pub fn parse_i8(text: &Str) -> Option<i8> { match canonical_decimal(&text.0) { Some(Some(n)) => i8::try_from(n).ok(), _ => None, } }
+    pub fn format_i16(a: i16) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
+    pub fn parse_i16(text: &Str) -> Option<i16> { match canonical_decimal(&text.0) { Some(Some(n)) => i16::try_from(n).ok(), _ => None, } }
+    pub fn format_i32(a: i32) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
+    pub fn parse_i32(text: &Str) -> Option<i32> { match canonical_decimal(&text.0) { Some(Some(n)) => i32::try_from(n).ok(), _ => None, } }
+    pub fn format_i64(a: i64) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
+    pub fn parse_i64(text: &Str) -> Option<i64> { match canonical_decimal(&text.0) { Some(Some(n)) => i64::try_from(n).ok(), _ => None, } }
 }
 
 #[derive(Clone)]
@@ -703,40 +720,6 @@ impl Key for Str {
 
 pub fn canonical_decimal(text: &str) -> Option<Option<i128>> { let digits = match text.strip_prefix('-') { Some(rest) => rest, None => text, }; let mut canonical = !digits.is_empty() && (digits == "0" || !digits.starts_with('0')) && text != "-0"; for c in digits.chars() { tick(1); canonical = canonical && c.is_ascii_digit(); }; if !canonical { return None; }; Some(text.parse::<i128>().ok()) }
 
-pub fn parse_int(text: Str) -> R<Option<i64>> { match canonical_decimal(&text.0) { None => Ok(None), Some(Some(n)) => match i64::try_from(n) { Ok(value) => Ok(Some(value)), Err(_) => Err(Overflow), }, Some(None) => Err(Overflow), } }
-
-pub fn format_u8(a: u8) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
-
-pub fn parse_u8(text: Str) -> Option<u8> { match canonical_decimal(&text.0) { Some(Some(n)) => u8::try_from(n).ok(), _ => None, } }
-
-pub fn format_u16(a: u16) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
-
-pub fn parse_u16(text: Str) -> Option<u16> { match canonical_decimal(&text.0) { Some(Some(n)) => u16::try_from(n).ok(), _ => None, } }
-
-pub fn format_u32(a: u32) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
-
-pub fn parse_u32(text: Str) -> Option<u32> { match canonical_decimal(&text.0) { Some(Some(n)) => u32::try_from(n).ok(), _ => None, } }
-
-pub fn format_u64(a: u64) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
-
-pub fn parse_u64(text: Str) -> Option<u64> { match canonical_decimal(&text.0) { Some(Some(n)) => u64::try_from(n).ok(), _ => None, } }
-
-pub fn format_i8(a: i8) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
-
-pub fn parse_i8(text: Str) -> Option<i8> { match canonical_decimal(&text.0) { Some(Some(n)) => i8::try_from(n).ok(), _ => None, } }
-
-pub fn format_i16(a: i16) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
-
-pub fn parse_i16(text: Str) -> Option<i16> { match canonical_decimal(&text.0) { Some(Some(n)) => i16::try_from(n).ok(), _ => None, } }
-
-pub fn format_i32(a: i32) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
-
-pub fn parse_i32(text: Str) -> Option<i32> { match canonical_decimal(&text.0) { Some(Some(n)) => i32::try_from(n).ok(), _ => None, } }
-
-pub fn format_i64(a: i64) -> Str { let text = a.to_string(); tick(text.len() as u64); Str::lit(&text) }
-
-pub fn parse_i64(text: Str) -> Option<i64> { match canonical_decimal(&text.0) { Some(Some(n)) => i64::try_from(n).ok(), _ => None, } }
-
 pub fn append_list<T: Clone>(p0: List<T>, p1: List<T>) -> List<T> {
     List::append(p0, p1)
 }
@@ -791,6 +774,85 @@ pub fn split_exact(p0: Str, p1: Str, p2: u32) -> Option<List<Str>> {
 
 pub fn join(p0: List<Str>, p1: Str) -> Str {
     Str::join(p0, &p1)
+}
+
+pub fn format_u8(p0: u8) -> Str {
+    Str::format_u8(p0)
+}
+
+pub fn parse_u8(p0: Str) -> Option<u8> {
+    Str::parse_u8(&p0)
+}
+
+pub fn format_u16(p0: u16) -> Str {
+    Str::format_u16(p0)
+}
+
+pub fn parse_u16(p0: Str) -> Option<u16> {
+    Str::parse_u16(&p0)
+}
+
+pub fn format_u32(p0: u32) -> Str {
+    Str::format_u32(p0)
+}
+
+pub fn parse_u32(p0: Str) -> Option<u32> {
+    Str::parse_u32(&p0)
+}
+
+pub fn format_u64(p0: u64) -> Str {
+    Str::format_u64(p0)
+}
+
+pub fn parse_u64(p0: Str) -> Option<u64> {
+    Str::parse_u64(&p0)
+}
+
+pub fn format_i8(p0: i8) -> Str {
+    Str::format_i8(p0)
+}
+
+pub fn parse_i8(p0: Str) -> Option<i8> {
+    Str::parse_i8(&p0)
+}
+
+pub fn format_i16(p0: i16) -> Str {
+    Str::format_i16(p0)
+}
+
+pub fn parse_i16(p0: Str) -> Option<i16> {
+    Str::parse_i16(&p0)
+}
+
+pub fn format_i32(p0: i32) -> Str {
+    Str::format_i32(p0)
+}
+
+pub fn parse_i32(p0: Str) -> Option<i32> {
+    Str::parse_i32(&p0)
+}
+
+pub fn format_i64(p0: i64) -> Str {
+    Str::format_i64(p0)
+}
+
+pub fn parse_i64(p0: Str) -> Option<i64> {
+    Str::parse_i64(&p0)
+}
+
+pub fn parse_int(p0: Str) -> R<Option<i64>> {
+    match Str::parse_int(&p0) {
+        Some(v0) => {
+            Ok(v0)
+        }
+        None => {
+            Err::<Option<i64>, Overflow>(Overflow)
+        }
+    }
+}
+
+pub fn format_int(p0: i64) -> Str {
+    Str::format_i64(p0)
 }
 
 #[derive(Clone)]
@@ -1186,11 +1248,11 @@ pub fn f21(v0: Bytes, v1: Str) -> Bytes {
 }
 
 pub fn f22() -> List<Str> {
-    List::cons(Str::lit("# Generated by the Prism factory from prism-factory/model/src/Factory/Delegation.lex.tex."), List::cons(Str::lit("# Do not edit: `prism-factory/factory.sh workflow --name delegate --write .github/workflows/prism-delegation.yml` rewrites it; `check` refuses drift."), List::cons(Str::lit("# GitHub is the forge: it triggers, identifies each obligation with the certified"), List::cons(Str::lit("# core and verifies receipts. Nothing here is a hosted server. A receipt counts"), List::cons(Str::lit("# when a workflow of this repository or a listed maintainer signed it keylessly"), List::cons(Str::lit("# for exactly this identity, wherever it was established (a lent runner or a"), List::cons(Str::lit("# workstation on the same SDK image). Only obligations with no counted receipt"), List::cons(Str::lit("# are established, each on its own lent runner through the PrismPM Action."), List::cons(Str::lit("name: Prism delegation"), List::cons(Str::lit("on:"), List::cons(Str::lit("  pull_request:"), List::cons(Str::lit("  push:"), List::cons(Str::lit("    branches: [main, 'release/v*']"), List::cons(Str::lit("    tags: ['v*']"), List::cons(Str::lit("  workflow_dispatch:"), List::cons(Str::lit("permissions:"), List::cons(Str::lit("  contents: read"), List::cons(Str::lit("concurrency:"), List::cons(Str::lit("  group: prism-delegation-${{ github.ref }}"), List::cons(Str::lit("  cancel-in-progress: true"), List::cons(Str::lit("jobs:"), List::<Str>::nil())))))))))))))))))))))
+    List::cons(Str::lit("# Generated by the Prism factory from prism-factory/model/src/Factory/Delegation.lex.tex."), List::cons(Str::lit("# Do not edit: `prism-factory/factory.sh workflow --name delegate --write .github/workflows/prism-delegation.yml` rewrites it; `check` refuses drift."), List::cons(Str::lit("# GitHub is the forge: it triggers, identifies each obligation with the certified"), List::cons(Str::lit("# core and verifies receipts. Nothing here is a hosted server. A receipt counts"), List::cons(Str::lit("# when a workflow of this repository or a listed maintainer signed it keylessly"), List::cons(Str::lit("# for exactly this identity, wherever it was established (a lent runner or a"), List::cons(Str::lit("# workstation on the same SDK image). Only obligations with no counted receipt"), List::cons(Str::lit("# are established, each on its own lent runner through the PrismPM Action."), List::cons(Str::lit("name: Prism delegation"), List::cons(Str::lit("on:"), List::cons(Str::lit("  pull_request:"), List::cons(Str::lit("  push:"), List::cons(Str::lit("    branches: [main, 'release/v*']"), List::cons(Str::lit("    tags: ['v*']"), List::cons(Str::lit("  workflow_dispatch:"), List::cons(Str::lit("permissions:"), List::cons(Str::lit("  contents: read"), List::cons(Str::lit("concurrency:"), List::cons(Str::lit("  group: prism-delegation-${{ github.ref }}"), List::cons(Str::lit("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"), List::cons(Str::lit("jobs:"), List::<Str>::nil())))))))))))))))))))))
 }
 
 pub fn f23() -> List<Adt0> {
-    List::cons(Adt0::C0(Str::lit("plan"), Adt1::C0, List::<Str>::nil(), Str::lit(""), 10u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("read")), List::<Adt2>::nil()), List::<Str>::nil(), List::cons(Adt3::C0, List::cons(Adt3::C1, List::cons(Adt3::C2, List::cons(Adt3::C3, List::<Adt3>::nil())))), Str::lit(""), List::cons((Str::lit("establish"), Str::lit("${{ steps.plan.outputs.establish }}")), List::cons((Str::lit("sdk-image"), Str::lit("${{ steps.plan.outputs.sdk-image }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Identify every obligation and count its receipts"), Str::lit("plan"), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-plan"), List::<(Str, Str)>::nil(), List::cons((Str::lit("GH_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::<Adt4>::nil())), List::cons(Adt0::C0(Str::lit("establish"), Adt1::C1, List::cons(Str::lit("plan"), List::<Str>::nil()), Str::lit("${{ needs.plan.outputs.establish != '[]' }}"), 360u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("read")), List::cons(Adt2::C0(Str::lit("id-token"), Str::lit("write")), List::cons(Adt2::C0(Str::lit("attestations"), Str::lit("write")), List::cons(Adt2::C0(Str::lit("packages"), Str::lit("write")), List::<Adt2>::nil())))), List::<Str>::nil(), List::cons(Adt3::C5, List::cons(Adt3::C6, List::cons(Adt3::C7, List::<Adt3>::nil()))), Str::lit("${{ fromJSON(needs.plan.outputs.establish) }}"), List::<(Str, Str)>::nil(), List::cons(Adt4::C0(Str::lit("Materialize the obligation's closure"), Str::lit("closure"), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-prepare ${{ matrix.obligation }}"), List::<(Str, Str)>::nil(), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Establish the obligation in the immutable SDK image"), Str::lit("establish"), Str::lit("./action"), Str::lit(""), List::cons((Str::lit("sdk-image"), Str::lit("${{ needs.plan.outputs.sdk-image }}")), List::cons((Str::lit("command"), Str::lit("factory")), List::cons((Str::lit("target"), Str::lit("${{ matrix.obligation }}")), List::cons((Str::lit("context"), Str::lit("${{ steps.closure.outputs.context }}")), List::<(Str, Str)>::nil())))), List::cons((Str::lit("PRISMPM_ACTION_REGISTRY_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Write the receipt"), Str::lit("receipt"), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-receipt ${{ matrix.obligation }}"), List::<(Str, Str)>::nil(), List::cons((Str::lit("FACTORY_RESULT"), Str::lit("${{ steps.establish.outputs.result }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Sign the receipt keylessly"), Str::lit("sign"), Str::lit("actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a"), Str::lit(""), List::cons((Str::lit("subject-path"), Str::lit("${{ steps.receipt.outputs.receipt }}")), List::<(Str, Str)>::nil()), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Place the bundle beside the receipt"), Str::lit(""), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-bundle ${{ matrix.obligation }}"), List::<(Str, Str)>::nil(), List::cons((Str::lit("FACTORY_BUNDLE"), Str::lit("${{ steps.sign.outputs.bundle-path }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Hand the receipt and its bundle to the forge"), Str::lit(""), Str::lit("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"), Str::lit(""), List::cons((Str::lit("name"), Str::lit("receipt-${{ matrix.obligation }}")), List::cons((Str::lit("path"), Str::lit("target/factory/fresh/${{ matrix.obligation }}")), List::<(Str, Str)>::nil())), List::<(Str, Str)>::nil()), List::<Adt4>::nil()))))))), List::cons(Adt0::C0(Str::lit("report"), Adt1::C0, List::cons(Str::lit("plan"), List::cons(Str::lit("establish"), List::<Str>::nil())), Str::lit("${{ always() && needs.plan.result == 'success' }}"), 10u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("read")), List::cons(Adt2::C0(Str::lit("statuses"), Str::lit("write")), List::<Adt2>::nil())), List::<Str>::nil(), List::cons(Adt3::C1, List::cons(Adt3::C2, List::cons(Adt3::C3, List::cons(Adt3::C4, List::<Adt3>::nil())))), Str::lit(""), List::<(Str, Str)>::nil(), List::cons(Adt4::C0(Str::lit("Collect the receipts the peers established"), Str::lit(""), Str::lit("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"), Str::lit(""), List::cons((Str::lit("pattern"), Str::lit("receipt-*")), List::cons((Str::lit("path"), Str::lit("target/factory/fresh")), List::cons((Str::lit("merge-multiple"), Str::lit("true")), List::<(Str, Str)>::nil()))), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Verify every receipt and report the check"), Str::lit(""), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-report"), List::<(Str, Str)>::nil(), List::cons((Str::lit("GH_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::<Adt4>::nil()))), List::cons(Adt0::C0(Str::lit("keep"), Adt1::C2, List::cons(Str::lit("report"), List::<Str>::nil()), Str::lit("${{ always() && needs.report.result != 'skipped' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"), 10u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("write")), List::<Adt2>::nil()), List::<Str>::nil(), List::cons(Adt3::C8, List::<Adt3>::nil()), Str::lit(""), List::<(Str, Str)>::nil(), List::cons(Adt4::C0(Str::lit("Collect the receipts the peers established"), Str::lit(""), Str::lit("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"), Str::lit(""), List::cons((Str::lit("pattern"), Str::lit("receipt-*")), List::cons((Str::lit("path"), Str::lit("target/factory/fresh")), List::cons((Str::lit("merge-multiple"), Str::lit("true")), List::<(Str, Str)>::nil()))), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Keep every verified receipt on the receipts branch"), Str::lit(""), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-keep"), List::<(Str, Str)>::nil(), List::cons((Str::lit("GH_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::<Adt4>::nil()))), List::<Adt0>::nil()))))
+    List::cons(Adt0::C0(Str::lit("plan"), Adt1::C0, List::<Str>::nil(), Str::lit(""), 10u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("read")), List::<Adt2>::nil()), List::<Str>::nil(), List::cons(Adt3::C0, List::cons(Adt3::C1, List::cons(Adt3::C2, List::cons(Adt3::C3, List::<Adt3>::nil())))), Str::lit(""), List::cons((Str::lit("establish"), Str::lit("${{ steps.plan.outputs.establish }}")), List::cons((Str::lit("sdk-image"), Str::lit("${{ steps.plan.outputs.sdk-image }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Identify every obligation and count its receipts"), Str::lit("plan"), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-plan"), List::<(Str, Str)>::nil(), List::cons((Str::lit("GH_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Hand the verified receipts to this wave's lent runners"), Str::lit(""), Str::lit("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"), Str::lit(""), List::cons((Str::lit("name"), Str::lit("verified-1")), List::cons((Str::lit("path"), Str::lit("target/factory/verified")), List::<(Str, Str)>::nil())), List::<(Str, Str)>::nil()), List::<Adt4>::nil()))), List::cons(Adt0::C0(Str::lit("establish"), Adt1::C1, List::cons(Str::lit("plan"), List::<Str>::nil()), Str::lit("${{ needs.plan.outputs.establish != '[]' }}"), 360u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("read")), List::cons(Adt2::C0(Str::lit("id-token"), Str::lit("write")), List::cons(Adt2::C0(Str::lit("attestations"), Str::lit("write")), List::cons(Adt2::C0(Str::lit("packages"), Str::lit("write")), List::<Adt2>::nil())))), List::<Str>::nil(), List::cons(Adt3::C5, List::cons(Adt3::C6, List::cons(Adt3::C7, List::<Adt3>::nil()))), Str::lit("${{ fromJSON(needs.plan.outputs.establish) }}"), List::<(Str, Str)>::nil(), List::cons(Adt4::C0(Str::lit("Collect the receipts this wave was planned with"), Str::lit(""), Str::lit("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"), Str::lit(""), List::cons((Str::lit("name"), Str::lit("verified-1")), List::cons((Str::lit("path"), Str::lit("target/factory")), List::<(Str, Str)>::nil())), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Materialize the obligation's closure"), Str::lit("closure"), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-prepare ${{ matrix.obligation }}"), List::<(Str, Str)>::nil(), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Establish the obligation in its sandbox image"), Str::lit("establish"), Str::lit("./action"), Str::lit(""), List::cons((Str::lit("sdk-image"), Str::lit("${{ needs.plan.outputs.sdk-image }}")), List::cons((Str::lit("command"), Str::lit("factory")), List::cons((Str::lit("target"), Str::lit("${{ matrix.obligation }}")), List::cons((Str::lit("context"), Str::lit("${{ steps.closure.outputs.context }}")), List::<(Str, Str)>::nil())))), List::cons((Str::lit("PRISMPM_ACTION_REGISTRY_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Write the receipt"), Str::lit("receipt"), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-receipt ${{ matrix.obligation }}"), List::<(Str, Str)>::nil(), List::cons((Str::lit("FACTORY_RESULT"), Str::lit("${{ steps.establish.outputs.result }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Sign the receipt keylessly"), Str::lit("sign"), Str::lit("actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a"), Str::lit(""), List::cons((Str::lit("subject-path"), Str::lit("${{ steps.receipt.outputs.receipt }}")), List::<(Str, Str)>::nil()), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Place the bundle beside the receipt"), Str::lit(""), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-bundle ${{ matrix.obligation }}"), List::<(Str, Str)>::nil(), List::cons((Str::lit("FACTORY_BUNDLE"), Str::lit("${{ steps.sign.outputs.bundle-path }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Hand the receipt and its bundle to the forge"), Str::lit(""), Str::lit("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"), Str::lit(""), List::cons((Str::lit("name"), Str::lit("receipt-${{ matrix.obligation }}")), List::cons((Str::lit("path"), Str::lit("target/factory/fresh/${{ matrix.obligation }}")), List::<(Str, Str)>::nil())), List::<(Str, Str)>::nil()), List::<Adt4>::nil())))))))), List::cons(Adt0::C0(Str::lit("plan-2"), Adt1::C0, List::cons(Str::lit("plan"), List::cons(Str::lit("establish"), List::<Str>::nil())), Str::lit("${{ always() && needs.plan.result == 'success' && needs.establish.result != 'skipped' }}"), 10u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("read")), List::<Adt2>::nil()), List::<Str>::nil(), List::cons(Adt3::C1, List::cons(Adt3::C2, List::cons(Adt3::C3, List::<Adt3>::nil()))), Str::lit(""), List::cons((Str::lit("establish"), Str::lit("${{ steps.plan.outputs.establish }}")), List::cons((Str::lit("sdk-image"), Str::lit("${{ steps.plan.outputs.sdk-image }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Collect the receipts the earlier waves established"), Str::lit(""), Str::lit("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"), Str::lit(""), List::cons((Str::lit("pattern"), Str::lit("receipt-*")), List::cons((Str::lit("path"), Str::lit("target/factory/fresh")), List::cons((Str::lit("merge-multiple"), Str::lit("true")), List::<(Str, Str)>::nil()))), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Identify every obligation and count its receipts"), Str::lit("plan"), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-plan"), List::<(Str, Str)>::nil(), List::cons((Str::lit("GH_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Hand the verified receipts to this wave's lent runners"), Str::lit(""), Str::lit("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"), Str::lit(""), List::cons((Str::lit("name"), Str::lit("verified-2")), List::cons((Str::lit("path"), Str::lit("target/factory/verified")), List::<(Str, Str)>::nil())), List::<(Str, Str)>::nil()), List::<Adt4>::nil())))), List::cons(Adt0::C0(Str::lit("establish-2"), Adt1::C1, List::cons(Str::lit("plan-2"), List::<Str>::nil()), Str::lit("${{ always() && needs.plan-2.result == 'success' && needs.plan-2.outputs.establish != '[]' }}"), 360u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("read")), List::cons(Adt2::C0(Str::lit("id-token"), Str::lit("write")), List::cons(Adt2::C0(Str::lit("attestations"), Str::lit("write")), List::cons(Adt2::C0(Str::lit("packages"), Str::lit("write")), List::<Adt2>::nil())))), List::<Str>::nil(), List::cons(Adt3::C5, List::cons(Adt3::C6, List::cons(Adt3::C7, List::<Adt3>::nil()))), Str::lit("${{ fromJSON(needs.plan-2.outputs.establish) }}"), List::<(Str, Str)>::nil(), List::cons(Adt4::C0(Str::lit("Collect the receipts this wave was planned with"), Str::lit(""), Str::lit("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"), Str::lit(""), List::cons((Str::lit("name"), Str::lit("verified-2")), List::cons((Str::lit("path"), Str::lit("target/factory")), List::<(Str, Str)>::nil())), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Materialize the obligation's closure"), Str::lit("closure"), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-prepare ${{ matrix.obligation }}"), List::<(Str, Str)>::nil(), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Establish the obligation in its sandbox image"), Str::lit("establish"), Str::lit("./action"), Str::lit(""), List::cons((Str::lit("sdk-image"), Str::lit("${{ needs.plan-2.outputs.sdk-image }}")), List::cons((Str::lit("command"), Str::lit("factory")), List::cons((Str::lit("target"), Str::lit("${{ matrix.obligation }}")), List::cons((Str::lit("context"), Str::lit("${{ steps.closure.outputs.context }}")), List::<(Str, Str)>::nil())))), List::cons((Str::lit("PRISMPM_ACTION_REGISTRY_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Write the receipt"), Str::lit("receipt"), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-receipt ${{ matrix.obligation }}"), List::<(Str, Str)>::nil(), List::cons((Str::lit("FACTORY_RESULT"), Str::lit("${{ steps.establish.outputs.result }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Sign the receipt keylessly"), Str::lit("sign"), Str::lit("actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a"), Str::lit(""), List::cons((Str::lit("subject-path"), Str::lit("${{ steps.receipt.outputs.receipt }}")), List::<(Str, Str)>::nil()), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Place the bundle beside the receipt"), Str::lit(""), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-bundle ${{ matrix.obligation }}"), List::<(Str, Str)>::nil(), List::cons((Str::lit("FACTORY_BUNDLE"), Str::lit("${{ steps.sign.outputs.bundle-path }}")), List::<(Str, Str)>::nil())), List::cons(Adt4::C0(Str::lit("Hand the receipt and its bundle to the forge"), Str::lit(""), Str::lit("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"), Str::lit(""), List::cons((Str::lit("name"), Str::lit("receipt-${{ matrix.obligation }}")), List::cons((Str::lit("path"), Str::lit("target/factory/fresh/${{ matrix.obligation }}")), List::<(Str, Str)>::nil())), List::<(Str, Str)>::nil()), List::<Adt4>::nil())))))))), List::cons(Adt0::C0(Str::lit("report"), Adt1::C0, List::cons(Str::lit("plan"), List::cons(Str::lit("establish"), List::cons(Str::lit("plan-2"), List::cons(Str::lit("establish-2"), List::<Str>::nil())))), Str::lit("${{ always() && needs.plan.result == 'success' }}"), 10u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("read")), List::cons(Adt2::C0(Str::lit("statuses"), Str::lit("write")), List::<Adt2>::nil())), List::<Str>::nil(), List::cons(Adt3::C1, List::cons(Adt3::C2, List::cons(Adt3::C3, List::cons(Adt3::C4, List::<Adt3>::nil())))), Str::lit(""), List::<(Str, Str)>::nil(), List::cons(Adt4::C0(Str::lit("Collect the receipts the peers established"), Str::lit(""), Str::lit("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"), Str::lit(""), List::cons((Str::lit("pattern"), Str::lit("receipt-*")), List::cons((Str::lit("path"), Str::lit("target/factory/fresh")), List::cons((Str::lit("merge-multiple"), Str::lit("true")), List::<(Str, Str)>::nil()))), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Verify every receipt and report the check"), Str::lit(""), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-report"), List::<(Str, Str)>::nil(), List::cons((Str::lit("GH_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::<Adt4>::nil()))), List::cons(Adt0::C0(Str::lit("keep"), Adt1::C2, List::cons(Str::lit("report"), List::<Str>::nil()), Str::lit("${{ always() && needs.report.result != 'skipped' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"), 10u64, List::cons(Adt2::C0(Str::lit("contents"), Str::lit("write")), List::<Adt2>::nil()), List::<Str>::nil(), List::cons(Adt3::C8, List::<Adt3>::nil()), Str::lit(""), List::<(Str, Str)>::nil(), List::cons(Adt4::C0(Str::lit("Collect the receipts the peers established"), Str::lit(""), Str::lit("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"), Str::lit(""), List::cons((Str::lit("pattern"), Str::lit("receipt-*")), List::cons((Str::lit("path"), Str::lit("target/factory/fresh")), List::cons((Str::lit("merge-multiple"), Str::lit("true")), List::<(Str, Str)>::nil()))), List::<(Str, Str)>::nil()), List::cons(Adt4::C0(Str::lit("Keep every verified receipt on the receipts branch"), Str::lit(""), Str::lit(""), Str::lit("bash prism-factory/factory.sh forge-keep"), List::<(Str, Str)>::nil(), List::cons((Str::lit("GH_TOKEN"), Str::lit("${{ github.token }}")), List::<(Str, Str)>::nil())), List::<Adt4>::nil()))), List::<Adt0>::nil()))))))
 }
 
 pub fn f24(v0: List<Bytes>) -> Bytes {

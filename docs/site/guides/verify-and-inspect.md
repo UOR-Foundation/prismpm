@@ -70,8 +70,8 @@ The exit code is all a CI step needs, and `prism-code` runs it today with no Doc
 A holo reaches P1 and P2 only through signed statements it carries, and `check` believes a signature only from the signer you name. Pass the public key that signs your releases, or the identity and issuer of your keyless signer:
 
 ```bash
-npx prism-code check dist/calculator.holo --key release.pub.pem --json > verdict.json
-npx prism-code check dist/calculator.holo \
+npx prism-code@latest check dist/calculator.holo --key release.pub.pem --json > verdict.json
+npx prism-code@latest check dist/calculator.holo \
   --certificate-identity-regexp '^https://github.com/acme/calculator/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --trusted-root trusted_root.json --json > verdict.json
@@ -83,7 +83,7 @@ A GitHub Actions job gates the deploy on the exit code and keeps the verdict whe
 
 ```yaml
 - name: Check the holo
-  run: npx prism-code check dist/calculator.holo --key release.pub.pem --json > verdict.json
+  run: npx prism-code@latest check dist/calculator.holo --key release.pub.pem --json > verdict.json
 - name: Keep the verdict
   if: failure()
   uses: actions/upload-artifact@v4

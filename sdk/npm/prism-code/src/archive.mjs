@@ -20,14 +20,95 @@
  * blob. A content blob starts with its 71-byte `blake3:<hex>` label.
  */
 import { DigestMismatchError, fail } from './errors.mjs';
-import { blake3Hex, kappa as v4Label } from './blake3.mjs';
-import { isUorc, kappa, layout } from './uorc.mjs';
+import { blake3, blake3Hex, kappa as v4Label } from './blake3.mjs';
+import { isUorc, labelOf, layout, readObjects, writeObjects } from './uorc.mjs';
+import { sha256HexSync } from './sha256.mjs';
 
 export const MAGIC = 'HOLO';
 export const VERSION = 4;
 /** Holo v5 (ADR-017): schema of the manifest object and the roles of the ordered objects. */
 export const MANIFEST_SCHEMA_V5 = 'prism/holo/5';
 export const PROVENANCE_SCHEMA_V5 = 'prismpm/model-provenance/2';
+/** Holo v6 (ADR-018): v5's documents with every κ a `blake3:` label. */
+export const MANIFEST_SCHEMA_V6 = 'prism/holo/6';
+export const PROVENANCE_SCHEMA_V6 = 'prismpm/model-provenance/3';
+/** The provenance of a holo v6 built with nothing compiled, whose guest is the evaluator guest (journey/model-holo.mjs). */
+export const EVALUATOR_PROVENANCE_SCHEMA = 'prismpm/evaluator-provenance/1';
+const MANIFEST_SCHEMA = { 5: MANIFEST_SCHEMA_V5, 6: MANIFEST_SCHEMA_V6 };
+/** A holo v6's optional objects after `model`, in this order, present when the manifest's rows list them (ADR-018). */
+export const OPTIONAL_ROLES_V6 = Object.freeze(['snapshot', 'sources']);
+export const SOURCES_SCHEMA = 'prism/model-sources/1';
+const SNAPSHOT_SOURCE_KIND = 'lexlean-semantic-snapshot';
+/** The single files of a sources object: the project's, LexLean's, and the Lake workspace LexLean needs to run again. */
+const SOURCE_FILES = Object.freeze(['prism.toml', 'lexlean.toml', 'lexlean.lock', 'lakefile.toml', 'lean-toolchain', 'lake-manifest.json']);
+
+/** Whether a sources path is one that decides the model: forward-slashed, confined, and of the stated set. */
+export function isSourcePath(path) {
+  if (typeof path !== 'string' || path.length === 0 || path.length > 1024 || path.includes('\\') || /[\u0000-\u001f]/.test(path)) return false;
+  const parts = path.split('/');
+  if (parts.some((part) => part === '' || part === '.' || part === '..')) return false;
+  if (SOURCE_FILES.includes(path)) return true;
+  if (parts[0] === 'src' && parts.length >= 2 && path.endsWith('.lex.tex') && parts[parts.length - 1] !== '.lex.tex') return true;
+  return parts[0] === 'language' && parts.length >= 2;
+}
+
+const byBytes = (a, b) => {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+};
+
+/** The files a holo v6's sources object holds, `[{ path, bytes }]` in index order; anything else throws `archive.sources`. */
+export function readSources(bytes) {
+  let objects;
+  try {
+    // One index and up to 4096 files: a model's sources are not bounded by the application's sixteen objects.
+    objects = readObjects(bytes, { objects: 4097, bytes: 2 ** 28 });
+  } catch (cause) {
+    fail('archive.sources', `the sources object does not read: ${cause.message}`);
+  }
+  if (bytes[5] !== 2) fail('archive.sources', 'the sources object is not a holo v6 container');
+  let index;
+  try {
+    index = JSON.parse(decoder.decode(objects[0]));
+  } catch {
+    fail('archive.sources', 'the sources index is not JSON');
+  }
+  if (canonicalJson(index) !== decoder.decode(objects[0]) || index?.schema !== SOURCES_SCHEMA || !Array.isArray(index.files) || Object.keys(index).length !== 2) {
+    fail('archive.sources', `the sources index is not canonical ${SOURCES_SCHEMA}`);
+  }
+  if (index.files.length === 0) fail('archive.sources', 'the sources index lists no file');
+  if (index.files.length !== objects.length - 1) fail('archive.sources', 'the sources index and the container hold different numbers of files');
+  return index.files.map((file, i) => {
+    if (!file || typeof file !== 'object' || Object.keys(file).sort().join() !== 'kappa,length,path') fail('archive.sources', `sources file ${i} is not { path, kappa, length }`);
+    if (!isSourcePath(file.path)) fail('archive.sources', `sources file ${JSON.stringify(file.path)} is not a file that decides the model`);
+    if (i > 0 && byBytes(index.files[i - 1].path, file.path) >= 0) fail('archive.sources', 'the sources paths are not unique and sorted by their bytes');
+    const content = objects[i + 1];
+    if (file.kappa !== labelOf(6, content) || file.length !== content.length) fail('archive.sources', `sources file ${file.path} is not the bytes the index names`);
+    return { path: file.path, bytes: content };
+  });
+}
+
+/**
+ * A holo v6 sources object from the files that decide a model, `[{ path, bytes }]`: a nested v6 container whose object
+ * 0 is the canonical `prism/model-sources/1` index and whose objects 1..n are the files in path order. A file outside
+ * the stated set is left out, as a writer must (ADR-018); none left is refused, since an empty set is no sources object.
+ */
+export function sourcesArchive(files) {
+  const kept = files.filter((file) => isSourcePath(file.path)).sort((a, b) => byBytes(a.path, b.path));
+  if (kept.length === 0) fail('archive.sources', 'no file that decides the model: an empty set is not a sources object');
+  for (let i = 1; i < kept.length; i++) if (kept[i - 1].path === kept[i].path) fail('archive.sources', `the path ${kept[i].path} is given twice`);
+  const index = { files: kept.map((file) => ({ kappa: labelOf(6, file.bytes), length: file.bytes.length, path: file.path })), schema: SOURCES_SCHEMA };
+  return writeObjects([encoder.encode(canonicalJson(index)), ...kept.map((file) => file.bytes)], 6);
+}
+
+/** The optional roles a v6 manifest's `objects` rows list, in OPTIONAL_ROLES_V6 order. */
+function optionalRolesOf(manifest) {
+  const listed = new Set(Array.isArray(manifest?.objects) ? manifest.objects.map((row) => row?.role) : []);
+  return OPTIONAL_ROLES_V6.filter((role) => listed.has(role));
+}
+const PROVENANCE_SCHEMA = { 5: PROVENANCE_SCHEMA_V5, 6: PROVENANCE_SCHEMA_V6 };
 export const ROLES_V5 = Object.freeze(['manifest', 'source-manifest', 'provenance', 'capabilities', 'guest', 'view', 'model']);
 export const ROLE_ATTESTATIONS = 'attestations';
 export const KIND = Object.freeze({ APP_MANIFEST: 15, METADATA: 8, EXTENSION: 14, CONTENT_BLOB: 16 });
@@ -38,6 +119,8 @@ export const TABLE_ENTRY_LENGTH = 24;
 
 export const DIRECTORY_EXTENSION = 'https://hologram.foundation/extension/application-directory/v1';
 export const MODEL_EXTENSION = 'https://uor.foundation/extension/prismpm-model/v1';
+/** A canonical v4 holo's JSON manifest, the `prism/holo/6` object byte for byte (ADR-019, decided for step 2). */
+export const HOLO_MANIFEST_EXTENSION = 'https://uor.foundation/extension/prism-holo-manifest/v1';
 export const APP_MANIFEST_URI = 'https://hologram.foundation/realization/app-manifest';
 /** `Foundation.Holo.V1.Wire`: `wireManifestPrefix` is 57 bytes, the manifest 356, `wireManifestSuffix` the 86 bytes below. */
 export const MANIFEST_LENGTH = 356;
@@ -75,9 +158,20 @@ function isLabel(bytes) {
  * Parse an archive. Structural errors throw; integrity results are returned in
  * `verification` so a caller can decide what an unverified archive is worth.
  */
-export function parseArchive(source) {
+// The parses this module made: loadArchive takes one of these in place of the bytes, and nothing else that looks like one.
+const made = new WeakSet();
+const mark = (parsed) => { made.add(parsed); return parsed; };
+
+/** Whether `value` is a parse parseArchive or parseArchiveAsync made, so its checks need not be made again. */
+export const isParsedArchive = (value) => value !== null && typeof value === 'object' && made.has(value);
+
+export function parseArchive(source, options = {}) {
+  return mark(parseUnmarked(source, options));
+}
+
+function parseUnmarked(source, options) {
   const bytes = asBytes(source);
-  if (isUorc(bytes)) return parseArchiveV5(bytes);
+  if (isUorc(bytes)) return parseArchiveV5(bytes, options.snapshotSha256 ?? sha256HexSync);
   if (bytes.length < HEADER_LENGTH + FOOTER_LENGTH) fail('archive.bounds', 'archive shorter than header and footer');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
@@ -215,17 +309,34 @@ export function parseArchive(source) {
 const hexOf = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
 /**
- * Parse a holo v5. The result has the v4 reader's shape (sections, blobs,
- * extensions, manifest labels, verification) so every consumer reads both:
+ * Parse a holo v5 or v6. The result has the v4 reader's shape (sections, blobs,
+ * extensions, manifest labels, verification) so every consumer reads all three:
  * each object is a section whose `kind` is its role, the provenance object is
  * the model extension and the attestation object the attestation extension.
+ * A v6 holo is a v5 holo whose seal is BLAKE3 and whose every κ is `blake3:` (ADR-018).
  */
-function parseArchiveV5(bytes) {
-  const { objects, sealed, seal, preimage } = layout(bytes);
-  if (objects.length !== ROLES_V5.length && objects.length !== ROLES_V5.length + 1) {
-    fail('archive.bounds', `a v5 application holo holds ${ROLES_V5.length} objects, or ${ROLES_V5.length + 1} when signed; this one holds ${objects.length}`);
+function parseArchiveV5(bytes, snapshotSha256) {
+  const { format, objects, sealed, seal, preimage, label } = layout(bytes);
+  // Each object is labelled once, however many checks read its label.
+  const objectLabels = new Map();
+  const kappa = (index) => {
+    if (!objectLabels.has(index)) objectLabels.set(index, labelOf(format, objects[index].bytes));
+    return objectLabels.get(index);
+  };
+  // A v6 may carry the optional snapshot and sources after `model`; its manifest's rows say which (ADR-018).
+  let optional = [];
+  if (format === 6 && objects.length > 0) {
+    try {
+      optional = optionalRolesOf(JSON.parse(decoder.decode(objects[0].bytes)));
+    } catch {
+      optional = [];
+    }
   }
-  const roles = [...ROLES_V5, ROLE_ATTESTATIONS];
+  const base = ROLES_V5.length + optional.length;
+  if (objects.length !== base && objects.length !== base + 1) {
+    fail('archive.bounds', `a v${format} application holo holds ${base} objects, or ${base + 1} when signed; this one holds ${objects.length}`);
+  }
+  const roles = [...ROLES_V5, ...optional, ROLE_ATTESTATIONS];
   const sections = objects.map((object, index) => ({ index, kind: roles[index], offset: object.offset, length: object.length, body: object.bytes }));
   const text = (slice, what) => {
     try {
@@ -243,39 +354,43 @@ function parseArchiveV5(bytes) {
     if (!sealed) throw new DigestMismatchError('integrity failure: the holo was altered: its seal does not match', { check: 'holo.integrity', cause: error });
     fail('archive.manifest', `the manifest is not JSON: ${error.message}`);
   }
-  if (holoManifest?.schema !== MANIFEST_SCHEMA_V5) fail('archive.manifest', `the manifest schema is ${JSON.stringify(holoManifest?.schema)}, expected ${MANIFEST_SCHEMA_V5}`);
+  if (holoManifest?.schema !== MANIFEST_SCHEMA[format]) fail('archive.manifest', `the manifest schema is ${JSON.stringify(holoManifest?.schema)}, expected ${MANIFEST_SCHEMA[format]}`);
   const layer = (kind) => (Array.isArray(holoManifest.layers) ? holoManifest.layers.find((l) => l.kind === kind) : undefined);
   const labels = [holoManifest.requires, layer('wasm')?.kappa, layer('view')?.kappa];
-  const blobs = [3, 4, 5, 6].map((index) => ({ label: kappa(objects[index].bytes), content: objects[index].bytes, section: index }));
+  // The capability set, guest, view and model, then the optional objects: each a blob a statement may name.
+  const blobs = [3, 4, 5, 6, ...optional.map((_, i) => ROLES_V5.length + i)].map((index) => ({ label: kappa(index), content: objects[index].bytes, section: index }));
   const extensions = [
     { name: MODEL_EXTENSION, payload: objects[2].bytes, text: text(objects[2].bytes, 'the provenance object'), section: 2 },
   ];
-  if (objects.length > ROLES_V5.length) {
-    const payload = objects[ROLES_V5.length].bytes;
-    extensions.push({ name: 'https://uor.foundation/extension/attestation-bundle/v1', payload, text: text(payload, 'the attestation object'), section: ROLES_V5.length });
+  if (objects.length > base) {
+    const payload = objects[base].bytes;
+    extensions.push({ name: 'https://uor.foundation/extension/attestation-bundle/v1', payload, text: text(payload, 'the attestation object'), section: base });
   }
+  const metadataText = text(objects[1].bytes, 'the source manifest');
   const listed = Array.isArray(holoManifest.objects) ? holoManifest.objects : [];
-  const expected = [1, 3, 4, 5, 6].map((index) => ({ role: ROLES_V5[index], kappa: kappa(objects[index].bytes), length: objects[index].length }));
+  const expected = [1, 3, 4, 5, 6, ...optional.map((_, i) => ROLES_V5.length + i)].map((index) => ({ role: roles[index], kappa: kappa(index), length: objects[index].length }));
   const labelMismatches = expected
     .filter((row, i) => listed[i]?.role !== row.role || listed[i]?.kappa !== row.kappa || listed[i]?.length !== row.length)
-    .map((row) => ({ section: ROLES_V5.indexOf(row.role), label: listed.find((l) => l.role === row.role)?.kappa ?? null, actual: row.kappa }));
+    .map((row) => ({ section: roles.indexOf(row.role), label: listed.find((l) => l.role === row.role)?.kappa ?? null, actual: row.kappa }));
   if (listed.length !== expected.length) labelMismatches.push({ section: null, label: null, actual: null });
   const fingerprint = hexOf(seal);
   return {
-    format: 5,
+    format,
     bytes,
     body: preimage,
-    version: 5,
+    version: format,
     flags: 0,
     sections,
-    manifest: { uri: MANIFEST_SCHEMA_V5, labels, section: 0 },
+    manifest: { uri: MANIFEST_SCHEMA[format], labels, section: 0 },
     holoManifest,
-    metadata: { text: text(objects[1].bytes, 'the source manifest'), section: 1 },
+    metadata: { text: metadataText, section: 1 },
     extensions,
     blobs,
     footer: fingerprint,
     fingerprint: sealed ? fingerprint : null,
-    kappa: kappa(bytes),
+    kappa: label ?? labelOf(format, bytes),
+    optional,
+    optionalProblem: optionalProblemOf(optional, objects, metadataText, snapshotSha256),
     verification: {
       footer: sealed,
       seal: sealed,
@@ -283,6 +398,66 @@ function parseArchiveV5(bytes) {
       labelMismatches,
     },
   };
+}
+
+/**
+ * The problem with a v6's optional objects, or null: the snapshot is the source manifest's row, the sources object holds.
+ * `snapshotSha256` gives the snapshot's SHA-256 as hex, or null when it is compared later (parseArchiveAsync).
+ */
+function optionalProblemOf(optional, objects, metadataText, snapshotSha256 = sha256HexSync) {
+  const at = (role) => (optional.includes(role) ? objects[ROLES_V5.length + optional.indexOf(role)].bytes : null);
+  const snapshot = at('snapshot');
+  if (snapshot) {
+    let row;
+    try {
+      row = JSON.parse(metadataText)?.files?.find((file) => file.kind === SNAPSHOT_SOURCE_KIND);
+    } catch {
+      row = undefined;
+    }
+    if (!row) return `the holo carries a snapshot, and its source manifest names no ${SNAPSHOT_SOURCE_KIND}`;
+    const digest = snapshotSha256(snapshot);
+    if (digest !== null && row.sha256 !== digest) return SNAPSHOT_MISMATCH;
+  }
+  const sources = at('sources');
+  if (sources) {
+    try {
+      readSources(sources);
+    } catch (error) {
+      return error.message;
+    }
+  }
+  return null;
+}
+
+const SNAPSHOT_MISMATCH = `the snapshot object's sha256 is not the source manifest's ${SNAPSHOT_SOURCE_KIND}`;
+
+/**
+ * parseArchive, with a holo v6's snapshot hashed by WebCrypto where there is one: begun when the parse
+ * meets the snapshot, beside the rest of it, and compared before this settles. The checks and the result are parseArchive's.
+ */
+export async function parseArchiveAsync(source) {
+  const bytes = asBytes(source);
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle || !isUorc(bytes)) return parseArchive(bytes);
+  let pending = null;
+  const parsed = parseArchive(bytes, {
+    snapshotSha256: (snapshot) => {
+      pending = subtle.digest('SHA-256', snapshot).then((digest) => hexOf(new Uint8Array(digest)));
+      return null;
+    },
+  });
+  if (pending !== null) {
+    const digest = await pending;
+    let row;
+    try {
+      row = JSON.parse(parsed.metadata.text)?.files?.find((file) => file.kind === SNAPSHOT_SOURCE_KIND);
+    } catch {
+      row = undefined;
+    }
+    // The snapshot's problem comes before the sources', as in parseArchive.
+    if (row && row.sha256 !== digest) parsed.optionalProblem = SNAPSHOT_MISMATCH;
+  }
+  return parsed;
 }
 
 function blake3HexOf(bytes) {
@@ -293,10 +468,72 @@ function blake3HexOf(bytes) {
 
 /** JSON with sorted keys and no whitespace, the SDK's canonical encoding (`holo/canonical.rs`). */
 /**
- * The identity of a holo: for a holo v5 its κ, the `sha256:` of the file, which is also its OCI layer digest
- * (ADR-017); for a legacy v4 holo the `blake3:` of its body, which its footer claims.
+ * The identity of a holo: for a holo v6 its κ, the `blake3:` of the file (ADR-018); for a holo v5 its κ, the
+ * `sha256:` of the file, which is also its OCI layer digest (ADR-017); for a legacy v4 holo the `blake3:` of its
+ * body, which its footer claims.
  */
-export const holoDigest = (parsed) => (parsed.format === 5 ? parsed.kappa : `blake3:${parsed.fingerprint}`);
+export const holoDigest = (parsed) => (parsed.format >= 5 ? parsed.kappa : `blake3:${parsed.fingerprint}`);
+
+/** Whether a parsed holo is canonical v4: a physical v4 holo that embeds its JSON manifest (ADR-019). */
+export const isCanonicalV4 = (parsed) => !(parsed.format >= 5) && parsed.extensions.some((e) => e.name === HOLO_MANIFEST_EXTENSION);
+
+const compareBytes = (a, b) => {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return a.length - b.length;
+};
+/** What orders a section among those of its kind: an extension's key, a blob's label, nothing for the rest. */
+const orderKeyOf = ({ kind, body }) => (kind === KIND.EXTENSION ? body.subarray(2, 2 + (body[0] | (body[1] << 8))) : kind === KIND.CONTENT_BLOB ? body.subarray(0, LABEL_LENGTH) : new Uint8Array(0));
+const rankOf = (kind) => (kind === KIND.APP_MANIFEST ? -1 : kind);
+
+/** `sections` in ADR-016 §2.5 order: the AppManifest first, then kinds ascending, extensions by key, blobs by label. */
+export function canonicalOrder(sections) {
+  return [...sections].sort((a, b) => rankOf(a.kind) - rankOf(b.kind) || compareBytes(orderKeyOf(a), orderKeyOf(b)));
+}
+
+/** The guest contract of the one layer shape `Foundation.Holo.V1.Wire.appManifest` writes: entered at `holo_run`. */
+export const CORE_WASM_V1 = 'hologram:guest/core-wasm@1';
+
+/** `Foundation.Holo.V1.Wire.appManifest`: the 57-byte prefix, the requires, guest and view labels, the 86-byte suffix. */
+function appManifestBytes(requires, guest, view) {
+  const prefix = new Uint8Array(MANIFEST_PREFIX_LENGTH);
+  prefix.set(encoder.encode(APP_MANIFEST_URI), 0);
+  new DataView(prefix.buffer).setUint32(MANIFEST_PREFIX_LENGTH - 4, 3, true);
+  const suffix = Uint8Array.from(MANIFEST_SUFFIX_HEX.match(/../g), (pair) => parseInt(pair, 16));
+  const out = new Uint8Array(MANIFEST_LENGTH);
+  out.set(prefix, 0);
+  [requires, guest, view].forEach((label, i) => out.set(encoder.encode(label), MANIFEST_PREFIX_LENGTH + i * LABEL_LENGTH));
+  out.set(suffix, MANIFEST_PREFIX_LENGTH + 3 * LABEL_LENGTH);
+  return out;
+}
+
+/**
+ * The application's identity (ADR-019 §1): the κ of its canonical AppManifest realization
+ * (`https://hologram.foundation/realization/app-manifest`), the same in every container. A v4 holo carries
+ * that manifest. For a v5 or v6 holo it is derived from the JSON manifest: `requires` names the capability
+ * set, the wasm layer the guest and the view layer the view, each by the `blake3:` κ of its bytes. Only a
+ * holo that verifies is named, and only a layer shape the AppManifest can write: a core-Wasm v1 guest
+ * entered at `holo_run` and a portable view entered at `index.html`.
+ *
+ * @param {Uint8Array | ArrayBuffer | object} source the holo's bytes, or a parsed archive
+ * @returns {{ manifest: Uint8Array, kappa: string }} the AppManifest bytes and their κ
+ */
+export function applicationIdentity(source) {
+  const parsed = source && typeof source === 'object' && Array.isArray(source.sections) ? source : parseArchive(source);
+  const resolved = resolveArchive(parsed);
+  if (!resolved.identities.verified) fail('archive.identity', 'only a holo that verifies has an application identity');
+  if (!(parsed.format >= 5)) {
+    const manifest = parsed.sections[parsed.manifest.section].body.slice();
+    return { manifest, kappa: v4Label(manifest) };
+  }
+  const layers = Array.isArray(parsed.holoManifest.layers) ? parsed.holoManifest.layers : [];
+  const [wasm, view] = layers;
+  if (layers.length !== 2 || wasm?.kind !== 'wasm' || view?.kind !== 'view') fail('archive.identity', 'the manifest does not hold one wasm layer then one view layer, the AppManifest layer shape');
+  if (wasm.contract !== CORE_WASM_V1 || wasm.entry !== 'holo_run') fail('archive.identity', `a ${wasm.contract} guest entered at ${wasm.entry} has no AppManifest form yet; only ${CORE_WASM_V1} entered at holo_run does`);
+  if (view.entry !== 'index.html' || view.surface !== 'portable') fail('archive.identity', `a view entered at ${view.entry} on surface ${view.surface} has no AppManifest form; only index.html on portable does`);
+  const manifest = appManifestBytes(v4Label(resolved.capabilities.content), v4Label(resolved.guest.content), v4Label(resolved.view.content));
+  return { manifest, kappa: v4Label(manifest) };
+}
 
 export function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -314,7 +551,7 @@ export function canonicalJson(value) {
  * directory and model extensions against the manifest and the blobs.
  */
 export function resolveArchive(parsed) {
-  if (parsed.format === 5) return resolveArchiveV5(parsed);
+  if (parsed.format >= 5) return resolveArchiveV5(parsed);
   const extension = (name) => parsed.extensions.find((e) => e.name === name);
   const directoryExtension = extension(DIRECTORY_EXTENSION);
   const modelExtension = extension(MODEL_EXTENSION);
@@ -348,6 +585,9 @@ export function resolveArchive(parsed) {
     parsed.manifest.labels.includes(viewLayer.content_kappa) &&
     parsed.manifest.labels.includes(directory.requires_kappa) &&
     parsed.manifest.uri === APP_MANIFEST_URI;
+  // A canonical v4 holo (ADR-019) also carries its JSON manifest; a legacy one does not.
+  const manifestExtension = extension(HOLO_MANIFEST_EXTENSION);
+  const canonical = manifestExtension ? canonicalV4Of(parsed, manifestExtension, modelExtension, provenance) : null;
 
   let modelDocument;
   try {
@@ -358,6 +598,7 @@ export function resolveArchive(parsed) {
 
   return {
     directory,
+    ...(canonical ? { manifest: canonical.manifest, problem: canonical.problem } : {}),
     provenance,
     modelDocument,
     guest,
@@ -371,11 +612,65 @@ export function resolveArchive(parsed) {
       viewKappa: view.label,
       modelKappa: model.label,
       capabilitiesKappa: capabilities.label,
-      applicationKappa: provenance.application_kappa ?? null,
-      verified: parsed.verification.footer && parsed.verification.labels && consistent,
-      consistent,
+      applicationKappa: canonical ? v4Label(parsed.sections[parsed.manifest.section].body) : (provenance.application_kappa ?? null),
+      ...(canonical ? { archiveKappa: v4Label(parsed.bytes) } : {}),
+      verified: parsed.verification.footer && parsed.verification.labels && consistent && !canonical?.problem,
+      consistent: consistent && !canonical?.problem,
     },
   };
+}
+
+/**
+ * The embedded JSON manifest of a canonical v4 holo (ADR-019, decided for step 2), and the first way it disagrees
+ * with the holo, or null: it is canonical `prism/holo/6` JSON; the AppManifest derived from it is the AppManifest
+ * section; its rows name the metadata section and every content blob, each by κ and length, and nothing else; the
+ * provenance is a v6 one, canonical, naming the AppManifest's κ and the rows' guest, model and view; and a snapshot
+ * or sources object holds as it does in a v6 holo.
+ */
+function canonicalV4Of(parsed, manifestExtension, modelExtension, provenance) {
+  let manifest;
+  try {
+    manifest = JSON.parse(manifestExtension.text);
+  } catch (error) {
+    return { manifest: null, problem: `the embedded manifest is not JSON: ${error.message}` };
+  }
+  const problem = (() => {
+    // ADR-016 §2.5: rows in canonical order, no extension key or blob label twice.
+    const table = parsed.sections.map(({ kind, body }) => ({ kind, body }));
+    const ordered = canonicalOrder(table);
+    if (table.some((row, i) => row.body !== ordered[i].body)) return 'the sections are not in canonical order (ADR-016 §2.5)';
+    if (table.some((row, i) => i > 0 && row.kind === table[i - 1].kind && (row.kind === KIND.EXTENSION || row.kind === KIND.CONTENT_BLOB) && compareBytes(orderKeyOf(row), orderKeyOf(table[i - 1])) === 0)) return 'an extension key or blob label appears twice';
+    if (canonicalJson(manifest) !== manifestExtension.text) return 'the embedded manifest is not canonical JSON';
+    if (manifest?.schema !== MANIFEST_SCHEMA_V6) return `the embedded manifest schema is ${JSON.stringify(manifest?.schema)}, expected ${MANIFEST_SCHEMA_V6}`;
+    const layers = Array.isArray(manifest.layers) ? manifest.layers : [];
+    const [wasm, view] = layers;
+    if (layers.length !== 2 || wasm?.kind !== 'wasm' || view?.kind !== 'view') return 'the embedded manifest does not hold one wasm layer then one view layer';
+    if (wasm.contract !== CORE_WASM_V1 || wasm.entry !== 'holo_run' || view.entry !== 'index.html' || view.surface !== 'portable') return 'the embedded manifest names a layer shape the AppManifest section cannot hold';
+    const derived = appManifestBytes(manifest.requires, wasm.kappa, view.kappa);
+    const section = parsed.sections[parsed.manifest.section].body;
+    if (blake3HexOf(derived) !== blake3HexOf(section)) return 'the AppManifest derived from the embedded manifest is not the AppManifest section';
+    const rows = Array.isArray(manifest.objects) ? manifest.objects : [];
+    const metadata = parsed.sections[parsed.metadata?.section]?.body;
+    const expected = [{ role: 'source-manifest', kappa: metadata ? v4Label(metadata) : null, length: metadata?.length }];
+    const roleOf = new Map(rows.map((row) => [row?.kappa, row?.role]));
+    for (const blob of parsed.blobs) expected.push({ role: roleOf.get(blob.label), kappa: blob.label, length: blob.content.length });
+    const known = new Set(['source-manifest', 'capabilities', 'guest', 'view', 'model', ...OPTIONAL_ROLES_V6]);
+    if (rows.length !== expected.length) return `the embedded manifest lists ${rows.length} objects; the holo holds ${expected.length}`;
+    for (const want of expected) {
+      const row = rows.find((r) => r?.kappa === want.kappa);
+      if (!row || row.length !== want.length || !known.has(row.role)) return `the embedded manifest does not list ${want.kappa} with its length and a known role`;
+    }
+    const at = (role) => parsed.blobs.find((b) => b.label === rows.find((r) => r.role === role)?.kappa);
+    if (at('capabilities')?.label !== manifest.requires || at('guest')?.label !== wasm.kappa || at('view')?.label !== view.kappa || !at('model')) return 'the embedded manifest names the wrong capability set, guest, view or model';
+    if (!(provenance.schema === PROVENANCE_SCHEMA_V6 || provenance.schema === EVALUATOR_PROVENANCE_SCHEMA)) return `the provenance schema is ${JSON.stringify(provenance.schema)}, expected ${PROVENANCE_SCHEMA_V6}`;
+    if (canonicalJson(provenance) !== modelExtension.text) return 'the provenance is not canonical JSON';
+    if (provenance.application_kappa !== v4Label(section)) return "the provenance's application_kappa is not the AppManifest's κ";
+    if (provenance.guest_content_kappa !== wasm.kappa || provenance.model_content_kappa !== at('model').label || provenance.view_binding?.view_content_kappa !== view.kappa) return 'the provenance names a guest, model or view the manifest does not';
+    const optional = OPTIONAL_ROLES_V6.filter((role) => rows.some((r) => r.role === role));
+    const objects = [...ROLES_V5.map(() => ({ bytes: new Uint8Array(0) })), ...optional.map((role) => ({ bytes: at(role).content }))];
+    return optionalProblemOf(optional, objects, parsed.metadata.text);
+  })();
+  return { manifest, problem };
 }
 
 function resolveArchiveV5(parsed) {
@@ -384,20 +679,24 @@ function resolveArchiveV5(parsed) {
   const [capabilities, guest, view, model] = parsed.blobs;
   const wasmLayer = manifest.layers?.find((l) => l.kind === 'wasm');
   const viewLayer = manifest.layers?.find((l) => l.kind === 'view');
-  if (!wasmLayer || wasmLayer.entry !== 'holo_run') fail('archive.directory', 'the manifest has no wasm layer entered at holo_run');
+  // A session-world guest (#629, HO-47) is entered at holo_step; every other guest at holo_run.
+  // Spelled here rather than imported from session.mjs, so the archive reader stays inside the verify module's closure (proposal 440).
+  const entry = ['hologram:guest/core-wasm@2', 'hologram:guest/core-wasm@3'].includes(wasmLayer?.contract) ? 'holo_step' : 'holo_run';
+  if (!wasmLayer || wasmLayer.entry !== entry) fail('archive.directory', `the manifest has no wasm layer entered at ${entry}`);
   if (!viewLayer) fail('archive.directory', 'the manifest has no view layer');
-  const applicationKappa = kappa(parsed.sections[0].body);
+  const applicationKappa = labelOf(parsed.format, parsed.sections[0].body);
   const consistent =
     canonicalJson(manifest) === decoder.decode(parsed.sections[0].body) &&
     manifest.requires === capabilities.label &&
     wasmLayer.kappa === guest.label &&
     viewLayer.kappa === view.label &&
-    provenance.schema === PROVENANCE_SCHEMA_V5 &&
+    (provenance.schema === PROVENANCE_SCHEMA[parsed.format] || (parsed.format === 6 && provenance.schema === EVALUATOR_PROVENANCE_SCHEMA)) &&
     provenance.guest_content_kappa === guest.label &&
     provenance.model_content_kappa === model.label &&
     provenance.view_binding?.view_content_kappa === view.label &&
     provenance.application_kappa === applicationKappa &&
-    canonicalJson(provenance) === parsed.extensions.find((e) => e.name === MODEL_EXTENSION).text;
+    canonicalJson(provenance) === parsed.extensions.find((e) => e.name === MODEL_EXTENSION).text &&
+    !parsed.optionalProblem;
   let modelDocument;
   try {
     modelDocument = JSON.parse(decoder.decode(model.content));
@@ -405,7 +704,7 @@ function resolveArchiveV5(parsed) {
     fail('archive.model', `model document is not JSON: ${error.message}`);
   }
   return {
-    directory: { schema_version: 5, primary_layer: 0, requires_kappa: manifest.requires, layers: manifest.layers.map((l) => ({ ...l, content_kappa: l.kappa })) },
+    directory: { schema_version: parsed.format, primary_layer: 0, requires_kappa: manifest.requires, layers: manifest.layers.map((l) => ({ ...l, content_kappa: l.kappa })) },
     manifest,
     provenance,
     modelDocument,
@@ -427,4 +726,183 @@ function resolveArchiveV5(parsed) {
       consistent,
     },
   };
+}
+
+const encoder = new TextEncoder();
+const SHA256_KAPPA = /^sha256:[0-9a-f]{64}$/;
+
+/** `value` with every string `labels` maps replaced, and whether any `sha256:` κ is left unmapped. */
+function relabel(value, labels) {
+  let unmapped = null;
+  const walk = (v) => {
+    if (typeof v === 'string') {
+      if (labels.has(v)) return labels.get(v);
+      if (SHA256_KAPPA.test(v)) unmapped ??= v;
+      return v;
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  return { value: walk(value), unmapped };
+}
+
+/**
+ * The holo v6 of a verified, unsigned holo v5 (ADR-018): the same seven objects, in the same order, with every
+ * object's bytes kept except the manifest's and the provenance's. Those two are v5's documents with every κ
+ * relabelled `blake3:` over the same bytes, under schemas `prism/holo/6` and `prismpm/model-provenance/3`; the
+ * provenance's `application_kappa` names the new manifest. The build's `*_sha256` fields and LexLean's ids are kept
+ * as they are (ADR-018 §7), and so is a `basis`, the SDK image's OCI digest (ADR-018 §3). Any other κ that names bytes
+ * outside the holo cannot be relabelled, so it is refused. A signed holo is refused: its statements name v5 subjects; sign the v6 holo again.
+ *
+ * @param {Uint8Array | ArrayBuffer | object} source the holo's bytes, or a parsed archive
+ * @returns {Uint8Array} the holo v6, sealed with BLAKE3
+ */
+export function upgradeToV6(source) {
+  const parsed = source && typeof source === 'object' && Array.isArray(source.sections) ? source : parseArchive(asBytes(source));
+  if (parsed.format === 6) return parsed.bytes.slice();
+  if (parsed.format !== 5) fail('archive.version', `only a holo v5 is upgraded to v6; this is a holo v${parsed.format}`);
+  if (parsed.sections.length !== ROLES_V5.length) fail('attestation.format', 'a signed holo v5 is not upgraded: its statements name v5 subjects; strip them, upgrade, and sign the holo v6');
+  const resolved = resolveArchive(parsed);
+  if (!resolved.identities.verified) fail('archive.manifest', 'only a holo v5 that verifies is upgraded to v6');
+  const objects = parsed.sections.map((section) => section.body);
+  const labels = new Map([1, 3, 4, 5, 6].map((index) => [labelOf(5, objects[index]), labelOf(6, objects[index])]));
+  // The basis names the SDK image by its OCI digest, not bytes of the holo (ADR-018 §3): it is kept as it is.
+  const { basis, ...rest } = resolved.manifest;
+  const manifest = relabel({ ...rest, schema: MANIFEST_SCHEMA_V6 }, labels);
+  if (basis !== undefined) manifest.value.basis = basis;
+  if (manifest.unmapped) fail('archive.manifest', `the manifest names ${manifest.unmapped}, which is not an object of this holo, so it has no blake3 label here`);
+  const manifestBytes = encoder.encode(canonicalJson(manifest.value));
+  labels.set(resolved.identities.applicationKappa, labelOf(6, manifestBytes));
+  const provenance = relabel({ ...resolved.provenance, schema: PROVENANCE_SCHEMA_V6 }, labels);
+  if (provenance.unmapped) fail('archive.manifest', `the provenance names ${provenance.unmapped}, which is not an object of this holo, so it has no blake3 label here`);
+  objects[0] = manifestBytes;
+  objects[2] = encoder.encode(canonicalJson(provenance.value));
+  return writeObjects(objects, 6);
+}
+
+/**
+ * Encode a physical v4 archive from its rows: header, table, contiguous bodies,
+ * then the BLAKE3 footer over every earlier byte.
+ */
+export function encodeArchive(sections, { version = VERSION, flags = 0 } = {}) {
+  if (sections.length > 0xffff) fail('archive.bounds', 'more than 65535 sections');
+  const tableEnd = HEADER_LENGTH + sections.length * TABLE_ENTRY_LENGTH;
+  const bodyLength = sections.reduce((n, s) => n + s.body.length, tableEnd);
+  const out = new Uint8Array(bodyLength + FOOTER_LENGTH);
+  const view = new DataView(out.buffer);
+  for (let i = 0; i < 4; i++) out[i] = MAGIC.charCodeAt(i);
+  view.setUint16(4, version, true);
+  view.setUint16(6, flags, true);
+  view.setUint16(8, sections.length, true);
+  let offset = tableEnd;
+  sections.forEach((section, i) => {
+    const at = HEADER_LENGTH + i * TABLE_ENTRY_LENGTH;
+    view.setBigUint64(at, BigInt(section.kind), true);
+    view.setBigUint64(at + 8, BigInt(offset), true);
+    view.setBigUint64(at + 16, BigInt(section.body.length), true);
+    out.set(section.body, offset);
+    offset += section.body.length;
+  });
+  out.set(blake3(out.subarray(0, bodyLength)), bodyLength);
+  return out;
+}
+
+const extensionSection = (name, payload) => {
+  const key = encoder.encode(name);
+  const body = new Uint8Array(2 + key.length + payload.length);
+  body[0] = key.length & 0xff;
+  body[1] = key.length >> 8;
+  body.set(key, 2);
+  body.set(payload, 2 + key.length);
+  return { kind: KIND.EXTENSION, body };
+};
+
+/**
+ * The canonical v4 holo of a verified, unsigned holo v5 or v6 (ADR-019 §3, §4). Every content object keeps its
+ * bytes, so the application κ, the κ of its AppManifest, is unchanged. Rows, in ADR-016 §2.5 order: the AppManifest;
+ * the source manifest as metadata; the application directory, the JSON manifest byte for byte, and the provenance
+ * naming the AppManifest, as extensions in key order; then every content object, snapshot and sources included, as a
+ * blob in κ order. A session-world guest has no AppManifest form yet and stays v6, so it is refused, and so is a
+ * signed holo: its statements name the old container; sign the v4 holo again.
+ *
+ * @param {Uint8Array | ArrayBuffer | object} source a holo v5 or v6, or a parsed one
+ * @returns {Uint8Array} the canonical v4 holo
+ */
+export function upgradeToV4(source) {
+  let parsed = source && typeof source === 'object' && Array.isArray(source.sections) ? source : parseArchive(asBytes(source));
+  if (!(parsed.format >= 5)) fail('archive.version', 'only a holo v5 or v6 is upgraded to canonical v4; this one is already v4');
+  if (parsed.format === 5) parsed = parseArchive(upgradeToV6(parsed));
+  if (parsed.sections.length !== ROLES_V5.length + parsed.optional.length) fail('attestation.format', 'a signed holo is not upgraded: its statements name the v6 container; strip them, upgrade, and sign the canonical v4 holo');
+  const resolved = resolveArchive(parsed);
+  if (!resolved.identities.verified) fail('archive.manifest', 'only a holo that verifies is upgraded to canonical v4');
+  const { manifest: appManifest, kappa: applicationKappa } = applicationIdentity(parsed);
+  const objects = parsed.sections.map((section) => section.body);
+  const blobs = parsed.blobs.map(({ label, content }) => ({ label, content })).sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  if (blobs.some((blob, i) => i > 0 && blob.label === blobs[i - 1].label)) fail('archive.blob', 'two content objects of the holo have the same κ');
+  const [wasm, view] = parsed.holoManifest.layers;
+  // The legacy v4 directory, field for field in the order PrismPM's Rust writer serializes it.
+  const directory = {
+    schema_version: 1,
+    primary_layer: 0,
+    requires_kappa: parsed.holoManifest.requires,
+    layers: [
+      { position: 0, kind: 'wasm', content_kappa: wasm.kappa, entry: wasm.entry, contract: wasm.contract, architecture: null, surface: null, engine: null },
+      { position: 1, kind: 'view', content_kappa: view.kappa, entry: view.entry, contract: null, architecture: null, surface: view.surface, engine: null },
+    ],
+    children: [],
+    blobs: blobs.map((blob) => ({ kappa: blob.label, byte_length: blob.content.length })),
+  };
+  const provenance = encoder.encode(canonicalJson({ ...resolved.provenance, application_kappa: applicationKappa }));
+  const blobSection = ({ label, content }) => {
+    const body = new Uint8Array(LABEL_LENGTH + content.length);
+    body.set(encoder.encode(label), 0);
+    body.set(content, LABEL_LENGTH);
+    return { kind: KIND.CONTENT_BLOB, body };
+  };
+  return encodeArchive([
+    { kind: KIND.APP_MANIFEST, body: appManifest },
+    { kind: KIND.METADATA, body: objects[1] },
+    extensionSection(DIRECTORY_EXTENSION, encoder.encode(JSON.stringify(directory))),
+    extensionSection(HOLO_MANIFEST_EXTENSION, objects[0]),
+    extensionSection(MODEL_EXTENSION, provenance),
+    ...blobs.map(blobSection),
+  ]);
+}
+
+/**
+ * A verified, unsigned holo v6 with its model's semantic snapshot and sources added (ADR-018): the snapshot and the
+ * sources object after `model`, listed in the manifest's rows; the source manifest's lexlean-semantic-snapshot row
+ * set to the snapshot's sha256; the provenance naming the new manifest. Either may be left out. Every other object
+ * keeps its bytes. A holo that already carries either, or is signed, is refused: build it again.
+ *
+ * @param {Uint8Array | ArrayBuffer | object} source a holo v6
+ * @param {{ snapshot?: Uint8Array, sources?: Array<{ path: string, bytes: Uint8Array }> }} added
+ * @returns {Uint8Array}
+ */
+export function withModelFiles(source, { snapshot, sources } = {}) {
+  const parsed = source && typeof source === 'object' && Array.isArray(source.sections) ? source : parseArchive(asBytes(source));
+  if (parsed.format !== 6) fail('archive.version', 'only a holo v6 carries a snapshot or sources');
+  if (parsed.sections.length !== ROLES_V5.length) fail('attestation.format', 'a signed holo, or one that already carries a snapshot or sources, is not changed: build it again');
+  const resolved = resolveArchive(parsed);
+  if (!resolved.identities.verified) fail('archive.manifest', 'only a holo v6 that verifies is given a snapshot or sources');
+  const objects = parsed.sections.map((section) => section.body);
+  const extra = [];
+  const source_ = JSON.parse(decoder.decode(objects[1]));
+  if (snapshot) {
+    const row = { kind: SNAPSHOT_SOURCE_KIND, sha256: sha256HexSync(snapshot) };
+    source_.files = [...(source_.files ?? []).filter((file) => file.kind !== SNAPSHOT_SOURCE_KIND), row];
+    extra.push(['snapshot', snapshot]);
+  }
+  if (sources) extra.push(['sources', sourcesArchive(sources)]);
+  if (extra.length === 0) return parsed.bytes.slice();
+  objects[1] = encoder.encode(canonicalJson(source_));
+  const row = (role, bytes) => ({ kappa: labelOf(6, bytes), length: bytes.length, role });
+  const manifest = {
+    ...resolved.manifest,
+    objects: [row('source-manifest', objects[1]), ...[3, 4, 5, 6].map((i) => row(ROLES_V5[i], objects[i])), ...extra.map(([role, bytes]) => row(role, bytes))],
+  };
+  objects[0] = encoder.encode(canonicalJson(manifest));
+  objects[2] = encoder.encode(canonicalJson({ ...resolved.provenance, application_kappa: labelOf(6, objects[0]) }));
+  return writeObjects([...objects, ...extra.map(([, bytes]) => bytes)], 6);
 }

@@ -1,4 +1,4 @@
-spec = "lexlean/project/1"
+spec = "lexlean/project/2"
 name = "prismpm-bindings"
 language = "1.2"
 module_prefix = "PrismPM"
@@ -7,7 +7,7 @@ entrypoints = ["src/Foundation/Bindings/V1/Generate.lex.tex", "src/Foundation/Bi
 build_root = ".lexlean"
 lockfile = "lexlean.lock"
 lean_workspace = "."
-lean_toolchain = "leanprover/lean4:v4.32.1"
+lean_toolchain = "leanprover/lean4:v4.32.2"
 
 [[lexicon_source]]
 package = "lexlean.std.nat"
@@ -17,6 +17,7 @@ kind = "builtin"
 package = "prism.bindings"
 kind = "path"
 path = "language/prism.bindings"
+
 [limits]
 max_file_bytes = 4194304
 max_total_source_bytes = 67108864

@@ -1,3 +1,4 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 // Test-only byte custody. Fresh compiler/kernel execution remains mandatory.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -5,7 +6,7 @@ import {createHash} from 'node:crypto';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const sourcePath = name => 'src/' + name.replaceAll('.', '/') + '.lex.tex';
 const leanPath = name => 'modules/PrismPM/' + name.replaceAll('.', '/') + '.lean';
-const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const digest = value => typeof value === 'string' && /^blake3:[a-f0-9]{64}$/.test(value);
 function closed(value, keys, label) {
   assert.ok(value && Object.getPrototypeOf(value) === Object.prototype, label);
   const fields = Object.getOwnPropertyDescriptors(value);
@@ -43,13 +44,13 @@ function document(value, label) {
 }
 // Exact public LexLean content-ID frame recipe, not a new signing authority.
 function framed(domain, fields) {
-  const hash = createHash('sha256').update(domain + '\0');
+  const chunks = [Buffer.from(domain + '\0')];
   for (const [label, value] of fields) {
     const key = Buffer.from(label), head = Buffer.alloc(4), length = Buffer.alloc(8);
     head.writeUInt32BE(key.length); length.writeBigUInt64BE(BigInt(value.length));
-    hash.update(head).update(key).update(length).update(value);
+    chunks.push(head, key, length, value);
   }
-  return hash.digest('hex');
+  return kappa(Buffer.concat(chunks));
 }
 function capturedMap(value, label, modules) {
   assert.ok(value instanceof Map, label + ' captured module map');
@@ -57,11 +58,11 @@ function capturedMap(value, label, modules) {
   return new Map([...value].map(([name, value]) => [name, bytes(value, label + ' ' + name)]));
 }
 function fileRow(row, path, captured, label) {
-  closed(row, ['kind', 'path', 'byte_length', 'sha256'], label + ' closed descriptor');
+  closed(row, ['kind', 'path', 'byte_length', 'kappa'], label + ' closed descriptor');
   assert.equal(row.path, path, label + ' path');
-  assert.ok(Number.isSafeInteger(row.byte_length) && row.byte_length >= 0 && digest(row.sha256), label + ' descriptor');
+  assert.ok(Number.isSafeInteger(row.byte_length) && row.byte_length >= 0 && digest(row.kappa), label + ' descriptor');
   assert.equal(row.byte_length, captured.length, label + ' byte length');
-  assert.equal(row.sha256, sha(captured), label + ' byte digest');
+  assert.equal(row.kappa, kappa(captured), label + ' byte digest');
 }
 function inspect(modules, {verified, sources, manifestBytes, attestationBytes, generated}) {
   closed(verified, ['attestation_id', 'build_id', 'semantic_id', 'source_id', 'root', 'modules', 'runtime'], 'closed actual driver record');
@@ -69,27 +70,27 @@ function inspect(modules, {verified, sources, manifestBytes, attestationBytes, g
   assert.ok(typeof verified.root === 'string' && verified.root.startsWith('/'), 'actual verified root');
   const source = capturedMap(sources, 'source', modules), lean = capturedMap(generated, 'generated Lean', modules);
   const manifest = document(manifestBytes, 'manifest'), attestation = document(attestationBytes, 'attestation');
-  assert.equal(manifest.spec, 'lexlean/build-manifest/1');
-  assert.equal(attestation.spec, 'lexlean/attestation/2');
+  assert.equal(manifest.spec, 'lexlean/build-manifest/2');
+  assert.equal(attestation.spec, 'lexlean/attestation/4');
   assert.equal(attestation.status, 'verified');
   for (const key of ['source_id', 'semantic_id', 'build_id']) {
     assert.ok(digest(verified[key]), 'actual driver ' + key);
     assert.equal(manifest[key], verified[key], 'manifest/driver ' + key);
     assert.equal(attestation[key], verified[key], 'attestation/driver ' + key);
   }
-  assert.equal(manifest.build_id, framed('lexlean-build-v1', [
-    ['source-id', Buffer.from(manifest.source_id, 'hex')],
-    ['semantic-id', Buffer.from(manifest.semantic_id, 'hex')],
+  assert.equal(manifest.build_id, framed('lexlean-build-v2', [
+    ['source-id', Buffer.from(manifest.source_id)],
+    ['semantic-id', Buffer.from(manifest.semantic_id)],
   ]), 'actual build content ID');
   assert.ok(digest(verified.attestation_id), 'actual driver attestation ID');
   assert.equal(attestation.attestation_id, verified.attestation_id, 'attestation/driver content ID');
   const body = {...attestation}; delete body.attestation_id;
-  assert.equal(attestation.attestation_id, framed('lexlean-attestation-v1', [
+  assert.equal(attestation.attestation_id, framed('lexlean-attestation-v2', [
     ['attestation-body', Buffer.from(canonical(body))],
   ]), 'actual attestation content ID');
-  closed(attestation.build_manifest, ['byte_length', 'sha256'], 'attested manifest descriptor');
+  closed(attestation.build_manifest, ['byte_length', 'kappa'], 'attested manifest descriptor');
   assert.equal(attestation.build_manifest.byte_length, manifestBytes.length, 'attested manifest length');
-  assert.equal(attestation.build_manifest.sha256, sha(manifestBytes), 'attested manifest digest');
+  assert.equal(attestation.build_manifest.kappa, kappa(manifestBytes), 'attested manifest digest');
   assert.deepEqual(manifest.selection, modules, 'manifest exact module selection');
   assert.deepEqual(manifest.modules, modules.map(name => ({module: name,
     lean_module: 'PrismPM.' + name, source_path: sourcePath(name)})), 'manifest exact module declarations');

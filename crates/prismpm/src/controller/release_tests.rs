@@ -322,7 +322,7 @@ fn browser_system_source_selection_and_requirements_fail_closed() {
         .clone();
     let other_release = format!(
         "\\begin{{lexlean}}{{OtherRelease}}\n\\useglossary{{lexlean.std.bool@1.2.0}}\n\\importmodule{{Production.Core}}\n\\importmodule{{Production.BrowserSystem}}\n\\title{{Boolean}}\n\\begin{{semanticmodule}}\n\\semanticdata{{{}}}\n\\end{{semanticmodule}}\n\\end{{lexlean}}\n",
-        serde_json::to_string(&json!({"spec":"lexlean/semantic-module/2","declarations":[duplicate]})).unwrap()
+        serde_json::to_string(&json!({"spec":"lexlean/semantic-module/3","declarations":[duplicate]})).unwrap()
     );
     std::fs::write(
         root.join("src/OtherRelease.lex.tex"),
@@ -1221,7 +1221,7 @@ fn named_releases() -> tempfile::TempDir {
     }
     let release_source = format!(
         "\\begin{{lexlean}}{{Release}}\n\\useglossary{{lexlean.std.bool@1.2.0}}\n\\useglossary{{lexlean.std.nat@1.2.0}}\n\\importmodule{{Calculator}}\n\\importmodule{{Production.Core}}\n\\importmodule{{Production.Interface}}\n\\importmodule{{Production.Runtime}}\n\\importmodule{{Production.Operations}}\n\\importmodule{{Production.Validation}}\n\\importmodule{{Production.System}}\n\\importmodule{{Production.SystemValidation}}\n\\title{{Boolean}}\n\\begin{{semanticmodule}}\n\\semanticdata{{{}}}\n\\end{{semanticmodule}}\n\\end{{lexlean}}\n",
-        serde_json::to_string(&json!({"spec":"lexlean/semantic-module/2","declarations":declarations})).unwrap()
+        serde_json::to_string(&json!({"spec":"lexlean/semantic-module/3","declarations":declarations})).unwrap()
     );
     std::fs::write(
         root.join("src/Release.lex.tex"),
@@ -1279,10 +1279,22 @@ fn complete_named_release_projection_is_safe_on_a_small_caller_stack() {
                 .unwrap();
             assert_eq!(checked.schema, "prismpm/check-result/1");
             assert_eq!(checked.entity_count, 0);
-            for digest in [checked.semantic_id, checked.snapshot_id, checked.model_id] {
-                assert_eq!(digest.len(), 64);
-                assert!(digest.bytes().all(|byte| byte.is_ascii_hexdigit()));
+            // PrismPM's model identity is bare SHA-256. The compiler pair is
+            // LexLean's complete label, which the vendored compiler writes as
+            // `blake3:` and 64 lowercase hex digits; neither is rewritten.
+            assert_eq!(checked.model_id.len(), 64);
+            assert!(checked
+                .model_id
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
+            for id in [&checked.semantic_id, &checked.snapshot_id] {
+                assert_eq!(lexlean::Kappa::parse(id).unwrap().as_str(), id);
             }
+            crate::contracts::CanonicalDocument::from_value(
+                "prismpm/check-result/1",
+                serde_json::to_value(&checked).unwrap(),
+            )
+            .expect("the check result implements its registered contract");
             let systems = controller.production_systems().unwrap();
             assert_eq!(systems.len(), 2);
             assert_eq!(systems[0].value()["product"]["version"], "A");
@@ -1516,22 +1528,14 @@ fn browser_release(root: &Path, build: &BuildResult, verified: &VerifyResult) ->
         verified,
     );
     let build_root = root.join(&build.manifest_path).parent().unwrap().to_owned();
-    let files = [
-        "app.css",
-        "app.js",
-        "index.html",
-        "prism_calculator.js",
-        "prism_calculator_bg.wasm",
-        "provenance.json",
-    ]
-    .into_iter()
-    .map(|name| {
-        (
-            name.to_owned(),
-            std::fs::read(build_root.join("view/browser").join(name)).unwrap(),
-        )
-    })
-    .collect();
+    // Closure v2: the six-file page, the brand files and the web app manifest.
+    let files = crate::brand::closure_v2("prism_calculator")
+        .into_iter()
+        .map(|name| {
+            let bytes = std::fs::read(build_root.join("view/browser").join(&name)).unwrap();
+            (name, bytes)
+        })
+        .collect();
     let mut layout = BTreeMap::new();
     let marker = format!(
         "verified/{}.json",
@@ -1641,7 +1645,7 @@ fn assert_source_free_browser_export(release: &BrowserRelease) {
     assert_eq!(
         result,
         json!({
-            "schema":"prismpm/browser-export/1",
+            "schema":"prismpm/browser-export/2",
             "reference":release.reference,
             "release_digest":release.digest,
             "model_digest":release.model_digest,
@@ -1697,11 +1701,12 @@ fn assert_source_free_browser_export(release: &BrowserRelease) {
             *bytes
         );
     }
+    // The export writes the closure-v2 browser files and nothing else.
     assert_eq!(
         std::fs::read_dir(root.join("browser-output"))
             .unwrap()
             .count(),
-        6
+        release.files.len()
     );
     std::fs::write(root.join("existing-file"), b"preserve").unwrap();
     assert_browser_refused(&root, &release.reference, Path::new("existing-file"));
@@ -1876,7 +1881,7 @@ fn modeled_system_projections_pass_all_seven_locked_oracles() {
             "compose-fee041b3",
             "kubernetes-1.36.4",
             "openapi-3.2-schema",
-            "otel-collector-0.136.0",
+            "otel-collector-0.167.0",
             "spdx-3.0.1-model",
         ]
     );

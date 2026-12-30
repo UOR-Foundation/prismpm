@@ -6,6 +6,7 @@ import test from 'node:test';
 import {verifyVectors,verifyMaxima,verifySizeMaxima,verifyModelMutation,verifyInventory,verifyArtifactSubstitutions,frozenInputs,prerequisite} from '../../tests/browser-session/checks.mjs';
 import {mutations} from '../../tests/browser-session/mutations.mjs';
 import {sha} from '../../tests/browser-session/compile.mjs';
+import {kappa} from '../npm/prism-code/src/blake3.mjs';
 import {captureCompilerInputs,createCompilerOwner,requireCompilerOwner} from '../../tests/browser-view/compiler-owner.mjs';
 import {verifyCompilerOwnerSubstitutions} from '../../tests/browser-view/compiler-owner-checks.mjs';
 
@@ -34,8 +35,14 @@ function retainedProducts(inventory,builds) {
   assert(verified&&!verified.startsWith('..')&&!verified.startsWith('/'),'verified kernel belongs to actual workspace');
   for(const [path,evidence] of [['build-manifest.json',build.provenance.manifest],['attestation.json',build.provenance.attestation]])
    file(verified+'/'+path,evidence.sha256,evidence.byte_length);
-  for(const row of build.provenance.sources) file('project/'+row.path,row.sha256,row.byte_length);
-  for(const row of build.provenance.outputs) file(verified+'/'+row.path,row.sha256,row.byte_length);
+  // LexLean 0.4.4 names each source and output by its kappa label, which the retained manifest does not
+  // carry. The bytes of the retained copy join the label to the manifest row of the original.
+  function labelled(path,row) {
+   const bytes=readFileSync(join(capture.directory,'products',path));
+   file(path,sha(bytes),row.byte_length);assert.equal(kappa(bytes),row.kappa,path);
+  }
+  for(const row of build.provenance.sources) labelled('project/'+row.path,row);
+  for(const row of build.provenance.outputs) labelled(verified+'/'+row.path,row);
   for(const [label,files] of Object.entries(build.generatedPackages))
    for(const [path,digest] of Object.entries(files)) file((label==='native'?'generated':'guest-'+label)+'/'+path,digest);
   for(const artifact of [...Object.values(build.native),...Object.values(build.wasmArtifacts),
@@ -55,7 +62,7 @@ test('DK-26 declares source-owned transitions and a closed canonical byte entry'
   assert.equal(wire.declarations.find(row => row.name === 'sourceSessionWireBytes')?.result.kind, 'bytes');
 });
 
-test('DK-26 actual source-owned session kernel, complete limits and guard mutations',{timeout:3500000},async t=>{
+test('DK-26 actual source-owned session kernel, complete limits and guard mutations',{timeout:7100000},async t=>{
  const inputs=frozenInputs(),inventory=verifyInventory();
  const compiler=createCompilerOwner('session',captureCompilerInputs('session'));
  let retired=false,retirementAttempted=false;

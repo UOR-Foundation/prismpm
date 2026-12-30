@@ -12,10 +12,7 @@ fn run(root: &Path, id: &str, arguments: &[&str]) -> String {
         .args(arguments)
         .args(["--", "--nocapture", "--test-threads=1"])
         // A target disjoint from the outer conformance Cargo owner's lock.
-        .env(
-            "CARGO_TARGET_DIR",
-            root.join("target/conformance-session-world"),
-        )
+        .env("CARGO_TARGET_DIR", root.join("target/conformance-nested"))
         .output()
         .expect("the owning suite executes");
     let stdout = String::from_utf8(output.stdout).expect("UTF-8 owning stdout");
@@ -58,6 +55,22 @@ pub(super) fn verify_generator(root: &Path) {
             "every_bound_that_cannot_be_generated_is_refused_by_name",
             "the_turn_and_answer_maxima_follow_the_frames",
             "the_session_probe_is_the_generated_shim_around_its_test_entry",
+        ],
+    );
+}
+
+/// HO-47: the checkpoint world `hologram:guest/core-wasm@3`, the @2 shim with
+/// `holo_state` and `holo_restore`. The owning suite is the generator's tests.
+pub(super) fn verify_checkpoint_generator(root: &Path) {
+    let stdout = run(root, "HO-47", &["--lib", "session_guest"]);
+    require(
+        "HO-47",
+        &stdout,
+        &[
+            "the_checkpoint_package_is_the_session_package_with_two_more_exports",
+            "the_checkpoint_manifest_names_the_checkpoint_contract",
+            "the_session_package_is_unchanged_when_checkpoints_are_off",
+            "the_checkpoint_probe_is_the_generated_shim_around_the_same_entry",
         ],
     );
 }

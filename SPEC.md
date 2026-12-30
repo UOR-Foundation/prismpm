@@ -21,7 +21,7 @@ The normative PrismPM 0.4.0 interface is the digest-pinned Linux SDK OCI index
 for `linux/amd64` and `linux/arm64`. Native archives support
 `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`; other hosts use the
 SDK through Docker and the Development Container Specification. Rust 1.97.1
-and Lean 4.32.1 are mandatory inside that SDK. Tool and platform identities are
+and Lean 4.32.2 are mandatory inside that SDK. Tool and platform identities are
 closed by `prismpm.lock` and `standards.lock`.
 
 ### 1.1 Project configuration
@@ -213,7 +213,11 @@ record literal. Every cross-reference is the qualified `<module>::<declaration>`
 identifier of the declaration it names, the identifier the model document
 gives a stakeholder: a call or an acceptance row names a definition of the
 checked source graph, a journey's `actor` names a `Foundation.Arch::Stakeholder`
-of the model document, and a step names a declared `Feature`. Features and
+of the model document, and a step names a declared `Feature`. A list a
+declaration states (`calls`, `acceptance`, `steps`) is a list literal of String
+literals: `nil`, a `cons` of an element and a list literal, or the `append` of
+two list literals, the form LexLean gives a long literal, so a declaration's
+nesting stays bounded however many names it lists. Features and
 journeys are checked, not projected: they are not part of
 `prismpm/model-document`, so no model-document schema, standards profile or
 emitter digest depends on them.
@@ -315,8 +319,10 @@ v4 encoding is implemented by the LexLean-generated `Foundation.Holo.V1.Wire`
 codec in `prism-stdlib`. The independent upstream compatibility oracles are
 pinned by `model/dependencies.toml`; neither Hologram platform code nor its
 archive implementation is a production Cargo dependency of PrismPM. A file named
-`*.holo` begins with `HOLO` followed by little-endian physical version 4 and
-canonical flags. Legacy JSON, including the prototype `prismpm/holo/1` JSON,
+`*.holo` written today is a holo v5: a raw UORC archive that begins with
+`UORC` and format 2, profile 1, sealed by UORC-SHA256-CHAIN-v1 (ADR-017). A v4
+file, which begins with `HOLO` followed by little-endian physical version 4 and
+canonical flags, stays readable as legacy. Legacy JSON, including the prototype `prismpm/holo/1` JSON,
 is rejected as a `.holo` file. The old logical projection is now the separate
 canonical JSON artifact `model.prism.json`. Legacy numeric applications and
 architecture models retain the closed `prismpm/model-document/1` schema.
@@ -591,6 +597,69 @@ path/count fields and u64 content lengths. The fixed limits are 4,096 files,
 special files, invalid UTF-8, reserved/non-portable paths, case-folded
 collisions, duplicates, missing entry, wrong order, and trailing bytes fail.
 
+An application built by `prism-code` may carry its own page (`prism.app-view/1`,
+DK-52) in place of the generated Text/1 page: the files under the model root's
+`view/`, entered at `view/index.html`, encoded as the portable View under the
+limits above less one file. `build` writes `prism.js` beside them, the page's
+only path to the guest: one `application.invoke` intent per request, refused
+before it is sent past `requestMaximum` and on receipt past `responseMaximum`.
+A page that holds no `index.html`, its own `prism.js`, a non-portable or
+case-colliding path, or exceeds the limits is refused (`page.entry`,
+`page.reserved`, `page.path`, `page.bounds`) and no holo is written. A model
+root without `view/` produces the Text/1 page byte for byte. Whether a View is
+generated or authored is computed from its bytes against the Text/1 page the
+model document's view gives, never declared. An authored page is application
+interface, not behavior: no theorem covers it, and no report calls it proved.
+`prism-code run` serves every View under a content security policy limited to
+the View's own files and its own origin (`default-src 'self'`, `script-src
+'self'`, `connect-src 'self'`).
+
+`prism-code edit` (`prism.on-screen-edit/1`, DK-53) changes such a page where it
+runs. The page is served from `view/` on disk on one loopback origin, under
+the same policy framed only by the editor, and the editor on another; the
+agent that reports what is picked is added to `index.html` as it is served
+and is never written. The two pass only the messages of
+`prism/edit-protocol/1` (`src/edit/protocol.mjs`). An edit writes the page's
+own files: one element's plain text in `index.html`, or one rule per selector
+in a block at the end of the page's stylesheet whose values are tokens. Every
+change is a version kept under BLAKE3 labels in `.prism/edit/`, which no build
+reads, and is sealed with `holoFromSnapshot` from the model's snapshot, the
+kernel's verdict and the guest's agreement, so a version's address is the
+address `build` writes for the same files. The editor never reaches a holo: a
+holo built with or without it is the same bytes.
+
+An authored page may use the Prism design system (`prism.design/1`, DK-54) by
+linking `prism.css` from its `index.html`; a page that does not is its
+author's own design, in any style, and nothing below holds it: a holospace runs
+any app's page. A page that uses the system has its look said only in the
+catalogue's words: components named by
+`data-slot` (with `data-variant` and `data-size`) on the elements each is
+made for, and utilities with Tailwind's names, each bound to a token. The
+components shadcn/ui has are styled by shadcn/ui's own classes, compiled per
+slot from its source at a pinned commit and never rewritten by hand; what
+Prism adds to one is kept apart from it. The
+tokens are generated from the Hologram brand kit's DTCG file at a pinned
+commit, never copied by hand; an app may set its colour roles, radii, families
+and modes in `design/theme.json` (`prism/theme/1`) beside the model, outside
+`view/`. When the page's `index.html` links `prism.css`, `build` writes
+`prism.css` and `prism-ui.js` beside the page, as it writes `prism.js`: the
+sheet holds the theme's tokens, the base, and only the components and
+utilities the page uses; the runtime is one classic script holding only the
+parts those components need. Both are functions of the page's files, the theme
+and the prism-code version alone, so the same sources give the same bytes, and
+nothing of the folder or the machine enters them; a page holding its own copy
+of either is refused (`page.reserved`), and a page that does not link the
+sheet keeps its bytes. `check`, `build` and `verify` refuse a page that links
+the sheet and is off the system with exit 1, each refusal naming its file, its line and the token,
+utility or component to use: `design.class`, `design.slot`, `design.icon`, `design.color`,
+`design.value`, `design.font`, `design.inline-style`, `design.fork`,
+`design.import`, `design.system`, `design.theme`, and `design.contrast` for
+any pair of text and surface the catalogue sets that is under 4.5:1 in a mode
+of the theme. A change to the theme makes the build stale as a change under
+`view/` does. `prism-code design` prints the catalogue with the app's theme,
+`--json` as `prism.design/1`. The design system governs the page's look, not
+its behaviour: the page is authored, not proved.
+
 Application verification must execute the exact portable View extracted from
 the application archive in pinned Chromium, with intents handled by the
 independent Hologram oracle session and its Core-Wasm runtime. Recording that a View
@@ -603,6 +672,23 @@ fails with `PP5301`. The `HO-12` conformance case exercises this owning evidence
 validator. Actual browser execution remains a separate required part of
 application verification, including the Calculator and text application examples
 in the ordinary full acceptance gate.
+
+The oracle harness opens the archive with its own UORC reader, which shares no
+code with PrismPM and takes every digest from the pinned Hologram hash axes. It
+reads both UORC holo formats. A holo v5 is UORC format 2, profile 1, sealed by
+UORC-SHA256-CHAIN-v1, with `sha256:` labels and a `prism/holo/5` manifest
+(ADR-017). A holo v6 is profile 2, sealed by plain BLAKE3, with `blake3:` labels
+and a `prism/holo/6` manifest (ADR-018). The harness refuses any other magic,
+format or profile, a truncated or changed archive, and a manifest whose schema
+or labels belong to the other format, before a guest runs; application
+verification reports each refusal as `PP5301`. The report names the archive by
+the labels of its own format, so its application kappa and archive kappa are on
+one axis. A report whose two labels are on different axes, or on an axis no holo
+uses, fails with `PP5301` even when it agrees with the build. `HO-12` covers
+both label axes. `tests/hologram-oracle/tests/holo_formats.rs` holds the
+harness's own cases for a committed archive of each format and for their refused
+variants. It builds only beside the extracted Hologram Live, and no V&V part
+runs it yet.
 
 Source V&V checks every frozen interoperability source-pin assertion before
 expensive compiler/oracle work. The closed four-path set retains the unchanged
@@ -870,6 +956,17 @@ with owned request/result types. Requests contain only an optional confined
 configuration path. Results use schemas `prismpm/check-result/1`,
 `prismpm/build-result/1`, and `prismpm/verify-result/1`. No public type exposes
 LexLean mutable IR or `lean4-prod` internal IR.
+
+In these results `model_id`, `build_id` and `attestation_id` are PrismPM
+SHA-256 content identities of 64 lowercase hex digits. `semantic_id`,
+`snapshot_id` and `source_id` are LexLean identities, written as LexLean's
+complete label. LexLean 0.4.4 supplies `blake3:` labels with 64 lowercase hex
+digits. Results recorded with earlier compilers retain their unprefixed 64
+lowercase hex digits. The LexLean identities of one result use the same
+representation, and `prismpm/check-result/1` rejects a mixed pair, another
+prefix and a labelled `model_id`. `lexlean_attestation_id` in
+`prismpm/library-acceptance/1` and `prismpm/binary-acceptance/1` takes either
+complete representation.
 
 The CLI grammar is:
 
@@ -1286,9 +1383,9 @@ and verification are offline. Canonical platform-independent artifacts contain
 no absolute checkout path, hostname, locale text, random identifier, timestamp,
 or traversal-order dependence.
 
-The only imported Lean-source exception is the registered LexLean 0.4.0 package
-at revision `e0b74b81e6f49c83596a957d232c8383a5db1a25`, the commit of the
-annotated `v0.4.0` tag, from which the LexLean v0.4.0 release was cut.
+The only imported Lean-source exception is the registered LexLean 0.4.4 package
+at revision `a94aa0be5d5a84576ea4ddacf54e762859204806`, the commit the
+annotated `v0.4.4` tag names, from which the LexLean v0.4.4 release was cut.
 Its exact 4-file compiler-authority closure is the following paths under
 `vendor/lexlean/language/preservation-1.2/`:
 `modules/LexLeanTarget/{RustSemantics,RustSyntax,TargetSemantics,TargetSyntax}.lean`.
@@ -1303,7 +1400,7 @@ revision and crate path, and clean package VCS provenance. It then independently
 decodes the registered archive and requires the exact 4-member Lean set and
 complete archive-member/tree-manifest membership and byte equality, including
 the package VCS file and every non-Lean file. Only the extracted tree's root
-`MANIFEST.sha256` and `lexlean-0.4.0.crate`, added by the normal package importer,
+`MANIFEST.sha256` and `lexlean-0.4.4.crate`, added by the normal package importer,
 are excluded from archive membership; no nested path or `target/` is excluded.
 Duplicate, traversing, aliased, nonregular, missing, substituted or additional
 Lean members are refused, including a separately resealed tree. Archive admission
@@ -1459,12 +1556,16 @@ copy bytes and metadata allowance is required. Initialization failure or
 interruption prohibits generation. Both golden commands remain network-disabled,
 locked and offline; no caller cache, dependency refresh or host compiler is used.
 
-Hosted CI qualifies each head once, where it matters. Every pull request, whatever
-its base, runs one fast set of at most three jobs (format, lint and dependency
-policy; model and audits; fixtures and reviewed goldens), each with a timeout and
+Hosted CI qualifies each content identity once, where it matters, through the
+Prism factory's delegation (`prism-factory`): an obligation runs on a lent runner
+only when no counted receipt exists for its identity. Every pull request, whatever
+its base, establishes the factory model and one fast set of three checks (format,
+lint and dependency policy; model and audits; fixtures and reviewed goldens),
 superseded by the next push to the same pull request. The complete 15 gates, as
-separate parts, execute once per main push, and on request for any head; it is
-not repeated for an unchanged head, and no consecutive second pass is required.
+the eight separate parts, execute on main pushes, release branches, tags and on
+request, in the devcontainer image and against the SDK image the factory built;
+they are not repeated for an unchanged identity, and no consecutive second pass
+is required.
 Dual-architecture native source review runs on main pushes and release tags, and
 the standalone two-root reproducibility comparison runs nightly on main. Release
 evidence requirements are unchanged and are stated with the release gates.
@@ -1492,7 +1593,7 @@ AMD64 and through the pinned native QEMU user emulator and complete AMD64
 ELF dependency closure on native Linux ARM64. Emulator and loader overrides
 are removed; no binfmt registration, replacement binary, or fallback is
 allowed. The runtime is an SDK-inventoried build input. Its execution-mode
-diagnostic is separate from unchanged `prismpm/bootstrap-evidence/2` acceptance.
+diagnostic is separate from `prismpm/bootstrap-evidence/3` acceptance.
 All current SDK commands and V&V gates remain native on both architectures.
 
 Compiler-heavy owning conformance suites and shared verification initialization
@@ -2303,21 +2404,42 @@ absolute roots, and an independent kernel/tool path verifies formal evidence.
 Provenance records the source manifest and both validation scopes and cannot
 cite the output as its sole input or verifier.
 
-Bootstrap evidence `/2` retains separate prior/current source, compiler,
-semantic, snapshot, emitter and model identities. Compatibility compares every
-snapshot member except the explicitly bound `source_id`, `semantic_id` and
-`compiler_semantics_id`: complete ordered modules, linked IR, declarations,
-proofs, source hashes and lexicon closure must agree. Compiler identity is bound
-to the accepted historical lock and the reviewed current lock; the same
-projection's relock may change only its compiler-semantics line. Complete
+Bootstrap evidence `/3` retains separate prior/current source, compiler,
+semantic, snapshot, emitter and model identities. One record holds LexLean's
+identities in one representation: SHA-256 as LexLean 0.4.3 and earlier wrote
+them, or kappa labels as LexLean 0.4.4 writes them. PrismPM's own identities
+stay SHA-256, and a record that mixes the two representations is refused.
+Compatibility compares every snapshot member except the explicitly bound
+`source_id`, `semantic_id` and `compiler_semantics_id`: complete ordered
+modules, linked IR, declarations, proofs, source hashes and lexicon closure
+must agree. Two records of one representation are compared member for member.
+A SHA-256 prior and a kappa current are compared by one rule: two identities
+of different representations are never compared as text and never excused, and
+they name the same content only where one preimage is read once whose SHA-256
+is the prior identity and whose kappa is the current identity. The preimage of
+a module source or workspace file is its bytes; of a package manifest, its
+`lexicon.toml`; of a package tree, its `lexicon.toml` and `entries/` files
+under each compiler's tree recipe; of an entry signature, its canonical
+alpha-renamed text. A facet package's content identity is its package tree
+identity, and the lock, snapshot and closure format names map one to one. An
+identity with no such preimage is refused, and a kappa prior with a SHA-256
+current is no supported succession. The evidence names the rule applied and
+binds every identity pair exhibited. Compiler identity is bound to the accepted
+historical lock and the reviewed current lock. Before the current lock the
+projection is retargeted to the root's LexLean project schema name and Lean
+toolchain and to nothing else; its relock may change only the
+compiler-semantics line, the toolchain, the project configuration digest and
+the `lean-toolchain` digest. Complete
 projected model content, including facet-package provenance, must also agree;
 only the five separately cross-bound source/compiler/semantic/snapshot/emitter
 provenance identities may differ. Build manifests and check results bind the
 actual canonical artifacts. The modeled source-manifest digest and count must
 match every tracked file, rehashed after verification, including the verifier
 helpers. Exact captures remain available alongside the final receipt. Legacy
-`bootstrap-evidence/1` remains a closed historical contract, not evidence that
-different compiler identities are equal. This finite compatibility check does
+`bootstrap-evidence/2` remains a closed historical contract for records whose
+LexLean identities are all SHA-256. Legacy `bootstrap-evidence/1` remains a
+closed historical contract, not evidence that different compiler identities are
+equal. This finite compatibility check does
 not establish full current-language, kernel, two-root or release acceptance.
 
 `scripts/sdk-vv-inputs.mjs` prepares an internal, offline verification-input
@@ -2332,7 +2454,7 @@ Fresh destinations are mandatory; verification replays the captured pack bytes
 in private Git stores and rejects missing, extra or changed content. Limits are
 256 MiB per pack, 64 MiB per object/bootstrap archive, 32 MiB metadata, 500,000
 objects, 100,000 files per selected tree, 64 symlink expansions per path,
-4 GiB expanded content and 180 seconds per Git/pack-validation operation.
+8 GiB expanded content and 180 seconds per Git/pack-validation operation.
 This prerequisite neither executes the bootstrap archive nor establishes
 advisory freshness, upstream authenticity, redistribution permission, full V&V,
 image inclusion, multi-platform equivalence or product readiness.
@@ -3911,6 +4033,132 @@ and failures as events. A holo format revision that admits a `@2` guest, the
 profile that declares the bounds and the Rust CLI's replay of `/2` histories are
 specified with the binary application profile of issue 630.
 
+### 12.17 The checkpoint world
+
+HO-47 owns the guest contract `hologram:guest/core-wasm@3`, stated by
+`sdk/npm/spec/worlds/core-wasm-3.wit` and its row in `WORLDS`; the `@1` and `@2`
+rows, their files and every existing guest are unchanged. A `@3` guest is a
+`@2` guest with two more exports, `holo_state()->i64` and
+`holo_restore(i32)->i32`, and is generated by the same `prismpm::session_guest`
+from the same bounds and root: its shim is the `@2` shim with one block added,
+and its generation manifest names the `@3` contract. `holo_state` returns
+`offset << 32 | length` of the resident state's bytes and changes nothing, so a
+step after it answers as if it had not been called. `holo_restore(n)` reserves
+the first `n` bytes of the heap as the resident state of a fresh instance and
+returns their offset; the host writes the state there before the first step. It
+traps when `n` is over the declared state maximum and on an instance that has
+reserved a request, taken a step or restored before. A state's identity is the
+BLAKE3 kappa label (`blake3:` and 64 lowercase hex characters) of its bytes; the
+guest never sees it.
+
+HO-48 owns the runtime. `checkpoint()` on a session of a `@3` guest returns the
+label of the state after the steps taken so far and a copy of its bytes.
+`openAt(label, source)` opens a session on a fresh instance whose state is the
+bytes `source` gives (the bytes, or a store with `get(label)`). The runtime
+checks, before any instance exists, that the label is a BLAKE3 kappa label and
+the bytes hash to it (`checkpoint.address`) and that they fit the declared state
+maximum (`checkpoint.state`). Because a step is a function of its state and
+request, a session opened at a checkpoint answers every later request exactly as
+the session the checkpoint was taken from. `checkpoint` and `openAt` outside the
+checkpoint world fail `checkpoint.unsupported`. A history of a session that
+starts at a checkpoint, and the profile that declares the `@3` world, are not
+part of this section.
+
+### 12.18 Format revision 2026-11-18 and the binary application profile
+
+HO-49 owns format revision `2026-11-18`. It is revision `2026-10-23` for holo
+v5 with two more guest contracts and one more model document: a holo v5 may
+name `hologram:guest/core-wasm@2` or `hologram:guest/core-wasm@3` in its
+manifest's wasm layer and in its provenance (`core_wasm_contract`), with the
+layer entered at `holo_step`, and may pack `prismpm/model-document/9`. The
+contract of the manifest and of the provenance are the same. A holo v4 carries
+no other revision: its application manifest is a fixed suffix that names the
+stateless world and `holo_run`. An archive carries no date, so a reader names
+the first revision whose identifiers it carries (`FORMAT_REVISIONS` lists
+`holoVersions` and `coreWasmContracts` for each), and every existing archive
+keeps `2026-10-23`. `@prism-code/verify`, prism-code and the Rust inspector
+read the revision the same way.
+
+HO-50 owns the binary application profile, `prismpm/binary-application/1`
+(`Foundation.Binary.Application.V1.Model.BinaryApplication`, proposal 630),
+projected as `prismpm/model-document/9`. Its requests and responses are bytes
+with no UTF-8 rule, 1 byte to 64 MiB. Its guest is the stateless world, whose
+acceptance is vectors, or the session or checkpoint world, which declares a
+state maximum and a response-count maximum and whose acceptance is ordered
+sessions. A request may name up to 64 inputs by BLAKE3 digest, each and all
+together up to 1 GiB, and the model carries the bytes of every input its
+acceptance names (each at most 1 MiB). The resolved frame a guest sees is the
+input count, each input's digest, length and bytes, then the payload. `PP2027`
+refuses a declaration whose session member disagrees with its contract, whose
+resolved frame, answer and stack cannot fit its declared memory, whose bounds
+are out of range, or whose acceptance names an input it does not carry or
+exceeds a declared bound. The build of a binary application and the runtime
+resolution of input names are not part of this section.
+#### Binary model provenance
+
+In model-document/3, model-document/9 and model-document/10, the source, semantic, compiler
+semantics and snapshot identities use the same representation throughout
+a document. LexLean 0.4.4 supplies canonical `blake3:` labels with 64 lowercase
+hex digits. Facet content IDs use the same representation as the source.
+Existing SHA-256 documents retain their original unprefixed 64 lowercase hex
+digits. Readers reject mixed representations. The PrismPM emitter identity
+remains SHA-256 in both cases. Writers preserve LexLean's complete label.
+
+### 12.19 BinaryProgram package profile
+
+`Foundation.Binary.V1.Model.BinaryProgram` is the distinct closed
+`prismpm/binary-program/1` package profile, projected as model-document/10.
+It is mutually exclusive with an application, NativeLibrary, system release,
+architecture facets, `.holo`, browser View and deployment acceptance. Schemas
+1–6 retain their existing meaning and bytes when no program is present.
+
+The source supplies package metadata, strictly ordered executable export roots,
+an exact exported monomorphic `Bytes -> Bytes` entry, nonzero bounded request
+and response byte maxima, Core-Wasm maximum pages, complete finite acceptance
+vectors, and the mandatory closed `prismpm/raw-file-cli/1` descriptor. Source
+vector bytes have no UTF-8 validity requirement. Core-Wasm uses the existing
+import-free byte ABI, `holo_alloc(i32) -> i32`, `binary_run(i32,i32) -> i64`
+(pointer in the high 32 bits, length in the low 32), and exported memory. These
+historical allocation-symbol names do not establish Hologram acceptance.
+
+All three targets are mandatory: generated native core package, Core-Wasm, and
+raw file/stdin/stdout CLI package. The CLI depends on the exact generated core
+archive via an isolated offline registry, with no path, Git or dev dependency.
+Its sole grammar is `--input PATH --output PATH`, in that order; `-` selects the
+corresponding standard stream. It neither decodes text nor appends a newline,
+selects behavior through environment variables, invokes a shell, nor interprets
+a domain container format. File destinations use no-clobber creation.
+
+The adapter reads at most the checked request maximum plus one byte and uses
+fallible reservation for its own input buffer. It rejects oversized input
+before invoking the core, and rejects oversized output before publishing.
+The closed source-owned adapter errors are InvalidArguments, InputOpen,
+InputType, InputRead, InputLimit, AdapterAllocation, ComputeFailure, OutputLimit,
+OutputExists, OutputOpen and OutputWrite. Failure before output opening has
+NotPublished outcome. Failed writing, flushing or synchronization has Unknown
+outcome because a partial file or stream may exist; no rollback is promised.
+Successful completion is Published. Diagnostics are stderr-only
+`Failure:PublicationOutcome` lines with failure exit status. Core internal
+allocation failures, panics, aborts, signals and Wasm traps remain failed executions;
+this contract does not promise recoverable core OOM or detailed trap classes.
+
+Verification audits every selected source declaration and its exact axiom
+policy, requires the attested generated Lean closure, independently regenerates
+and byte-compares the complete binary artifact set, checks exact named export
+coverage and IR signatures, and executes every source vector in native std,
+no_std, Core-Wasm and CLI standard/file/mixed transports. Native output bytes
+are independently compared with the source vector. Core-Wasm executes in a real
+engine with exact memory-bound and ABI checks. Each invocation uses a fresh
+instance. Transport failures and first-over request limits execute against the
+real generated adapters in the supported Linux SDK. Mandatory `io_coverage`
+records the Linux platform and whether the OutputWrite negative was executed;
+profiles whose entire corpus has empty responses explicitly record
+`not-exercised-empty-responses` instead of claiming that failure was measured.
+`binary-acceptance.json` and its manifest record only
+binary-package acceptance, with no application, browser, Holo, product release
+or deployment implication. Installed SDK qualification on native amd64 and
+arm64 is additional mandatory evidence, not inferred from source checks.
+
 ## 13. OCI product-release graph
 
 Distribution uses OCI Image and Distribution 1.1. The root product release is
@@ -4048,7 +4296,7 @@ certify a producer, or convert OC-08's integrity receipt into product acceptance
 
 `verify-signature NAME@sha256:DIGEST --bundle PATH --trusted-root PATH
 --policy PATH` verifies a standard Sigstore v0.3 bundle over the canonical local
-root-manifest bytes. The SDK accepts only its pinned Cosign 3.1.3 executable and
+root-manifest bytes. The SDK accepts only its pinned Cosign 3.1.7 executable and
 does not use the insecure SCT, transparency-log, or claim bypasses. The closed
 canonical policy pins the trusted-root digest, Fulcio issuer and SAN identity,
 GitHub repository, workflow and ref, deployment environment, hosted runner,
@@ -4234,6 +4482,61 @@ by `prismpm authority resolve`. Validation remains offline. Acquisition does
 not authorize redistribution, preserve deleted historical generations, or
 establish a successful vulnerability scan.
 
+An image finding rated high or critical, by a vendor's word or by a CVSS base
+score of 7.0 or above, is rejected, and a release with a rejected finding is
+refused with `PP7801`. The only exceptions are the entries of
+`model/image-advisory-exceptions.json`. That list is compiled into the product
+and applies to the SDK image named by `prismpm.lock` alone: a project cannot
+add an entry, and a component image is never excepted, whatever kind its system
+model gives it. An entry names one finding exactly, by advisory identifier or
+alias, ecosystem, package, version, the path OSV-Scanner reports as the
+package's source, and the platforms. It also carries a reason, an evidence
+link, an approver, an approval date, an expiry date and a tracking issue.
+
+There are four reasons. `no-fixed-version` is checked at every judgement from
+the scan result the record binds by digest: every advisory record of the
+finding must state only open ranges for the package in its ecosystem and
+release, so the entry is void as soon as a record states a fixed, last affected
+or limit version, or cannot be read. `no-fix-in-archive` is checked in part:
+the finding must be an operating-system package whose records state a fix for
+Ubuntu Pro alone, in an entry whose ecosystem has the `Pro` component and whose
+fixed versions carry the `esm` marker, with every other entry open; that no
+archive the image build reaches serves that version is the approver's
+statement. `no-upstream-release` is the approver's statement that a module
+linked into a shipped file has a fix which no release of that file contains;
+the gate checks only that the finding is a Go or crates.io module from an
+`artifact` source whose record does state a fix. `version-not-stated` is the
+approver's statement that the release of a shipped file contains a module's
+fix although the file does not state the module's version; the gate checks that
+the finding is a Go module from an `artifact` source whose recorded version is
+exactly `(devel)` and whose record states a fix. The first two reasons expire
+at most 90 days after approval and the last two at most 30. The list holds at
+most 512 entries.
+
+A list that does not describe the scan exactly refuses it. An entry that is
+malformed, duplicated, out of order, approved on a future date, expired, valid
+for longer than its reason allows, unused on a platform it names, matched by
+more than one finding, void, or naming a finding that is not rejected fails
+with `PP7801`; there is no warning state. Dates are read from the clock that
+decides database freshness, and an entry is already expired on its expiry
+date. The scan record `prismpm/image-advisory-scan/2` and the release's policy
+evidence carry the list, its digest and the number of excepted findings, and
+each excepted finding carries the entry that covers it; rejected, excepted and
+accepted are separate dispositions. A cached record written under another
+record schema or judged under another list is refused; the image must be
+scanned again. `node scripts/image-advisory-exceptions.mjs propose` sorts the
+rejected findings of scan records by these reasons; it approves nothing.
+
+OSV-Scanner writes every advisory record in full once for each installed
+package the record matches, and one record can enumerate the binary packages of
+every release of a distribution. PrismPM accepts at most 1 GiB of scanner
+output for one image platform. The result a scan record keeps omits two
+enumerations that no rule reads: the `versions` of each `affected` entry and
+the `binaries` of its `ecosystem_specific`. Every package, group, identifier,
+alias, rating and version range is kept as the scanner wrote it, the findings
+derived from the kept result are those of the full one, and `result_digest`
+binds the result as kept.
+
 Image and source vulnerability scans stage the same verified locked databases
 in a private, invocation-owned directory under the project cache. Their child
 processes receive explicit `HOME`, `XDG_CACHE_HOME` and `TMPDIR` paths inside
@@ -4399,7 +4702,7 @@ Every row below is normative, has the honesty level registered in `model/ids.tom
 | `FT-13` | `facets` | The SDK checks features and journeys in prismpm check and refuses a feature without a call with PP2014, a feature without an acceptance row with PP2015, a journey step that names an undeclared feature with PP2016, a journey whose actor is not a declared stakeholder with PP2017, and a malformed declaration or a call or acceptance row that names no declaration with PP2018. | §2 |
 | `FT-14` | `facets` | Production.ThreatModel declares assets, threats with a STRIDE category, controls with evidence, their mapping and accepted risks as rows that name Foundation.Sec records, and proves with an empty axiom set that its normalized validator is sound and complete and refuses an unmapped threat, a control without evidence and a threat without a category. | §2 |
 | `FT-15` | `facets` | The SDK checks a threat model over every entrypoint in prismpm check and refuses a threat with no mapped control and no accepted risk with PP2019, a control that names no evidence with PP2020, a threat with no STRIDE category with PP2021, and a malformed or unresolved row with PP2022. | §2 |
-| `HO-01` | `holo` | A Holo/1 artifact is a strict binary Hologram archive with physical version 4 and the HOLO header. | §3 |
+| `HO-01` | `holo` | A Holo/1 artifact is a strict binary Hologram archive: a UORC version 2.1 container (ADR-017). | §3 |
 | `HO-02` | `holo` | Legacy application and architecture model documents retain the closed prismpm/model-document/1 schema and model.prism.json name. | §3 |
 | `HO-03` | `holo` | Prism model documents use deterministic canonical JSON and an exact SHA-256 model identity. | §3 |
 | `HO-04` | `holo` | The model-document projector is a total deterministic function from valid LexLean semantic snapshots. | §3 |
@@ -4449,6 +4752,10 @@ Every row below is normative, has the honesty level registered in `model/ids.tom
 | `HO-44` | `holo` | The session world hologram:guest/core-wasm@2 is a new contract with its own WIT file and registry row, import-free, exporting exactly memory, holo_alloc and holo_step; its guest package is generated from the model's Bytes -> Bytes root as rendered by prod-codegen and a fixed shim rendered from the declared request, state, response, response-count, page and stack bounds alone; the shim keeps the state inside the instance, traps on a state, response, response count or trailing byte over its declaration and on a step over a region holo_alloc did not reserve, and compacts its arena after every step so the memory a step uses is a function of its state and request; bounds that cannot be generated and an entry that is not Bytes -> Bytes are refused with PP5101, and the @1 row and file are unchanged. | §3 |
 | `HO-45` | `holo` | prism-code runs a session-world guest as sessions: one instance per session with an empty first state, steps in order returning zero or more responses through dispatch and stream, every failure ending the session, session.closed for a later step, session.busy for a concurrent step, session.required for dispatch on the application and session.unsupported for open on a stateless one; acceptance sessions are compared step by step; prism/history/2 records sessions as steps and the failure that ended them, and replay re-executes each on a fresh session, reporting every divergence as a DeterminismViolationError and refusing a history of the other world with replay.history. | §3 |
 | `HO-46` | `holo` | Definitions of one application that share a last name component build: prod-export names a requested root by its last component and any other definition of the closure by its last component while no other definition has it, and otherwise by a reserved prefix followed by the length and text of each component of its qualified name, so distinct definitions have distinct names and calls reach the definition they name; an application with no shared last component exports the same bytes as before, and two requested roots that share a last component are refused by name with PP5004. | §3 |
+| `HO-47` | `holo` | The checkpoint world hologram:guest/core-wasm@3 is a new contract with its own WIT file and registry row, import-free, exporting exactly memory, holo_alloc, holo_step, holo_state and holo_restore; its guest package is the @2 package generated from the same bounds and entry, and its shim is the @2 shim with two more exports: holo_state returns the location of the resident state bytes and changes nothing, and holo_restore reserves the resident state of a fresh instance, trapping on a length over the declared state maximum, on an instance that has taken a step or holds a state, and on a second call; the @1 and @2 rows, files and shims are unchanged. | §3 |
+| `HO-48` | `holo` | prism-code checkpoints and restores sessions of the checkpoint world: checkpoint on a session returns the BLAKE3 kappa label of the state bytes and a copy of them; openAt opens a session on a fresh instance whose state is the given bytes, refusing with checkpoint.address bytes that do not hash to the label or a label that is not a BLAKE3 kappa label and with checkpoint.state bytes over the declared state maximum, before the guest runs; a session resumed from a checkpoint returns the same responses to the same requests as the session it was taken from; checkpoint and openAt on a guest of another world fail checkpoint.unsupported. | §3 |
+| `HO-49` | `holo` | Holo format revision 2026-11-18 is revision 2026-10-23 for holo v5 with two more guest contracts and one more model document: a holo v5 may name hologram:guest/core-wasm@2 or hologram:guest/core-wasm@3 in its manifest and its provenance, with the wasm layer entered at holo_step, and may pack prismpm/model-document/9; the readers of @prism-code/verify, prism-code and the Rust inspector name the first revision an archive matches, so every existing archive keeps 2026-10-23, and a holo v4, whose application manifest fixes @1 and holo_run, is of no other revision. | §3 |
+| `HO-50` | `holo` | A binary application, Foundation.Binary.Application.V1.Model.BinaryApplication with profile prismpm/binary-application/1, projects to prismpm/model-document/9: the stateless world with acceptance vectors, or the session or checkpoint world with session bounds and acceptance sessions, requests and responses up to 64 MiB, and inputs named by BLAKE3 digest whose bytes acceptanceInputs carries; a declaration whose session member disagrees with its contract, whose resolved frame cannot fit its declared memory, or whose acceptance names an input it does not carry is refused with PP2027, and the projection is valid against the closed model-document/9 schema. | §3 |
 | `CT-01` | `controller` | The Controller API exposes owned request and result types for load, check, and build. | §4 |
 | `CT-02` | `controller` | The Controller encapsulates LexLean Engine operations without exposing internal compiler types. | §4 |
 | `CT-03` | `controller` | prismpm check validates models in memory without modifying the filesystem. | §4 |
@@ -4501,7 +4808,7 @@ Every row below is normative, has the honesty level registered in `model/ids.tom
 | `EX-08` | `execution` | Generated Rust validators never panic on caller-controlled inputs. | §7 |
 | `EX-09` | `execution` | Erased proof fields are not claimed as runtime checks. | §7 |
 | `EX-10` | `execution` | Type boundary conversions between Lean Nat and Rust u64 are explicitly bounded. | §7 |
-| `VR-01` | `verification` | LexLean verifies formal models against the Lean 4.32.1 kernel. | §8 |
+| `VR-01` | `verification` | LexLean verifies formal models against the Lean 4.32.2 kernel. | §8 |
 | `VR-02` | `verification` | Verification records executable digests and normalized toolchain commands. | §8 |
 | `VR-03` | `verification` | Lake stages generated Lean modules in isolated temporary workspaces. | §8 |
 | `VR-04` | `verification` | leanchecker replays compiled module environments independently. | §8 |
@@ -4582,6 +4889,23 @@ Every row below is normative, has the honesty level registered in `model/ids.tom
 | `DK-42` | `sdk` | The Rust runtime runs @prism-code/conformance through its shim, prism-conformance-shim, which translates prism/conformance-shim/1 requests to the prismpm library's inspect and verify and judges nothing: every check of the suite runs, the digests checks pass in full, and each check the Rust runtime does not pass is named with its reason in crates/conformance/runtime/declaration.json, so a check that starts to pass or newly fails fails the run. | §12 |
 | `DK-43` | `sdk` | The prism.containers namespace of prism-code runs images as containers with Docker's states: run, create, start, dispatch, list, inspect, logs, remove and prune work by id or unique prefix, a holo that fails check exits without instantiating the guest, an allowUnverified bypass is recorded on the prism/container/1 record with its time, error and warning, logs are served from the stored output, a volume a container asks for goes through prism.volumes and its typed host-effects refusal is kept on the record before check runs, and stop waits for #350, which builds it. | §12 |
 | `DK-44` | `sdk` | The prism-code system and auth command groups are the CLI of prism.system and prism.auth: system info and version name the package, the holo format, the runtime and the toolchain and builder image the project's prismpm.lock pins, events replays and follows create, start, die and destroy from the container store with since, until and filters, df counts every record and prune removes exited containers only and asks first unless forced; auth login checks the credential with the registry before storing it where Docker would, refuses a password on the command line, and no password reaches stdout, stderr or an error in any spelling, and logout names an ambient token it cannot clear. | §12 |
+| `DK-45` | `sdk` | The canonical build of prism-code follows model/canonical-build, which Lean proves: a holo is admitted only when its semantic_id recomputes under the pinned kernel, library and compiler; a stored proof term stands in for producing one only under the same derivation key, kernel, library, statement, exact axiom policy and bytes, and never for judging one, so the kernel judges every term, reused or produced, in the run that reports it; a theorem is proved only when the kernel accepted its own term within its policy, a missing term is pending and a refused one refused; where a term came from never decides its verdict; and every network read of a build goes through one boundary that admits /ipfs/ reads on the named IPFS gateways, where everything prism-code pins is fetched and taken only by its BLAKE3 label, and GitHub's static hosts and the user's Pages site for stores the user names, refuses every other host with build.host-not-allowed before anything is sent, and reads a public proof store only by GET, copying bytes only when they re-derive. | §12 |
+| `DK-46` | `sdk` | The prism-code journey has one source of truth, the app's LexLean model: prism-code init starts every app from the canonical template (DK-51) and never writes over a model already there; there is no starter to choose, only the app's name, which prism-code init gives the template's app; there is no spec file, no renderer and no server tool; a rule app's table is read only from the model's lexlean/semantic-snapshot/2, refused by name when it is not literal data whose every index and value fits the rule judge, tried for a counterexample before Lean's kernel judges every guarantee; a request is answered only from a built app, save that prism-code eval previews what the model on disk answers, from its own semantic snapshot on the reference evaluator, so an author can write an acceptance vector from the rule before a build, and never stands in for the app, proves nothing and writes nothing; and no step runs a local image or sends the app anywhere: LexLean as WebAssembly checks every app, its theorems are proved by Lean's kernel in this process, an app that is not a rule app is built into a holo with nothing compiled (DK-50), and a step with nothing to run on fails with build.frontend-unavailable naming Phase 3. | §12 |
+| `DK-47` | `sdk` | LexLean's front end runs as WebAssembly in prism-code: the lexlean executable built for wasm32-wasip1 without production data, held to its pinned κ-label (BLAKE3) whether read from the package, fetched through the serverless boundary or named by PRISM_LEXLEAN_WASM, runs check and snapshot in this process on a read-only WASI host over the project's files held in memory that imports nothing, so the same host runs on every operating system and in a browser; a rule app is then checked, read from its own semantic snapshot and proved by Lean's kernel with no Docker and no server; and any other app's theorems are proved by Lean's kernel in this process too, a step with nothing to run on refused with build.frontend-unavailable. | §12 |
+| `DK-48` | `sdk` | The WebGPU bridge of prism-code (step S5d) follows model/webgpu-bridge, which Lean proves: a host runs the plan a guest answers, WGSL emitted by LexLean's Kernel module with its BLAKE3 address, its invocation count and one buffer of u32 words per binding, only on an adapter, only when the address recomputes from the text, every group-0 binding has one non-empty buffer and one at least is read_write, only within the device's buffer and workgroup limits, and dispatching every invocation and no whole spare workgroup; any other plan is refused with webgpu.plan-refused before anything reaches the device, and a host with no adapter with webgpu.unavailable; each read_write buffer is read back as whole u32 words or refused with webgpu.readback-refused; and the CPU's and the GPU's words agree only when an admitted plan ran, was read back whole and every word is equal, so a kernel that did not run is never agreement. | §12 |
+| `DK-49` | `sdk` | A prism-code app is one prism/app-bundle/1 bundle, every object named by the UOR κ-label (BLAKE3) of its bytes and the app by the label of its canonical manifest, so the same app is the same address; a bundle is pushed to this machine's Prism store or a dir:// folder, an https:// store is refused as read-only, naming bundle.read-only or bundle.store-off; a pull admits an object only when its bytes re-derive its label, refuses an altered object, a missing one, another schema, a path outside the app or a reference that names no app with bundle.altered, bundle.missing, bundle.schema, bundle.path or bundle.reference before anything is written, and never writes over other bytes (bundle.exists). | §12 |
+| `DK-50` | `sdk` | prism-code builds every text application into a holo with nothing compiled: after Lean's kernel proves the model's theorems, the guest is one pinned evaluator guest, admitted only by its κ-label (BLAKE3), with the model's program written from its lexlean/semantic-snapshot/2 and attached as data, exporting exactly memory, holo_alloc and holo_run; a reference evaluator runs the snapshot's own definitions, each primitive as LexLean's runtime defines it, and a build is refused unless the guest answers every acceptance vector and every request made from them as it does; the same model gives the same bytes, in Node and in a browser worker; a construct the guest does not run is refused by name with build.guest-uncovered before anything is written, a model with no acceptance vectors or an example its rules do not answer with build.vectors, and a guest that answers otherwise with build.guest-differs; a number past 127 bits is refused or traps and is never a wrong answer; the holo's address is the κ-label of its bytes, and an app bundle carries the holo (DK-49); the model's source is published beside the holo; the holo is a holo v6 that carries the model's semantic snapshot, the files LexLean read to write it unless the build is told to leave them out, and one unsigned kernel-proof statement of Lean's kernel's verdict on every theorem the snapshot states, and its provenance is a prismpm/evaluator-provenance/1 that names what built it; prism-code verify then proves the holo again from the holo alone, running the kernel on the carried snapshot and LexLean on the carried sources, in Node and in a page, and reports sealed, vectors, reproved and sources as separate answers: a snapshot or a statement that is not the holo's, and a statement that claims a theorem the kernel does not accept, are refused with verify.reproved, sources that do not give the snapshot with verify.sources, and a holo that carries no sources says so and fails only a policy that requires them; that the guest follows the model is tested, not proved. | §12 |
+| `DK-51` | `sdk` | Every Prism app starts from one canonical template at contract 2 (the standalone frame), whose home is prism-code itself, in templates/canonical: an index of every file by path and BLAKE3 label, each file kept once under its label. prism-code init takes no template choice and writes it, with prism.toml naming the app and the template's app renamed to it (its module prefix, crate, application name and entry root, then the hashes its lexlean.lock records of the renamed files), after admitting every file by its label, so an altered bundle writes nothing (template.altered), and no file already there is written over: a README.md, LICENSE or .gitignore of the person's own is kept and the template's not written, nor its license texts beside a license of theirs, and any other file with other bytes refuses the start before anything is written (template.exists), with the command that starts in a new folder beside those files; a file with the same bytes is kept, and a folder that holds a model keeps it. A template/2 workspace is held to contract 2 by check, build and verify: a build ID names the theorems of the model that prove it, each stated (contract.theorem-unstated) and proved by Lean's kernel within its axioms in the same run (contract.theorem-unproved), and one that names none is refused (contract.untested); a failure row names its exact refusal, has a scenario tagged @rejects (contract.rejects-scenario), a negative that is a registered build ID (contract.negative), and an acceptance vector the model answers with that refusal (contract.refusal-unreplayed); CONFORMANCE.md is the register's generation byte for byte, written by build and only compared by check (contract.conformance); every universal policy file has the BLAKE3 label template.lock binds (contract.policy-drift); an authority's committed artifact is recomputed, a file by its SHA-256 and a directory by the SHA-256 of its manifest, and refused when it is not the checksum its row records (contract.artifact); and an unknown template spec is refused (contract.spec), while a template/1 register keeps contract 1. | §12 |
+| `DK-52` | `sdk` | An app's interface is its own page: the files under the model root's view/, entered at view/index.html, are carried as the holo's portable View, with prism.js written beside them by build as the page's one way to the model, an application.invoke intent within the model's request and response bounds; a model root with no page keeps the generated text page byte for byte. prism-code init writes the same starter page into app/view/ for every app, so the folder an app starts in never moves its address, and keeps a page already there. A page without index.html (page.entry), holding its own prism.js (page.reserved), with a path that is not portable or two that differ only by case (page.path), or past HOLOVIEW's limits (page.bounds) is refused by name and nothing is built. Which page a holo carries is computed from its View's bytes, reported by build and verify as authored or generated, and an authored page is never reported as proved. A change under view/ since the build makes verify refuse with verify.stale and run build again, and every served page runs under a content security policy that loads only its own files and connects only to its own app. prism-code run also serves the holospace page beside the app, from one origin, so the link it prints opens the app framed in its own holospace with its IDE, and the browser asks nothing about reaching this machine; the page's files are kept under PRISM_HOME, so a run with no network still opens it. A rebuild whose guest and model are unchanged reuses their earlier comparison, kept only when every request agreed, so a change to the page alone does not compare them again and writes the bytes a fresh comparison writes. | §12 |
+| `DK-53` | `sdk` | An app's page is changed where it runs: prism-code edit serves the page from view/ as it is on disk on one loopback origin, with prism.js and the guest of the model's last build, and the editor on another, and adds its agent to index.html only as it serves it, so no file and no holo ever holds it. The page and the editor pass only the closed set of messages of prism/edit-protocol/1, each checked by type, field and bound on both sides and from the other's window and origin only; the editor takes a write only from its own origin, as JSON within a bound, and each server refuses a request for any other host. A text edit changes the plain text of one element of index.html and no other byte, and a style edit writes one rule per selector in one block at the end of the page's own stylesheet, every value a token the page defines or the editor's scale declares; an element whose text the file does not hold (edit.source), a value that is not a token, a property or selector the editor does not write, a file that is not the page's or is prism.js (edit.refused), and a page build would refuse are refused by name and nothing is written. Every change, on screen, in plain words, in the code panel or in any other editor of view/, is a version: its files kept under their BLAKE3 labels in .prism/edit, which no build reads, and a kept file that does not derive to its label is refused (edit.store); undo, redo and going back to a version write that version's files, so the same page is the same address. Each version is sealed with the build's own function from the model's snapshot, the kernel's verdict and the guest's agreement taken once, so its address is the address build writes for the same files; when the model's sources change the editor seals nothing (edit.model) until a build proves them again. A holo built with or without the editor, before or after an editing session undone, is the same bytes, and no module the build runs imports the editor. A host that shows a page for editing, a holospace, the IDE or prism-code edit, adds the same agent from prism-code/edit as one script that imports nothing and that no text of the page can end early, first in the page's head; the page shown to use it carries nothing. The page is reported as authored, not proved; an editor that cannot have its port (edit.port) leaves nothing running, and an app with no page (edit.no-page) is refused. | §12 |
+| `DK-54` | `sdk` | An app's page may be built from the Prism design system, prism.design/1, by linking prism.css; a page that does not is its author's own design, in any style, and is not held to the system. A page that uses it has its look said only in the catalogue's words, components named with data-slot on the elements they are made for and utilities with Tailwind's names bound to tokens generated from the Hologram brand kit's DTCG file. A page whose entry links prism.css gets prism.css and prism-ui.js written beside it by build, compiled from only the components, utilities and runtime parts it uses and the app's theme (design/theme.json), so the same files give the same bytes; a page that does not link it keeps its bytes. check, build and verify refuse a page that uses the system and is off it, by name, with its file, line and a remedy naming the token, utility or component to use: a class outside the vocabulary (design.class), a slot, element or variant outside the catalogue (design.slot), an icon outside it (design.icon), a colour written as a value (design.color), a one-off size or duration (design.value), a font outside the theme (design.font), an inline style (design.inline-style), a rule that re-styles a component (design.fork), an import between the page's files (design.import), a component whose runtime the page does not load (design.system), a theme that is not one (design.theme), and a theme whose text is under 4.5:1 on its surface (design.contrast). prism-code design prints the catalogue with the app's theme, init's starter page is built from it, and the page is authored, not proved. | §12 |
+| `DK-55` | `sdk` | A holo built in a project made from the canonical template has that project beside it, never in it: prism-code run serves the project's files at /_hologram/workspace.json and build publishes them as workspace.json beside app.holo, as prism/template-workspace/1, every path in byte order with the model's folder named (app). The project is found only where the holo is built, in its model folder at most three folders below the folder that holds model/ids.toml; build and tool output, the build's session record, the Prism skill init copies for an agent and the project's ID file are left out, a file that is not UTF-8 text is named and not carried, and a project past 4000 files or 16 MiB of text is neither served nor published. The IDE, opened in an app's holospace, shows that tree with the model in its own folder, as the canonical template keeps it, and checks, builds and runs the model's folder alone, so the holo's sources and its address are what they were. | §12 |
+| `DK-56` | `sdk` | An app's template project is edited in the IDE as it is on disk. prism-code run takes a save of a file of the workspace it serves at /_hologram/workspace.json, POST with { path, text } as JSON, only from its own origin named by a loopback host (workspace.origin), and writes only a UTF-8 text file the project already holds and the workspace carries, inside the project, reached through no link and written with / and no . or .. segment (workspace.write); a universal policy file template.lock binds, and the lock itself, are refused in any case of their names (workspace.policy) and stay byte for byte the template release's, and a refused save writes nothing. The IDE runs the template contract's rules, the ones prism-code check runs (contract-rules.mjs, R1 to R6 with policy drift), over the project as it stands in the tab, with the kernel's verdicts on the theorems the register names and the acceptance vectors the model states, so the same files give the same codes in the browser as on disk; each refusal is marked in its file under Problems and one line says the verdict and whether the edit was saved. A holo opened in its holospace with no project served beside it says plainly that only its model is shown. | §12 |
+| `DK-57` | `sdk` | A holo is named anywhere by one link, holo://blake3:<hex>, with ?from=<store> naming the Prism stores that keep it, github:<owner>/<repo>[@<branch>] or an https address. prism-code push github: prints the link beside the holospace link and remembers the store; prism-code run holo://... and the holospace page (space.html#holo://...) resolve it as Hologram's KappaSync fetches: the stores the link names, then those the machine or browser learned, asked in order, and only bytes that are the label are taken, a store that serves other bytes being skipped, and the store they came from is learned. A link that is not holo://blake3:<64 hex> with only from stores is refused with holo.link, one no store asked holds with holo.unresolved, and a store outside the serverless boundary is never asked. | §12 |
+| `DK-58` | `sdk` | A model's proofs are found once and checked everywhere else: a build keeps the proofs it found for every theorem as one bundle, prism/kernel-proofs/1, named by its BLAKE3 label and led to by a derivation key over the model's semantic_id, the kernel, its library and the lowering, and prism-code push github: publishes the bundle and derived/<key> beside the holo. A build, a re-proof and a holospace that meet the same model ask for the bundle by that key, kept here and then in the stores they know, and Lean's kernel judges its lines in that run, each theorem bound to the statement the lowering declared (LexBind.<name> : LexStmt.<name>); a bundle with a line that is not a name, level, expression or theorem, that leaves a theorem out, that the kernel does not accept whole, or under which a theorem would rest on axioms it does not declare, is set aside and the proofs are found again. The verdicts, and the proof record a holo carries, are the same either way. | §12 |
+| `DK-59` | `sdk` | The brief of prism-code follows model/report-honesty, which Lean proves: a guarantee is said proved only when the last build's kernel proved every theorem it names, someone accepted its statement, and the statement key accepted is the key judged now; a statement changed since it was accepted and a statement nobody accepted are each said so and never plain proved; what the kernel did not accept is stated, not proved; and a guarantee none of whose theorems reaches the definition that answers a request is said to be about a rule and not the app's answer, whatever its status. A statement key is the kernel path's Merkle key of a theorem, over its statement and every declaration it reaches, and a guarantee's key is the BLAKE3 label of its theorems' names and keys. prism-code brief --accept records an acceptance in model/accepted.toml, outside the model's build key, only for a row a build of the model as it is now proved; an unknown row is brief.accept-unknown and an unproved one brief.accept-unproved. | §12 |
+| `DK-60` | `sdk` | prism-code says of each theorem one of four answers with its explanation, by model/verdict, which Lean proves: proved, only when Lean's kernel accepted a proof within the declared axioms; refuted, only when the kernel proved the opposite at one input, which is named; undecided, of a theorem that was judged and neither, with the cause and what the search for a breaking input found; and no verdict of anything else. A result kept from an earlier build says so. The search is bounded, and an input it finds that the kernel did not judge is said to be that and never a refutation. check --json and build --json give every theorem that is not proved, and the proved ones too when there are at most eight; more are counted. When a theorem is not proved, the model's examples are answered beside it by the model's own rules, and each that no longer holds is an error naming its request, what was stated and what is answered now; with every theorem proved, check gives it as a warning. The examples share one bound of steps, and those a form or the bound kept from running are said not to have been run (examples.unread). A branch of a condition that no example reaches is a warning (examples.branch) that judges nothing and fails no build. What model/verdict does not cover: its theorems are about how the ten facts become an answer, not whether the facts are true. Reading the facts from the prover's result (factsOf), the search itself and the words printed are JavaScript, tested and not proved; and no answer says that a theorem states what its author meant. | §12 |
+| `DK-61` | `sdk` | check, build and verify of a project, and run, which builds it first when it changed, refuse an app's page that names a script or a stylesheet which is not among the page's files (page.missing), by file and line and with a file of nearly that name when there is one, on any page, whether or not it uses the design system: a browser goes on without such a file and says so only in its console. An address elsewhere is left alone, a name is read as a browser reads it, relative to the file that holds it and without its query, and the files build writes count as there: prism.js on every page, prism.css and prism-ui.js only on one whose entry links prism.css. A script no file of the page names is told of as a warning (page.unnamed), which fails nothing. An HTML file that holds a base tag is passed over, since its addresses are counted from somewhere else. What a script does, any address inside one, and whether a file written with import or export is loaded by a plain script tag, which a browser refuses to run, are not judged. | §12 |
 | `OC-01` | `oci` | Product releases use OCI 1.1 descriptors, manifests, indexes, subjects, annotations, and referrers with registered media types. | §13 |
 | `OC-02` | `oci` | A locked build atomically emits a verified root only after every declared source, proof, package, oracle, and release gate passes. | §13 |
 | `OC-03` | `oci` | The release graph closes over all artifacts and binds SBOM, provenance, validation, signature, policy, and deployment referrers to exact subjects. | §13 |
@@ -4624,3 +4948,15 @@ Every row below is normative, has the honesty level registered in `model/ids.tom
 | `TM-04` | `template-ci` | Least-privilege jobs build once and pass the exact digest through protected signing, publication, deployment, and verification boundaries. | §17 |
 | `TM-05` | `template-ci` | Template checks are read-only and explicit updates produce reviewable downstream patches or pull requests without hidden branch mutation. | §17 |
 | `TM-06` | `template-ci` | All in-scope UOR and Prism repositories use the common SDK bootstrap while preserving their repository-specific acceptance gates. | §17 |
+| `LP-01` | `lean-prover` | prove admits a module only when LexLean's check and render accept it, Lean elaborates it without error, the kernel replay accepts every declaration, and each declaration's observed axioms equal its declared policy. | §12 |
+| `LP-02` | `lean-prover` | A blob is admitted only when it decodes and the BLAKE3 label of the decoded bytes equals its manifest label; any other blob is refetched, and prove refuses a manifest whose label is not the pinned one. | §12 |
+| `LP-03` | `lean-prover` | The encoding changes neither which blobs are admitted nor the bytes the prover reads. | §12 |
+| `LP-04` | `lean-prover` | prove refuses an engine whose label the manifest's gate attestation does not name. | §12 |
+| `LP-05` | `lean-prover` | prove refuses a library any of whose Init files differs by label from the official Lean release. | §12 |
+| `LP-06` | `lean-prover` | A missed extern or a wait nothing can answer refuses the run; it never hangs or passes. | §12 |
+| `LP-07` | `lean-prover` | No declaration the in-tab kernel refuses is accepted, and no proof comes from a refused elaborator run. | §12 |
+| `LP-08` | `lean-prover` | The gate attestation names the engine, library, LexLean and corpus labels, and passes only when WASM equals native on every corpus declaration. | §12 |
+| `LP-09` | `lean-prover` | Every entrypoint module appears in prove's verdict. | §12 |
+| `LP-10` | `lean-prover` | prove reports each declaration's observed axioms. | §12 |
+| `LP-11` | `lean-prover` | Blob collection keeps exactly the blobs a pinned manifest names. | §12 |
+| `DK-36` | `sdk` | Closed BinaryProgram packages preserve arbitrary bytes through native std, no_std, Core-Wasm and generated bounded raw file and stdio adapters, independently replayed without application or deployment claims. | §12 |

@@ -91,6 +91,268 @@
       }
     },
     {
+      "id": "verify.reference-v6.default-policy",
+      "title": "A holo v6 gets the same verdict as the v5 reference, named by the blake3 κ of the file (ADR-018).",
+      "op": "verify",
+      "archive": "reference-v6",
+      "expect": {
+        "ok": true,
+        "result": {
+          "schema": "prism/verdict/1",
+          "holo": "blake3:882e9127273760c776a0a4d38f3228e3f8c14e7b1d0f51f7e75d4341ece1b384",
+          "level": "P0",
+          "policy": {
+            "name": "default",
+            "minimum": "P2"
+          },
+          "passed": false,
+          "reasons": {
+            "$contains": [
+              {
+                "check": "provenance.statement",
+                "withholds": "P1"
+              },
+              {
+                "check": "proof.statement",
+                "withholds": "P2"
+              },
+              {
+                "check": "replay.statement",
+                "withholds": "P3"
+              },
+              {
+                "check": "policy.level",
+                "code": "PP5601",
+                "withholds": null
+              }
+            ],
+            "$excludes": [
+              {
+                "check": "holo.integrity"
+              },
+              {
+                "check": "holo.documents"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "verify.reference-v6.seal-broken",
+      "title": "A holo v6 with one byte changed fails its BLAKE3 seal: a failed integrity check that withholds P1 (ADR-018).",
+      "op": "verify",
+      "archive": "reference-v6-seal-broken",
+      "input": {
+        "policy": {
+          "minimum": "P1"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "level": "P0",
+          "passed": false,
+          "reasons": {
+            "$contains": [
+              {
+                "check": "holo.integrity",
+                "withholds": "P1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "verify.reference-v6-carried.default-policy",
+      "title": "A holo v6 that carries its semantic snapshot and sources after the model gets the verdict of the same holo without them, named by its blake3 κ (ADR-018).",
+      "op": "verify",
+      "archive": "reference-v6-carried",
+      "expect": {
+        "ok": true,
+        "result": {
+          "schema": "prism/verdict/1",
+          "holo": "blake3:0d221b47acee5e4e336678fa9c5eb9fc91d47286bc31b7c8952fff5a05cf5776",
+          "level": "P0",
+          "policy": {
+            "name": "default",
+            "minimum": "P2"
+          },
+          "passed": false,
+          "reasons": {
+            "$contains": [
+              {
+                "check": "provenance.statement",
+                "withholds": "P1"
+              },
+              {
+                "check": "proof.statement",
+                "withholds": "P2"
+              },
+              {
+                "check": "replay.statement",
+                "withholds": "P3"
+              },
+              {
+                "check": "policy.level",
+                "code": "PP5601",
+                "withholds": null
+              }
+            ],
+            "$excludes": [
+              {
+                "check": "holo.integrity"
+              },
+              {
+                "check": "holo.documents"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "verify.evaluator-v6.default-policy",
+      "title": "A holo v6 built with nothing compiled meets its documents' schemas, the evaluator provenance and its source manifest, and its unsigned kernel-proof statement is a record that raises no level (ADR-018).",
+      "op": "verify",
+      "archive": "evaluator-v6",
+      "expect": {
+        "ok": true,
+        "result": {
+          "schema": "prism/verdict/1",
+          "holo": "blake3:3ca5957c529d9948e55f2e01d89efb712a6c2b815c9ab6e32881ebef395e27c7",
+          "level": "P0",
+          "policy": {
+            "name": "default",
+            "minimum": "P2"
+          },
+          "passed": false,
+          "reasons": {
+            "$contains": [
+              {
+                "check": "provenance.statement",
+                "withholds": "P1"
+              },
+              {
+                "check": "proof.statement",
+                "withholds": "P2"
+              },
+              {
+                "check": "policy.level",
+                "code": "PP5601",
+                "withholds": null
+              }
+            ],
+            "$excludes": [
+              {
+                "check": "holo.integrity"
+              },
+              {
+                "check": "holo.documents"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "verify.reference-v6-carried.sources",
+      "title": "A holo v6 that carries a sources object that reads has a sources claim, present, not compared with its snapshot when no LexLean was run (ADR-018).",
+      "op": "verify",
+      "archive": "reference-v6-carried",
+      "expect": {
+        "ok": true,
+        "result": {
+          "sources": {
+            "present": true,
+            "matchesSnapshot": null
+          }
+        }
+      }
+    },
+    {
+      "id": "verify.reference-v6-wrong-snapshot.integrity",
+      "title": "A holo v6 whose snapshot object is not the bytes its source manifest names fails an integrity check that withholds P1 (ADR-018).",
+      "op": "verify",
+      "archive": "reference-v6-wrong-snapshot",
+      "input": {
+        "policy": {
+          "minimum": "P1"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "level": "P0",
+          "passed": false,
+          "reasons": {
+            "$contains": [
+              {
+                "check": "holo.integrity",
+                "withholds": "P1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "verify.reference-v6-outside-sources.integrity",
+      "title": "A holo v6 whose sources name a file that does not decide the model fails an integrity check that withholds P1 (ADR-018).",
+      "op": "verify",
+      "archive": "reference-v6-outside-sources",
+      "input": {
+        "policy": {
+          "minimum": "P1"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "level": "P0",
+          "passed": false,
+          "reasons": {
+            "$contains": [
+              {
+                "check": "holo.integrity",
+                "withholds": "P1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "verify.reference-v6-lexlean-labels.documents",
+      "title": "A holo v6 whose provenance names LexLean's identities by blake3 κ-label, the standard library's among them, as a LexLean 0.4.4 build records them, meets its documents' schemas and keeps its integrity (ADR-018).",
+      "op": "verify",
+      "archive": "reference-v6-lexlean-labels",
+      "input": {
+        "policy": {
+          "minimum": "P1"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "schema": "prism/verdict/1",
+          "level": "P0",
+          "passed": false,
+          "reasons": {
+            "$excludes": [
+              {
+                "check": "holo.integrity"
+              },
+              {
+                "check": "holo.documents"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "verify.reference.minimum-p0",
       "title": "A P0 policy accepts the reference holo.",
       "op": "verify",
@@ -595,6 +857,30 @@
           }
         }
       }
+    },
+    {
+      "id": "verify.checkpoint-world.documents",
+      "title": "Format revision 2026-10-23 admits only the @1 guest contract in its documents, so an archive naming the checkpoint world fails holo.documents and withholds P1 until a revision admits it (HO-47, #630).",
+      "op": "verify",
+      "archive": "checkpoint-world",
+      "input": { "policy": { "minimum": "P1" } },
+      "expect": { "ok": true, "result": { "passed": false, "reasons": { "$contains": [{ "check": "holo.documents", "withholds": "P1" }] } } }
+    },
+    {
+      "id": "verify.checkpoint-world-v5.revision",
+      "title": "A holo v5 that names the checkpoint world, entered at holo_step, and packs prismpm/model-document/9 is of format revision 2026-11-18: its documents pass, and it is withheld only for the statements it does not carry (HO-49).",
+      "op": "verify",
+      "archive": "checkpoint-world-v5",
+      "input": { "policy": { "minimum": "P0" } },
+      "expect": { "ok": true, "result": { "passed": true, "level": "P0" } }
+    },
+    {
+      "id": "verify.checkpoint-world-v5.entered-at-run",
+      "title": "The same holo with its wasm layer entered at holo_run fails holo.documents, because the checkpoint world is entered at holo_step, and withholds P1 (HO-49).",
+      "op": "verify",
+      "archive": "checkpoint-world-v5-entered-at-run",
+      "input": { "policy": { "minimum": "P1" } },
+      "expect": { "ok": true, "result": { "passed": false, "reasons": { "$contains": [{ "check": "holo.documents", "withholds": "P1" }] } } }
     }
   ]
 }

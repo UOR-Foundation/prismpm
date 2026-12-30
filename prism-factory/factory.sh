@@ -28,6 +28,29 @@ branch=${FACTORY_RECEIPTS_BRANCH:-factory-receipts}
 
 build() { cargo build --quiet --release --locked --offline --manifest-path "$manifest"; }
 
+# The description of the `prism/delegation` commit status, from a plan on
+# standard input. The forge refuses a description over 140 characters, and a
+# refused status fails the report whatever the check decided. Every obligation
+# and its status when that fits; otherwise the counts, then the obligations
+# that did not succeed, as many whole names as fit. The job log has every row.
+status_description() {
+  local rows total passed rest line whole
+  rows=$(sed -n 's/^status \([^ ]*\) \(.*\)$/\1 \2/p')
+  line=$(paste -sd ',' - <<<"$rows")
+  if [ "${#line}" -le 140 ]; then printf '%s\n' "$line"; return; fi
+  total=$(grep -c . <<<"$rows" || true)
+  passed=$(grep -c ' success$' <<<"$rows" || true)
+  line="$passed of $total obligations succeeded"
+  rest=$(grep -v ' success$' <<<"$rows" | paste -sd ',' - || true)
+  if [ -n "$rest" ]; then
+    whole="$line; not: $rest"
+    line=$whole
+    while [ "${#line}" -gt 136 ] && [[ "$line" == *,* ]]; do line=${line%,*}; done
+    [ "$line" = "$whole" ] || line="$line,..."
+  fi
+  printf '%s\n' "${line:0:140}"
+}
+
 fetch_receipts() {
   rm -rf "$store"; mkdir -p "$store"
   if git fetch --quiet --depth=1 origin "refs/heads/$branch" 2>/dev/null; then
@@ -104,6 +127,8 @@ forge_contexts() {
 # Writes the trust and event lines, then one `signed` line for each receipt in
 # the given directories whose bundle verifies against this repository's
 # delegation workflow. Receipts that do not verify are dropped, not trusted.
+# When the caller sets `wanted` (identities, one per line), a receipt for any
+# other identity is skipped unverified: it could never count.
 forge_verified() {
   local out=$1; shift
   local repo=${GITHUB_REPOSITORY:?} subject="${GITHUB_REPOSITORY}/${delegation_workflow}"
@@ -113,18 +138,30 @@ forge_verified() {
     echo "event $(forge_event)"
   } > "$out"
   local dir receipt bundle kappa verdict name
+  # Sigstore's trusted root, fetched once for the run. Without it every `gh attestation verify` fetches and checks
+  # the root again, several seconds a receipt, and a run with a few hundred kept receipts outlasts its job.
+  # It is the root gh itself would fetch: the same check of the same bundle against the same signer.
+  # If it cannot be fetched, each receipt is verified as before, with gh fetching the root itself.
+  local root=target/factory/trusted-root.jsonl
+  local -a trusted=()
+  if gh attestation trusted-root > "$root" 2>/dev/null && [ -s "$root" ]; then
+    trusted=(--custom-trusted-root "$root")
+  else
+    echo "factory: the trusted root could not be fetched once; gh fetches it for each receipt" >&2
+  fi
   for dir in "$@"; do
     [ -d "$dir" ] || continue
     for receipt in "$dir"/*.receipt; do
       [ -e "$receipt" ] || continue
+      read -r _ kappa verdict < "$receipt"
+      [ -z "${wanted+set}" ] || grep -qxF -- "$kappa" <<<"$wanted" || continue
       bundle=${receipt%.receipt}.jsonl
       [ -e "$bundle" ] || { echo "factory: $receipt has no bundle; ignored" >&2; continue; }
       if ! why=$(gh attestation verify "$receipt" --bundle "$bundle" --repo "$repo" \
-           --signer-workflow "$subject" 2>&1); then
+           --signer-workflow "$subject" "${trusted[@]}" 2>&1); then
         printf 'factory: %s does not verify; ignored:\n%s\n' "$receipt" "$why" >&2
         continue
       fi
-      read -r _ kappa verdict < "$receipt"
       name=$(sed -n 's/^obligation //p' "$receipt")
       echo "signed $name $kappa $verdict workflow runner $subject" >> "$out"
       # What the receipt says the obligation built is signed with it.
@@ -150,11 +187,25 @@ fetch_base() {
   git cat-file -e "$parent^{tree}" 2>/dev/null || git fetch --quiet --depth=1 origin "$parent"
 }
 
+# Plans with the kept receipts and this run's (the directories given): a
+# receipt of this run also marks its obligation attempted, so a later wave
+# does not establish it again whatever its verdict.
 forge_plan() {
-  local verified=target/factory/verified plan
+  local verified=target/factory/verified dir receipt wanted
   mkdir -p target/factory
   mapfile -t contexts < <(forge_contexts)
+  # Identities come from the tree alone, never from receipts, and only a receipt
+  # for a current identity counts. The kept store only grows, so verify just those.
+  forge_verified "$verified"
+  wanted=$("$host" delegate "$verified" "${contexts[@]}" | sed -n 's/^obligation [^ ]* [^ ]* //p')
   forge_verified "$verified" "$kept" "$@"
+  for dir in "$@"; do
+    [ -d "$dir" ] || continue
+    for receipt in "$dir"/*.receipt; do
+      [ -e "$receipt" ] || continue
+      sed -n 's/^obligation \([a-z][a-z0-9-]*\)$/attempted \1/p' "$receipt"
+    done
+  done | sort -u >> "$verified"
   "$host" delegate "$verified" "${contexts[@]}"
 }
 
@@ -242,8 +293,8 @@ case "$command" in
     build
     fetch_base
     fetch_kept
-    plan=$(forge_plan)
-    grep -E '^(obligation|status|check|establish|sdk) ' <<<"$plan" || true
+    plan=$(forge_plan "$fresh")
+    grep -E '^(obligation|status|check|establish|sdk|image) ' <<<"$plan" || true
     establish=$(sed -n 's/^establish //p' <<<"$plan" | jq -R . | jq -cs .)
     sdk=$(sed -n 's/^sdk //p' <<<"$plan")
     { echo "establish=$establish"; echo "sdk-image=$sdk"; } >> "${GITHUB_OUTPUT:-/dev/stdout}"
@@ -253,8 +304,10 @@ case "$command" in
     build
     fetch_base
     mapfile -t contexts < <(forge_contexts)
-    # The closure and command do not depend on receipts: plan with none.
-    forge_verified target/factory/verified
+    # The closure, command and sandbox are a function of the tree; the image a
+    # need built and what the needs name come from the receipts this wave was
+    # planned with (its plan job's verified file), or none on a laptop.
+    [ -f target/factory/verified ] || forge_verified target/factory/verified
     "$host" delegate-prepare target/factory/verified "$name" --work "$work" "${contexts[@]}" >/dev/null
     echo "context=$work/$name" >> "${GITHUB_OUTPUT:-/dev/stdout}"
     ;;
@@ -311,7 +364,7 @@ case "$command" in
     sha=$(jq -r '.pull_request.head.sha // empty' "${GITHUB_EVENT_PATH:-/dev/null}" 2>/dev/null || true)
     sha=${sha:-${GITHUB_SHA:?}}
     case "$check" in success) state=success ;; failure) state=failure ;; *) state=pending ;; esac
-    summary=$(sed -n 's/^status \([^ ]*\) \(.*\)$/\1 \2/p' <<<"$plan" | paste -sd ',' -)
+    summary=$(status_description <<<"$plan")
     gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state="$state" -f context=prism/delegation \
       -f description="${summary:-nothing carried}" \
       -f target_url="${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY/actions/runs/${GITHUB_RUN_ID:-0}" >/dev/null

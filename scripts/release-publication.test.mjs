@@ -4,7 +4,7 @@
 // git/ref/tags/{tag} and a 422 of commits/{tag}. The client under test parses
 // the same `gh api --include` output it parses in a release run.
 import assert from 'node:assert/strict';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -196,6 +196,23 @@ test('an existing release is never rewritten and every substitution is refused',
   const missing = github();
   await assert.rejects(publishOci(directory, revision, githubClient(missing.runner, environment())), /asset closure is incomplete/);
   assert.deepEqual(missing.requests, []);
+});
+
+test('a directory or an unlisted file in the asset closure is refused before any GitHub request', async t => {
+  // What the oci-native job staged when it downloaded the binary-package
+  // artifact (a transcript and a proof directory) whole into release/.
+  for (const [stage, refusal] of [
+    [directory => { mkdirSync(join(directory, 'sdk-amd64-binary-sdk')); writeFileSync(join(directory, 'sdk-amd64-binary-sdk', 'result.json'), '{}'); },
+      /release assets must be regular files/],
+    [directory => writeFileSync(join(directory, 'sdk-amd64-unlisted.log'), 'abc'), /asset closure is incomplete/],
+  ]) {
+    const directory = assets(t), model = github();
+    stage(directory);
+    await assert.rejects(publishOci(directory, revision, githubClient(model.runner, environment())), refusal);
+    assert.deepEqual(model.requests, []);
+    assert.deepEqual(model.writes, []);
+  }
+  for (const architecture of ['amd64', 'arm64']) assert.ok(assetNames().includes(`sdk-${architecture}-binary-sdk.log`));
 });
 
 test('tags resolve through annotated tag objects to exactly one commit', () => {

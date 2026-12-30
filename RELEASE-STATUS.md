@@ -6,6 +6,11 @@ do not establish execution, publication or downstream adoption. All six release
 obligations below remain mandatory. [Verification evidence](VERIFICATION.md#prismpm-v030-sdk-and-ecosystem-acceptance-closure)
 distinguishes component checks from actual release acceptance.
 
+SDK [v0.4.0](https://github.com/UOR-Foundation/prismpm/releases/tag/v0.4.0) was published on 11 November 2026
+and [v0.5.0](https://github.com/UOR-Foundation/prismpm/releases/tag/v0.5.0) on 28 December 2026.
+Publication does not close any of the six obligations, and this page has not been
+reassessed against either release.
+
 Gate 15 (`cargo xtask package-api`) passes completely in the clean devcontainer,
 verifying generated `prism-stdlib` and generic compiler packages (`prod-ir`, `prod-codegen`)
 without public Hologram dependencies. The historical receipt `target/vv-evidence.json`
@@ -24,7 +29,7 @@ records the exact remediation, package digests, and receipt bindings.
 | Cargo ecosystem | The owner has deferred first-party crates.io publication until Foundry is published and verified. No bootstrap fixture authorizes an upload or establishes registry ownership. |
 
 The source run is
-[36331431587](https://github.com/UOR-Foundation/PrismPM/actions/runs/36331431587),
+[36331431587](https://github.com/UOR-Foundation/prismpm/actions/runs/36331431587),
 tested merge revision `08861e3caf1db0c8c9332d750b513506dec4b8e8`.
 Its first invocation exited zero; the second did not finish. This is not a
 two-pass receipt, branch-head receipt, SDK release or Foundry acceptance.
@@ -97,10 +102,10 @@ committed in `model/dependencies.toml` at revision `991956fe427bb646498fd0912c89
 for Lean 4.32.1.
 
 Vendored release artifacts and tree manifests are locked to immutable SHA-256 digests:
-- `vendor/lean4-prod/lean.tar`: `50e085623708a3ffa3d582027589a0cc8b78e79fd62b176049f2eaad8efe47db`
-- `vendor/lean4-prod/rust/MANIFEST.sha256`: `45fe620c63632e8a4cfa950cc75531b8266b5d56caafff24a31abe6eb81f309d`
+- `vendor/lean4-prod/lean.tar`: `b1e282a8b41d8ce6172db40d73ded55e7d9db39b9145c3f5bbc160ce6c74100d`
+- `vendor/lean4-prod/rust/MANIFEST.sha256`: `319126e60e8275beab6cecf3fe646f7b8f5a523ad2cbff535639b6fe30fb6bf5`
 - `vendor/lean4-prod/crates/prod-alloc-counter-0.1.0.crate`: `3072374800280030ab1f03db059676f93d7f3d62df431895e32fe8c9eae8229e`
-- `vendor/lean4-prod/crates/prod-codegen-0.1.0.crate`: `81602aea6d0e08cebc8be4ea77d28b68ba8f84d0957b7a6d32175aa66b560b55`
+- `vendor/lean4-prod/crates/prod-codegen-0.1.0.crate`: `ad1ce1db122bc9c25b242667b379d2e2fb09e6ccd59dea8a9deb0efa0ccab5aa`
 - `vendor/lean4-prod/crates/prod-ir-0.1.0.crate`: `7cffc0251ee01ce97debe304a41a4e28f6be94ba41691fac1993c811919cdc21`
 
 Because `afflom/lean4-prod` has issues disabled, dependency tracking and closure evidence
@@ -126,7 +131,7 @@ All 15 generic compiler contributions follow established fork-PR flows to `auser
 One vendored change has no upstream issue or pull request yet. `Prod/Lower.lean` and
 `Prod/Export.lean` in `vendor/lean4-prod/lean.tar` name a definition that shares its last
 component with another definition of the closure by its qualified name
-(PrismPM [issue 644](https://github.com/UOR-Foundation/PrismPM/issues/644), SPEC §7, HO-46).
+(PrismPM [issue 644](https://github.com/UOR-Foundation/prismpm/issues/644), SPEC §7, HO-46).
 The vendored archive is the release artifact (ADR-006). Until the change is proposed to
 `auser/lean4-prod` and merged there, it is an unlinked dependency change under the rule below.
 
@@ -169,8 +174,11 @@ remain required:
   (`prismpm/sdk-lock-update/2`) requiring compatibility, output diff, and security reviews.
 - Explicit `fetch --locked` enforces offline operation for all core commands after fetch;
   omitting `--locked` fails with PP1101, and installed input tampering fails with PP5401.
-- Bootstrap verification (`prismpm/bootstrap-evidence/2`) validates prior SDK
+- Bootstrap verification (`prismpm/bootstrap-evidence/3`) validates prior SDK
   projection compatibility, clean-root rebuild, and separate compiler semantics.
+  The prior SDK's SHA-256 LexLean identities and the current SDK's kappa labels
+  are compared only through exhibited common preimages; the complete gate has
+  not yet run with this contract.
 
 ## Release acceptance closure
 

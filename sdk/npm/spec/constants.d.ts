@@ -9,6 +9,7 @@ import type {
   ExtensionName,
   FormatRevision,
   FormatRevisionIdentifiers,
+  CheckpointContract,
   GuestContract,
   HoloviewLimits,
   SectionKind,
@@ -70,6 +71,17 @@ export declare const CORE_WASM_SESSION: Readonly<{
   WORLD: 'worlds/core-wasm-2.wit';
 }>;
 
+/** The Core-Wasm checkpoint contract (HO-47). */
+export declare const CORE_WASM_CHECKPOINT: Readonly<{
+  CONTRACT: CheckpointContract;
+  EXPORTS: readonly ['holo_alloc', 'holo_restore', 'holo_state', 'holo_step', 'memory'];
+  ALLOCATOR: 'holo_alloc';
+  ENTRY: 'holo_step';
+  STATE: 'holo_state';
+  RESTORE: 'holo_restore';
+  WORLD: 'worlds/core-wasm-3.wit';
+}>;
+
 /** The WIT world of each guest contract (issues #278, #629). */
 export declare const WORLDS: Readonly<Record<GuestContract, World>>;
 
@@ -116,6 +128,22 @@ export declare const HOLO_V5: Readonly<{
   ROLES: readonly ['manifest', 'source-manifest', 'provenance', 'capabilities', 'guest', 'view', 'model'];
   ROLE_ATTESTATIONS: 'attestations';
   KAPPA_PREFIX: 'sha256:';
+}>;
+
+export declare const HOLO_V6: Readonly<{
+  MAGIC_HEX: '554f52430202';
+  MANIFEST_SCHEMA: 'prism/holo/6';
+  PROVENANCE_SCHEMA: 'prismpm/model-provenance/3';
+  EVALUATOR_PROVENANCE_SCHEMA: 'prismpm/evaluator-provenance/1';
+  ROLES: readonly ['manifest', 'source-manifest', 'provenance', 'capabilities', 'guest', 'view', 'model'];
+  OPTIONAL_ROLES: readonly ['snapshot', 'sources'];
+  ROLE_ATTESTATIONS: 'attestations';
+  KAPPA_PREFIX: 'blake3:';
+  SNAPSHOT_SOURCE_KIND: 'lexlean-semantic-snapshot';
+  SOURCES: Readonly<{
+    SCHEMA: 'prism/model-sources/1';
+    PATHS: readonly ['prism.toml', 'lexlean.toml', 'lexlean.lock', 'lakefile.toml', 'lean-toolchain', 'lake-manifest.json', 'src/**/*.lex.tex', 'language/**'];
+  }>;
 }>;
 
 export declare const PROVENANCE: Readonly<{
