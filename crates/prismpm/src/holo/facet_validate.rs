@@ -5,7 +5,7 @@
 
 use super::facets::PROFILE;
 use super::model_document::ModelDocument;
-use super::validate::{digest, identifier};
+use super::validate::{compiler_identity, identifier};
 use crate::error::PrismError;
 use std::collections::BTreeSet;
 
@@ -103,7 +103,11 @@ pub(super) fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
         if package.version != "1.0.0" {
             return Err(PrismError::new("PP2001", "facet version is not exact"));
         }
-        digest(&package.content_id, "facet content_id")?;
+        compiler_identity(
+            &package.content_id,
+            "facet content_id",
+            doc.provenance.source_id.starts_with("blake3:"),
+        )?;
     }
 
     let component_kinds = ordered(

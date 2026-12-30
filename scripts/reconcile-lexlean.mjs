@@ -8,7 +8,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 // The LexLean package version this repository selects (the v0.4.3 tag).
-export const LEXLEAN_VERSION='0.4.3';
+export const LEXLEAN_VERSION='0.4.4';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const run = (command,args,cwd) => {

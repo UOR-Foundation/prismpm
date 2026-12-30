@@ -177,7 +177,15 @@ path = "crates/prismpm/src/library_build.rs"
 module = "images"
 
 [[owner]]
+path = "crates/prismpm/src/library_build/"
+module = "images"
+
+[[owner]]
 path = "crates/prismpm/src/library_verification.rs"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/library_verification/"
 module = "images"
 
 [[owner]]
@@ -207,6 +215,10 @@ module = "images"
 [[owner]]
 path = "crates/prismpm/src/operations.rs"
 module = "containers"
+
+[[owner]]
+path = "crates/prismpm/src/package_contracts.rs"
+module = "images"
 
 [[owner]]
 path = "crates/prismpm/src/process_resources.rs"
@@ -358,6 +370,14 @@ module = "verify"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/home.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/launcher.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/mcp.mjs"
 module = "client"
 
 [[owner]]
@@ -554,6 +574,10 @@ path = "sdk/npm/prism-code/src/outgoing.mjs"
 module = "verify"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/page-syntax.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/plugins.mjs"
 module = "system"
 
@@ -622,7 +646,15 @@ path = "sdk/npm/prism-code/src/system.mjs"
 module = "system"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/tamper-demo.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/template-workspace.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/thrown.mjs"
 module = "client"
 
 [[owner]]

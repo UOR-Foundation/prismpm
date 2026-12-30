@@ -67,7 +67,7 @@ async function modelRoot(path, explicit) {
 /** The holo `build` last wrote for the model as it is on disk (its page may be older: the editor serves view/ itself). */
 function builtFor(dir) {
   const built = readSession(dir).status?.built;
-  return built?.path && existsSync(built.path) && built.source === sourceDigest(dir) ? built.path : null;
+  return built?.path && existsSync(built.path) && built.text === sourceDigest(dir) ? built.path : null;
 }
 
 export async function runEdit(argv, { out = process.stdout, err = process.stderr } = {}) {
