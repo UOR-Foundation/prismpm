@@ -28,10 +28,15 @@ export const MODES = Object.freeze(['render', 'check']);
 export const TRUSTED_ROOT = 'standards/trust/sigstore-trusted-root-cosign-3.1.3.json';
 // The repository's own image verifier, run as a separate process with `image-verify`.
 export const SIGNATURE_VERIFIER = 'scripts/release-phases.mjs';
-// The only signer accepted here: release.yml dispatched on main (the route
-// scripts/release-phases.md calls the OCI/native verification publication).
-export const SIGNER_REF = 'refs/heads/main';
-export const SIGNER_EVENT = 'workflow_dispatch';
+// v0.5.0 sdk-image.txt and sdk-provenance.sigstore.json. Never accept
+// caller-supplied signer identities or retry with a different identity.
+const releaseImage = 'ghcr.io/uor-foundation/prismpm-sdk@sha256:2fe53e71b6b6238b2c1d4dcc5a235fabee537fdcac32cb20338b440590190aa7';
+const releaseRevision = '5a36dc03a8d61f2ddd580bdc9af771c36d40cff7';
+function signer(image) {
+  return image === releaseImage
+    ? { ref: 'refs/heads/release/v0.5', event: 'push' }
+    : { ref: 'refs/heads/main', event: 'workflow_dispatch' };
+}
 
 // Published SDK indexes this example must never be bound to, whatever their
 // signatures say. PrismPM 0.4.0 predates the example's lexlean/project/2 BLAKE3
@@ -88,6 +93,7 @@ export function validateInputs({ sdkImage, sdkRevision, mode }) {
   assert.ok(!Object.hasOwn(REFUSED_IMAGES, digest), `sdk_image is refused: ${REFUSED_IMAGES[digest]}`);
   assert.equal(typeof sdkRevision, 'string', 'sdk_revision is required');
   assert.match(sdkRevision, REVISION, 'sdk_revision must be the full lowercase commit the SDK was built and signed from');
+  if (sdkImage === releaseImage) assert.equal(sdkRevision, releaseRevision, 'v0.5.0 requires its published SDK source revision');
   assert.ok(MODES.includes(mode), 'mode must be render or check');
   return { sdkImage, digest, sdkRevision, mode, templateRevision: TEMPLATE_REVISION,
     actionReference: `UOR-Foundation/PrismPM/action@${sdkRevision}` };
@@ -230,8 +236,8 @@ export function receipt(facts) {
     architecture: facts.architecture ?? null,
     sdk: { image: facts.sdk_image ?? null, revision: facts.sdk_revision ?? null,
       signature_verified: facts.signature_verified === true,
-      signer: `https://github.com/UOR-Foundation/prismpm/.github/workflows/release.yml@${SIGNER_REF}`,
-      signer_event: SIGNER_EVENT, trusted_root: TRUSTED_ROOT, platforms: facts.platforms ?? null },
+      signer: `https://github.com/UOR-Foundation/prismpm/.github/workflows/release.yml@${signer(facts.sdk_image).ref}`,
+      signer_event: signer(facts.sdk_image).event, trusted_root: TRUSTED_ROOT, platforms: facts.platforms ?? null },
     template: { repository: TEMPLATE_REPOSITORY, revision: TEMPLATE_REVISION },
     action_reference: facts.action_reference ?? null,
     bindings: facts.bindings ?? null,
@@ -246,7 +252,7 @@ export function summary(record) {
   const lines = [`### MNIST example ${record.mode}: ${record.result} (linux/${record.architecture})`, '',
     `- Tree: \`${record.revision}\` (${record.ref})`,
     `- SDK image: \`${record.sdk.image}\``,
-    `- Signature (release.yml on main, source \`${record.sdk.revision}\`): ${record.sdk.signature_verified ? 'verified' : 'not verified'}`,
+    `- Signature (release.yml on ${record.sdk.signer.split("@refs/heads/").at(-1)}, source \`${record.sdk.revision}\`): ${record.sdk.signature_verified ? 'verified' : 'not verified'}`,
     '', '| Command | Result | Exit code |', '| --- | --- | --- |'];
   for (const row of record.commands) {
     const code = row.exit_code === null ? '' : String(row.exit_code);
@@ -404,7 +410,7 @@ export async function run(environment, tools = hostTools()) {
     // Nothing from the image is pulled or run before its signature verifies.
     await stage('signature', () => {
       const output = tools.capture(tools.node, [join(tools.root, SIGNATURE_VERIFIER), 'image-verify', inputs.sdkImage,
-        inputs.sdkRevision, SIGNER_REF, join(tools.root, TRUSTED_ROOT)], { env: { ...process.env, GITHUB_EVENT_NAME: SIGNER_EVENT } });
+        inputs.sdkRevision, signer(inputs.sdkImage).ref, join(tools.root, TRUSTED_ROOT)], { env: { ...process.env, GITHUB_EVENT_NAME: signer(inputs.sdkImage).event } });
       writeFileSync(join(evidence, 'image-verify.json'), output, { flag: 'wx' });
       facts.signature_verified = true;
     });
