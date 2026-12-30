@@ -1,0 +1,6 @@
+name = "prism_listed_host"
+version = "0.1.0"
+defaultTargets = ["PrismListedHost"]
+
+[[lean_lib]]
+name = "PrismListedHost"

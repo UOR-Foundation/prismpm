@@ -22,7 +22,7 @@ Hold to all six before and during every change.
 1. **One source of behavior.** Author all domain logic, state transitions, bounds, error codes and theorems in the `.lex.tex` modules. Never hand-edit what a build wrote, and never add fallback code beside the model.
 2. **Keep the three kinds apart.** A theorem Lean's kernel proved is *built*. A standard cited from its authority is *imported*; never restate it as a local theorem. A runtime or benchmark figure is *open*; never call it proved.
 3. **State it first.** Before changing behavior, state the guarantee as a theorem and the behavior as examples in the model, so `check` or `build` fails first for what is not there yet.
-4. **No stubs.** No `sorry`, no undeclared axiom, no placeholder value, no flag hiding unfinished behavior. A theorem's `axioms` member lists exactly what its proof uses.
+4. **No stubs.** No `sorry`, no undeclared axiom, no placeholder value, no flag hiding unfinished behavior. A theorem's `axioms` member names only `Classical.choice`, `Quot.sound` and `propext`, used or not; any other name is refused.
 5. **Typed failures.** Model every rejection as an explicit typed answer with recovery text, and give each at least one rejecting example.
 6. **Locked imports.** Resolve every import through the committed `lexlean.lock`. Never edit a lock by hand. After `lexlean.toml` or a lexicon of the project's own changes, `npx prism-code@<version> lock` writes the lock again, and LexLean checks it before it is written.
 

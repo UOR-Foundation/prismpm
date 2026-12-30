@@ -147,10 +147,16 @@ export async function openKernel({ factory, wasm, baseText, image = null, keepIm
   return { get library() { return (library ??= loadLibrary(baseText)); }, baseText, check: (text) => run('check_suffix', text), memory: () => heap().slice(), reset, resettable, resumed, ...(labels ? { labels } : {}), ...(setAside ? { setAside } : {}) };
 }
 
-/** A theorem's verdict from the axioms the kernel observed for its accepted proof: the same rule for both paths. */
+/**
+ * A theorem's verdict from the axioms it lists and those the kernel observed for its accepted proof: the same rule for
+ * both paths, one for one with `model/listed-axioms`. A list that names an axiom outside Lean's three is refused, used
+ * or not: such a name is a claim nobody proved. test/listed-axioms-model.test.mjs holds it to the model's own text.
+ */
 export function verdictOf(th) {
   const got = th.axioms;
-  return got === null ? 'not proved: the kernel reported nothing for it'
+  const listed = th.declared.filter((a) => !STANDARD_AXIOMS.includes(a));
+  return listed.length ? `not proved: it lists ${listed.join(', ')}, outside Lean's standard axioms`
+    : got === null ? 'not proved: the kernel reported nothing for it'
     : got.some((a) => !STANDARD_AXIOMS.includes(a)) ? `not proved: it rests on ${got.filter((a) => !STANDARD_AXIOMS.includes(a)).join(', ')}, outside Lean's standard axioms`
     : got.some((a) => !th.declared.includes(a)) ? `not proved: it rests on ${got.filter((a) => !th.declared.includes(a)).join(', ')}, which it does not declare`
     : got.length < th.declared.length ? 'proved, on fewer axioms than declared' : 'proved';
@@ -571,13 +577,14 @@ const short = (name) => name.slice(name.lastIndexOf('.') + 1);
 /**
  * One theorem as the build reports it: `{ theorem, name, proof, status, detail, axioms, remembered, ms }`. `status`
  * is one of three answers. `proved`: the kernel accepted a proof within the declared axioms. `not proved`: the
- * kernel accepted a proof, and it rests on axioms the theorem does not declare or Lean does not hold standard.
+ * kernel accepted a proof, and it rests on axioms the theorem does not declare or Lean does not hold standard, or the
+ * theorem lists such an axiom.
  * `not settled`: no proof was accepted, which says nothing about whether the statement is true. `detail` is the
  * full sentence, and `search`, when set, what the search for a breaking input found (refute.mjs): the words an author
  * reads, refuted among them, are told from both by verdict.mjs.
  */
 export function reported(th) {
-  const status = th.status.startsWith('proved') ? 'proved' : / rests on /.test(th.status) ? 'not proved' : 'not settled';
+  const status = th.status.startsWith('proved') ? 'proved' : / rests on |: it lists /.test(th.status) ? 'not proved' : 'not settled';
   return { theorem: short(th.name), name: th.name, proof: th.proof, status, detail: th.status, axioms: th.axioms ?? null, remembered: th.remembered === true, ms: th.ms ?? null, ...(th.search ? { search: th.search } : {}) };
 }
 
