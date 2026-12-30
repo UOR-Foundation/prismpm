@@ -22,8 +22,8 @@ import { kappa } from '../blake3.mjs';
  */
 export const EVALUATOR_GUEST = Object.freeze({
   file: 'guest/evaluator.wasm',
-  kappa: 'blake3:1c7808481594cd3ed3966f6a6096a9ccc5a565c990b45365d3b8f43e276e30bc',
-  bytes: 22709,
+  kappa: 'blake3:26bbb0d42ffe68ce661b692186f338d6c88cf4e44de443ee46db4509e162ecdb',
+  bytes: 31476,
   rustc: '1.97.1',
 });
 
@@ -35,11 +35,11 @@ export function admitEvaluator(bytes, pin = EVALUATOR_GUEST) {
 }
 
 export const PROGRAM_MAGIC = 0x31564550; // "PEV1", as the evaluator reads it
-const KIND = Object.freeze({ var: 0, num: 1, bytes: 2, string: 3, bool: 4, unit: 5, constructor: 6, record: 7, project: 8, call: 9, if: 10, let: 11, match: 12, and: 13, or: 14, not: 15, add: 16, beq: 17, ble: 18, blt: 19, primitive: 20, first: 21, second: 22 });
+const KIND = Object.freeze({ var: 0, num: 1, bytes: 2, string: 3, bool: 4, unit: 5, constructor: 6, record: 7, project: 8, call: 9, if: 10, let: 11, match: 12, and: 13, or: 14, not: 15, add: 16, beq: 17, ble: 18, blt: 19, primitive: 20, first: 21, second: 22, lambda: 23 });
 const TAG = Object.freeze({ 'Option.none': 0, 'Option.some': 1, 'List.nil': 2, 'List.cons': 3, 'Nat.zero': 4, 'Nat.succ': 5, 'Bool.false': 6, 'Bool.true': 7, 'Ordering.lt': 8, 'Ordering.eq': 9, 'Ordering.gt': 10, 'Prod.mk': 11 });
 const FIRST_OWN_TAG = 32;
 /** The primitives the evaluator guest runs, and the result types its arithmetic is exact at. */
-export const GUEST_PRIMITIVES = Object.freeze({ subtract: 0, multiply: 1, quotient: 2, remainder: 3, to_nat: 4, to_int: 5, equal: 6, append: 7, length: 8, index: 9, slice: 10, compare_bytes: 11, negate: 12, checked_add: 13, checked_subtract: 14, checked_multiply: 15, checked_negate: 16, checked_quotient: 17, checked_convert: 18, bit_and: 19, bit_or: 20, bit_xor: 21, bit_not: 22, shift_left: 23, shift_right: 24, utf8_encode: 25, utf8_decode: 26 });
+export const GUEST_PRIMITIVES = Object.freeze({ subtract: 0, multiply: 1, quotient: 2, remainder: 3, to_nat: 4, to_int: 5, equal: 6, append: 7, length: 8, index: 9, slice: 10, compare_bytes: 11, negate: 12, checked_add: 13, checked_subtract: 14, checked_multiply: 15, checked_negate: 16, checked_quotient: 17, checked_convert: 18, bit_and: 19, bit_or: 20, bit_xor: 21, bit_not: 22, shift_left: 23, shift_right: 24, utf8_encode: 25, utf8_decode: 26, sha256: 27, sha512: 28, iterate: 29 });
 /** The result types the guest computes at, as the program names them. */
 const RESULT = Object.freeze({ nat: 0, int: 1, uint8: 2, uint16: 3, uint32: 4, uint64: 5, int8: 6, int16: 7, int32: 8, int64: 9 });
 const FIXED_ONLY = new Set(['checked_add', 'checked_subtract', 'checked_multiply', 'checked_negate', 'checked_quotient', 'checked_convert', 'bit_and', 'bit_or', 'bit_xor', 'bit_not', 'shift_left', 'shift_right']);
@@ -61,20 +61,77 @@ const refuse = (code, message) => { throw new ModelEvalRefused(code, message); }
  * The program of a model: the bytes the evaluator guest runs. Refuses (`guest.uncovered`), by name, a model that
  * uses what the guest does not run. Returns `{ bytes, functions, nodes }`.
  */
-export function encodeProgram(snapshot) {
+/**
+ * Jets: a definition the guest runs natively, as one primitive, when its closure (the definition and every
+ * definition it calls, as the snapshot gives them) has exactly this content digest. Keyed by digest, not by name,
+ * so a definition that differs in one term is run as written. The model's definition stays the specification: the
+ * kernel proves it as it stands, and `guestAgrees` holds the guest's native answer to the reference evaluator,
+ * which runs the definition itself.
+ */
+export const JETS = Object.freeze({
+  // Verdant Studio's FIPS 180-4 definitions, Studio.Prism.Bundle.Digest::sha256 and ::sha512 (afflom/verdant-studio).
+  'blake3:2abe8bae8678605e2295fbceb33548d5a2dc75513de1e3f33341c780c7879de8': 'sha256',
+  'blake3:44b09dff5a3789798fa19d57361c06269e092a40ca7e5c56ecd54d689fa00473': 'sha512',
+});
+
+/** The canonical text of a JSON value: objects with their keys sorted, nothing else changed. */
+const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
+
+/**
+ * The content digest of a definition's closure: BLAKE3 over the canonical text of `[[qualified name, declaration],
+ * ...]` for the definition and every definition its body calls, directly or not, sorted by qualified name.
+ */
+export function closureDigest(reach, name) {
+  const { declared, resolve } = reach;
+  const seen = new Map();
+  const walk = (qualified) => {
+    if (seen.has(qualified)) return;
+    const at = declared.get(qualified) ?? refuse('guest.program', `${qualified} is not declared`);
+    seen.set(qualified, at.d);
+    const visit = (t) => {
+      if (Array.isArray(t)) { for (const x of t) visit(x); return; }
+      if (t === null || typeof t !== 'object') return;
+      if (t.kind === 'call') walk(resolve(at.module, t.function));
+      for (const value of Object.values(t)) if (value && typeof value === 'object') visit(value);
+    };
+    visit(at.d.body);
+  };
+  walk(name);
+  const closure = [...seen].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return kappa(new TextEncoder().encode(canonical(closure)));
+}
+
+export function encodeProgram(snapshot, { jets = JETS } = {}) {
   const program = modelProgram(snapshot);
   if (program.uncovered.length) refuse('guest.uncovered', `the model uses ${program.uncovered.join(', ')}, which is not run yet`);
   const { declared, resolve, constructorName } = program.reach;
+  // A call whose function's closure has a jet's digest runs as that primitive, Bytes to Bytes.
+  const jetOf = new Map();
+  const jetted = (name) => {
+    if (!jetOf.has(name)) {
+      // Only a definition from Bytes to Bytes can be one: the others are never digested.
+      const { d } = declared.get(name);
+      const candidate = Object.keys(jets).length > 0 && d.parameters?.length === 1 && d.parameters[0].type?.kind === 'bytes' && d.result?.kind === 'bytes';
+      const op = candidate ? jets[closureDigest(program.reach, name)] : undefined;
+      if (op !== undefined && GUEST_PRIMITIVES[op] === undefined) refuse('guest.program', `the jet for ${name} names ${op}, which the guest does not run`);
+      jetOf.set(name, op);
+    }
+    return jetOf.get(name);
+  };
 
   // The definitions the entry reaches, the entry first, in the order they are first called.
   const order = [program.entry];
   const indexOf = new Map([[program.entry, 0]]);
   const uncovered = new Set();
+  // Each small function the definitions hold is a function of its own, after them: its parameter, then what it captures.
+  let lambdaCount = 0;
   const visit = (t, here) => {
     if (Array.isArray(t)) { for (const x of t) visit(x, here); return; }
     if (t === null || typeof t !== 'object') return;
+    if (t.kind === 'lambda') lambdaCount += 1;
     if (t.kind === 'call') {
       const name = resolve(here, t.function);
+      if (jetted(name) !== undefined) { for (const a of t.arguments) visit(a, here); return; }
       if (!indexOf.has(name)) { indexOf.set(name, order.length); order.push(name); }
     }
     if (t.kind === 'primitive') {
@@ -87,7 +144,7 @@ export function encodeProgram(snapshot) {
   if (uncovered.size) refuse('guest.uncovered', `the model uses ${[...uncovered].sort().join(', ')}, which the evaluator guest does not run yet`);
 
   const HEADER = 8;
-  const auxBase = HEADER + 3 * order.length;
+  const auxBase = HEADER + 3 * (order.length + lambdaCount);
   const aux = [];
   const nodes = [];
   const pool = [];
@@ -114,9 +171,9 @@ export function encodeProgram(snapshot) {
     return emit(KIND.num, keep(Array.from({ length: 16 }, (_, i) => Number((raw >> BigInt(8 * i)) & 0xffn))));
   };
 
-  const functions = order.map((name) => {
-    const { d, module: here } = declared.get(name);
-    let slots = d.parameters.length;
+  const lambdas = [];
+  const compileFunction = (name, here, names, root) => {
+    let slots = names.length;
     const compile = (t, env) => {
       const go = (x) => compile(x, env);
       switch (t.kind) {
@@ -134,7 +191,12 @@ export function encodeProgram(snapshot) {
         case 'constructor': { const parts = t.arguments.map(go); return emit(KIND.constructor, tagOf(constructorName(here, t.constructor)), list(parts), parts.length); }
         case 'record': { const pairs = t.fields.flatMap((f) => [fieldId(f.field), go(f.value)]); return emit(KIND.record, list(pairs), t.fields.length); }
         case 'project': return emit(KIND.project, fieldId(t.field), go(t.value));
-        case 'call': { const parts = t.arguments.map(go); return emit(KIND.call, indexOf.get(resolve(here, t.function)), list(parts), parts.length); }
+        case 'call': {
+          const parts = t.arguments.map(go);
+          const callee = resolve(here, t.function), jet = jetted(callee);
+          if (jet !== undefined) return emit(KIND.primitive, GUEST_PRIMITIVES[jet] | (RESULT.nat << 16), list(parts), parts.length);
+          return emit(KIND.call, indexOf.get(callee), list(parts), parts.length);
+        }
         case 'if': return emit(KIND.if, go(t.condition), go(t.then_value), go(t.else_value));
         case 'and': case 'or': case 'add': case 'beq': case 'ble': case 'blt': return emit(KIND[t.kind], go(t.left), go(t.right));
         case 'not': return emit(KIND.not, go(t.value));
@@ -150,22 +212,37 @@ export function encodeProgram(snapshot) {
           return emit(KIND.match, scrutinee, list(branches.flatMap((b, i) => [b.tag, b.body, b.taken.length, slotLists[i]])), branches.length);
         }
         case 'primitive': { const parts = t.arguments.map(go); return emit(KIND.primitive, GUEST_PRIMITIVES[t.operation] | (RESULT[resultKind(t)] << 16), list(parts), parts.length); }
+        case 'lambda': {
+          const captured = t.captures.map((c) => (env.has(c) ? env.get(c) : refuse('guest.program', `${name} captures ${c}, which it does not bind`)));
+          const fn = order.length + lambdas.length;
+          lambdas.push({ t, here, name });
+          return emit(KIND.lambda, fn, list(captured), captured.length);
+        }
         default: return refuse('guest.uncovered', `term ${t.kind} is not run by the evaluator guest`);
       }
     };
-    const body = compile(d.body, new Map(d.parameters.map((p, i) => [p.name, i])));
-    return [d.parameters.length, slots, body];
+    const body = compile(root, new Map(names.map((p, i) => [p, i])));
+    return [names.length, slots, body];
+  };
+  const functions = order.map((name) => {
+    const { d, module: here } = declared.get(name);
+    return compileFunction(name, here, d.parameters.map((p) => p.name), d.body);
   });
+  for (let i = 0; i < lambdas.length; i += 1) {
+    const { t, here, name } = lambdas[i];
+    functions.push(compileFunction(`a small function in ${name}`, here, [t.parameters[0].name, ...t.captures], t.body));
+  }
+  if (functions.length !== order.length + lambdaCount) refuse('guest.program', 'the small functions written are not the ones counted');
 
   const nodesAt = auxBase + aux.length;
   const poolAt = 4 * (nodesAt + 4 * nodes.length);
   const total = poolAt + pool.length;
-  const words = [PROGRAM_MAGIC, order.length, 0, HEADER, nodesAt, auxBase, poolAt, total, ...functions.flat(), ...aux, ...nodes.flat()];
+  const words = [PROGRAM_MAGIC, functions.length, 0, HEADER, nodesAt, auxBase, poolAt, total, ...functions.flat(), ...aux, ...nodes.flat()];
   const bytes = new Uint8Array(total);
   const view = new DataView(bytes.buffer);
   words.forEach((w, i) => view.setUint32(4 * i, w >>> 0, true));
   bytes.set(pool, poolAt);
-  return { bytes, functions: order.length, nodes: nodes.length };
+  return { bytes, functions: functions.length, nodes: nodes.length };
 }
 
 // ---- The linker: a WebAssembly module's sections, read and written as bytes.
@@ -235,19 +312,22 @@ export function linkGuest(evaluator, program) {
 }
 
 /** Requests made from the app's own vectors: each one, each cut short, each with a byte changed, and each with a byte more. */
-export function requestsFrom(vectors, { each = 16 } = {}) {
+export const requestsFrom = (vectors, options) => requestsMade(vectors, options).map((x) => x.request);
+
+/** `requestsFrom`'s requests, each with how it was made from its vector: `{ request, made }`. */
+function requestsMade(vectors, { each = 16 } = {}) {
   const out = [];
-  for (const v of vectors) {
-    const r = v.request;
-    out.push(r);
+  vectors.forEach((v, n) => {
+    const r = v.request, add = (request, how) => out.push({ request, made: `vector ${n + 1}${how}` });
+    add(r, '');
     const step = Math.max(1, Math.floor(r.length / each));
     for (let i = 0; i < r.length; i += step) {
-      out.push(r.slice(0, i));
-      const changed = r.slice(); changed[i] ^= 0x01; out.push(changed);
-      const other = r.slice(); other[i] = 0x20; out.push(other);
+      add(r.slice(0, i), `, cut to ${i} bytes`);
+      const changed = r.slice(); changed[i] ^= 0x01; add(changed, `, byte ${i} flipped`);
+      const other = r.slice(); other[i] = 0x20; add(other, `, byte ${i} set to a space`);
     }
-    const longer = new Uint8Array(r.length + 1); longer.set(r); longer[r.length] = 0x30; out.push(longer);
-  }
+    const longer = new Uint8Array(r.length + 1); longer.set(r); longer[r.length] = 0x30; add(longer, ', a byte added');
+  });
   return out;
 }
 
@@ -259,10 +339,12 @@ export function requestsFrom(vectors, { each = 16 } = {}) {
 export async function guestAgrees(snapshot, run, { requests = null } = {}) {
   const program = modelProgram(snapshot);
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-  const asked = requests ?? requestsFrom(program.application.acceptanceVectors);
+  const asked = requests ? requests.map((request, n) => ({ request, made: `request ${n + 1}` })) : requestsMade(program.application.acceptanceVectors);
   const differ = [];
-  for (const request of asked) {
-    const expected = program.dispatch(request);
+  for (const { request, made } of asked) {
+    let expected;
+    // A request the reference evaluator refuses (eval.steps past its step limit) is named, never left unnamed.
+    try { expected = program.dispatch(request); } catch (error) { error.message = `${made}: ${error.message}`; throw error; }
     let got;
     try {
       got = await run(request);

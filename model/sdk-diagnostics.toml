@@ -26,6 +26,11 @@ capability = "AL-07"
 statement = "The .holo archive header carries flags other than 0, which this version does not read."
 
 [[error]]
+code = "archive.identity"
+capability = "AL-07"
+statement = "The .holo archive has no application identity: it does not verify, or its layers have no AppManifest form, so no application κ is derived (ADR-019)."
+
+[[error]]
 code = "archive.input"
 capability = "AL-07"
 statement = "The archive was given as something other than bytes (a Uint8Array or an ArrayBuffer)."
@@ -137,6 +142,56 @@ capability = "SE-09"
 statement = "prism.auth reads and writes Docker's credential stores, which this build of prism-code leaves out; use it in Node."
 
 [[error]]
+code = "brief.accept-unknown"
+capability = "DK-59"
+statement = "prism-code brief --accept named an ID that no row of model/ids.toml has."
+
+[[error]]
+code = "brief.accept-unproved"
+capability = "DK-59"
+statement = "prism-code brief --accept named a row that no build of the model as it is now proved, or whose theorems that build kept no statement key for: there is no judged statement to accept."
+
+[[error]]
+code = "brief.defect-missed"
+capability = "DK-41"
+statement = "A defect model/brief.toml names was planted in a copy of the workspace, and the model still checked and answered every stated example as before: the guarantee it names does not catch it."
+
+[[error]]
+code = "brief.defect-unplantable"
+capability = "DK-41"
+statement = "A defect model/brief.toml names cannot be planted: its file is not in the workspace, or its find text does not occur exactly once."
+
+[[error]]
+code = "brief.limit-untested"
+capability = "DK-41"
+statement = "A limit model/brief.toml names has no stated acceptance vector for its request below, at or above the threshold."
+
+[[error]]
+code = "brief.missing"
+capability = "DK-41"
+statement = "prism-code defects was run in a workspace with no model/brief.toml to read defects from."
+
+[[error]]
+code = "brief.page-decides"
+capability = "DK-41"
+statement = "The app page's scripts hold a limit or constant model/brief.toml names as a literal, with no page_may_show reason, so the page would decide what the model decides."
+
+[[error]]
+code = "brief.schema"
+capability = "DK-41"
+statement = "model/brief.toml cannot be read, is not prism/brief/1, or a row lacks a field it needs."
+
+[[error]]
+code = "brief.workspace"
+capability = "DK-41"
+statement = "prism-code brief or defects was run outside a Prism workspace: there is no model/ids.toml there or above."
+
+[[error]]
+code = "build.changed"
+capability = "DK-41"
+statement = "The project was saved while it was being built, so the build is of no one text: it is not recorded as the build of this project."
+
+[[error]]
 code = "build.failed"
 capability = "DK-41"
 statement = "A build did not produce an app it can stand behind, and the step that failed named no code of its own."
@@ -159,12 +214,17 @@ statement = "The app's holo is not built: its model uses a construct, a profile 
 [[error]]
 code = "build.host-not-allowed"
 capability = "DK-45"
-statement = "A build asked a host outside its serverless boundary: not HTTPS, not GitHub's static hosts or the user's Pages site, or the hosted verifier, which is never asked. Nothing was sent, and there is no fallback."
+statement = "A build asked a host outside its serverless boundary: not an /ipfs/ read on a named IPFS gateway, not HTTPS to GitHub's static hosts or the user's Pages site, or the hosted verifier, which is never asked. Nothing was sent, and there is no fallback."
 
 [[error]]
 code = "build.publish-unavailable"
 capability = "DK-46"
 statement = "Publishing an app to GitHub is not available until the template's ID rows, scenarios and tests are written from the model's semantic snapshot."
+
+[[error]]
+code = "build.thread"
+capability = "DK-41"
+statement = "The thread a build under run runs on ended before the build answered, so there is no verdict on the model."
 
 [[error]]
 code = "build.vectors"
@@ -236,6 +296,11 @@ code = "capability_denied"
 class = "CapabilityDeniedError"
 capability = "CT-12"
 statement = "The declared world exceeds the granted capabilities, or the runtime denied a guest import or a resource."
+
+[[error]]
+code = "check.changed"
+capability = "DK-41"
+statement = "The project was saved while check or verify was judging it, so there is no answer for it as it is now: neither a pass nor a failure is reported."
 
 [[error]]
 code = "checkpoint.address"
@@ -418,6 +483,11 @@ capability = "DK-41"
 statement = "The guest response lies outside the guest's memory."
 
 [[error]]
+code = "demo.altered"
+capability = "DK-41"
+statement = "prism-code demo tamper was given a holo that is altered already, so there is no whole file to compare a changed copy with."
+
+[[error]]
 code = "design.class"
 capability = "DK-54"
 statement = "A class on an app's page that is not in the design system's vocabulary: an arbitrary value, a palette colour or a name that does not exist; check names the nearest utility."
@@ -465,7 +535,7 @@ statement = "A data-slot on an app's page is not a catalogue component, is put o
 [[error]]
 code = "design.system"
 capability = "DK-54"
-statement = "An app's page does not link prism.css, the design system's sheet, or uses a component that needs prism-ui.js without loading it."
+statement = "An app's page that uses the design system uses a component that needs prism-ui.js without loading it."
 
 [[error]]
 code = "design.theme"
@@ -664,7 +734,7 @@ statement = "prism.images reads files and registries, which this build of prism-
 [[error]]
 code = "init.exists"
 capability = "DK-51"
-statement = "init was asked to start an app in a folder that already holds prism.toml, so nothing was written; --force overwrites."
+statement = "init was asked to start an app in a folder that already holds prism.toml, so nothing was written; it prints the command that starts in a new folder beside it."
 
 [[error]]
 code = "init.template"
@@ -680,6 +750,11 @@ statement = "inspect was given a directory or a closure, which has no section ta
 code = "inspect.selector"
 capability = "OC-11"
 statement = "The inspect selector is malformed; it is a dotted path such as sections[0].digest.sha256."
+
+[[error]]
+code = "kernel.unavailable"
+capability = "DK-41"
+statement = "Lean's kernel, or the files it needs, could not be had or run on this machine, so there is no verdict on the model or the holo."
 
 [[error]]
 code = "lean-prover.axiom-policy"
@@ -747,6 +822,11 @@ capability = "DK-47"
 statement = "LexLean as WebAssembly gave no command result."
 
 [[error]]
+code = "lexlean.wasm-memory"
+capability = "DK-47"
+statement = "The device refused LexLean as WebAssembly the memory it needs, so there is no verdict on the model."
+
+[[error]]
 code = "lexlean.wasm-mismatch"
 capability = "DK-47"
 statement = "The bytes of LexLean as WebAssembly, kept, fetched or named by PRISM_LEXLEAN_WASM, are not the pinned ones."
@@ -789,7 +869,7 @@ statement = "lexlean.lock is not the lock of the project as it is: lexlean.toml,
 [[error]]
 code = "lock.unresolved"
 capability = "DK-46"
-statement = "prism-code lock cannot write the lock from the project's files: an embedded package the lock does not hold, a Git package, a source package or a PDF provider, or a lexicon folder with no lexicon.toml."
+statement = "prism-code lock cannot write the lock from the project's files: an embedded package the lock does not hold, a Git package, a source package or a PDF provider, or a lexicon folder with no lexicon.toml; or Prism IDE cannot move a project to the Lean toolchain LexLean pins: no reference lock for that toolchain, another LexLean language, or no lexlean.toml, lean_toolchain or lock to move."
 
 [[error]]
 code = "manifest.env"
@@ -904,6 +984,11 @@ capability = "DK-52"
 statement = "An app's view/ holds files and no index.html, the page's entry; nothing is built."
 
 [[error]]
+code = "page.missing"
+capability = "DK-61"
+statement = "An app's page names a script or a stylesheet that is not among its files, so a browser goes on without it; the file, the line and a file of nearly that name are said."
+
+[[error]]
 code = "page.path"
 capability = "DK-52"
 statement = "A file of an app's page has a path that is not portable (a parent step, a backslash, a drive, a control character, or past 1024 bytes), or two differ only by case; nothing is built."
@@ -912,6 +997,16 @@ statement = "A file of an app's page has a path that is not portable (a parent s
 code = "page.reserved"
 capability = "DK-52"
 statement = "An app's page holds its own prism.js, the file build writes as the page's way to the model; nothing is built."
+
+[[error]]
+code = "page.syntax"
+capability = "DK-52"
+statement = "A script of an app's page cannot be read as JavaScript, so a browser would run none of it; the file and line are named."
+
+[[error]]
+code = "page.unnamed"
+capability = "DK-61"
+statement = "A script among an app's page files is named by no file of the page, so nothing loads it; a warning, which fails no check."
 
 [[error]]
 code = "policy_denied"
@@ -936,6 +1031,11 @@ code = "prism_error"
 class = "PrismError"
 capability = "CT-12"
 statement = "The base class of every error prism-code throws; a code of its own is set only where no subclass fits."
+
+[[error]]
+code = "proof.not-judged"
+capability = "DK-41"
+statement = "The prover does not cover a form the model uses, so the model was not put to Lean's kernel and no theorem was judged; this says nothing about the app."
 
 [[error]]
 code = "proof.rejected"
@@ -1032,6 +1132,11 @@ statement = "A push to github:<owner>/<repo> names a repository that is not publ
 code = "push.github-repo"
 capability = "OC-11"
 statement = "A push to github:<owner>/<repo> names a repository the token cannot see; nothing is published, and the message says how to make it, public."
+
+[[error]]
+code = "push.ipfs"
+capability = "OC-11"
+statement = "The IPFS node a push to ipfs adds to (PRISM_IPFS_API, default this machine's kubo) could not be reached, refused the add, or named no directory for the store; nothing is shared."
 
 [[error]]
 code = "push.reference"
@@ -1209,7 +1314,7 @@ statement = "A file of the canonical template this package carries is not the by
 [[error]]
 code = "template.exists"
 capability = "DK-51"
-statement = "The folder already holds a file of the canonical template with other bytes, so init wrote nothing; --force overwrites."
+statement = "The folder already holds a file of the canonical template with other bytes, so init wrote nothing; it prints the command that starts in a new folder beside it."
 
 [[error]]
 code = "tier.project"
@@ -1308,6 +1413,21 @@ statement = "A read_write buffer came back from the GPU as other than its own nu
 code = "webgpu.unavailable"
 capability = "DK-48"
 statement = "This host has no WebGPU or no adapter, so the kernel did not run; the CPU result stands alone and is never reported as agreement."
+
+[[error]]
+code = "workspace.origin"
+capability = "DK-56"
+statement = "A save of the template workspace came from another origin than the run server that serves it, or named a host that is not that server on a loopback address, so nothing is written."
+
+[[error]]
+code = "workspace.policy"
+capability = "DK-56"
+statement = "A save of the template workspace named a universal policy file template.lock binds, or the lock itself, which stay byte for byte the template release's, so nothing is written."
+
+[[error]]
+code = "workspace.write"
+capability = "DK-56"
+statement = "A save of the template workspace named no text file the workspace carries: a path outside the project, with a . or .. segment, through a link, left out of the workspace, missing or not text, or a body that is not { path, text } as JSON, so nothing is written."
 
 [[error]]
 code = "world_mismatch"

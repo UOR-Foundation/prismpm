@@ -11,8 +11,11 @@ import { resolve, join, extname, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createPrism, loadArchive, loadClosure } from './index.mjs';
 import { createAuth } from './auth.mjs';
-import { fail } from './errors.mjs';
+import { intentPayload } from './journey/app-view.mjs';
+import { PrismCodeError, fail } from './errors.mjs';
 import { kappa } from './blake3.mjs';
+import { fetchFromIpfs, fetchTree } from './journey/ipfs.mjs';
+import { fileAt } from './journey/car.mjs';
 import { fileImageStore, imagesDirectory } from './image-store.mjs';
 
 /** Whether anything is at this path; the client opens a stored image only when nothing is (#347). */
@@ -61,23 +64,63 @@ export const VIEW_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'sel
 /** `run --watch`: the events that say a new holo is served, and the script that listens to them. */
 export const LIVE_EVENTS_PATH = '/_hologram/live';
 export const LIVE_SCRIPT_PATH = '/_hologram/live.js';
-// The app's own page reloads; the holospace page opens the new holo by its label, which it admits only if the bytes
-// served at /_hologram/app.holo are that label. The first event names the holo already open and changes nothing.
+/** The header that says whether an answer is from the last save, or from the version before it. */
+export const LIVE_HEADER = 'prism-served';
+
+/** One label for a page's files, path by path, so a swap can tell a changed page from a changed model. */
+function viewDigest(files) {
+  const entries = files instanceof Map ? [...files.entries()] : Object.entries(files ?? {});
+  const parts = entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([path, bytes]) => `${path}\0${kappa(new Uint8Array(bytes))}`);
+  return kappa(new TextEncoder().encode(parts.join('\n')));
+}
+
+// Each event is { label, page }: the holo now served, and whether its page changed. A change to the model alone keeps
+// every open page as it is, so a game in progress keeps its state: the app's own page already asks this server, which
+// answers from the new holo; the holospace hands the new holo to its own replace(), which proves it again here and
+// carries the running session over. A changed page reloads, as it must. The first event names the holo already open.
 const LIVE_SCRIPT = `(() => {
   let open = null;
+  const space = location.pathname.endsWith('/space.html');
+  const named = (label) => {
+    const asked = new URLSearchParams(location.hash.slice(1));
+    asked.set('app', label);
+    asked.set('holo', '/_hologram/blake3/' + label.slice(7));
+    history.replaceState(null, '', '#' + asked.toString());
+  };
+  const reopen = (label) => { if (space) named(label); location.reload(); };
   const events = new EventSource('/_hologram/live');
-  events.addEventListener('holo', (event) => {
-    const label = event.data;
+  events.addEventListener('holo', async (event) => {
+    let said;
+    try { said = JSON.parse(event.data); } catch { said = { label: event.data, page: true }; }
+    const label = said.label;
     if (open === null) { open = label; return; }
-    if (label === open) return;
+    if (!label || label === open) return;
     open = label;
-    if (location.pathname.endsWith('/space.html')) {
-      const asked = new URLSearchParams(location.hash.slice(1));
-      asked.set('app', label);
-      asked.set('holo', '/_hologram/blake3/' + label.slice(7));
-      location.hash = asked.toString();
-      location.reload();
-    } else location.reload();
+    if (said.page) { reopen(label); return; }
+    if (!space) return;
+    const replace = window.holospace && window.holospace.replace;
+    if (typeof replace !== 'function') { reopen(label); return; }
+    try {
+      const bytes = new Uint8Array(await (await fetch('/_hologram/blake3/' + label.slice(7), { cache: 'no-store' })).arrayBuffer());
+      const result = await replace(bytes);
+      if (result && result.replaced) named(label); else reopen(label);
+    } catch { reopen(label); }
+  });
+  let note = null, later = null;
+  const words = { building: 'This is the version before your last save. The new one is being built.', failed: 'This is the version before your last save, which did not build. The terminal says why.' };
+  events.addEventListener('state', (event) => {
+    const text = words[JSON.parse(event.data).state];
+    clearTimeout(later);
+    if (!text) { if (note) note.remove(); note = null; return; }
+    later = setTimeout(() => {
+      if (!note) {
+        note = document.createElement('div');
+        note.setAttribute('role', 'status');
+        note.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:8px 16px;font:14px system-ui;text-align:center;color:#fff;background:#1f1f1e';
+        document.body.append(note);
+      }
+      note.textContent = text;
+    }, 300);
   });
 })();
 `;
@@ -217,10 +260,18 @@ export function fileContainerStore(directory = containersDirectory()) {
 }
 
 const INTENT_VERSION = 1;
-const INTENT_NAME = 'application.invoke';
 const MAX_INTENT_OUTPUTS = 16;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
+
+const portRefused = (error, port) => (error.code === 'EADDRINUSE' ? new PrismCodeError('edit.port', `port ${port} is in use; name another with --port, or leave --port out and a free one is taken`) : error);
+
+/** Resolves when `port` can be served on now, and rejects as `serve` would when it cannot. */
+export const portFree = (port, host) => new Promise((done, reject) => {
+  const probe = createServer();
+  probe.once('error', (error) => reject(portRefused(error, port)));
+  probe.listen(port, host, () => probe.close(() => done()));
+});
 
 function readBody(request, limit) {
   return new Promise((resolveBody, reject) => {
@@ -228,9 +279,10 @@ function readBody(request, limit) {
     let size = 0;
     request.on('data', (chunk) => {
       size += chunk.length;
+      // Over the limit, nothing more is kept, and the connection stays open long enough to say so.
       if (size > limit) {
-        reject(new Error('body too large'));
-        request.destroy();
+        chunks.length = 0;
+        reject(Object.assign(new Error(`the request is over the ${limit} bytes this server reads`), { status: 413 }));
         return;
       }
       chunks.push(chunk);
@@ -248,6 +300,8 @@ export const SERVED_LABEL_PATH = '/_hologram/blake3/';
 export const SERVED_SHELL_PATH = '/holospace/';
 /** Where the template project the holo was built in is served, beside the holo (template-workspace.mjs). */
 export const SERVED_WORKSPACE_PATH = '/_hologram/workspace.json';
+/** The most bytes of text one write of the workspace carries (template-workspace.mjs, WORKSPACE_LIMITS). */
+const WORKSPACE_WRITE_LIMIT = 16 * 1024 * 1024;
 const SHELL_PATH = /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+$/;
 
 /** The holospace page's own file name for a path its release lists (`./` is the page a visitor navigates to). */
@@ -274,6 +328,7 @@ async function keptRelease(shell) {
  * their labels before it runs them.
  */
 async function syncShell(shell) {
+  if (shell.pin) return syncPinned(shell);
   const kept = await keptRelease(shell);
   let published;
   try {
@@ -316,6 +371,182 @@ async function syncShell(shell) {
   return { version: published.version, dir, files: new Set(files) };
 }
 
+/** The files a pinned release names, by path: `{ bytes, blake3 }`. */
+/** Up to this many missing files of a release are fetched one by one, not as the whole release. */
+const FEW_FILES = 24;
+
+const pinnedFiles = (pin) => new Map(pin.files.map((f) => [f.path, f]));
+
+/** `bytes` when they are the file `want` pins, else null. */
+const admitted = (bytes, want) => (bytes && bytes.length === want.bytes && kappa(new Uint8Array(bytes)) === want.blake3 ? bytes : null);
+
+/** One file of a pinned release from IPFS, admitted by its label, or null when no gateway gave it. */
+async function pinnedFromIpfs(shell, want) {
+  const { bytes } = await fetchFromIpfs(shell.pin.cid, want.path, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch, admit: (b) => admitted(b, want) !== null });
+  return bytes ? Buffer.from(bytes) : null;
+}
+
+/**
+ * Keep the pinned release of the holospace page (`shell.pin`, src/holospace-release.json): every file it names is
+ * fetched from IPFS into a folder of its own and admitted by its BLAKE3 label, and only when all of them came is
+ * release.json moved to name it. Nothing else is asked for: the release is the pin, not whatever a site serves now.
+ * A file an earlier run left here with its label is not fetched again, so a release.json that is damaged or gone costs
+ * nothing, and needs no network, while the release itself is whole. `shell.fetching` is told the bytes still to fetch.
+ */
+async function syncPinned(shell) {
+  const { pin } = shell;
+  const kept = await keptRelease(shell);
+  if (kept?.version === pin.version) return kept;
+  const dir = join(shell.dir, 'releases', pin.version);
+  const files = [...pin.files];
+  const here = (want) => readFile(join(dir, ...want.path.split('/'))).then((bytes) => admitted(bytes, want), () => null);
+  const missing = [];
+  for (const want of files) if (!(await here(want))) missing.push(want);
+  const keep = async () => {
+    const record = join(shell.dir, 'release.json.part');
+    await writeFile(record, JSON.stringify({ version: pin.version, cid: pin.cid, files: files.map((f) => f.path) }));
+    await rename(record, join(shell.dir, 'release.json'));
+    return { version: pin.version, dir, files: new Set(files.map((f) => f.path)) };
+  };
+  if (missing.length === 0) return keep();
+  shell.fetching?.(missing.reduce((sum, f) => sum + f.bytes, 0));
+  const part = join(shell.dir, 'releases', `${pin.version}.part`);
+  await rm(part, { recursive: true, force: true });
+  // The whole release as one CAR, checked block by block, when a gateway gives one; each file is still admitted by its
+  // BLAKE3 label. A file it does not yield is asked for on its own below, and so is each of a few missing files: a CAR
+  // is every file again.
+  const whole = missing.length === files.length || missing.length > FEW_FILES;
+  const tree = !whole ? null : await fetchTree(pin.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
+  const fromTree = (want) => {
+    try {
+      return tree ? admitted(Buffer.from(fileAt(tree.blocks, tree.rootKey, want.path)), want) : null;
+    } catch {
+      return null;
+    }
+  };
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed && next < files.length) {
+      const want = files[next++];
+      const bytes = (await here(want)) ?? fromTree(want) ?? (await pinnedFromIpfs(shell, want).catch(() => null));
+      if (!bytes) { failed = true; return; }
+      const target = join(part, ...want.path.split('/'));
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, bytes);
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  if (failed) { await rm(part, { recursive: true, force: true }); return kept?.version === pin.version ? kept : null; }
+  await rm(dir, { recursive: true, force: true });
+  await rename(part, dir);
+  const release = await keep();
+  for (const entry of await readdir(join(shell.dir, 'releases')).catch(() => [])) {
+    if (entry !== pin.version) await rm(join(shell.dir, 'releases', entry), { recursive: true, force: true });
+  }
+  return release;
+}
+
+/**
+ * One file of a pinned release: from the release kept when it is that release, else from what an earlier run kept of
+ * it, else from IPFS. Every copy is admitted by the label the pin names, from disk as from the network; a path the pin
+ * does not name is not served. Null when it is not had.
+ */
+async function pinnedShellFile(shell, release, path) {
+  const want = (shell.pinned ??= pinnedFiles(shell.pin)).get(path);
+  if (!want) return null;
+  const places = [release?.version === shell.pin.version && release.files.has(path) ? join(release.dir, ...path.split('/')) : null, join(shell.dir, 'loose', shell.pin.version, ...path.split('/'))].filter(Boolean);
+  for (const file of places) {
+    const bytes = admitted(await readFile(file).catch(() => null), want);
+    if (bytes) return { bytes, type: null };
+  }
+  const bytes = await pinnedFromIpfs(shell, want).catch(() => null);
+  if (!bytes) return null;
+  const kept = places.at(-1);
+  await mkdir(dirname(kept), { recursive: true });
+  await writeFile(kept, bytes);
+  return { bytes, type: null };
+}
+
+const IDE_OBJECT = /^_ide\/kappa\/([0-9a-f]{64})$/;
+const HOST = /^(?:127\.0\.0\.1|localhost|\[::1\]|[A-Za-z0-9.-]+):\d{1,5}$/;
+
+/**
+ * The IDE of a pinned release (`shell.pin.ide`: `{ label, cid, commit }`), served beside the page. `ide.json` names
+ * the same label as the release's own, and this server as where its files are, by label (`_ide/kappa/<hex>`); each
+ * of those is read from IPFS (`<cid>/kappa/<hex>`), from what an earlier run kept, and is given only when its BLAKE3
+ * label is its name. The page holds the IDE to its label again. Undefined for any other path; null when not had.
+ */
+async function ideFile(shell, path, host) {
+  const { ide } = shell.pin;
+  if (path === 'ide.json') {
+    if (!HOST.test(String(host ?? ''))) return null;
+    // Holospace opens an IDE only from another origin than its own, so the IDE is named at this server's other
+    // loopback name: 127.0.0.1 and localhost are two origins to a browser, and the same server here.
+    const [, name, port] = /^(.*):(\d+)$/.exec(host);
+    const other = name === 'localhost' ? '127.0.0.1' : 'localhost';
+    const named = { label: ide.label, source: `http://${other}:${port}${SERVED_SHELL_PATH}_ide/`, store: 'kappa/', ...(ide.commit ? { commit: ide.commit } : {}) };
+    return { bytes: Buffer.from(`${JSON.stringify(named)}\n`), type: 'application/json' };
+  }
+  if (!path.startsWith('_ide/')) return undefined;
+  const rest = path.slice('_ide/'.length) || 'index.html';
+  // The label each file of the IDE's site must have: by its name in the by-label store, as the listing (the IDE's own
+  // label) names it, or as the pin names the few files outside the listing (its worker and the page that starts it).
+  let label = null;
+  const m = IDE_OBJECT.exec(path);
+  if (m) label = `blake3:${m[1]}`;
+  else if (rest === 'offline.json') label = ide.label;
+  else if (ide.files?.[rest]) label = ide.files[rest];
+  else {
+    const listing = await ideListing(shell);
+    label = listing?.files?.[rest]?.kappa ?? null;
+  }
+  // A path the site does not have is answered as the site answers it: its 404 page, which starts its worker.
+  if (!label) {
+    const missing = ide.files?.['404.html'] ? await ideObject(shell, '404.html', ide.files['404.html']) : null;
+    return missing ? { ...missing, type: 'text/html; charset=utf-8', status: 404 } : null;
+  }
+  return ideObject(shell, m ? `kappa/${m[1]}` : rest, label);
+}
+
+/** The IDE's listing (offline.json), admitted by the IDE's own label, once per server. */
+async function ideListing(shell) {
+  if (shell.ideListing === undefined) {
+    const found = await ideObject(shell, 'offline.json', shell.pin.ide.label);
+    shell.ideListing = found ? JSON.parse(Buffer.from(found.bytes).toString('utf8')) : null;
+  }
+  return shell.ideListing;
+}
+
+/** One file of the IDE at `rest` under its CID, kept on this machine by its label; given only as the bytes of `label`. */
+async function ideObject(shell, rest, label) {
+  if (!/^blake3:[0-9a-f]{64}$/.test(label)) return null;
+  const kept = join(shell.dir, 'ide', label.slice(7));
+  const held = await readFile(kept).catch(() => null);
+  if (held && kappa(new Uint8Array(held)) === label) return { bytes: held, type: null };
+  // The IDE's whole site as one CAR, fetched once per server and checked block by block; a file is taken from it only
+  // as the bytes of its label, else asked for on its own.
+  shell.ideTree ??= fetchTree(shell.pin.ide.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
+  const tree = await shell.ideTree;
+  let taken = null;
+  try {
+    const bytes = tree ? fileAt(tree.blocks, tree.rootKey, rest) : null;
+    if (bytes && kappa(bytes) === label) taken = bytes;
+  } catch {
+    taken = null;
+  }
+  if (taken) {
+    await mkdir(dirname(kept), { recursive: true });
+    await writeFile(kept, taken);
+    return { bytes: Buffer.from(taken), type: null };
+  }
+  const { bytes } = await fetchFromIpfs(shell.pin.ide.cid, rest, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch, admit: (b) => kappa(b) === label }).catch(() => ({ bytes: null }));
+  if (!bytes) return null;
+  await mkdir(dirname(kept), { recursive: true });
+  await writeFile(kept, bytes);
+  return { bytes: Buffer.from(bytes), type: null };
+}
+
 /**
  * One file of the holospace page. A file of the release kept is read from disk at once, so the page opens as fast as
  * the disk answers and with no network. Any other (a file this release does not list, or every file before a release is
@@ -323,6 +554,7 @@ async function syncShell(shell) {
  * answer. Null for a file that is not there.
  */
 async function shellFile(shell, release, path) {
+  if (shell.pin) return pinnedShellFile(shell, release, path);
   if (release?.files.has(path)) {
     try { return { bytes: await readFile(join(release.dir, ...path.split('/'))), type: null }; } catch { /* gone from disk: asked again below */ }
   }
@@ -341,6 +573,41 @@ async function shellFile(shell, release, path) {
 }
 
 /**
+ * The holospace this machine keeps for `run`, read from disk alone: `{ release, kernel, ide }` as `holospaceRuntime`
+ * gives them, or null when no release is kept (the first run fetches one). Nothing is fetched: `ide` is the one a run
+ * last asked the site for, and null before any has.
+ */
+export async function keptHolospace(dir) {
+  const release = await keptRelease({ dir });
+  if (release === null) return null;
+  const member = async (file, name) => {
+    try {
+      const value = JSON.parse(await readFile(file, 'utf8'))[name];
+      return typeof value === 'string' && /^blake3:[0-9a-f]{64}$/.test(value) ? value : null;
+    } catch { return null; }
+  };
+  return { release: release.version, kernel: await member(join(release.dir, 'kernels', 'kernel.json'), 'blake3'), ide: await member(join(dir, 'loose', 'ide.json'), 'label') };
+}
+
+/**
+ * Which holospace a run opens the app in: `{ release, kernel, ide }`, the release's version (its precache.json), the
+ * kernel it pins (kernels/kernel.json, a BLAKE3 label) and the IDE it names (ide.json, a BLAKE3 label). Read from the
+ * very files the server gives the page, so what is said is what runs; a member is null where its file is not there or
+ * does not say. Nothing is decided by it: the page holds its kernel and its IDE to these labels itself.
+ */
+export async function holospaceRuntime(shell, release) {
+  const member = async (path, name) => {
+    try {
+      const found = await shellFile(shell, release, path);
+      const value = found ? JSON.parse(Buffer.from(found.bytes).toString('utf8'))[name] : null;
+      return typeof value === 'string' && /^blake3:[0-9a-f]{64}$/.test(value) ? value : null;
+    } catch { return null; }
+  };
+  const [kernel, ide] = await Promise.all([member('kernels/kernel.json', 'blake3'), member('ide.json', 'label')]);
+  return { release: release?.version ?? null, kernel, ide };
+}
+
+/**
  * Serve `app.view` as static files and answer `POST /_hologram/intent` by
  * dispatching the payload. Resolves to `{ server, url, holospaceUrl, shellSynced, close }`; `shellSynced` resolves once the published release of the holospace page is kept (or could not be).
  *
@@ -352,8 +619,12 @@ async function shellFile(shell, release, path) {
  *
  * With `workspace` too (a function giving the template project's workspace, template-workspace.mjs), it is served at
  * `SERVED_WORKSPACE_PATH`, read again on each request, so the IDE shows the project's own tree as it is on disk now.
+ * Given as `{ read, write }` (template-workspace.mjs, workspaceOfHolo), the IDE also saves a file of it back:
+ * `POST SERVED_WORKSPACE_PATH` with `{ path, text }` as JSON writes that file through `write`, which writes only a text
+ * file the workspace carries and never a universal policy file. A write is taken only from this server's own origin,
+ * named by a loopback host: no other site, and no name made to point here, writes a file of the project.
  */
-export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, shell = null, workspace = null, live = false } = {}) {
+export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, shell = null, workspace = null, live = false, shellFreshMs = 3000 } = {}) {
   // With `live` (`run --watch`), `swap` replaces the app and its holo while the server runs, and every page this
   // server gives, the app's own and the holospace's, is told the new holo's label and opens it again. The script that
   // listens is added to the page as it is served, never to the holo, and only while live.
@@ -366,24 +637,72 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
   // Every holo this server has given, by label: the one running and, while live, the ones before it this run.
   const served = new Map(label ? [[label, holoBytes]] : []);
   const listeners = new Set();
+  // What the build being served is, next to the last save: `current`, or the one before it, while that save is
+  // `building` or because it `failed`. Every answer says so in a header, and every open page is told.
+  let state = 'current';
+  const said = () => (live ? { [LIVE_HEADER]: state === 'current' ? 'current' : `before-last-save; ${state}` } : {});
+  const stateEvent = () => `event: state\ndata: ${JSON.stringify({ state })}\n\n`;
   const withLive = (name, bytes) => {
     if (!live || !/\.html$/.test(name)) return bytes;
     const text = Buffer.from(bytes).toString('utf8');
     const tag = `<script src="${LIVE_SCRIPT_PATH}"></script>`;
     return Buffer.from(text.includes('</body>') ? text.replace('</body>', () => `${tag}</body>`) : `${text}${tag}`);
   };
-  const hosted = holoBytes !== null && typeof shell?.base === 'string' && typeof shell?.dir === 'string';
-  // The release kept is served at once, for as long as this server runs, so a page never mixes two releases; the one
-  // published is kept in the background, whole, and served from the next run on. A first run, with none kept, takes
-  // it as soon as it is whole.
+  const hosted = holoBytes !== null && (typeof shell?.base === 'string' || typeof shell?.pin?.cid === 'string') && typeof shell?.dir === 'string';
+  // One release is served for as long as this server runs, so a page never mixes two. Until the page's first file is
+  // served, the release published takes the place of the one kept as soon as it is whole, and the server waits for it
+  // up to `shellFreshMs` before it answers, so a run just after a release opens on that release, not the one before;
+  // a slower download is served from the next run on. A first run, with none kept, takes it as soon as it is whole.
   let release = hosted ? await keptRelease(shell) : null;
-  const shellSynced = hosted ? syncShell(shell).then((kept) => { release ??= kept; return kept; }, () => null) : Promise.resolve(null);
+  let shellServed = false;
+  const shellSynced = hosted ? syncShell(shell).then((kept) => { if (!shellServed || release === null) release = kept ?? release; return kept; }, () => null) : Promise.resolve(null);
+  if (hosted && release !== null && shellFreshMs > 0) await Promise.race([shellSynced, new Promise((done) => setTimeout(done, shellFreshMs).unref?.())]);
+  // A pinned release not kept yet is kept before the page is served: one download, then every file from disk, rather
+  // than each file asked of a public gateway as the page asks for it.
+  // The IDE's site is fetched alongside, not when the page first asks for it, so it is there or nearly by then. A file of
+  // it an earlier run kept is read from disk by its label, so a later run asks the network for nothing.
+  const ideKept = hosted && shell.pin?.ide ? await stat(join(shell.dir, 'ide', shell.pin.ide.label.slice(7))).then(() => true, () => false) : true;
+  if (hosted && !ideKept) shell.ideTree ??= fetchTree(shell.pin.ide.cid, { env: shell.env ?? process.env, fetch: shell.fetch ?? globalThis.fetch }).catch(() => null);
+  if (hosted && shell.pin && release?.version !== shell.pin.version) await shellSynced;
+  // A write of the workspace: from this server's own origin only (see above), then as `workspace.write` judges it.
+  const writeWorkspace = async (request, response) => {
+    const answer = (status, value) => {
+      const body = Buffer.from(JSON.stringify(value));
+      response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      response.end(body);
+    };
+    const refused = (status, error) => answer(status, { code: error.code, message: error.message });
+    const own = new Set(['127.0.0.1', 'localhost', '[::1]', host].map((name) => `${name.includes(':') && !name.startsWith('[') ? `[${name}]` : name}:${server.address().port}`));
+    const origin = request.headers.origin;
+    const site = request.headers['sec-fetch-site'];
+    if (!own.has(String(request.headers.host)) || (origin !== undefined && origin !== `http://${request.headers.host}`) || (site !== undefined && site !== 'same-origin' && site !== 'none')) {
+      refused(403, new PrismCodeError('workspace.origin', 'A file of the workspace is written only from the origin that serves it, on this machine.'));
+      return;
+    }
+    let asked;
+    try {
+      if (!/^application\/json/.test(String(request.headers['content-type'] ?? ''))) throw new Error('the body is not application/json');
+      asked = JSON.parse((await readBody(request, 1024 + 2 * WORKSPACE_WRITE_LIMIT)).toString('utf8'));
+      if (typeof asked?.path !== 'string' || typeof asked.text !== 'string') throw new Error('the body is not { path, text }');
+    } catch (error) {
+      refused(error.status ?? 400, new PrismCodeError('workspace.write', `The write was not read: ${error.message}.`));
+      return;
+    }
+    try {
+      answer(200, { written: await workspace.write(asked.path, asked.text) });
+    } catch (error) {
+      if (!(error instanceof PrismCodeError)) throw error;
+      refused(403, error);
+    }
+  };
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
     if (hosted && url.pathname === SERVED_WORKSPACE_PATH) {
+      if (request.method === 'POST' && typeof workspace?.write === 'function') { await writeWorkspace(request, response); return; }
       if (request.method !== 'GET' && request.method !== 'HEAD') { response.writeHead(405).end(); return; }
+      const read = typeof workspace === 'function' ? workspace : workspace?.read;
       let body = null;
-      try { body = typeof workspace === 'function' ? Buffer.from(JSON.stringify(workspace())) : null; } catch { body = null; }
+      try { body = typeof read === 'function' ? Buffer.from(JSON.stringify(read())) : null; } catch { body = null; }
       if (body === null) { response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found'); return; }
       response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
       response.end(request.method === 'HEAD' ? undefined : body);
@@ -391,7 +710,8 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     }
     if (live && url.pathname === LIVE_EVENTS_PATH) {
       response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-      response.write(`event: holo\ndata: ${label ?? ''}\n\n`);
+      response.write(`event: holo\ndata: ${JSON.stringify({ label, page: false })}\n\n`);
+      if (state !== 'current') response.write(stateEvent());
       listeners.add(response);
       request.on('close', () => listeners.delete(response));
       return;
@@ -415,36 +735,40 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
         return;
       }
       if (url.pathname === SERVED_HOLO_PATH) {
-        response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': holoBytes.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+        response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': holoBytes.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...said() });
         response.end(request.method === 'HEAD' ? undefined : holoBytes);
         return;
       }
       const path = decodeURIComponent(url.pathname.slice(SERVED_SHELL_PATH.length)) || 'index.html';
-      const found = SHELL_PATH.test(path) && !path.split('/').includes('..') ? await shellFile(shell, release, path) : null;
+      shellServed = true;
+      // The IDE the pinned release names, from IPFS through this server: the page is told to read it here, by label.
+      const ide = shell.pin?.ide ? await ideFile(shell, path, request.headers.host) : undefined;
+      const found = ide !== undefined ? ide : SHELL_PATH.test(path) && !path.split('/').includes('..') ? await shellFile(shell, release, path) : null;
       if (!found) {
         response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found');
         return;
       }
       const served = path === 'space.html' ? withLive(path, found.bytes) : found.bytes;
-      response.writeHead(200, { 'content-type': CONTENT_TYPES[extname(path)] ?? found.type ?? 'application/octet-stream', 'content-length': served.length, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+      response.writeHead(found.status ?? 200, { 'content-type': CONTENT_TYPES[extname(path)] ?? found.type ?? 'application/octet-stream', 'content-length': served.length, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
       response.end(request.method === 'HEAD' ? undefined : served);
       return;
     }
     if (request.method === 'POST' && url.pathname === '/_hologram/intent') {
       let outputs;
+      let from = said();
       try {
-        const body = JSON.parse((await readBody(request, bodyLimit)).toString('utf8'));
-        if (body.version !== INTENT_VERSION || body.name !== INTENT_NAME || typeof body.payload !== 'string') {
-          throw new Error('not an application.invoke intent');
-        }
-        const result = await current.dispatch(encoder.encode(body.payload));
+        const payload = intentPayload((await readBody(request, bodyLimit)).toString('utf8'));
+        // What is said of the build and the build that answers are taken together, once the whole request is here.
+        from = said();
+        const answering = current;
+        const result = await answering.dispatch(encoder.encode(payload));
         outputs = [decoder.decode(result)].slice(0, MAX_INTENT_OUTPUTS);
       } catch (error) {
-        response.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+        response.writeHead(error.status ?? 400, { 'content-type': 'application/json; charset=utf-8', ...from, ...(error.status === 413 ? { connection: 'close' } : {}) });
         response.end(JSON.stringify({ version: INTENT_VERSION, error: String(error.message ?? error) }));
         return;
       }
-      response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      response.writeHead(200, { 'content-type': 'application/json; charset=utf-8', ...from });
       response.end(JSON.stringify({ version: INTENT_VERSION, outputs }));
       return;
     }
@@ -455,7 +779,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     const name = url.pathname === '/' ? entry : decodeURIComponent(url.pathname.slice(1));
     const content = files.get(name) ? withLive(name, files.get(name)) : null;
     if (!content) {
-      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found');
+      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', ...said() }).end('not found');
       return;
     }
     response.writeHead(200, {
@@ -464,11 +788,12 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
       'cache-control': 'no-store',
       'content-security-policy': VIEW_CONTENT_SECURITY_POLICY,
       'x-content-type-options': 'nosniff',
+      ...said(),
     });
     response.end(request.method === 'HEAD' ? undefined : Buffer.from(content));
   });
   await new Promise((resolveListen, reject) => {
-    server.once('error', reject);
+    server.once('error', (error) => reject(portRefused(error, port)));
     server.listen(port, host, resolveListen);
   });
   const address = server.address();
@@ -478,6 +803,8 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     url: urlOf,
     holospaceUrl: hosted ? new URL(`${SERVED_SHELL_PATH}space.html`, urlOf).href : null,
     shellSynced,
+    /** The holospace this run serves (`holospaceRuntime`), or null when it serves none. */
+    runtime: () => (hosted ? holospaceRuntime(shell, release) : Promise.resolve(null)),
     /**
      * `live` only: serve `next` and its holo from now on, and tell every page listening the new holo's label. A holo
      * with the label already running reloads no page, so a save that changes nothing keeps every page's state.
@@ -486,6 +813,7 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
     swap: (next, nextHolo) => {
       if (!live) throw new TypeError('swap needs a server started with live');
       const before = label;
+      const pageBefore = viewDigest(files);
       current = next;
       files = next.view.files;
       entry = next.view.entry ?? 'index.html';
@@ -493,12 +821,22 @@ export async function serve(app, { port = 0, host = '127.0.0.1', holo = null, sh
       label = holoBytes ? kappa(new Uint8Array(holoBytes)) : null;
       if (label) served.set(label, holoBytes);
       const changed = label === null || label !== before;
-      if (changed) for (const listener of listeners) listener.write(`event: holo\ndata: ${label ?? ''}\n\n`);
-      return { label, changed };
+      // Whether the page itself changed decides if open pages reload, or keep their state and take the new model.
+      const page = viewDigest(files) !== pageBefore;
+      if (changed) for (const listener of listeners) listener.write(`event: holo\ndata: ${JSON.stringify({ label, page })}\n\n`);
+      return { label, changed, page };
+    },
+    /** `live` only: what the build served is now, `current`, `building` or `failed`. */
+    saving: (now) => {
+      if (now === state) return;
+      state = now;
+      for (const listener of listeners) listener.write(stateEvent());
     },
     close: () => new Promise((resolveClose) => {
       for (const listener of listeners) listener.end();
       server.close(() => resolveClose());
+      // An open page keeps its connections alive, and `close` waits for each: they are dropped, so stopping is at once.
+      server.closeAllConnections();
     }),
   };
 }

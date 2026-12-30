@@ -6,6 +6,303 @@ Version 0.1.0 was a canonicalization library with no entry here; its API lives o
 
 To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.md).
 
+## [0.12.0](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.21...prism-code-v0.12.0) (2026-12-28)
+
+### Features Added
+
+* **prism-code:** check fails when the rules answer an example otherwise than stated ([1d3c499](https://github.com/UOR-Foundation/prismpm/commit/1d3c4990a82eca5361fb2f79dc06b64253a5eb98)), closes [#1032](https://github.com/UOR-Foundation/prismpm/issues/1032)
+* **prism-code:** demo tamper shows a changed app refused ([35a694a](https://github.com/UOR-Foundation/prismpm/commit/35a694aa8e4507149cd2acc07c1092edc0cb4763))
+* **prism-code:** demo tamper shows a changed app refused ([6ba3b49](https://github.com/UOR-Foundation/prismpm/commit/6ba3b492c13d4e6b0fd60dda519c00c404ea8a32)), closes [#1033](https://github.com/UOR-Foundation/prismpm/issues/1033)
+* **prism-code:** guide prints the long guides, and init writes only what a project needs ([e6156d4](https://github.com/UOR-Foundation/prismpm/commit/e6156d48b873068482cc8f7ec26c601123294621))
+* **prism-code:** guide prints the long guides, and init writes only what a project needs ([e8068d9](https://github.com/UOR-Foundation/prismpm/commit/e8068d9cae160e7ab0391c9ee30f18660bab7e37)), closes [#1034](https://github.com/UOR-Foundation/prismpm/issues/1034)
+* **prism-code:** start from one sentence, and serve an app to an agent ([40009ce](https://github.com/UOR-Foundation/prismpm/commit/40009cefd15ad71b9186df31f9ec2342d8126acb))
+* **prism-code:** start from one sentence, and serve an app to an agent ([3ac133b](https://github.com/UOR-Foundation/prismpm/commit/3ac133b2111843a5304a353d5fc2ed7fd867b158))
+* **prism-code:** the built-in page has no box around it ([f732a1b](https://github.com/UOR-Foundation/prismpm/commit/f732a1b064fefaa681b9b743712130255846f2a4))
+* **prism-code:** the built-in page has no box around it ([ef862ef](https://github.com/UOR-Foundation/prismpm/commit/ef862ef0f120df21cc0411989af367a92ad84ab6))
+
+### Breaking Changes
+
+* **prism-code:** prism-code check exits 1, not 0, for a model whose rules answer a stated example otherwise.
+
+### Bugs Fixed
+
+* **prism-code:** a damaged release record costs no download, and a full disk leaves no partial holo ([bee6671](https://github.com/UOR-Foundation/prismpm/commit/bee66714f17ed63fbc1ef2e2264012346bd545d4))
+* **prism-code:** a damaged release record costs no download, and a full disk leaves no partial holo ([dd3445e](https://github.com/UOR-Foundation/prismpm/commit/dd3445ef05489e8b71591d78fae3d1012d072719))
+* **prism-code:** check and verify give no answer for a project saved while they ran ([46d99fd](https://github.com/UOR-Foundation/prismpm/commit/46d99fd5bdac1d74295945d3c7cb5ca4c7f6e9aa))
+* **prism-code:** check and verify give no answer for a project saved while they ran ([9215831](https://github.com/UOR-Foundation/prismpm/commit/9215831eb719e70563d1f2380916ea37b15d6421)), closes [#1028](https://github.com/UOR-Foundation/prismpm/issues/1028)
+* **prism-code:** list containers made in the same millisecond in creation order ([5f2b3d3](https://github.com/UOR-Foundation/prismpm/commit/5f2b3d34ce47d267f5ecdf54f4fa91b5dbe19df4))
+* **prism-code:** stop with the npx that started it, and fetch only missing files ([d3da573](https://github.com/UOR-Foundation/prismpm/commit/d3da5734c8ff4ea96ae52bd9f96fd73bc2ef7ee1))
+* **prism-code:** stop with the npx that started it, and fetch only missing files ([9ca58bf](https://github.com/UOR-Foundation/prismpm/commit/9ca58bf9e59b9c13092ec1989aeab8537ceb54cc))
+* **prism-code:** tell npx from the terminal it was started in, without ps ([ab9838f](https://github.com/UOR-Foundation/prismpm/commit/ab9838f8986d36e3007426a6ebe83aba09e3b1e3))
+* **prism-code:** the skill names every key a brief needs, and defects refuses a row without them ([797285e](https://github.com/UOR-Foundation/prismpm/commit/797285e212a0f9dff0b4ca59f87818527652745a))
+* **prism-code:** the skill names every key a brief needs, and defects refuses a row without them ([37eff88](https://github.com/UOR-Foundation/prismpm/commit/37eff884664f055638fa39a58416995e7f2234f4))
+* **prism-ide:** no Preview tab of its own for an app whose machine draws its screen beside the editor ([0b4b0a2](https://github.com/UOR-Foundation/prismpm/commit/0b4b0a2dd0527a19eedb609762ef1a98e38e0fad))
+
+### Other Changes
+
+* merge main into the one-sentence start ([f96afc7](https://github.com/UOR-Foundation/prismpm/commit/f96afc758664a3b3326e844ea9a3148897dccfc0))
+* **prism-code:** a whole sample brief in the skill, and when to run defects and build again ([eecd735](https://github.com/UOR-Foundation/prismpm/commit/eecd735953bd29b2ecc78b5a38149b2c20fea676))
+* **prism-code:** keep the skill within a new project's 40 KB ([ec88c95](https://github.com/UOR-Foundation/prismpm/commit/ec88c9565279679a73353395cacc92fd79a8e7c4))
+* **prism-code:** list demo beside design, clear of the guide command ([72e6112](https://github.com/UOR-Foundation/prismpm/commit/72e61120ef7942d76e50428460ebbc2e6356060b))
+* **prism-code:** say that a model has no comments ([e5eb570](https://github.com/UOR-Foundation/prismpm/commit/e5eb5705c695d824cfb8d3b6872a21a33fab5c7c))
+* **prism-code:** state that 0.11.18 to 0.11.21 broke nothing ([ac8355c](https://github.com/UOR-Foundation/prismpm/commit/ac8355ce145edd81648f2af2db2a8b0097e98870))
+* **prism-code:** state that 0.11.18 to 0.11.21 broke nothing ([52e8881](https://github.com/UOR-Foundation/prismpm/commit/52e8881965570b26d5e634946d60d309a8209f33))
+
+## [0.11.21](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.20...prism-code-v0.11.21) (2026-12-26)
+
+### Features Added
+
+* **prism-code:** start from one real rule, one page of instructions, and search only for the proofs an edit reaches ([#1025](https://github.com/UOR-Foundation/prismpm/issues/1025)) ([0d25e9e](https://github.com/UOR-Foundation/prismpm/commit/0d25e9e7371ab38193149cbb89fa1fa3dfe56947))
+
+### Breaking Changes
+
+None.
+
+## [0.11.20](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.19...prism-code-v0.11.20) (2026-12-25)
+
+### Features Added
+
+* **prism-code:** explain every answer, and remove the first-run rough edges ([#1022](https://github.com/UOR-Foundation/prismpm/issues/1022)) ([f080867](https://github.com/UOR-Foundation/prismpm/commit/f080867caeb6ab56d1334aedfee4aebf210170e4))
+
+### Breaking Changes
+
+None.
+
+## [0.11.19](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.18...prism-code-v0.11.19) (2026-12-25)
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **prism-code:** answer a copied project from its own files, and give each first-run dead end a way forward ([#1019](https://github.com/UOR-Foundation/prismpm/issues/1019)) ([bca3a63](https://github.com/UOR-Foundation/prismpm/commit/bca3a63031a53f0714acbb043a6511b564a15b53))
+
+## [0.11.18](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.17...prism-code-v0.11.18) (2026-12-24)
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **prism-code:** give the report-honesty model its own lock, and write a statement key in its own form ([#1017](https://github.com/UOR-Foundation/prismpm/issues/1017)) ([a0f1d62](https://github.com/UOR-Foundation/prismpm/commit/a0f1d626610af12794cff232bb7a135f1e74f379))
+
+## [0.11.17](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.16...prism-code-v0.11.17) (2026-12-24)
+
+### Features Added
+
+* **prism-code:** say proved only for an accepted statement, and print the gap ([#1015](https://github.com/UOR-Foundation/prismpm/issues/1015)) ([7f723b4](https://github.com/UOR-Foundation/prismpm/commit/7f723b4b6944da0cbec0a2b124448d93a0172e59))
+
+### Breaking Changes
+
+None.
+
+## [0.11.16](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.15...prism-code-v0.11.16) (2026-12-21)
+
+### Features Added
+
+* **prism-code:** a project may leave out the prism.arch lexicon and pin it in its lock alone ([5ce7885](https://github.com/UOR-Foundation/prismpm/commit/5ce78857c2dd168fa79a912760c173f382e3183e))
+* **prism-code:** a project may leave out the prism.arch lexicon; Open folder opens init's projects ([0906ab5](https://github.com/UOR-Foundation/prismpm/commit/0906ab5253b8f7748e086fc68205deb5c2ae61e3))
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **prism-ide:** Open folder opens projects made by init since 0.11.6 ([c57493c](https://github.com/UOR-Foundation/prismpm/commit/c57493c9d84e46eaf191e2794cd82cd1f5425624))
+
+## [0.11.15](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.14...prism-code-v0.11.15) (2026-12-19)
+
+### Features Added
+
+* **prism-code:** --theorem-ms bounds each theorem and names the one that passes it ([5b48dd1](https://github.com/UOR-Foundation/prismpm/commit/5b48dd1acc2076c33733aa644cca0bb19db9e6ee))
+* **prism-code:** LexLean starts with more memory, and a refusal of memory has its own code ([#976](https://github.com/UOR-Foundation/prismpm/issues/976)) ([2df74e2](https://github.com/UOR-Foundation/prismpm/commit/2df74e26199fe99a005c4a99b1c2ba52d36ed26b))
+* **prism-code:** the evaluator runs small functions and iterate ([24f68e0](https://github.com/UOR-Foundation/prismpm/commit/24f68e0d510c3c989c8419fef6e7a6e16917211b))
+* **prism-code:** the evaluator runs small functions and iterate ([793f982](https://github.com/UOR-Foundation/prismpm/commit/793f9822d1757f576e2085b448c32c0b536acb4b))
+* **prism-ide:** Holo Build's proof, title bar, Run menu and golden layout ([#958](https://github.com/UOR-Foundation/prismpm/issues/958)) ([07fc479](https://github.com/UOR-Foundation/prismpm/commit/07fc479881c5ee4e96436f579a92f3110e1d74f6))
+* **prism-ide:** Holo Build's start view for an empty project ([#955](https://github.com/UOR-Foundation/prismpm/issues/955)) ([b568dd7](https://github.com/UOR-Foundation/prismpm/commit/b568dd77cb8b60f58fb36c86cb367b08b7df26ce))
+* **prism-ide:** open a new project's holospace empty, then the project init writes there ([#951](https://github.com/UOR-Foundation/prismpm/issues/951)) ([d9f30d1](https://github.com/UOR-Foundation/prismpm/commit/d9f30d1bedcde54e40412d87573ac13a41a293f8))
+* **prism-ide:** pin the Holospace Agent at 7b2d814 ([#953](https://github.com/UOR-Foundation/prismpm/issues/953)) ([01004f5](https://github.com/UOR-Foundation/prismpm/commit/01004f563cfc961fe0ae5305d6308ca1c2506a3b))
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **prism-code:** label the changed lowering, so proofs kept for the old one are not reused ([3d52f12](https://github.com/UOR-Foundation/prismpm/commit/3d52f1200946178fe67d09c99eb343117604ca56))
+* **prism-code:** prove models that turn text into UTF-8 bytes, and name the request that runs over ([a51bf8d](https://github.com/UOR-Foundation/prismpm/commit/a51bf8d44898857049912faa365475e111c8501b))
+* **prism-code:** prove text to UTF-8 bytes; --theorem-ms names the slow theorem ([936923a](https://github.com/UOR-Foundation/prismpm/commit/936923ae40398d2ce719ca8bd32ac1e37d8c2002))
+* **prism-ide:** keep the terminal open when a new project opens on what init wrote ([#954](https://github.com/UOR-Foundation/prismpm/issues/954)) ([fc6a958](https://github.com/UOR-Foundation/prismpm/commit/fc6a9585c74e1b6e23122183c0643ea84b8716b6))
+* **prism-ide:** webviews on a pinned host of their own, so the Holospace Agent panel loads ([#956](https://github.com/UOR-Foundation/prismpm/issues/956)) ([17368f0](https://github.com/UOR-Foundation/prismpm/commit/17368f069c561b3473f6476b789beb4a025befa1))
+
+### Other Changes
+
+* **prism-code:** the guest answers BLAKE3 as the reference does, on the 35 official vectors ([7adbe9d](https://github.com/UOR-Foundation/prismpm/commit/7adbe9dbf23b55b4052f4d710d52dd5f252302c8))
+
+## [0.11.14](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.13...prism-code-v0.11.14) (2026-12-01)
+
+### Features Added
+
+* **prism-ide:** load the Holospace Agent extension under a holospace ([#949](https://github.com/UOR-Foundation/prismpm/issues/949)) ([05cf75d](https://github.com/UOR-Foundation/prismpm/commit/05cf75d4b54ae0f3de8ea5afecdcf56451f18074))
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **prism-code:** the reference evaluator runs Result like the prover ([#950](https://github.com/UOR-Foundation/prismpm/issues/950)) ([eb76904](https://github.com/UOR-Foundation/prismpm/commit/eb7690460c48cbd7a74c30bc4905086986e8667e))
+
+## [0.11.13](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.12...prism-code-v0.11.13) (2026-12-01)
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **lean-prover:** prove models with Result, list primitives and implication; lock --toolchain ([#946](https://github.com/UOR-Foundation/prismpm/issues/946)) ([c491bcb](https://github.com/UOR-Foundation/prismpm/commit/c491bcb0ca46cbd83e59843a04197a3d5112dcf0))
+* **prism-code:** allow the 6 KiB [#946](https://github.com/UOR-Foundation/prismpm/issues/946) added to the package ([#947](https://github.com/UOR-Foundation/prismpm/issues/947)) ([ed27478](https://github.com/UOR-Foundation/prismpm/commit/ed274786eb1c064b9de092b4b54ab548d4db75d9))
+
+### Other Changes
+
+* **prism-code:** every release's notes carry its BLAKE3 labels ([#945](https://github.com/UOR-Foundation/prismpm/issues/945)) ([ebffbf5](https://github.com/UOR-Foundation/prismpm/commit/ebffbf5c7c55d54e09fcb1cfdb1fab2c18054c24))
+
+## [0.11.12](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.11...prism-code-v0.11.12) (2026-11-30)
+
+
+### Features Added
+
+* **prism-code:** BLAKE3 throughout: IPFS CIDs by BLAKE3, and the label of the package that is running ([#943](https://github.com/UOR-Foundation/prismpm/issues/943)) ([1c39727](https://github.com/UOR-Foundation/prismpm/commit/1c39727c8779ab6728dcfd1132417c257fd54e29))
+
+### Breaking Changes
+
+None.
+
+## [0.11.11](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.10...prism-code-v0.11.11) (2026-11-30)
+
+### Breaking Changes
+
+None.
+
+
+### Bugs Fixed
+
+* **prism-code:** serve() with no holospace shell no longer throws ([#941](https://github.com/UOR-Foundation/prismpm/issues/941)) ([9ef6c00](https://github.com/UOR-Foundation/prismpm/commit/9ef6c00e8dd072c18494882c0b9c8abfc50e4961))
+
+## [0.11.10](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.9...prism-code-v0.11.10) (2026-11-30)
+
+
+### Features Added
+
+* **prism-code:** everything prism-code pins comes from IPFS, never GitHub ([#937](https://github.com/UOR-Foundation/prismpm/issues/937)) ([9da6d89](https://github.com/UOR-Foundation/prismpm/commit/9da6d89aee9898c7b74173fac5ddba338d287250))
+
+### Breaking Changes
+
+None.
+
+## [0.11.9](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.8...prism-code-v0.11.9) (2026-11-30)
+
+### Features Added
+
+* **ide:** in a holospace, the app's preview is open beside the code from the start ([#935](https://github.com/UOR-Foundation/prismpm/issues/935)) ([7733f8b](https://github.com/UOR-Foundation/prismpm/commit/7733f8b25a17115198ef2f367df37cf69c4fc940))
+* **prism-code:** build says what a first open downloads, by part, against a 200 KB budget ([#930](https://github.com/UOR-Foundation/prismpm/issues/930)) ([a38d275](https://github.com/UOR-Foundation/prismpm/commit/a38d275bc379bd90d02e44487692329cf75eefa3))
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **lean-prover:** lower append over bytes, so a model that builds its response is proved ([#928](https://github.com/UOR-Foundation/prismpm/issues/928)) ([5b50aeb](https://github.com/UOR-Foundation/prismpm/commit/5b50aeb6106041138c51dc2a75e38003a6badfb2))
+* **prism-code:** a guest that frees memory, native SHA-2 jets, and a prover that survives deep decides and conjunctions ([#931](https://github.com/UOR-Foundation/prismpm/issues/931)) ([93f5640](https://github.com/UOR-Foundation/prismpm/commit/93f5640c6014c9a4700ec5f5c0069b3f6e50d444))
+* **prism-code:** open built apps on the Holospace page, now at hologram-technologies.github.io/holospace ([#938](https://github.com/UOR-Foundation/prismpm/issues/938)) ([7a9deb7](https://github.com/UOR-Foundation/prismpm/commit/7a9deb7279c10cfe9be7af265171f4f134e93a90))
+* **prism-code:** the IDE runs a build's guest replays in a worker of their own ([#933](https://github.com/UOR-Foundation/prismpm/issues/933)) ([a719646](https://github.com/UOR-Foundation/prismpm/commit/a719646a0a46707ee6d470cde5a1ac20dca01cc7))
+* **prism-code:** the IDE site says when it is ahead of the release, and keeps each release's build by version ([#934](https://github.com/UOR-Foundation/prismpm/issues/934)) ([5d6b544](https://github.com/UOR-Foundation/prismpm/commit/5d6b5448b4afdc7937a48a19690191d6ed4b88f9))
+
+### Other Changes
+
+* **prism-code:** the archive reader hashes each byte once, and loadArchive takes only its own parses ([#932](https://github.com/UOR-Foundation/prismpm/issues/932)) ([642257c](https://github.com/UOR-Foundation/prismpm/commit/642257cc85e6d5d5b20dc98b435c4caf0322c543))
+
+## [0.11.8](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.7...prism-code-v0.11.8) (2026-11-27)
+
+
+### Features Added
+
+* **prism-code:** init names the command that shares an app, and push prints the command that runs it ([#925](https://github.com/UOR-Foundation/prismpm/issues/925)) ([796ca49](https://github.com/UOR-Foundation/prismpm/commit/796ca491f1dd6102e9319b193cf2bec90f1ebecd))
+* **prism-code:** run in a project is one window: watched, with the IDE shown and its saves written to disk ([#926](https://github.com/UOR-Foundation/prismpm/issues/926)) ([1cc809e](https://github.com/UOR-Foundation/prismpm/commit/1cc809ea4cc028794086aa90ac6af32fcc01ef88))
+* **prism-code:** the IDE compares its workspace at once when the holospace says files changed ([#927](https://github.com/UOR-Foundation/prismpm/issues/927)) ([d6eec8a](https://github.com/UOR-Foundation/prismpm/commit/d6eec8abb9116baeaa4470922b74bb9a99cbb499))
+
+### Breaking Changes
+
+None.
+
+## [0.11.7](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.6...prism-code-v0.11.7) (2026-11-27)
+
+
+### Features Added
+
+* **prism-code:** over holospace-ide/1 the IDE opens the app's own holo, and its View as run.open gives it ([7e34c91](https://github.com/UOR-Foundation/prismpm/commit/7e34c917f76c7f325c8d3363df3690835890c6c0))
+* **prism-code:** Prism IDE in a holospace across an origin, over holospace-ide/1 ([35fb54c](https://github.com/UOR-Foundation/prismpm/commit/35fb54cadd7a73a52fd840b265c156a8d6b2364f))
+* **prism-code:** run &lt;owner&gt;/&lt;repository&gt; runs the app the Prism registry lists under that name ([#922](https://github.com/UOR-Foundation/prismpm/issues/922)) ([fedd8c3](https://github.com/UOR-Foundation/prismpm/commit/fedd8c3c71f8fbe5f1c8fc1ec27a607194f6be48))
+* **prism-code:** the IDE site serves a build pinned by its label at /b/&lt;label&gt;/ ([ad7b258](https://github.com/UOR-Foundation/prismpm/commit/ad7b258151a35bd713bf10107d9213b4cf4c1697))
+* **prism-code:** the IDE takes its holospace over holospace-ide/1, from its own origin ([90f9c98](https://github.com/UOR-Foundation/prismpm/commit/90f9c98386ef3c51e6bf67f670045d1623d4e3a4))
+
+### Breaking Changes
+
+None.
+
+## [0.11.6](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.5...prism-code-v0.11.6) (2026-11-26)
+
+
+### Features Added
+
+* **holo:** re-emit a holo v5 or v6 as canonical v4, and read it back ([b6157d7](https://github.com/UOR-Foundation/prismpm/commit/b6157d743644a844ab480ae86f12998fbebd80e5))
+* **holo:** re-emit a holo v5 or v6 as canonical v4, and read it back ([47614ba](https://github.com/UOR-Foundation/prismpm/commit/47614babbe5e33ff158f1d980d571f2fbf299a3e))
+* **holo:** sign a canonical v4 holo, with its attestation in key order ([5136d97](https://github.com/UOR-Foundation/prismpm/commit/5136d979c2a6e7025d07a081692136aebb5dae41))
+* **holo:** sign a canonical v4 holo, with its attestation in key order ([47cd4ed](https://github.com/UOR-Foundation/prismpm/commit/47cd4ed4e8e18aad1c50eec5bcae4f490a484b04))
+* **prism-code:** init names the one command that starts everything, and takes a name in words ([#918](https://github.com/UOR-Foundation/prismpm/issues/918)) ([b1a89a8](https://github.com/UOR-Foundation/prismpm/commit/b1a89a85e4c881d15d0d85913acd407a2b799521))
+* **prism-code:** Prism IDE moves a project made before the toolchain moved to the pinned one ([05a39e1](https://github.com/UOR-Foundation/prismpm/commit/05a39e1a6d4bc6b1d8149191f9042a4df2b89f1d))
+* **prism-code:** Prism IDE moves a project made before the toolchain moved to the pinned one ([6a6935b](https://github.com/UOR-Foundation/prismpm/commit/6a6935b014dbdde7b6a003ee6e6770f3d868e407))
+* **prism-code:** run and system info say which holospace they use ([#920](https://github.com/UOR-Foundation/prismpm/issues/920)) ([4ec9d5b](https://github.com/UOR-Foundation/prismpm/commit/4ec9d5bb4e2d83303ed0779611ae92b3c1b598ee))
+* **prism-code:** watch keeps game state, a project pins its prism-code, build repairs its lock, eval --as-vector, references carry models, a speed gate ([669dd32](https://github.com/UOR-Foundation/prismpm/commit/669dd32f88755cc8192952e3e878131bd7da46e2))
+
+### Breaking Changes
+
+None.
+
+
+### Bugs Fixed
+
+* **holo:** the generator goldens and a reviewed package allowance for the canonical v4 writer ([0c44186](https://github.com/UOR-Foundation/prismpm/commit/0c44186ee4026c1a2facb55fbbabf4de9a605e04))
+* **prism-code:** run opens on the newest holospace release, not the one before ([#916](https://github.com/UOR-Foundation/prismpm/issues/916)) ([f9b01fa](https://github.com/UOR-Foundation/prismpm/commit/f9b01fafd2b29b95a68004d5d382b8ad9dc58684))
+
+
+### Other Changes
+
+* **prism-code:** the speed gate replaces the template's App.lex.tex, its entrypoint since [#907](https://github.com/UOR-Foundation/prismpm/issues/907) ([6620a53](https://github.com/UOR-Foundation/prismpm/commit/6620a53a02155df898ca596e102c4dd275d3ad61))
+
+## [0.11.5](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.4...prism-code-v0.11.5) (2026-11-26)
+
+### Features Added
+
+* **prism-code:** holo:// links over Prism stores, and a model's proofs found once and checked everywhere ([2ecd2cd](https://github.com/UOR-Foundation/prismpm/commit/2ecd2cd3992ad4d4a35a1c23d83f5b41e2ea87e4))
+* **prism-code:** holo:// links resolve over Prism stores; a model's proofs are found once and checked everywhere ([d23cee1](https://github.com/UOR-Foundation/prismpm/commit/d23cee16258f7c831c25877b776d0cb8b1a41065))
+* **prism-code:** init &lt;name&gt; writes the template's app under the app's name ([ee49975](https://github.com/UOR-Foundation/prismpm/commit/ee49975ccb4abad51d99228f61d8311a8987d43e))
+* **prism-code:** init &lt;name&gt; writes the template's app under the app's name ([a046aba](https://github.com/UOR-Foundation/prismpm/commit/a046abad8a274bbf9c580a5c9e5d012b78040825))
+* **prism-code:** the design system is the page's choice; any page builds as its author drew it ([#909](https://github.com/UOR-Foundation/prismpm/issues/909)) ([ce24645](https://github.com/UOR-Foundation/prismpm/commit/ce246451b2e5e36b505351caf3232c9c8437981d))
+
+### Breaking Changes
+
+None.
+
+### Bugs Fixed
+
+* **prism-code:** register the new files, their size, and narrow the retired-handler check to the handler ([1c487b4](https://github.com/UOR-Foundation/prismpm/commit/1c487b473a354671386eb90ef21c33359a4c235c))
+
 ## [0.11.4](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.3...prism-code-v0.11.4) (2026-11-25)
 
 ### Features Added

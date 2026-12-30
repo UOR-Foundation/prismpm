@@ -10,7 +10,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { kappa } from '../src/blake3.mjs';
-import { buildFromFiles, filesOf, holoFromSnapshot, readBack, serveBuild } from '../src/journey/build-core.mjs';
+import { buildFromFiles, filesOf, holoFromSnapshot, makeHolo, readBack, serveBuild } from '../src/journey/build-core.mjs';
 import { admitModule, blobStore, compileAdmitted, memoryStore } from '../src/journey/toolchain.mjs';
 import { decoded } from '../src/journey/kappa-store.mjs';
 import { hasLexleanWasm, lexleanWasmFile, projectFiles, wasmSnapshot } from '../src/journey/lexlean-wasm.mjs';
@@ -180,7 +180,8 @@ test('a prover is asked before anything is built, and a refused model gives its 
   assert.match(missed.remedy, /Nat parameters/);
   assert.deepEqual(Object.keys(held), ['theorem', 'status'], 'a proved theorem is returned as it was');
   const down = await buildFromFiles({ files, lexlean: await lexlean(), evaluator: evaluator(), prove: async () => { throw new Error('no kernel'); } });
-  assert.deepEqual([down.ok, down.stage, down.holo, down.code], [false, 'prove', null, 'kernel.unavailable']);
+  assert.deepEqual([down.ok, down.stage, down.holo, down.code, down.checked, down.reason], [false, 'prove', null, 'kernel.unavailable', false, down.message]);
+  assert.ok(!('checked' in no) && !('checked' in proved), 'an answer claims nothing of being checked');
   // Planted: the model's source is no longer a model. LexLean refuses it, with a line to go to.
   const broken = new Map(files);
   const source = [...broken.keys()].find((path) => path.endsWith('.lex.tex'));
@@ -226,3 +227,23 @@ test('a worker serves the same build: files in a message, the holo back under th
   await failing.onmessage({ data: { id: 3, files: [] } });
   assert.deepEqual(out.at(-1).message, { id: 3, error: { code: null, message: 'offline' } });
 });
+
+test('the step that runs the guest can run in another worker: what crosses is plain data, and the holo is the same', { skip: noLexlean }, async () => {
+  const dir = started('decision-app');
+  const here = await buildFromFiles({ files: projectFiles(dir), lexlean: await lexlean(), evaluator: evaluator() });
+  // As the IDE runs it (model-holo-worker.mjs): the snapshot and options cloned in, the result cloned out.
+  let asked = 0;
+  const elsewhere = async (snapshot, options) => { asked++; return structuredClone(await makeHolo(structuredClone(snapshot), structuredClone(options))); };
+  const there = await buildFromFiles({ files: projectFiles(dir), lexlean: await lexlean(), evaluator: evaluator(), make: elsewhere });
+  assert.equal(asked, 1);
+  assert.equal(there.ok, true, there.message);
+  assert.equal(there.holo.label, here.holo.label);
+  assert.deepEqual(there.vectors, here.vectors);
+  assert.deepEqual(there.compared, here.compared);
+  // A holo that does not load is said so, in the words a build always used.
+  const broken = await buildFromFiles({ files: projectFiles(dir), lexlean: await lexlean(), evaluator: evaluator(), make: async (s, o) => ({ ...(await makeHolo(s, o)), back: undefined, backError: { code: 'archive.bounds', message: 'cut short' } }) });
+  assert.equal(broken.ok, false);
+  assert.equal(broken.code, 'archive.bounds');
+  assert.match(broken.message, /^The holo that was built does not load \(cut short\)\.$/);
+});
+

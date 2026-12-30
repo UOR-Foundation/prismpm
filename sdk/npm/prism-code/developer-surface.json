@@ -8,6 +8,11 @@
     },
     {
       "kind": "verb",
+      "place": "prism-code brief",
+      "name": "brief"
+    },
+    {
+      "kind": "verb",
       "place": "prism-code build",
       "name": "build"
     },
@@ -15,6 +20,16 @@
       "kind": "verb",
       "place": "prism-code check",
       "name": "check"
+    },
+    {
+      "kind": "verb",
+      "place": "prism-code defects",
+      "name": "defects"
+    },
+    {
+      "kind": "verb",
+      "place": "prism-code demo",
+      "name": "demo"
     },
     {
       "kind": "verb",
@@ -45,6 +60,11 @@
       "kind": "verb",
       "place": "prism-code generate",
       "name": "generate"
+    },
+    {
+      "kind": "verb",
+      "place": "prism-code guide",
+      "name": "guide"
     },
     {
       "kind": "verb",
@@ -160,6 +180,11 @@
       "kind": "verb",
       "place": "prism-code verify-attestation",
       "name": "verify-attestation"
+    },
+    {
+      "kind": "verb",
+      "place": "prism-code version",
+      "name": "version"
     },
     {
       "kind": "verb",
@@ -303,6 +328,11 @@
     },
     {
       "kind": "flag",
+      "place": "--accept",
+      "name": "accept"
+    },
+    {
+      "kind": "flag",
       "place": "--all",
       "name": "all"
     },
@@ -313,8 +343,18 @@
     },
     {
       "kind": "flag",
+      "place": "--as-vector",
+      "name": "as-vector"
+    },
+    {
+      "kind": "flag",
       "place": "--build",
       "name": "build"
+    },
+    {
+      "kind": "flag",
+      "place": "--by",
+      "name": "by"
     },
     {
       "kind": "flag",
@@ -413,6 +453,11 @@
     },
     {
       "kind": "flag",
+      "place": "--mcp",
+      "name": "mcp"
+    },
+    {
+      "kind": "flag",
       "place": "--model",
       "name": "model"
     },
@@ -440,6 +485,11 @@
       "kind": "flag",
       "place": "--no-sources",
       "name": "no-sources"
+    },
+    {
+      "kind": "flag",
+      "place": "--no-watch",
+      "name": "no-watch"
     },
     {
       "kind": "flag",
@@ -475,6 +525,11 @@
       "kind": "flag",
       "place": "--predicate",
       "name": "predicate"
+    },
+    {
+      "kind": "flag",
+      "place": "--print",
+      "name": "print"
     },
     {
       "kind": "flag",
@@ -533,8 +588,18 @@
     },
     {
       "kind": "flag",
+      "place": "--theorem-ms",
+      "name": "theorem-ms"
+    },
+    {
+      "kind": "flag",
       "place": "--timestamps",
       "name": "timestamps"
+    },
+    {
+      "kind": "flag",
+      "place": "--toolchain",
+      "name": "toolchain"
     },
     {
       "kind": "flag",
@@ -555,11 +620,6 @@
       "kind": "flag",
       "place": "--until",
       "name": "until"
-    },
-    {
-      "kind": "flag",
-      "place": "--update",
-      "name": "update"
     },
     {
       "kind": "flag",

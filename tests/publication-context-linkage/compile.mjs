@@ -1,3 +1,4 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 import { readSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync} from 'node:fs';
@@ -170,7 +171,7 @@ function prepareStage(compilerOwner, mutation, baseline, inputs) {
     const attestationBytes = readFileSync(join(verified.root, 'attestation.json'));
     const attestation = JSON.parse(attestationBytes);
     assert.equal(attestation.status, 'verified');
-    assert.equal(attestation.build_manifest.sha256, sha(manifestBytes));
+    assert.equal(attestation.build_manifest.kappa, kappa(manifestBytes));
     assert.equal(attestation.attestation_id, verified.attestation_id);
     const expected = new Map([...sources].flatMap(([module, bytes]) => {
       const semantic = readSemantic(bytes.toString('utf8'));

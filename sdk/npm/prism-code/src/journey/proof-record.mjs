@@ -190,9 +190,16 @@ export async function reprove(holoBytes, { kernel, proofs = null } = {}) {
   if (built.semantic_id !== semanticId) return refused(`The model document is of the model ${built.semantic_id}, and the snapshot is of ${semanticId}.`, more);
   if (built.snapshot_id !== undefined && built.snapshot_id !== sha256HexSync(snapshotBytes)) return refused('The model document names another snapshot than the one the holo carries.', more);
 
+  // A kernel that does not open is no finding on the holo, and says so by its code; what it does with the holo's bytes is.
+  let judge;
+  try {
+    judge = typeof kernel === 'function' ? await kernel() : kernel;
+  } catch (error) {
+    return { ...refused(`Lean's kernel could not be opened: ${error?.message ?? error}.`, more), code: 'kernel.unavailable' };
+  }
   let record;
   try {
-    record = await kernelRecord(snapshot, typeof kernel === 'function' ? await kernel() : kernel, { proofs });
+    record = await kernelRecord(snapshot, judge, { proofs });
   } catch (error) {
     return refused(`Lean's kernel did not finish: ${error?.message ?? error}.`, more);
   }
@@ -226,7 +233,8 @@ export async function reprove(holoBytes, { kernel, proofs = null } = {}) {
  *
  * Resolves `{ matchesSnapshot, semantic_id, lexlean, reason }`. `matchesSnapshot` is true only when the holo
  * verifies, carries its sources and its snapshot, and LexLean, reading those sources and nothing else, writes the
- * snapshot's exact bytes. `semantic_id` is the one LexLean gave now. It does not throw for a holo it cannot judge.
+ * snapshot's exact bytes. `semantic_id` is the one LexLean gave now. When LexLean did not finish, `code` says why:
+ * with `lexlean.wasm-memory` the sources were not judged, and nothing is said against the holo. It does not throw for a holo it cannot judge.
  */
 export async function relex(holoBytes, { lexlean } = {}) {
   let label = null;
@@ -245,7 +253,7 @@ export async function relex(holoBytes, { lexlean } = {}) {
     label = typeof bound?.kappa === 'string' && LABEL.test(bound.kappa) ? bound.kappa : null;
     taken = await lexleanSnapshot(bound.module, files);
   } catch (error) {
-    return refused(`LexLean did not finish on the sources: ${error?.message ?? error}.`);
+    return { ...refused(`LexLean did not finish on the sources: ${error?.message ?? error}.`), ...(typeof error?.code === 'string' ? { code: error.code } : {}) };
   }
   if (!taken.ok) {
     const first = (taken.check?.diagnostics ?? []).find((d) => d.severity !== 'warning');

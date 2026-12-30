@@ -446,8 +446,9 @@ pub(super) fn project(snapshot: &SemanticSnapshot) -> Result<Projection, PrismEr
         .find(|module| module.name() == member.module)
         .ok_or_else(|| invalid("publication source module is absent"))?
         .source()
-        .sha256()
-        .to_string();
+        .kappa()
+        .hex()
+        .to_owned();
     Ok(Projection {
         member: member.clone(),
         module_source,

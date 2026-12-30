@@ -9,9 +9,16 @@
  * folder, the copies of the Prism skill that `init` puts beside the project for an agent, and the project's ID file,
  * which names the holospace and is no file of the template.
  * A file that is not UTF-8 text is named but not carried: an editor holds text.
+ *
+ * An editor writes a file of it back with writeTemplateFile: only a text file the workspace carries, never one
+ * template.lock binds as universal policy, which stays byte for byte the template release's.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { kappa } from './blake3.mjs';
+import { policyPathsOf } from './contract-rules.mjs';
+import { folderTree } from './contract.mjs';
+import { PrismCodeError } from './errors.mjs';
 import { SKILL_FOLDERS } from './init-cli.mjs';
 import { PROJECT_FILE } from './journey/project-id.mjs';
 import { SESSION_FILE } from './journey/project.mjs';
@@ -63,7 +70,8 @@ const byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 export function templateWorkspace(root, { limits = WORKSPACE_LIMITS } = {}) {
   const top = resolve(root);
   const model = modelFolderOf(top);
-  const decoder = new TextDecoder('utf-8', { fatal: true });
+  // A byte-order mark is kept in the text, so the text is the file's bytes exactly and a check of them agrees.
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   const files = [];
   const skipped = [];
   let total = 0;
@@ -106,5 +114,64 @@ export function workspaceOfHolo(holoPath) {
   if (model === null || !statSync(root).isDirectory()) return null;
   const folder = model === '' ? root : join(root, model);
   if (!(holo.startsWith(folder + sep))) return null;
-  return { root, read: () => templateWorkspace(root) };
+  return { root, read: () => templateWorkspace(root), write: (path, text) => writeTemplateFile(root, path, text) };
+}
+
+/** A path of the workspace as it is served: segments of portable characters, with `/`, none of them `.` or `..`. */
+const WORKSPACE_PATH = /^(?:[A-Za-z0-9._@+-]+\/)*[A-Za-z0-9._@+-]+$/;
+
+/**
+ * Write `text` as the file at `path` of the template project at `root`, as an editor of the workspace saves it.
+ * Returns `{ path, bytes, label }`, the label being the BLAKE3 label of the bytes written.
+ *
+ * Only a file the workspace carries is written: one the project already holds as UTF-8 text, a regular file and no
+ * link, or a new one inside the model's folder (its folders made as needed, none through a link), inside the project,
+ * and not left out of the workspace (build and tool output, the build's session record, the
+ * skill init copies, the project's ID file). Anything else is refused with workspace.write, and a file template.lock
+ * binds as universal policy, the lock among them, with workspace.policy. Nothing is written when either refuses.
+ */
+export function writeTemplateFile(root, path, text) {
+  const top = resolve(root);
+  const refuse = (why) => { throw new PrismCodeError('workspace.write', `${JSON.stringify(path)} is not written: ${why}.`); };
+  if (typeof path !== 'string' || !WORKSPACE_PATH.test(path) || path.split('/').some((part) => part === '.' || part === '..')) refuse('it is not a path inside the project, written with / and no . or .. segment');
+  if (typeof text !== 'string') refuse('what is written is text');
+  const parts = path.split('/');
+  const at = join(top, ...parts);
+  let info = null;
+  try { info = lstatSync(at); } catch { /* a new file: judged below */ }
+  const model = modelFolderOf(top);
+  // A new file is made only inside the model's folder, where an author adds a module or a page.
+  if (info === null && !(model !== null && (model === '' || path.startsWith(`${model}/`)))) refuse('the project holds no such file, and a new one is made only inside the model folder');
+  if (info !== null && !info.isFile()) refuse('it is not a regular file of the project');
+  // A folder above the file may be a link: the file's real place must still be inside the project. Its real name is
+  // judged as well as the name asked for, case aside, so a file system that ignores case lets no name past. A new
+  // file is judged by the nearest folder above it that is there, and the folders it needs are made below that.
+  let held = at;
+  const missing = [];
+  while (info === null && !existsSync(held)) { missing.unshift(basename(held)); held = dirname(held); }
+  if (info === null && !lstatSync(held).isDirectory()) refuse('a folder it needs is a file');
+  const heldReal = relative(realpathSync.native(top), realpathSync.native(held));
+  const real = info === null ? [heldReal, ...missing].filter(Boolean).join(sep) : heldReal;
+  if (real === '' || real.startsWith('..') || isAbsolute(real)) refuse('it is outside the project through a link');
+  const session = model === null ? null : model === '' ? SESSION_FILE : `${model}/${SESSION_FILE}`;
+  const policy = policyPathsOf(folderTree(top)) ?? new Set(['template.lock']);
+  const lower = (name) => name.toLowerCase();
+  for (const name of new Set([path, real.split(sep).join('/')])) {
+    const low = lower(name);
+    const folders = low.split('/').slice(0, -1);
+    if (folders.some((part) => [...SKIPPED_FOLDERS].some((skipped) => lower(skipped) === part)) || [...SKILLS].some((skill) => low.startsWith(lower(skill) + '/'))
+      || low === lower(PROJECT_FILE) || (session !== null && low === lower(session))) {
+      refuse('it is no file of the template project the workspace shows');
+    }
+    if ([...policy].some((bound) => lower(bound) === low)) throw new PrismCodeError('workspace.policy', `${path} is a universal policy file template.lock binds, and stays byte for byte the template release's: it is not written.`);
+  }
+  if (info !== null) try { new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(at)); } catch { refuse('it is not a text file, and an editor writes text'); }
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length > WORKSPACE_LIMITS.bytes) refuse(`it is larger than ${WORKSPACE_LIMITS.bytes} bytes`);
+  if (info === null) mkdirSync(dirname(at), { recursive: true });
+  // Written beside the file and moved over it, so a reader sees the old file or the new one and never part of one.
+  const part = `${at}.${process.pid}.part`;
+  writeFileSync(part, bytes);
+  renameSync(part, at);
+  return { path, bytes: bytes.length, label: kappa(bytes) };
 }
