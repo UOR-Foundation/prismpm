@@ -612,21 +612,49 @@ fn a_changed_byte_leaves_a_holo_with_no_application_identity() {
 
 #[test]
 fn only_the_modeled_layer_shape_has_an_app_manifest_form() {
-    let layer = |kind: &str, entry: &str, contract: Option<&str>, surface: Option<&str>| LayerV5 {
-        kind: kind.to_owned(),
-        kappa: String::new(),
-        entry: entry.to_owned(),
-        contract: contract.map(str::to_owned),
-        surface: surface.map(str::to_owned),
-    };
+    let guest = b"\0asm";
+    let view_bytes = b"HOLOVIEW";
+    let layer =
+        |kind: &str, entry: &str, contract: Option<&str>, surface: Option<&str>, kappa: String| {
+            LayerV5 {
+                kind: kind.to_owned(),
+                kappa,
+                entry: entry.to_owned(),
+                contract: contract.map(str::to_owned),
+                surface: surface.map(str::to_owned),
+            }
+        };
     let capabilities = wire::emptyCapabilities();
-    let view = |surface| layer("view", "index.html", None, Some(surface));
+    let view = |surface| {
+        layer(
+            "view",
+            "index.html",
+            None,
+            Some(surface),
+            v4_label(view_bytes),
+        )
+    };
     let modeled = [
-        layer("wasm", "holo_run", Some("hologram:guest/core-wasm@1"), None),
+        layer(
+            "wasm",
+            "holo_run",
+            Some("hologram:guest/core-wasm@1"),
+            None,
+            v4_label(guest),
+        ),
         view("portable"),
     ];
-    let manifest = app_manifest_of(&modeled, &capabilities, b"\0asm", b"HOLOVIEW").unwrap();
+    let manifest = app_manifest_of(&modeled, &capabilities, guest, view_bytes).unwrap();
     assert_eq!(manifest.len(), 356);
+    assert_eq!(
+        manifest,
+        wire::appManifest(
+            v4_label(&capabilities).into_bytes(),
+            v4_label(guest).into_bytes(),
+            v4_label(view_bytes).into_bytes(),
+        )
+        .unwrap()
+    );
 
     let session = [
         layer(
@@ -634,21 +662,18 @@ fn only_the_modeled_layer_shape_has_an_app_manifest_form() {
             "holo_step",
             Some("hologram:guest/core-wasm@2"),
             None,
+            v4_label(guest),
         ),
         view("portable"),
     ];
-    let refused = app_manifest_of(&session, &capabilities, b"\0asm", b"HOLOVIEW").unwrap_err();
-    assert_eq!(refused.code, "PP3011");
-    assert!(
-        refused.message.contains("has no AppManifest form yet"),
-        "{}",
-        refused.message
-    );
+    let session_manifest = app_manifest_of(&session, &capabilities, guest, view_bytes).unwrap();
+    assert_ne!(session_manifest, manifest);
+    assert!(session_manifest.len() > 356);
 
     let reversed = [modeled[1].clone(), modeled[0].clone()];
-    assert!(app_manifest_of(&reversed, &capabilities, b"\0asm", b"HOLOVIEW").is_err());
+    assert!(app_manifest_of(&reversed, &capabilities, guest, view_bytes).is_ok());
     let elsewhere = [modeled[0].clone(), view("native(ios)")];
-    assert!(app_manifest_of(&elsewhere, &capabilities, b"\0asm", b"HOLOVIEW").is_err());
+    assert!(app_manifest_of(&elsewhere, &capabilities, guest, view_bytes).is_ok());
 }
 
 /// ADR-019 step 2: `upgrade_application_v4` writes, byte for byte, the

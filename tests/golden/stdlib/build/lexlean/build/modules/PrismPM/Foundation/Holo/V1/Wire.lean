@@ -2,6 +2,7 @@ module
 public import Init
 public import LexLeanRuntime.Portable
 public import PrismPM.Foundation.Holo.V1.Format
+public import PrismPM.Foundation.Holo.V1.Manifest
 set_option autoImplicit false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 1000000000
@@ -55,6 +56,48 @@ namespace PrismPM.Foundation.Holo.V1.Wire
 @[expose] public def validAppManifest (value : ByteArray) : Bool := ((Nat.beq ((LexLeanRuntime.length (value) : Nat)) (356)) && (wireWindowEquals (value) (0) (57) (wireManifestPrefix) && (wireWindowEquals (value) (270) (86) (wireManifestSuffix) && (wireKappaLabelValid (wireSlice (value) (57) (71)) && (wireKappaLabelValid (wireSlice (value) (128) (71)) && (wireKappaLabelValid (wireSlice (value) (199) (71)) && true))))))
 
 @[expose] public def manifestReference (value : ByteArray) (index : Nat) : Option (ByteArray) := (if (validAppManifest (value) && ((Nat.blt (index) (3)) && true)) then Option.some (wireSlice (value) ((57 + (LexLeanRuntime.multiply (index) (71) : Nat))) (71)) else Option.none)
+
+@[expose] public def wireAppManifestIri : ByteArray := (LexLeanRuntime.append (_root_.ByteArray.mk #[]) ((let __byte47 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 47); let __byte97 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 97); let __byte105 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 105); let __byte110 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 110); let __byte111 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 111); let __byte116 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 116); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 104)), __byte116, __byte116, (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 115)), (_root_.UInt8.ofNat (nat_lit 58)), __byte47, __byte47, (_root_.UInt8.ofNat (nat_lit 104)), __byte111, (_root_.UInt8.ofNat (nat_lit 108)), __byte111, (_root_.UInt8.ofNat (nat_lit 103)), (_root_.UInt8.ofNat (nat_lit 114)), __byte97, (_root_.UInt8.ofNat (nat_lit 109)), (_root_.UInt8.ofNat (nat_lit 46)), (_root_.UInt8.ofNat (nat_lit 102)), __byte111, (_root_.UInt8.ofNat (nat_lit 117)), __byte110, (_root_.UInt8.ofNat (nat_lit 100)), __byte97, __byte116, __byte105, __byte111, __byte110, __byte47, (_root_.UInt8.ofNat (nat_lit 114)), (_root_.UInt8.ofNat (nat_lit 101)), __byte97, (_root_.UInt8.ofNat (nat_lit 108)), __byte105, (_root_.UInt8.ofNat (nat_lit 122)), __byte97, __byte116, __byte105, __byte111, __byte110, __byte47, __byte97, (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 45)), (_root_.UInt8.ofNat (nat_lit 109)), __byte97, __byte110, __byte105, (_root_.UInt8.ofNat (nat_lit 102)), (_root_.UInt8.ofNat (nat_lit 101)), (_root_.UInt8.ofNat (nat_lit 115)), __byte116])) : ByteArray)
+
+@[expose] public def wireAppManifestNoPrimary : Nat := 4294967295
+
+@[expose] public def wireLengthPrefixed (value : String) : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireEncodeLe32 ((LexLeanRuntime.length ((LexLeanRuntime.utf8Encode (value) : ByteArray)) : Nat))) : ByteArray)) ((LexLeanRuntime.utf8Encode (value) : ByteArray)) : ByteArray)
+
+@[expose] public def wireLengthPrefixable (value : String) : Bool := (Nat.ble ((LexLeanRuntime.length ((LexLeanRuntime.utf8Encode (value) : ByteArray)) : Nat)) (4294967295))
+
+@[expose] public def wireLayerPayload (layer : PrismPM.Foundation.Holo.V1.Manifest.Layer) : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireEncodeOctet (PrismPM.Foundation.Holo.V1.Manifest.layerKindCode ((layer).kind))) : ByteArray)) (wireLengthPrefixed ((layer).entry)) : ByteArray)) (wireLengthPrefixed ((layer).auxiliary)) : ByteArray)
+
+@[expose] public def wireLayersPayload : (layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer)) -> ByteArray
+  | List.nil => _root_.ByteArray.mk #[]
+  | List.cons head tail => (LexLeanRuntime.append (wireLayerPayload (head)) (wireLayersPayload (tail)) : ByteArray)
+
+@[expose] public def wireLayerReferences : (layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer)) -> ByteArray
+  | List.nil => _root_.ByteArray.mk #[]
+  | List.cons head tail => (LexLeanRuntime.append ((head).contentKappa) (wireLayerReferences (tail)) : ByteArray)
+
+@[expose] public def wireLayersValid : (layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer)) -> Bool
+  | List.nil => true
+  | List.cons head tail => (wireKappaLabelValid ((head).contentKappa) && (wireLengthPrefixable ((head).entry) && (wireLengthPrefixable ((head).auxiliary) && (wireLayersValid (tail) && true))))
+
+@[expose] public def wireLayerCount : (layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer)) -> Nat
+  | List.nil => 0
+  | List.cons _ tail => (1 + wireLayerCount (tail))
+
+@[expose] public def wireChildReferences : (children : List (PrismPM.Foundation.Holo.V1.Manifest.Child)) -> ByteArray
+  | List.nil => _root_.ByteArray.mk #[]
+  | List.cons head tail => (LexLeanRuntime.append ((LexLeanRuntime.append ((head).applicationKappa) ((head).capabilitiesKappa) : ByteArray)) (wireChildReferences (tail)) : ByteArray)
+
+@[expose] public def wireChildrenValid : (children : List (PrismPM.Foundation.Holo.V1.Manifest.Child)) -> Bool
+  | List.nil => true
+  | List.cons head tail => (wireKappaLabelValid ((head).applicationKappa) && (wireKappaLabelValid ((head).capabilitiesKappa) && (wireChildrenValid (tail) && true)))
+
+@[expose] public def wireChildCount : (children : List (PrismPM.Foundation.Holo.V1.Manifest.Child)) -> Nat
+  | List.nil => 0
+  | List.cons _ tail => (1 + wireChildCount (tail))
+
+@[expose] public def wireAppManifestPayload (primary : Nat) (layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer)) (children : List (PrismPM.Foundation.Holo.V1.Manifest.Child)) : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireEncodeLe32 (primary)) : ByteArray)) (wireEncodeLe32 (wireLayerCount (layers))) : ByteArray)) (wireLayersPayload (layers)) : ByteArray)) (wireEncodeLe32 (wireChildCount (children))) : ByteArray)
+
+@[expose] public def appManifestOf (primary : Nat) (requires : ByteArray) (layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer)) (children : List (PrismPM.Foundation.Holo.V1.Manifest.Child)) : Option (ByteArray) := (if ((Nat.ble (primary) (wireAppManifestNoPrimary)) && (wireKappaLabelValid (requires) && (wireLayersValid (layers) && (wireChildrenValid (children) && ((Nat.ble ((1 + (wireLayerCount (layers) + (LexLeanRuntime.multiply (2) (wireChildCount (children)) : Nat)))) (4294967295)) && ((Nat.ble ((LexLeanRuntime.length (wireAppManifestPayload (primary) (layers) (children)) : Nat)) (4294967295)) && true)))))) then Option.some ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireAppManifestIri) : ByteArray)) (_root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 0))]) : ByteArray)) (wireEncodeLe32 ((1 + (wireLayerCount (layers) + (LexLeanRuntime.multiply (2) (wireChildCount (children)) : Nat))))) : ByteArray)) (requires) : ByteArray)) (wireLayerReferences (layers)) : ByteArray)) (wireChildReferences (children)) : ByteArray)) (wireEncodeLe32 ((LexLeanRuntime.length (wireAppManifestPayload (primary) (layers) (children)) : Nat))) : ByteArray)) (wireAppManifestPayload (primary) (layers) (children)) : ByteArray)) else Option.none)
 
 @[expose] public def wireDirectoryPrefix : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireEncodeLe16 (62)) : ByteArray)) ((let __byte47 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 47); let __byte97 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 97); let __byte105 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 105); let __byte110 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 110); let __byte111 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 111); let __byte116 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 116); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 104)), __byte116, __byte116, (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 115)), (_root_.UInt8.ofNat (nat_lit 58)), __byte47, __byte47, (_root_.UInt8.ofNat (nat_lit 104)), __byte111, (_root_.UInt8.ofNat (nat_lit 108)), __byte111, (_root_.UInt8.ofNat (nat_lit 103)), (_root_.UInt8.ofNat (nat_lit 114)), __byte97, (_root_.UInt8.ofNat (nat_lit 109)), (_root_.UInt8.ofNat (nat_lit 46)), (_root_.UInt8.ofNat (nat_lit 102)), __byte111, (_root_.UInt8.ofNat (nat_lit 117)), __byte110, (_root_.UInt8.ofNat (nat_lit 100)), __byte97, __byte116, __byte105, __byte111, __byte110, __byte47, (_root_.UInt8.ofNat (nat_lit 101)), (_root_.UInt8.ofNat (nat_lit 120)), __byte116, (_root_.UInt8.ofNat (nat_lit 101)), __byte110, (_root_.UInt8.ofNat (nat_lit 115)), __byte105, __byte111, __byte110, __byte47, __byte97, (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 108)), __byte105, (_root_.UInt8.ofNat (nat_lit 99)), __byte97, __byte116, __byte105, __byte111, __byte110, (_root_.UInt8.ofNat (nat_lit 45)), (_root_.UInt8.ofNat (nat_lit 100)), __byte105, (_root_.UInt8.ofNat (nat_lit 114)), (_root_.UInt8.ofNat (nat_lit 101)), (_root_.UInt8.ofNat (nat_lit 99)), __byte116, __byte111, (_root_.UInt8.ofNat (nat_lit 114)), (_root_.UInt8.ofNat (nat_lit 121)), __byte47, (_root_.UInt8.ofNat (nat_lit 118)), (_root_.UInt8.ofNat (nat_lit 49))])) : ByteArray)
 
