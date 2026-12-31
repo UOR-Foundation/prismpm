@@ -46,6 +46,25 @@ npx prism-code@<version> verify --json    # check again, then replay every accep
 
 `<version>` is the one `prism.project` names; `init` prints each command with it filled in.
 
+### What a successful check proves
+
+Lean's kernel checks the proof term that prism-code supplies for each
+statement. A passing `check` does not certify that native LexLean can
+replay the author's tactic script. The two tools can prove the same
+statement by different routes.
+
+For example, the [term emitter](src/vendor/kernel-path/emit.mjs) tries
+reflexivity first for a closed equation in the `linear_arithmetic`
+path. For `not (8 =? 8) = false` it can supply `Eq.refl Bool false`.
+The kernel checks that both sides reduce to the same value. The native
+script can fail at `omega` even when that term checks. Other goals can
+require different terms.
+
+If your project requires native replay, run `lexlean verify --all` in
+the LexLean project root with the compiler matching its lock. Record that
+result separately. A failed native replay still fails any gate that
+requires it.
+
 The holo `build` writes carries what it takes to check it again: the model's semantic snapshot, the sources LexLean
 read (`build --no-sources` leaves them out), and an unsigned record of Lean's kernel's verdict on every theorem.
 `npx prism-code@latest verify app/.prism/build/<name>.holo --json` then needs nothing but the holo: it runs the kernel on the
