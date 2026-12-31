@@ -1115,9 +1115,9 @@ conformance_acceptance() {
     suffix=${entry%%:*}
     reference=${entry#*:}
     result=$(prismpm --json conformance "$reference")
-    test "$(json_field feature_count <<<"$result")" = 147 ||
+    test "$(json_field feature_count <<<"$result")" = 285 ||
       die "release $suffix conformance did not execute all public features"
-    test "$(json_field diagnostic_count <<<"$result")" = 83 ||
+    test "$(json_field diagnostic_count <<<"$result")" = 129 ||
       die "release $suffix conformance did not execute all public diagnostics"
     record_json "conformance-${suffix,,}" "$result"
     result_path=".prism/repository-evidence/conformance-${suffix,,}.json"

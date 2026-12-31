@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { validateCoverage } from './coverage-contract.mjs';
+import { checkedStandards, features as featureRegister, diagnostics as errorRegister, totalCases }
+  from './coverage-profile.mjs';
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
@@ -42,8 +45,8 @@ exactKeys(result, [
   'transcript_path',
 ], 'conformance result');
 if (result.schema !== 'prismpm/conformance-result/1' || result.status !== 'accepted' ||
-    result.feature_count !== 147 || result.diagnostic_count !== 83) {
-  throw new Error('conformance result is not the complete accepted PrismPM 0.3.0 corpus');
+    result.feature_count !== featureRegister.size || result.diagnostic_count !== errorRegister.size) {
+  throw new Error('conformance result is not the complete accepted PrismPM 0.5.0 corpus');
 }
 for (const field of [
   'referrer_digest', 'release_digest', 'runner_digest', 'sdk_digest', 'transcript_digest',
@@ -123,12 +126,12 @@ exactKeys(transcript, [
   'runner_digest', 'schema', 'sdk_digest', 'status',
 ], 'conformance transcript');
 if (transcript.schema !== 'prismpm/production-acceptance/1' ||
-    transcript.status !== 'accepted' || transcript.feature_count !== 147 ||
-    transcript.diagnostic_count !== 83 ||
+    transcript.status !== 'accepted' || transcript.feature_count !== featureRegister.size ||
+    transcript.diagnostic_count !== errorRegister.size ||
     transcript.release_digest !== result.release_digest ||
     transcript.sdk_digest !== result.sdk_digest ||
     transcript.runner_digest !== result.runner_digest ||
-    !Array.isArray(transcript.cases) || transcript.cases.length !== 230) {
+    !Array.isArray(transcript.cases) || transcript.cases.length !== totalCases) {
   throw new Error('conformance transcript does not close the result identities and corpus');
 }
 requireDigest(transcript.coverage_digest, 'conformance transcript coverage_digest');
@@ -163,10 +166,12 @@ if (sha(coverageBytes) !== transcript.coverage_digest) {
   throw new Error('conformance coverage digest does not bind the generated release coverage bytes');
 }
 const coverage = JSON.parse(coverageBytes);
-if (coverage.schema !== 'prismpm/capability-coverage/1' ||
-    !Array.isArray(coverage.features) || !Array.isArray(coverage.diagnostics)) {
-  throw new Error('release coverage identities are malformed');
-}
+const systems = release.layers.filter(row =>
+  row.annotations?.['org.opencontainers.image.title'] === 'system.prism.json');
+if (systems.length !== 1) throw new Error('expected exactly one system model layer');
+const system = await readBlob(systems[0].digest, systems[0].size);
+const standards = checkedStandards(lock, await readFile(await confinedFile('standards.lock')));
+validateCoverage(coverage, standards, sha(system));
 const coveredIdentities = [
   ...coverage.features.map((row) => `feature:${row.feature_id}`),
   ...coverage.diagnostics.map((row) => `diagnostic:${row.code}`),
@@ -235,10 +240,10 @@ for (const row of transcript.cases) {
   }
   requireDigest(row.evidence_digest, 'conformance case evidence_digest');
 }
-if (features !== 147 || diagnostics !== 83 || identities.size !== 230) {
+if (features !== featureRegister.size || diagnostics !== errorRegister.size || identities.size !== totalCases) {
   throw new Error('conformance transcript case identities are incomplete or duplicated');
 }
-if (coveredIdentities.length !== 230 || new Set(coveredIdentities).size !== 230 ||
+if (coveredIdentities.length !== totalCases || new Set(coveredIdentities).size !== totalCases ||
     coveredIdentities.some((identity) => !identities.has(identity))) {
   throw new Error('conformance case identities do not match generated release coverage');
 }

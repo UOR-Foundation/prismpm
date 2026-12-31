@@ -2,62 +2,24 @@
 import assert from 'node:assert/strict';
 import { validateCoverage } from './coverage-contract.mjs';
 
-const authorities = {kind: 'present', ids: ['AUTH-ONE']};
-const features = ['AU', 'DK', 'DP', 'LC', 'OC', 'OP', 'SC', 'SY', 'TM']
-  .flatMap((suite, suiteIndex) => Array.from({length: suiteIndex === 0 ? 19 : 16},
-    (_, index) => `${suite}-${String(index + 1).padStart(2, '0')}`))
-  .slice(0, 147)
-  .sort((left, right) => Buffer.from(left).compare(Buffer.from(right)))
-  .map((feature_id) => ({
-    command: `prismpm conformance --case ${feature_id}`,
-    feature_id,
-    generated_outputs: [`projections/capability-coverage.json#feature=${feature_id}`],
-    model_source: `model/ids.toml#${feature_id}`,
-    negative_evidence: `evidence/${feature_id}-negative.json`,
-    negative_scenario: `${feature_id.toLowerCase()}-negative`,
-    positive_evidence: `evidence/${feature_id}-positive.json`,
-    positive_scenario: `${feature_id.toLowerCase()}-positive`,
-    standard_authorities: structuredClone(authorities),
-    statement: `Execute ${feature_id}`,
-    suite: feature_id.slice(0, 2),
-    visibility: 'public',
-  }));
-assert.equal(features.length, 147);
-const diagnostics = Array.from({length: 83}, (_, index) => `PP${String(index + 1).padStart(4, '0')}`)
-  .map((code) => ({
-    class: 'input',
-    code,
-    command: `prismpm conformance --diagnostic ${code}`,
-    evidence: `evidence/${code}.json`,
-    generated_outputs: [`projections/capability-coverage.json#diagnostic=${code}`],
-    model_source: `model/errors.toml#${code}`,
-    scenario: `${code.toLowerCase()}-negative`,
-    standard_authorities: {kind: 'none', reason: 'The diagnostic is Prism-owned composition policy.'},
-    statement: `Reject ${code}`,
-    visibility: 'public',
-  }));
-const positive = {
-  diagnostics,
-  features,
-  model_digest: `sha256:${'a'.repeat(64)}`,
-  schema: 'prismpm/capability-coverage/1',
-};
-const standards = {
-  authorities: [{id: 'AUTH-ONE'}],
-  schema: 'prismpm/standards-lock/1',
-};
-validateCoverage(positive, standards);
+import {fixture, standards} from './coverage-fixture.mjs';
+
+const digest = 'sha256:' + 'a'.repeat(64);
+const positive = fixture(digest);
+assert.equal(positive.features.length, 285);
+assert.equal(positive.diagnostics.length, 129);
+validateCoverage(positive, standards, digest);
 const reject = (name, mutate, pattern) => {
   const planted = structuredClone(positive);
   mutate(planted);
-  assert.throws(() => validateCoverage(planted, standards), pattern, `${name} was accepted`);
+  assert.throws(() => validateCoverage(planted, standards, digest), pattern, `${name} was accepted`);
 };
 reject('missing-link', (value) => { delete value.features[0].model_source; }, /missing or unknown/);
 reject('unknown-link-field', (value) => { value.features[0].other_source = 'wrong'; }, /missing or unknown/);
 reject('wrong-visibility', (value) => { value.features[0].visibility = 'internal'; }, /not public/);
 reject('wrong-model-row', (value) => { value.features[0].model_source = 'model/ids.toml#SY-01'; }, /exact registered/);
 reject('wrong-generated-row', (value) => { value.features[0].generated_outputs = ['output.json']; }, /exact projection/);
-reject('unknown-authority', (value) => { value.features[0].standard_authorities.ids = ['AUTH-TWO']; }, /unknown authority/);
+reject('unknown-authority', (value) => { value.features[0].standard_authorities = {kind: 'present', ids: ['AUTH-TWO']}; }, /unknown authority/);
 reject('open-authority', (value) => { value.features[0].standard_authorities.extra = true; }, /missing or unknown/);
 reject('evasive-none', (value) => {
   value.diagnostics[0].standard_authorities.reason = 'Not applicable';
@@ -68,4 +30,20 @@ reject('wrong-diagnostic-model-row', (value) => {
 reject('wrong-diagnostic-generated-row', (value) => {
   value.diagnostics[0].generated_outputs = ['output.json'];
 }, /exact projection/);
+reject('stale-model', value => { value.model_digest = 'sha256:' + 'b'.repeat(64); }, /exact model digest/);
+reject('same-size-forgery', value => { value.features.at(-1).feature_id = 'ZZ-99'; }, /invalid feature ID/);
+reject('forged-code', value => { value.diagnostics[0].code = 'PP0000'; }, /invalid diagnostic code/);
+reject('changed-statement', value => { value.features[0].statement = 'Executed'; }, /registered feature/);
+reject('replaced-scenario', value => { value.diagnostics[0].scenario = 'other'; }, /registered diagnostic/);
+reject('command-suffix', value => { value.features[0].command += ' extra'; }, /registered feature/);
+reject('exchanged-evidence', value => {
+  value.features[0].negative_evidence = value.features[0].positive_evidence;
+}, /executable evidence/);
+reject('wrong-known-authority', value => {
+  const row = value.features.find(r => r.standard_authorities.kind === 'none');
+  row.standard_authorities = {kind: 'present', ids: [standards.authorities[0].id]};
+}, /locked authority/);
+reject('historical-count-only', value => { value.features.length = 147; }, /instead of 285/);
+reject('missing-diagnostic', value => { value.diagnostics.pop(); }, /129 registered/);
+reject('duplicate', value => { value.features[0] = value.features[1]; }, /unique array/);
 process.stdout.write('coverage link positive and adversarial tests passed\n');

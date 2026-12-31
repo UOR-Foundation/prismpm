@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {fixture, standardsBytes} from './coverage-fixture.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { rmSync } from 'node:fs';
@@ -24,41 +25,25 @@ const put = async (value, mediaType) => {
   await writeFile(join(store, digest.slice(7)), bytes);
   return {digest, mediaType, size: bytes.length};
 };
+const system = await put({product: {id: 'test'}}, 'application/json');
+const coverage = fixture(system.digest);
+await writeFile(join(root, 'standards.lock'), standardsBytes);
 const cases = [
-  ...Array.from({ length: 147 }, (_, index) => {
-    const featureId = `${String.fromCharCode(65 + Math.floor(index / 100))}${String.fromCharCode(65 + Math.floor((index % 100) / 10))}-${String(index % 100).padStart(2, '0')}`;
-    return {
-      command: `prismpm-conformance --feature ${featureId}`,
-      diagnostic: null,
-      evidence_digest: digest((index % 10).toString()),
-      feature_id: featureId,
-      kind: 'feature',
-      status: 'passed',
-    };
-  }),
-  ...Array.from({ length: 83 }, (_, index) => {
-    const diagnostic = `PP${String(index).padStart(4, '0')}`;
-    return {
-      command: `prismpm-conformance --diagnostic ${diagnostic}`,
-      diagnostic,
-      evidence_digest: digest(((index + 1) % 10).toString()),
-      feature_id: null,
-      kind: 'diagnostic',
-      status: 'passed',
-    };
-  }),
+  ...coverage.features.map(({command, feature_id}, index) => ({
+    command, feature_id, diagnostic: null, evidence_digest: digest(String(index % 10)),
+    kind: 'feature', status: 'passed',
+  })),
+  ...coverage.diagnostics.map(({command, code}, index) => ({
+    command, diagnostic: code, feature_id: null, evidence_digest: digest(String((index + 1) % 10)),
+    kind: 'diagnostic', status: 'passed',
+  })),
 ];
-const coverage = {
-  diagnostics: cases.filter((row) => row.kind === 'diagnostic').map((row) => ({code: row.diagnostic})),
-  features: cases.filter((row) => row.kind === 'feature').map((row) => ({feature_id: row.feature_id})),
-  model_digest: digest('a'),
-  schema: 'prismpm/capability-coverage/1',
-};
 const coverageDescriptor = await put(coverage, 'application/json');
 const release = {
   artifactType: 'application/vnd.prismpm.product.release.v1+json',
   config: await put({}, 'application/vnd.oci.empty.v1+json'),
-  layers: [{...coverageDescriptor,
+  layers: [{...system, annotations: {'org.opencontainers.image.title': 'system.prism.json'}},
+    {...coverageDescriptor,
     annotations: {'org.opencontainers.image.title': 'projections/capability-coverage.json'}}],
   mediaType: 'application/vnd.oci.image.manifest.v1+json', schemaVersion: 2,
 };
@@ -74,8 +59,8 @@ const sdkIndex = canonical({
 const transcript = {
   cases,
   coverage_digest: coverageDescriptor.digest,
-  diagnostic_count: 83,
-  feature_count: 147,
+  diagnostic_count: 129,
+  feature_count: 285,
   release_digest: releaseDescriptor.digest,
   runner_digest: digest('b'),
   schema: 'prismpm/production-acceptance/1',
@@ -99,8 +84,8 @@ const indexPath = join(root, '.prism/oci/index.json');
 const index = {manifests: [releaseDescriptor, referrerDescriptor], schemaVersion: 2};
 await writeFile(indexPath, canonical(index));
 const result = {
-  diagnostic_count: 83,
-  feature_count: 147,
+  diagnostic_count: 129,
+  feature_count: 285,
   referrer_digest: referrerDescriptor.digest,
   release_digest: releaseDescriptor.digest,
   runner_digest: digest('b'),
@@ -122,7 +107,7 @@ const inventory = {
 const lock = {
   schema: 'prismpm/sdk-lock/2',
   sdk_image: `ghcr.io/uor-foundation/prismpm-sdk@${sha(sdkIndex)}`,
-  sdk_index: sdkIndex, standards_lock: digest('e'), sdk_version: '0.3.0',
+  sdk_index: sdkIndex, standards_lock: sha(standardsBytes), sdk_version: '0.3.0',
   platforms: sdkArchitectures.map((arch, i) => ({
     platform: 'linux/' + arch, manifest_digest: digest(i ? '2' : '1'),
     inventory: inventory.artifacts, inventory_document: canonical(inventory),
@@ -140,6 +125,8 @@ assert.equal(run().status, 0, run().stderr);
 
 for (const [name, mutate] of [
   ['legacy lock', x => { x.schema = 'prismpm/sdk-lock/1'; }],
+  ['wrong protocol', x => { x.sdk_version = '0.5.0'; }],
+  ['wrong standards', x => { x.standards_lock = digest('f'); }],
   ['missing platform', x => x.platforms.pop()],
   ['duplicate platform', x => { x.platforms[1] = x.platforms[0]; }],
   ['changed index', x => { x.sdk_index += ' '; }],
@@ -169,7 +156,7 @@ await reject('wrong-sdk', (value) => { value.sdk_digest = digest('f'); });
 await reject('wrong-runner', (value) => { value.runner_digest = digest('f'); });
 await reject('wrong-transcript-digest', (value) => { value.transcript_digest = digest('f'); });
 await reject('wrong-referrer', (value) => { value.referrer_digest = digest('f'); });
-await reject('partial-corpus', (value) => { value.feature_count = 146; });
+await reject('partial-corpus', (value) => { value.feature_count = 284; });
 await reject('open-result', (value) => { value.extra = true; });
 const noncanonical = join(root, 'noncanonical.json');
 await writeFile(noncanonical, `${JSON.stringify(result, null, 2)}\n`);
@@ -216,6 +203,9 @@ await writeFile(indexPath, canonical(index));
 await writeFile(indexPath, canonical({...index, manifests: [releaseDescriptor]}));
 assert.notEqual(run().status, 0, 'undiscoverable acceptance referrer was accepted');
 await writeFile(indexPath, canonical(index));
+await writeFile(join(store, system.digest.slice(7)), '{}');
+assert.notEqual(run().status, 0, 'mutated system bytes were accepted');
+await put({product: {id: 'test'}}, system.mediaType);
 await writeFile(join(store, coverageDescriptor.digest.slice(7)), '{}');
 assert.notEqual(run().status, 0, 'mutated generated coverage bytes were accepted');
 await put(coverage, coverageDescriptor.mediaType);

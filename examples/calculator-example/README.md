@@ -181,11 +181,39 @@ Each immutable product release includes:
 - Calculator `.holo`, Core-Wasm, packages, component-image references;
 - SPDX 3 BOM, SLSA/in-toto provenance, oracle validation, signature and
   lifecycle evidence; and
-- `projections/capability-coverage.json`, mapping every public PrismPM 0.3.0
-  feature and diagnostic family to modeled positive/negative acceptance. Each
+- `projections/capability-coverage.json`, mapping every public PrismPM 0.5.0
+  feature and diagnostic family, including every 0.3.0 identifier, to modeled positive/negative acceptance. Each
   row is explicitly public and binds its exact PrismPM register source, its
   generated projection row, and either byte-sorted authority IDs from the
   locked standards catalog or an explicit Prism-owned `none` reason.
+
+### Public register comparison
+
+The [0.3.0 baseline](https://github.com/UOR-Foundation/prismpm/tree/f785ee46d794886c29b7efe80c2b261e48733a15/model)
+and [0.5.0 candidate](https://github.com/UOR-Foundation/prismpm/tree/389242afdb02fad7a1653e4350f8c1a4dbd1c37c/model)
+are compared by identifier. The newer SDK still writes protocol version
+`0.3.0` in its v2 lock. The source revisions distinguish the registers.
+
+| Register | Baseline | Retained | Added | Candidate | Revised statements |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Features | 147 | 147 | 138 | 285 | HO-01, HO-02, SC-01, SC-04, TM-03, VR-01 |
+| Diagnostics | 83 | 83 | 46 | 129 | PP6003, PP8001 |
+
+`scripts/coverage-register.json` records input SHA-256 values, the baseline
+identifiers and previous text for each revision, and the candidate rows
+sorted by ID. Compare `id, suite, statement` from `model/ids.toml` and
+`code, class, statement` from `model/errors.toml` at each source revision.
+A retained ID with revised text needs review against the original obligation.
+The comparison establishes register membership only. Each release must
+supply its own generated coverage and passing execution transcript.
+
+Run `node scripts/test-coverage-contract.mjs` to exercise the projection
+gate. Substituting ZZ-99 for the final feature must fail with
+`invalid feature ID` even though the row count is unchanged. The unmodified
+fixture must pass. Run `node scripts/test-conformance-result.mjs` to check
+the OCI bindings, including rejection of altered system bytes and a
+substituted case in a newly hashed transcript. Fixtures are isolated from
+release evidence.
 
 `just update-system-projection` is the only supported way to update the
 committed public-feature matrix. It uses the locked SDK to build release B,
@@ -367,7 +395,7 @@ Supply a digest-pinned SDK image and full source and template commits.
 This read-only diagnostic compares the index, both platform inventories,
 standards digest, template image and revision, devcontainer and marked
 shared action inputs. It cannot authenticate the image or qualify the CLI.
-The v0.5.0 migration candidate uses [the release's standards](https://github.com/UOR-Foundation/prismpm/blob/5a36dc03a8d61f2ddd580bdc9af771c36d40cff7/standards.lock)
+The v0.5.0 migration candidate uses [the refreshed standards](https://github.com/UOR-Foundation/prismpm/blob/389242afdb02fad7a1653e4350f8c1a4dbd1c37c/standards.lock)
 and the [reference Calculator toolchain](https://github.com/UOR-Foundation/prismpm/blob/5a36dc03a8d61f2ddd580bdc9af771c36d40cff7/examples/Calculator/lexlean.toml).
 Keep language 1.1, both entrypoints and the SDK source roots. The historical
 LexLean lock cannot establish acceptance for the new toolchain. Regenerate
