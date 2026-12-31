@@ -3,11 +3,13 @@ title: Write the model
 description: A Prism application's one source of truth is its LexLean model.
 available_in: "0.6"
 ---
-A Prism application's one source of truth is its LexLean model under `app/src/`. You write it, or an agent writes it with you through the Prism skill that `init` puts in the project. Its machine-readable form is the JSON LexLean exports for it, `lexlean/semantic-snapshot/2`, named by its `semantic_id`; that is what is sealed and what a page verifies.
+This guide uses the [prism-code 0.12.0 workflow](/docs/get-started/introduction) with Node.js 22 or later. Keep older SDK templates on their documented workflow.
+
+The starter's source of truth is its LexLean model under `app/src/`. You write it, or an agent writes it with you through the Prism skill that `init` puts in the project. Its machine-readable form is the JSON LexLean exports for it, `lexlean/semantic-snapshot/2`, named by its `semantic_id`; that is what is sealed and what a page verifies.
 
 ## Start from the canonical template
 
-`npx prism-code@latest init` starts every app from the same template, which the package keeps with every file under the BLAKE3 label of its bytes, so it fetches nothing. Its model in `app/src/` is a small working app, a checker that proves its verdict, to replace with yours. Beside it, `model/ids.toml` lists each capability by ID with the theorems that prove it, and `features/suites/` holds one scenario for each.
+`npx prism-code@latest init` starts a new app from the same template, which the package keeps with every file under the BLAKE3 label of its bytes, so it fetches nothing. Its model in `app/src/` is a small working app, a checker that proves its verdict, to replace with yours. Beside it, `model/ids.toml` lists each capability by ID with the theorems that prove it, and `features/suites/` holds one scenario for each.
 
 ## Check, prove, build
 
