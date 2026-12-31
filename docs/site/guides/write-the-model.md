@@ -15,6 +15,14 @@ The starter's source of truth is its LexLean model under `app/src/`. You write i
 
 Check after every edit: each diagnostic names the line of `app/src/` it anchors to, or the row of `model/ids.toml`. `check` has Lean's kernel prove every theorem, and refuses an ID whose theorems the model does not state or the kernel does not prove. `build` writes the app and replays its examples as acceptance vectors. Theorems are proved; examples are tested.
 
+### Does the native proof script also pass?
+
+A successful `check` means Lean's kernel accepted the generated proof terms.
+For a closed equation, prism-code can use reflexivity even when the native
+`linear_arithmetic` script fails. To certify native replay, run
+`lexlean verify --all` separately in the LexLean project with its pinned
+compiler. See the [worked example](https://github.com/UOR-Foundation/prismpm/issues/999).
+
 ## What runs where
 
 Every step runs on your machine, in one process, with no Docker, no image and no server. LexLean's front end and Lean's kernel both run as WebAssembly from the package's own copies, each used only when it has its BLAKE3 label. Nothing about the app is sent anywhere.
