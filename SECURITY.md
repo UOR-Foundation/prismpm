@@ -108,3 +108,7 @@ npm audit signatures
 
 Signing is keyless. No long-lived signing key exists to leak or rotate: each signature comes from a short-lived certificate bound to the GitHub Actions workflow that made it.
 A vulnerability in that chain, such as a workflow that can sign something it should not, is in scope.
+
+## Response
+
+The [Foundation security policy](https://github.com/UOR-Foundation/.github/blob/main/SECURITY.md) provides the response timelines, remediation and coordinated disclosure process. Preserve any existing repository-specific response obligations.
