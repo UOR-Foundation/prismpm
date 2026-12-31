@@ -101,8 +101,57 @@ def check_pairing(source, layer, i, ws, taps):
                   f"((allPairsSafe (reorderTaps {taps} ({name}Order))) = true)")
 
 
+def check_pool_prefix(source):
+    for name, fn, vtype, full, kept in [
+        ('pool3_row_prefix', 'pool3Row', 'Int', [f'x{i}' for i in range(14)], [f'x{i}' for i in range(12)]),
+        ('pool3_rows_prefix', 'pool3', '(List Int)', [f'r{i}' for i in range(14)], [f'r{i}' for i in range(12)]),
+        ('pool3_plane_prefix', 'pool3', 'Int',
+         [[f'x{i}_{j}' for j in range(14)] for i in range(14)],
+         [[f'x{i}_{j}' for j in range(12)] for i in range(12)]),
+    ]:
+        rows = re.findall(r'^theorem\{\n  name: '+name+r',\n  parameters: \[(.+)\],\n  statement: (.+),\n  proof: reflexivity\{\},\n  axioms: \[propext\]\n\}$',source,re.M)
+        if len(rows)!=1:
+            raise ValueError(name+' absent or malformed')
+        params, statement = rows[0]
+        inputs = sum(full, []) if isinstance(full[0],list) else full
+        if params.split(', ') != [v+' : '+vtype for v in inputs]:
+            raise ValueError(name+' parameters')
+        terms = iter(re.findall(r'\(|\)|[^\s()]+',statement))
+        def eat(expected):
+            if next(terms,None)!=expected:
+                raise ValueError(name+' unexpected token')
+        def read(depth):
+            eat('(')
+            tag=next(terms,None)
+            if tag=='nil':
+                if depth==2:
+                    eat('('); eat('List'); eat('Int'); eat(')')
+                else:
+                    eat('Int')
+                value=[]
+            elif tag=='cons':
+                head=read(1) if depth==2 and name=='pool3_plane_prefix' else next(terms,None)
+                value=[head]+read(depth)
+            else:
+                raise ValueError(name+' invalid list')
+            eat(')')
+            return value
+        eat('(')
+        for index,expected in enumerate([full,kept]):
+            if index:
+                eat('=')
+            eat('('); eat('Pool::'+fn)
+            if read(1 if fn=='pool3Row' else 2)!=expected:
+                raise ValueError(name+' wrong coordinates')
+            eat(')')
+        eat(')')
+        if next(terms,None) is not None:
+            raise ValueError(name+' trailing tokens')
+
 def main():
     source = (ROOT / "src/Mnist/Scenarios.lex.tex").read_text()
+    check_pool_prefix(source)
+    print("pool3 prefix obligations present for arbitrary rows, columns and 196 cells")
     for layer, count, width, expected in [
         ("conv1", 8, 25, (-205015, 210788, 28)),
         ("conv2", 16, 200, (-1477999, 878711, 113)),
