@@ -230,7 +230,7 @@ commit, reviewed template policy commit, and public runtime image index:
 bootstrap/render.sh SDK@sha256:DIGEST UOR-Foundation/PrismPM/action@COMMIT TEMPLATE_POLICY_COMMIT ghcr.io/uor-foundation/prismpm-runtime@sha256:DIGEST
 ```
 
-It installs the SDK's exact `standards.lock`, parses and updates the A/B runtime
+It requires the reviewed `standards.lock` to match the SDK, updates the A/B runtime
 artifact records in the authoritative system model, and regenerates
 `lexlean.lock` through that SDK. It never patches a generated projection. The
 devcontainer, every workflow, all three locks, the system source, and the
@@ -367,6 +367,13 @@ Supply a digest-pinned SDK image and full source and template commits.
 This read-only diagnostic compares the index, both platform inventories,
 standards digest, template image and revision, devcontainer and marked
 shared action inputs. It cannot authenticate the image or qualify the CLI.
+The v0.5.0 migration candidate uses [the release's standards](https://github.com/UOR-Foundation/prismpm/blob/5a36dc03a8d61f2ddd580bdc9af771c36d40cff7/standards.lock)
+and the [reference Calculator toolchain](https://github.com/UOR-Foundation/prismpm/blob/5a36dc03a8d61f2ddd580bdc9af771c36d40cff7/examples/Calculator/lexlean.toml).
+Keep language 1.1, both entrypoints and the SDK source roots. The historical
+LexLean lock cannot establish acceptance for the new toolchain. Regenerate
+it inside the selected image. The SDK's lock protocol version and the
+release tag are separate identities.
+
 The renderer now uses the SDK's platform-lock module to build a v2
 lock from both indexed images. Docker Buildx reads the raw index and
 Docker copies each child's inventory and standards without starting it.
