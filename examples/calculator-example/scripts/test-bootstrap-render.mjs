@@ -76,6 +76,15 @@ case "$1" in
         echo "arm64 ghcr.io/uor-foundation/prismpm-sdk@sha256:${'2'.repeat(64)}"
       fi
       exit 0 ;;
+    *' fetch --locked')
+      case "$*" in *'--network none'*|*'lexlean'*|*'update-runtime-binding'*) exit 65 ;; esac
+      test "\${FAIL_FETCH:-}" != 1 || exit 74
+      touch "$PWD/.fetch-called"
+      exit 0 ;;
+    *'lexlean lock'*)
+      test -f "$PWD/.fetch-called" || exit 65
+      rm "$PWD/.fetch-called"
+      case "$*" in *'--network none'*) ;; *) exit 65 ;; esac ;;
     *bootstrap/render.mjs*) case "$*" in
       *:/sdk-platforms:ro*' /sdk-platforms') ;;
       *) exit 65 ;;
@@ -108,6 +117,27 @@ exit 73
   ], {cwd: repository, env: {...process.env, FAKE_ONE_PLATFORM: '1', PATH: `${bin}:${process.env.PATH}`}});
   assert.equal(missing.status, 64);
   assert.ok(!existsSync(path.join(repository, '.docker-call-count')), 'render ran with one platform');
+  const fetchFailure = spawnSync(path.join(repository, 'bootstrap/render.sh'), [
+    `ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`,
+    `UOR-Foundation/PrismPM/action@${'b'.repeat(40)}`,
+    'c'.repeat(40),
+    `ghcr.io/uor-foundation/prismpm-runtime@sha256:${'d'.repeat(64)}`,
+  ], {
+    cwd: repository,
+    encoding: 'utf8',
+    env: {...process.env, FAIL_FETCH: "1", PATH: `${bin}:${process.env.PATH}`},
+  });
+  assert.equal(fetchFailure.status, 74, `planted locked fetch returned ${fetchFailure.status}: ${fetchFailure.stderr}`);
+  for (const [name, bytes] of originals) {
+    assert(readFileSync(path.join(repository, name)).equals(bytes), `${name} was not restored`);
+  }
+  assert.equal(existsSync(path.join(repository, 'standards.lock')), false,
+    'newly created standards.lock survived a failed render');
+  assert.equal(existsSync(path.join(repository, 'prismpm.lock')), false,
+    'newly created prismpm.lock survived a failed initial render');
+  assert.equal(existsSync(path.join(repository, 'template.lock')), false,
+    'newly created template.lock survived a failed initial render');
+  rmSync(path.join(repository, '.docker-call-count'));
   const result = spawnSync(path.join(repository, 'bootstrap/render.sh'), [
     `ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`,
     `UOR-Foundation/PrismPM/action@${'b'.repeat(40)}`,

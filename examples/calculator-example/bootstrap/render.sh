@@ -208,6 +208,14 @@ docker run --rm \
   "$sdk_ref" \
   bootstrap/render.mjs "$sdk_ref" "$action_ref" "$template_revision" /sdk-platforms
 
+# Only the locked authority fetch needs egress. Keep model execution offline.
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --env HOME=/tmp/prismpm-home --env PRISMPM_EPHEMERAL_HOME=1 \
+  --volume "$repository_root:/workspace" --workdir /workspace \
+  --entrypoint prismpm "$sdk_ref" fetch --locked
+
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   --network none \
@@ -218,7 +226,6 @@ docker run --rm \
   --workdir /workspace \
   --entrypoint bash \
   "$sdk_ref" -eu -o pipefail -c '
-    prismpm fetch --locked
     node scripts/update-runtime-binding.mjs "$CALCULATOR_RUNTIME_REFERENCE"
     lexlean lock --project lexlean.toml --diagnostic-format human --color never
   '
