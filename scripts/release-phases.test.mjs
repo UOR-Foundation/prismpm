@@ -8,6 +8,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { receipt as mnistReceipt, summary as mnistSummary } from './mnist-example-qualify.mjs';
 import { parts as vvParts } from './vv-assemble.mjs';
 import {sessionFixture} from './vv-sdk-session-fixture.mjs';
 import { imageVerificationArguments, platformIndex, publicationPolicy, workspaceVersion, releaseSbomRecord, requirePrerequisites, verifyReproducibility, verifyExistingRelease } from './release-phases.mjs';
@@ -485,6 +486,24 @@ test('release branch pushes force rehearsal, main rehearses only by dispatch, an
   assert.equal(output, `version=${workspace}\npublish-crates=false\nrehearsal=true\n`);
   assert.throws(() => execFileSync(process.execPath, [helper, 'policy'], {stdio: 'pipe',
     env: {...process.env, ...environment(), DISPATCH_VERSION: '9.9.9'}}), /workspace version/);
+});
+
+test('MNIST receipts and summaries identify the exact release signer for both SDK routes', () => {
+  const published = 'ghcr.io/uor-foundation/prismpm-sdk@sha256:2fe53e71b6b6238b2c1d4dcc5a235fabee537fdcac32cb20338b440590190aa7';
+  const source = '5a36dc03a8d61f2ddd580bdc9af771c36d40cff7';
+  for (const [image, ref, event] of [
+    [published, 'refs/heads/release/v0.5', 'push'],
+    [`ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`, 'refs/heads/main', 'workflow_dispatch'],
+  ]) {
+    const record = mnistReceipt({mode: 'render', sdk_image: image, sdk_revision: source, signature_verified: false});
+    const args = imageVerificationArguments(image, source, ref, record.sdk.trusted_root, event);
+    const identity = 'https://github.com/UOR-Foundation/prismpm/.github/workflows/release.yml@' + ref;
+    assert.equal(record.sdk.signer, identity);
+    assert.equal(record.sdk.signer_event, event);
+    assert.ok(args.includes('--certificate-identity'));
+    assert.equal(args[args.indexOf('--certificate-identity') + 1], identity);
+    assert.ok(mnistSummary(record).includes(`release.yml on ${ref.slice('refs/heads/'.length)}, source \`${source}\`): not verified`));
+  }
 });
 
 test('image-index signatures require the exact current source, ref, trigger, name, issuer and repository', () => {
