@@ -12,6 +12,8 @@ import { buildFromFiles } from '/prism-code/journey/build-core.mjs';
 import { admitModule, memoryStore } from '/prism-code/journey/toolchain.mjs';
 import { kernelProver, openKernelFrom } from '/prism-code/journey/prove-core.mjs';
 import { EVALUATOR_GUEST } from '/prism-code/journey/model-guest.mjs';
+import { readAttestations, stripAttestations } from '/prism-code/attestations.mjs';
+import { KERNEL_PROOF_PREDICATE_TYPE } from '/prism-code/journey/proof-record.mjs';
 
 const now = () => performance.now();
 const ms = (from) => Math.round(now() - from);
@@ -52,23 +54,36 @@ async function start() {
     const backing = await shellStore.bestBacking();
     shell = { kernels, open, store: shellStore, backing, kept: shellStore.openStore(backing, kernels) };
   }
-  return { lexlean: kept.module, evaluator, prove, shell, start: { kernel, fetchHashCompileMs: fetched.ms, fromStoreMs: kept.ms, from: [fetched.from, kept.from], wrongLabel: planted, streamed: typeof WebAssembly.compileStreaming === 'function', backing: shell?.backing.kind ?? null, ok: fetched.from === 'fetch' && kept.from === 'store' && planted === 'refused: lexlean.wasm-mismatch' && (kernel === null || kernel.ok) } };
+  return { lexlean: kept.module, evaluator, prove, kernelPins: pins.kernel, shell, start: { kernel, fetchHashCompileMs: fetched.ms, fromStoreMs: kept.ms, from: [fetched.from, kept.from], wrongLabel: planted, streamed: typeof WebAssembly.compileStreaming === 'function', backing: shell?.backing.kind ?? null, ok: fetched.from === 'fetch' && kept.from === 'store' && planted === 'refused: lexlean.wasm-mismatch' && (kernel === null || kernel.ok) } };
 }
 
-async function one(name, { lexlean, evaluator, prove, shell }) {
+async function one(name, { lexlean, evaluator, prove, kernelPins, shell }) {
   const listed = await (await fetch(`/projects/${name}.json`)).json();
   const files = new Map(Object.entries(listed.files).map(([path, text]) => [path, fromBase64(text)]));
   const stages = [];
   const result = await buildFromFiles({ files, lexlean, evaluator, prove, onStage: (stage) => stages.push([stage, Math.round(now())]) });
   if (!result.ok) return { name, ok: false, stage: result.stage, error: result.message, theorems: result.theorems };
-  // Again with no prover: proving changes no byte of the holo.
+  // Again with no prover: proving adds the unsigned kernel-proof record and changes no other byte.
   const again = await buildFromFiles({ files, lexlean, evaluator });
   const statuses = {};
   for (const t of result.theorems ?? []) statuses[t.status] = (statuses[t.status] ?? 0) + 1;
   const proveMs = prove ? stages.find(([s]) => s === 'build')[1] - stages.find(([s]) => s === 'prove')[1] : null;
   const built = result.holo;
-  const row = { name, ok: again.ok && again.holo.label === built.label, buildMs: [result.ms, again.ms], holoBytes: built.bytes.length, label: built.label, vectors: result.vectors, compared: result.compared, proved: result.proved, theorems: statuses, proveMs, expected: listed.expected, sameAsNode: built.label === listed.expected };
-  row.ok = row.ok && row.sameAsNode && (prove === null || (result.proved === true && result.theorems.length > 0 && result.theorems.every((t) => t.status === 'proved')));
+  const bare = again.holo;
+  const records = readAttestations(built.bytes);
+  const proofRecord = prove === null
+    ? records.length === 0 && !built.carries.proof
+    : records.length === 1 && records[0].predicateType === KERNEL_PROOF_PREDICATE_TYPE
+      && records[0].signed === false && records[0].resolved === true
+      && records[0].statement.predicate.kernel === kernelPins.kernel.kappa
+      && records[0].statement.predicate.library === kernelPins.library.kappa && built.carries.proof;
+  const sameAsNode = built.label === listed.expected && same(built.bytes, fromBase64(listed.expectedBytes));
+  const unprovedSameAsNode = again.ok && bare.label === listed.unprovedLabel && same(bare.bytes, fromBase64(listed.unprovedBytes));
+  const onlyProofRecord = again.ok && !again.proved && !bare.carries.proof && readAttestations(bare.bytes).length === 0
+    && (prove === null ? same(built.bytes, bare.bytes) : built.label !== bare.label && same(stripAttestations(built.bytes), bare.bytes));
+  const row = { name, ok: false, buildMs: [result.ms, again.ms], holoBytes: built.bytes.length, label: built.label, vectors: result.vectors, compared: result.compared, proved: result.proved, theorems: statuses, proveMs, expected: listed.expected, sameAsNode, unprovedSameAsNode, onlyProofRecord, proofRecord, carries: built.carries, unprovedLabel: bare?.label };
+  row.ok = sameAsNode && unprovedSameAsNode && onlyProofRecord && proofRecord && built.carries.sources && built.carries.snapshot
+    && (prove === null ? !result.proved : result.proved === true && result.theorems.length > 0 && result.theorems.every((t) => t.status === 'proved'));
   if (shell) {
     // Kept under its BLAKE3 label, read back, and read again after one byte of it is changed where it is kept.
     const t3 = now();
