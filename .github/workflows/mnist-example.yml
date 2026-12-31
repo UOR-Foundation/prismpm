@@ -24,6 +24,7 @@ on:
         options:
           - render
           - check
+          - proof
 
 permissions: {}
 
@@ -33,6 +34,7 @@ concurrency:
 
 jobs:
   qualify:
+    if: inputs.mode != 'proof'
     name: ${{ inputs.mode }} / linux/${{ matrix.architecture }}
     permissions:
       contents: read
@@ -116,3 +118,51 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+
+  proof:
+    if: inputs.mode == 'proof'
+    name: MNIST source proof diagnostic only
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-devcontainer-runner
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22.23.2
+      - name: Install the pinned signature verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/sdk-candidate.sh install-cosign "$RUNNER_TEMP/verifier"
+          echo "$RUNNER_TEMP/verifier" >> "$GITHUB_PATH"
+
+      - name: Check pinned proof candidate in signed SDK
+        env:
+          SDK_IMAGE: ${{ inputs.sdk_image }}
+          SDK_REVISION: ${{ inputs.sdk_revision }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 220d7abb06a2bd09bffafc1c0984df104dc0c633
+          test "$SDK_IMAGE" = ghcr.io/uor-foundation/prismpm-sdk@sha256:2fe53e71b6b6238b2c1d4dcc5a235fabee537fdcac32cb20338b440590190aa7
+          test "$SDK_REVISION" = 5a36dc03a8d61f2ddd580bdc9af771c36d40cff7
+          GITHUB_EVENT_NAME=push node scripts/release-phases.mjs image-verify "$SDK_IMAGE" "$SDK_REVISION" refs/heads/release/v0.5 standards/trust/sigstore-trusted-root-cosign-3.1.3.json
+          python3 examples/mnist/docs/evidence/check-channel-facts.py
+          docker pull --quiet "$SDK_IMAGE"
+          mkdir "$RUNNER_TEMP/proof-scratch"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp/prismpm-home -e PRISMPM_EPHEMERAL_HOME=1 \
+            -v "$RUNNER_TEMP/proof-scratch:/tmp" -v "$PWD/examples/mnist:/workspace" -w /workspace \
+            --entrypoint bash "$SDK_IMAGE" -eu -c '
+              lexlean lock --check
+              lexlean check --all
+              lexlean build --all
+              lexlean verify --all
+              lexlean fmt --check --all
+            '
+          git diff --exit-code -- examples/mnist
