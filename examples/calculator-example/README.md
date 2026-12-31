@@ -367,9 +367,13 @@ Supply a digest-pinned SDK image and full source and template commits.
 This read-only diagnostic compares the index, both platform inventories,
 standards digest, template image and revision, devcontainer and marked
 shared action inputs. It cannot authenticate the image or qualify the CLI.
-The historical renderer emits `prismpm/sdk-lock/1`. A two-platform
-candidate needs the reviewed v2 rendering process. Do not copy the
-MNIST locks or change a schema label to satisfy this diagnostic.
+The renderer now uses the SDK's platform-lock module to build a v2
+lock from both indexed images. Docker Buildx reads the raw index and
+Docker copies each child's inventory and standards without starting it.
+The SDK validates the read-only bundle offline. Review any standards
+change separately before rendering. A mismatch stops the transaction.
+Do not copy another example's locks. Native acceptance still requires
+the signed SDK, runtime binding and complete verification on both hosts.
 
 No template or SDK update mutates the default branch implicitly.
 

@@ -62,6 +62,27 @@ try {
   const docker = path.join(bin, 'docker');
   writeFileSync(docker, `#!/bin/sh
 set -eu
+case "$1" in
+  buildx) echo '{}' ; exit 0 ;;
+  image) echo '{}' ; exit 0 ;;
+  pull) exit 0 ;;
+  create) echo test-container ; exit 0 ;;
+  cp) touch "$3"; exit 0 ;;
+  rm) exit 0 ;;
+  run) case "$*" in
+    *platform-lock.mjs*)
+      echo "amd64 ghcr.io/uor-foundation/prismpm-sdk@sha256:${'1'.repeat(64)}"
+      if test "\${FAKE_ONE_PLATFORM:-}" != 1; then
+        echo "arm64 ghcr.io/uor-foundation/prismpm-sdk@sha256:${'2'.repeat(64)}"
+      fi
+      exit 0 ;;
+    *bootstrap/render.mjs*) case "$*" in
+      *:/sdk-platforms:ro*' /sdk-platforms') ;;
+      *) exit 65 ;;
+    esac ;;
+  esac ;;
+  *) exit 65 ;;
+esac
 count_file="$PWD/.docker-call-count"
 count=0
 test ! -f "$count_file" || count=$(cat "$count_file")
@@ -79,6 +100,14 @@ test "\${FAKE_RENDER_SIGNAL:-}" != 1 || kill -TERM $$
 exit 73
 `);
   chmodSync(docker, 0o755);
+  const missing = spawnSync(path.join(repository, 'bootstrap/render.sh'), [
+    `ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`,
+    `UOR-Foundation/PrismPM/action@${'b'.repeat(40)}`,
+    'c'.repeat(40),
+    `ghcr.io/uor-foundation/prismpm-runtime@sha256:${'d'.repeat(64)}`,
+  ], {cwd: repository, env: {...process.env, FAKE_ONE_PLATFORM: '1', PATH: `${bin}:${process.env.PATH}`}});
+  assert.equal(missing.status, 64);
+  assert.ok(!existsSync(path.join(repository, '.docker-call-count')), 'render ran with one platform');
   const result = spawnSync(path.join(repository, 'bootstrap/render.sh'), [
     `ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`,
     `UOR-Foundation/PrismPM/action@${'b'.repeat(40)}`,

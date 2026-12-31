@@ -63,6 +63,14 @@ const release = {
   mediaType: 'application/vnd.oci.image.manifest.v1+json', schemaVersion: 2,
 };
 const releaseDescriptor = {...await put(release, release.mediaType), artifactType: release.artifactType};
+const sdkArchitectures = ['amd64', 'arm64'];
+const sdkIndex = canonical({
+  schemaVersion: 2, mediaType: 'application/vnd.oci.image.index.v1+json',
+  manifests: sdkArchitectures.map((architecture, i) => ({
+    platform: {architecture, os: 'linux'}, digest: digest(i ? '2' : '1'),
+    mediaType: 'application/vnd.oci.image.manifest.v1+json', size: 100,
+  })),
+});
 const transcript = {
   cases,
   coverage_digest: coverageDescriptor.digest,
@@ -71,7 +79,7 @@ const transcript = {
   release_digest: releaseDescriptor.digest,
   runner_digest: digest('b'),
   schema: 'prismpm/production-acceptance/1',
-  sdk_digest: digest('d'),
+  sdk_digest: sha(sdkIndex),
   status: 'accepted',
 };
 const transcriptBytes = canonical(transcript);
@@ -97,7 +105,7 @@ const result = {
   release_digest: releaseDescriptor.digest,
   runner_digest: digest('b'),
   schema: 'prismpm/conformance-result/1',
-  sdk_digest: digest('d'),
+  sdk_digest: sha(sdkIndex),
   status: 'accepted',
   transcript_digest: transcriptDigest,
   transcript_path: 'transcript.json',
@@ -106,21 +114,48 @@ const resultPath = join(root, 'result.json');
 const lockPath = join(root, 'prismpm.lock');
 const inventoryPath = join(root, 'inventory.json');
 await writeFile(resultPath, canonical(result));
-await writeFile(lockPath, JSON.stringify({
-  schema: 'prismpm/sdk-lock/1',
-  sdk_image: `ghcr.io/uor-foundation/prismpm-sdk@${digest('d')}`,
-}));
-await writeFile(inventoryPath, JSON.stringify({
+const inventory = {
   artifacts: [{ digest: digest('b'), id: 'prismpm-conformance', kind: 'binary', version: '0.3.0' }],
   commands: [{ command: 'prismpm' }],
   schema: 'prismpm/sdk-inventory/1',
-}));
+};
+const lock = {
+  schema: 'prismpm/sdk-lock/2',
+  sdk_image: `ghcr.io/uor-foundation/prismpm-sdk@${sha(sdkIndex)}`,
+  sdk_index: sdkIndex, standards_lock: digest('e'), sdk_version: '0.3.0',
+  platforms: sdkArchitectures.map((arch, i) => ({
+    platform: 'linux/' + arch, manifest_digest: digest(i ? '2' : '1'),
+    inventory: inventory.artifacts, inventory_document: canonical(inventory),
+    inventory_digest: sha(canonical(inventory)),
+  })),
+};
+await writeFile(lockPath, canonical(lock));
+await writeFile(inventoryPath, canonical(inventory));
 const verifier = new URL('./verify-conformance-result.mjs', import.meta.url).pathname;
 const run = (resultFile = resultPath) => spawnSync(process.execPath, [
   verifier, resultFile, `ghcr.io/uor-foundation/calculator-system@${releaseDescriptor.digest}`,
   lockPath, inventoryPath,
 ], { encoding: 'utf8' });
 assert.equal(run().status, 0, run().stderr);
+
+for (const [name, mutate] of [
+  ['legacy lock', x => { x.schema = 'prismpm/sdk-lock/1'; }],
+  ['missing platform', x => x.platforms.pop()],
+  ['duplicate platform', x => { x.platforms[1] = x.platforms[0]; }],
+  ['changed index', x => { x.sdk_index += ' '; }],
+  ['substituted child', x => { x.platforms[0].manifest_digest = digest('3'); }],
+  ['inventory drift', x => { x.platforms[1].inventory_document += ' '; }],
+  ['wrong artifacts', x => { x.platforms[1].inventory = []; }],
+]) {
+  const candidate = structuredClone(lock);
+  mutate(candidate);
+  await writeFile(lockPath, canonical(candidate));
+  assert.notEqual(run().status, 0, name);
+}
+await writeFile(lockPath, canonical(lock));
+await writeFile(inventoryPath, canonical(inventory) + '\n');
+assert.notEqual(run().status, 0, 'different native inventory bytes accepted');
+await writeFile(inventoryPath, canonical(inventory));
 
 const reject = async (name, mutate) => {
   const candidate = structuredClone(result);
