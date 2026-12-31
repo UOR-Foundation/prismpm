@@ -41,7 +41,9 @@ definition{
   name: validPermutation,
   parameters: [ws : (List Int), perm : (List Nat), inverse : (List Nat)],
   result: Bool,
-  body: (if (prim equal (prim length ws : Nat) (prim length perm : Nat) : Bool) then (if (prim equal (prim length ws : Nat) (prim length inverse : Nat) : Bool) then (second (prim list_fold (fun [perm] (s : (Nat * Bool)) (j : Nat) => (((first s) + 1), (if (second s) then (match (prim index perm j : (Option Nat)) | Option.none => false | Option.some k => (prim equal k (first s) : Bool)) else false))) (0, true) inverse : (Nat * Bool))) else false) else false),
+  body: (if (prim equal (prim length ws : Nat) (prim length perm : Nat) : Bool) then (if (prim equal (prim length ws : Nat) (prim length inverse : Nat) : Bool) then (second (prim list_fold (fun [perm] (s : (Nat * Bool)) (j : Nat) => (((first s) + 1), (if (second s) then (match (prim index perm j : (Option Nat))
+    | Option.none => false
+    | Option.some k => (prim equal k (first s) : Bool)) else false))) (0, true) inverse : (Nat * Bool))) else false) else false),
   axioms: [],
   executable: true
 }
