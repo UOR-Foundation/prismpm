@@ -42,7 +42,7 @@ definition{
   parameters: [ws : (List Int), perm : (List Nat), inverse : (List Nat)],
   result: Bool,
   body: (if (prim equal (prim length ws : Nat) (prim length perm : Nat) : Bool) then (if (prim equal (prim length ws : Nat) (prim length inverse : Nat) : Bool) then (second (prim list_fold (fun [perm] (s : (Nat * Bool)) (j : Nat) => (((first s) + 1), (if (second s) then (match (prim index perm j : (Option Nat)) | Option.none => false | Option.some k => (prim equal k (first s) : Bool)) else false))) (0, true) inverse : (Nat * Bool))) else false) else false),
-  axioms: [propext],
+  axioms: [],
   executable: true
 }
 
@@ -105,7 +105,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (prim append (channelTaps (Params::atVolume (Params::conv1Weights) 0)) (cons (0 : Int) (nil Int)) : (List Int)) (conv1_pairing_0Order) (conv1_pairing_0Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -139,7 +139,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (prim append (channelTaps (Params::atVolume (Params::conv1Weights) 1)) (cons (0 : Int) (nil Int)) : (List Int)) (conv1_pairing_1Order) (conv1_pairing_1Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -173,7 +173,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (prim append (channelTaps (Params::atVolume (Params::conv1Weights) 2)) (cons (0 : Int) (nil Int)) : (List Int)) (conv1_pairing_2Order) (conv1_pairing_2Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -207,7 +207,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (prim append (channelTaps (Params::atVolume (Params::conv1Weights) 3)) (cons (0 : Int) (nil Int)) : (List Int)) (conv1_pairing_3Order) (conv1_pairing_3Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -241,7 +241,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (prim append (channelTaps (Params::atVolume (Params::conv1Weights) 4)) (cons (0 : Int) (nil Int)) : (List Int)) (conv1_pairing_4Order) (conv1_pairing_4Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -275,7 +275,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (prim append (channelTaps (Params::atVolume (Params::conv1Weights) 5)) (cons (0 : Int) (nil Int)) : (List Int)) (conv1_pairing_5Order) (conv1_pairing_5Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -309,7 +309,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (prim append (channelTaps (Params::atVolume (Params::conv1Weights) 6)) (cons (0 : Int) (nil Int)) : (List Int)) (conv1_pairing_6Order) (conv1_pairing_6Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -343,7 +343,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (prim append (channelTaps (Params::atVolume (Params::conv1Weights) 7)) (cons (0 : Int) (nil Int)) : (List Int)) (conv1_pairing_7Order) (conv1_pairing_7Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -377,7 +377,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 0)) (conv2_pairing_0Order) (conv2_pairing_0Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -411,7 +411,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 1)) (conv2_pairing_1Order) (conv2_pairing_1Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -445,7 +445,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 2)) (conv2_pairing_2Order) (conv2_pairing_2Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -479,7 +479,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 3)) (conv2_pairing_3Order) (conv2_pairing_3Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -513,7 +513,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 4)) (conv2_pairing_4Order) (conv2_pairing_4Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -547,7 +547,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 5)) (conv2_pairing_5Order) (conv2_pairing_5Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -581,7 +581,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 6)) (conv2_pairing_6Order) (conv2_pairing_6Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -615,7 +615,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 7)) (conv2_pairing_7Order) (conv2_pairing_7Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -649,7 +649,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 8)) (conv2_pairing_8Order) (conv2_pairing_8Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -683,7 +683,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 9)) (conv2_pairing_9Order) (conv2_pairing_9Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -717,7 +717,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 10)) (conv2_pairing_10Order) (conv2_pairing_10Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -751,7 +751,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 11)) (conv2_pairing_11Order) (conv2_pairing_11Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -785,7 +785,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 12)) (conv2_pairing_12Order) (conv2_pairing_12Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -819,7 +819,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 13)) (conv2_pairing_13Order) (conv2_pairing_13Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -853,7 +853,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 14)) (conv2_pairing_14Order) (conv2_pairing_14Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{
@@ -887,7 +887,7 @@ theorem{
   parameters: [],
   statement: ((validPermutation (channelTaps (Params::atVolume (Params::conv2Weights) 15)) (conv2_pairing_15Order) (conv2_pairing_15Inverse)) = true),
   proof: decide{},
-  axioms: [propext]
+  axioms: []
 }
 
 theorem{

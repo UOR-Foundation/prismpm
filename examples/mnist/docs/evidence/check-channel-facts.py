@@ -40,7 +40,7 @@ def channel(ws, bias):
     return lower, upper, stored
 
 
-def check_theorem(source, name, statement):
+def check_theorem(source, name, statement, axioms="[propext]"):
     # Match a complete canonical declaration. Only LexLean can validate semantics.
     pattern = rf"^theorem\{{\n  name: {re.escape(name)},\n"
     matches = list(re.finditer(pattern, source, re.MULTILINE))
@@ -48,7 +48,7 @@ def check_theorem(source, name, statement):
     body = ("  parameters: [],\n"
             f"  statement: {statement},\n"
             "  proof: decide{},\n"
-            "  axioms: [propext]\n}\n")
+            f"  axioms: {axioms}\n}}\n")
     require(source.startswith(body, matches[0].end()), name + " declaration mismatch")
 
 
@@ -96,7 +96,7 @@ def check_pairing(source, layer, i, ws, taps):
     require(all(not saturates(padded[a], padded[b]) for a, b in zip(order[::2], order[1::2])),
             name + " unsafe pair")
     check_theorem(source, name + "_permutation",
-                  f"((validPermutation {taps} ({name}Order) ({name}Inverse)) = true)")
+                  f"((validPermutation {taps} ({name}Order) ({name}Inverse)) = true)", "[]")
     check_theorem(source, name + "_safe",
                   f"((allPairsSafe (reorderTaps {taps} ({name}Order))) = true)")
 
