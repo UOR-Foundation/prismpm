@@ -1,6 +1,7 @@
 """Independent numeric check of MN-07 candidates. No certificate is produced."""
 from hashlib import sha256
 from pathlib import Path
+import re
 import struct
 import tomllib
 
@@ -39,6 +40,18 @@ def channel(ws, bias):
     return lower, upper, stored
 
 
+def check_theorem(source, name, statement):
+    # Match a complete canonical declaration. Only LexLean can validate semantics.
+    pattern = rf"^theorem\{{\n  name: {re.escape(name)},\n"
+    matches = list(re.finditer(pattern, source, re.MULTILINE))
+    require(len(matches) == 1, name + " missing or duplicated")
+    body = ("  parameters: [],\n"
+            f"  statement: {statement},\n"
+            "  proof: decide{},\n"
+            "  axioms: [propext]\n}\n")
+    require(source.startswith(body, matches[0].end()), name + " declaration mismatch")
+
+
 def main():
     source = (ROOT / "src/Mnist/Scenarios.lex.tex").read_text()
     for layer, count, width, expected in [
@@ -52,8 +65,8 @@ def main():
             low, high, risk = channel(weights[i*width:(i+1)*width], bias)
             taps = f"(channelTaps (Params::atVolume (Params::{layer}Weights) {i}))"
             box = f"(channelBox {taps} (Params::at (Params::{layer}Biases) {i}))"
-            require(f"({box} = (({low} : Int), ({high} : Int)))" in source, f"{layer} box {i}")
-            require(f"((storedPairRisk {taps}) = {risk})" in source, f"{layer} pairs {i}")
+            check_theorem(source, f"{layer}_box_{i}", f"({box} = (({low} : Int), ({high} : Int)))")
+            check_theorem(source, f"{layer}_pair_risk_{i}", f"((storedPairRisk {taps}) = {risk})")
             bounds.append((low, high, risk))
         lo, hi, risks = zip(*bounds)
         require((min(lo), max(hi), sum(risks)) == expected, layer)
@@ -63,13 +76,15 @@ def main():
         require(min(values) > 0, layer + " positivity")
         for i in range(count):
             term = f"(Params::at (Params::{layer}Multipliers) {i})"
-            require(f"((prim less_than (0 : Int) {term} : Bool) = true)" in source, term)
+            check_theorem(source, f"{layer}_positive_{i}",
+                          f"((prim less_than (0 : Int) {term} : Bool) = true)")
         if layer == "fc":
             require(len(set(values)) == count, "repeated FC multiplier")
             order = sorted(range(count), key=values.__getitem__)
             for i, j in zip(order, order[1:]):
-                require(f"(prim less_than (Params::at (Params::fcMultipliers) {i}) "
-                        f"(Params::at (Params::fcMultipliers) {j}) : Bool)" in source, "FC order")
+                check_theorem(source, f"fc_strict_{i}_{j}",
+                              f"((prim less_than (Params::at (Params::fcMultipliers) {i}) "
+                              f"(Params::at (Params::fcMultipliers) {j}) : Bool) = true)")
     print("34 positive multipliers, 10 distinct FC multipliers")
 
 
