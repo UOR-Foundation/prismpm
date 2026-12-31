@@ -23,12 +23,7 @@ definition{
   name: channelBox,
   parameters: [ws : (List Int), bias : Int],
   result: (Int * Int),
-  body: (prim list_fold (fun (s : (Int * Int)) (w : Int) =>
-    (let delta : Int := (prim multiply (255 : Int) w : Int);
-    (if (prim less_than w (0 : Int) : Bool)
-      then ((prim subtract (first s) (prim negate delta : Int) : Int), (second s))
-      else ((first s), (prim subtract (second s) (prim negate delta : Int) : Int)))))
-    (bias, bias) ws : (Int * Int)),
+  body: (prim list_fold (fun (s : (Int * Int)) (w : Int) => (let delta : Int := (prim multiply (255 : Int) w : Int); (if (prim less_than w (0 : Int) : Bool) then ((prim subtract (first s) (prim negate delta : Int) : Int), (second s)) else ((first s), (prim subtract (second s) (prim negate delta : Int) : Int))))) (bias, bias) ws : (Int * Int)),
   axioms: [propext],
   executable: true
 }
@@ -37,13 +32,7 @@ definition{
   name: storedPairRisk,
   parameters: [ws : (List Int)],
   result: Nat,
-  body: (second (prim list_fold (fun (s : ((Bool * Int) * Nat)) (w : Int) =>
-    (let count : Nat := (second s);
-    (if (first (first s)) then
-      (let total : Int := (prim subtract (second (first s)) (prim negate w : Int) : Int);
-      (let risk : Bool := (if (prim less_than total (-128 : Int) : Bool) then true else (prim less_than (128 : Int) total : Bool));
-      ((false, (0 : Int)), (if risk then (count + 1) else count))))
-    else ((true, w), count)))) ((false, (0 : Int)), 0) ws : ((Bool * Int) * Nat))),
+  body: (second (prim list_fold (fun (s : ((Bool * Int) * Nat)) (w : Int) => (let count : Nat := (second s); (if (first (first s)) then (let total : Int := (prim subtract (second (first s)) (prim negate w : Int) : Int); (let risk : Bool := (if (prim less_than total (-128 : Int) : Bool) then true else (prim less_than (128 : Int) total : Bool)); ((false, (0 : Int)), (if risk then (count + 1) else count)))) else ((true, w), count)))) ((false, (0 : Int)), 0) ws : ((Bool * Int) * Nat))),
   axioms: [propext],
   executable: true
 }
