@@ -355,6 +355,22 @@ prismpm template update --sdk-image NAME@sha256:DIGEST \
   --template-revision FULL_COMMIT
 ```
 
+Before requesting hosted qualification for a two-platform SDK, compare
+the candidate against independently reviewed inputs from the PrismPM root:
+
+```sh
+node scripts/sdk-consumer-bindings.mjs examples/calculator-example \
+  "$SDK_IMAGE" "$SDK_REVISION" "$TEMPLATE_REVISION"
+```
+
+Supply a digest-pinned SDK image and full source and template commits.
+This read-only diagnostic compares the index, both platform inventories,
+standards digest, template image and revision, devcontainer and marked
+shared action inputs. It cannot authenticate the image or qualify the CLI.
+The historical renderer emits `prismpm/sdk-lock/1`. A two-platform
+candidate needs the reviewed v2 rendering process. Do not copy the
+MNIST locks or change a schema label to satisfy this diagnostic.
+
 No template or SDK update mutates the default branch implicitly.
 
 ## Licenses
