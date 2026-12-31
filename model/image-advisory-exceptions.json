@@ -649,42 +649,6 @@
       "version": "1.7.17-1"
     },
     {
-      "advisory": "UBUNTU-CVE-2026-154195",
-      "approved": "2026-12-25",
-      "approver": "Knapp-Kevin",
-      "ecosystem": "Ubuntu:24.04",
-      "evidence": "https://ubuntu.com/security/CVE-2026-154195",
-      "expires": "2027-03-25",
-      "location": "/var/lib/dpkg/status",
-      "package": "cryptsetup",
-      "platforms": [
-        "linux/amd64",
-        "linux/arm64"
-      ],
-      "reason": "no-fixed-version",
-      "subject_kind": "sdk-image",
-      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
-      "version": "2:2.7.0-1ubuntu4.2"
-    },
-    {
-      "advisory": "UBUNTU-CVE-2026-154197",
-      "approved": "2026-12-25",
-      "approver": "Knapp-Kevin",
-      "ecosystem": "Ubuntu:24.04",
-      "evidence": "https://ubuntu.com/security/CVE-2026-154197",
-      "expires": "2027-03-25",
-      "location": "/var/lib/dpkg/status",
-      "package": "cryptsetup",
-      "platforms": [
-        "linux/amd64",
-        "linux/arm64"
-      ],
-      "reason": "no-fixed-version",
-      "subject_kind": "sdk-image",
-      "tracking": "https://github.com/UOR-Foundation/prismpm/issues/1021",
-      "version": "2:2.7.0-1ubuntu4.2"
-    },
-    {
       "advisory": "UBUNTU-CVE-2026-154165",
       "approved": "2026-12-25",
       "approver": "Knapp-Kevin",

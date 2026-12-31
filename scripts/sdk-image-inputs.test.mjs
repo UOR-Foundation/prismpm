@@ -325,7 +325,7 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
   assert.equal(readFileSync(new URL('../sdk/runtime-os.lock', import.meta.url), 'utf8'),
     '# Runtime packages added to the digest-pinned Playwright base image.\n'
     + '# The snapshot URI makes transitive apt resolution immutable.\n'
-    + 'snapshot=https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/\n'
+    + 'snapshot=https://snapshot.ubuntu.com/ubuntu/20261230T000000Z/\n'
     + 'build-essential=12.10ubuntu1\n'
     + 'pkg-config=1.8.1-2build1\n');
   const configured = spawnSync('apt-config', options.flatMap(option => ['-o', option]).concat('dump'),

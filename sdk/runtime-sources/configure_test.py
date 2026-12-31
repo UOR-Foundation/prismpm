@@ -179,7 +179,7 @@ class NativeRuntimeSources(unittest.TestCase):
         node = self.parts/"nodesource.list"; original = node.read_bytes()
         node.unlink(); self.refuse(); node.write_bytes(b"deb https://example.invalid/ nodistro main\n")
         self.refuse(); node.write_bytes(original)
-        pinned = self.lock.read_bytes(); changed = pinned.replace(b"20261223", b"20261224")
+        pinned = self.lock.read_bytes(); changed = pinned.replace(b"20261230", b"20261231")
         self.assertNotEqual(changed, pinned, "the runtime lock mutant must differ from the pinned lock")
         self.lock.write_bytes(changed); self.refuse()
 
