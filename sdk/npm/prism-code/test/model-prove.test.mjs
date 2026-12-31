@@ -435,3 +435,26 @@ test("a kernel thread that ends while it is asked is an answer, never a wait, an
   assert.equal(r.status, 0, `ended by ${r.signal}: ${r.stderr}`);
   assert.deepEqual(JSON.parse(r.stdout), [[0, false], [3, true], [0, false], [3, true], [0, false]]);
 });
+
+// LexLean's typed products and nested projections (#1000): the real snapshot
+// was produced by the package's pinned LexLean frontend, not hand authored.
+test('pair construction and nested first/second projections are proved and a false projection is refuted', { skip: !here && 'no lean-prover package beside this one' }, async () => {
+  const open = async () => openModelKernel({ env: { PRISM_MODEL_KERNEL_DIR: kernelDir(), PRISM_KAPPA_DIR: storeDir() } });
+  const original = snapshot('pair-projection');
+  const good = await modelProve(original, { kernel: await open(), fetch: noFetch });
+  assert.equal(good.ok, true);
+  assert.equal(good.theorems.length, 5);
+  const byName = (r, name) => r.theorems.find(t => t.name.endsWith('.' + name));
+  for (const name of ['left_pair_value', 'nested_pair_value', 'last_pair_value']) {
+    assert.match(byName(good, name).status, /^proved/);
+    assert.deepEqual(byName(good, name).axioms, []);
+  }
+  const wrong = structuredClone(original);
+  const th = wrong.modules.flatMap(m => m.semantic.declarations).find(d => d.name === 'nested_pair_value');
+  th.statement.right.value = '8';
+  const bad = await modelProve(wrong, { kernel: await open(), fetch: noFetch });
+  assert.equal(bad.ok, false);
+  assert.doesNotMatch(byName(bad, 'nested_pair_value').status, /^proved/);
+  assert.match(byName(bad, 'left_pair_value').status, /^proved/);
+  assert.match(byName(bad, 'last_pair_value').status, /^proved/);
+});
