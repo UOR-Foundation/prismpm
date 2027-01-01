@@ -301,7 +301,7 @@ export interface TransparencyOptions {
   crypto?: { subtle: SubtleCrypto };
   /** The least number of log entries that must verify. Default 1. */
   entries?: number;
-  /** The least number of RFC 3161 timestamps that must verify. Default 1. */
+  /** The least number of RFC 3161 timestamps that must verify. Default 1. A Rekor v1 signed entry timestamp does not count. */
   timestamps?: number;
 }
 
@@ -314,7 +314,7 @@ export interface TransparencyCheck {
 
 /** A failed check in the shape of a verdict reason. Every one withholds P1. */
 export interface TransparencyReason {
-  /** `bundle.shape`, `timestamp`, `timestamp.count`, `certificate.chain`, `tlog.kind`, `tlog.log`, `tlog.body`, `tlog.inclusion`, `tlog.checkpoint`, `tlog.count` or `crypto.unavailable`. */
+  /** `bundle.shape`, `timestamp`, `timestamp.count`, `certificate.chain`, `tlog.kind`, `tlog.log`, `tlog.body`, `tlog.inclusion`, `tlog.checkpoint`, `tlog.set`, `tlog.count` or `crypto.unavailable`. */
   check: string;
   withholds: 'P1';
   message: string;
@@ -323,7 +323,7 @@ export interface TransparencyReason {
 export interface TransparencyResult {
   /** True when no check failed and the required numbers of entries and timestamps verified. */
   passed: boolean;
-  /** The earliest verified timestamp, as an ISO 8601 UTC string, or null when none verified. */
+  /** The earliest verified RFC 3161 timestamp, otherwise the earliest verified Rekor v1 SET, as an ISO 8601 UTC string, or null when neither verifies. */
   time: string | null;
   checks: TransparencyCheck[];
   reasons: TransparencyReason[];

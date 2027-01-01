@@ -1,0 +1,119 @@
+{
+  "name": "Prism-DevRel",
+  "shortName": "DevRel",
+  "live": "https://afflom.github.io/prism-devrel/",
+  "purpose": "Answers which learning resources teach a facet record of a case study. Send a record index as decimal digits; it answers record and the record identifier, facet and the record's facet, then one page line per page that teaches it; refused unknown-record past the end, and error invalid-request for anything else. The pages themselves are at case-studies/.",
+  "inputLabel": "Record index",
+  "placeholder": "0",
+  "submitLabel": "Look up",
+  "outputLabel": "Record and pages",
+  "answers": {
+    "positive": [
+      "record *"
+    ],
+    "negative": [
+      "refused *"
+    ],
+    "refusal": "error invalid-request"
+  },
+  "promise": {
+    "headline": "Every record of the subject is taught by at least one page.",
+    "detail": "Give a record's index and get its identifier and the pages under case-studies/ that teach it. The Lean kernel checks that no record is left uncovered and that no page is named that does not exist."
+  },
+  "claim": "DR-01: every facet record of the subject is covered by at least one resource, and every resource a cover names is declared.",
+  "proposition": {
+    "name": "catalogValid",
+    "text": "catalogValid subject records resources rows :=\n  everyRecordCovered subject records rows\n  && coversOnlyDeclared resources rows\n\neveryRecordCovered: one Covers row per record, in index order, each naming at least one resource\ncoversOnlyDeclared: every resource a row names is below the number of resources",
+    "plain": "Each record of the subject has at least one page teaching it, and every page a record points to exists."
+  },
+  "theorems": [
+    {
+      "name": "catalogCovered",
+      "statement": "catalogValid subject records resources covers = true",
+      "how": "Decided by the Lean kernel over the generated catalog during prismpm verify",
+      "where": "app/src/Catalog.lex.tex"
+    },
+    {
+      "name": "uncoveredRecordRefused",
+      "statement": "catalogValid with the first record's cover removed = false",
+      "how": "Decided by the Lean kernel: the planted defect is refused",
+      "where": "app/src/Catalog.lex.tex"
+    },
+    {
+      "name": "undeclaredResourceRefused",
+      "statement": "catalogValid with a cover naming one resource past the last = false",
+      "how": "Decided by the Lean kernel: the planted defect is refused",
+      "where": "app/src/Catalog.lex.tex"
+    },
+    {
+      "name": "allBelow_sound_complete",
+      "statement": "allBelow bound values = true <-> AllBelow bound values, for every bound and list",
+      "how": "Boolean reflection, checked by the Lean kernel",
+      "where": "app/src/Foundation/DevRel/V1/Model.lex.tex"
+    }
+  ],
+  "pinned": [
+    {
+      "name": "coverage_dr_01, planted_defects_dr_02, pinned_subject_dr_03",
+      "what": "The theorems' exact statements, the subject commit the catalog names against devrel/subjects.json, and that pages.yml regenerates the catalog with --check. String-matching tests, not theorems: a planted defect fails them.",
+      "where": "crates/devrel/tests/devrel.rs"
+    }
+  ],
+  "trusted": [
+    {
+      "name": "SDK image",
+      "value": "the digest prismpm.lock pins; see the bootstrap workflow's log"
+    },
+    {
+      "name": "Lean toolchain",
+      "value": "leanprover/lean4:v4.32.1"
+    },
+    {
+      "name": "LexLean compiler semantics",
+      "value": "1427f8b629013648a480454d67202788f2303f5396f1d7c70a7c350ddab6f694"
+    },
+    {
+      "name": "prism-code runtime, vendored",
+      "value": "0.2.0, see try/vendor/prism-code/VENDOR.md"
+    },
+    {
+      "name": "Your browser",
+      "value": "runs the WebAssembly guest and this page"
+    }
+  ],
+  "attestations": {
+    "proof": {
+      "id": "kernel-checked by prismpm verify in every pages run",
+      "url": "https://github.com/afflom/prism-devrel/actions/workflows/bootstrap.yml"
+    },
+    "build": {
+      "id": "printed by prismpm verify in every pages run",
+      "url": "https://github.com/afflom/prism-devrel/actions/workflows/pages.yml"
+    }
+  },
+  "repository": "https://github.com/afflom/prism-devrel",
+  "report": "https://github.com/afflom/prism-devrel/blob/main/CONFORMANCE.md",
+  "tagline": "How to build complete Prism apps, refined on real projects. New to Prism? Start at uor.foundation.",
+  "hint": "Every part of a Prism model is a numbered record. Enter a number to see the lessons that teach it.",
+  "links": [
+    {
+      "label": "Start building",
+      "href": "./start/"
+    },
+    {
+      "label": "Examples",
+      "href": "./examples/"
+    },
+    {
+      "label": "Case studies",
+      "href": "./case-studies/"
+    },
+    {
+      "label": "Docs",
+      "href": "./docs/"
+    }
+  ],
+  "answerLinks": {
+    "page": "./case-studies/{}/"
+  }
+}

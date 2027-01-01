@@ -168,7 +168,7 @@ export async function kernelProve({ words, guarantees }, { kernel = null, log = 
   const reusable = found.map((f) => termReusable(f.facts));
   let k = kernel;
   if (!k) {
-    await ensureKernel({ env, fetch, log });
+    await ensureKernel({ env });
     k = await openKernel();
   }
   const texts = [];

@@ -8,7 +8,7 @@
  *   kernel judging all of it.
  *
  * The same LexLean and the same kernel run in a browser tab (sdk/npm/lean-prover/web/sealed.html). There is no hosted
- * route: when LexLean as WebAssembly is not here and cannot be fetched, the step is refused, never sent.
+ * route and no download: when LexLean as WebAssembly is not here, the step is refused, never sent.
  */
 import { PrismCodeError } from '../errors.mjs';
 
@@ -25,14 +25,10 @@ export function frontendUnavailable(why) {
   return new PrismCodeError('build.frontend-unavailable', `${why}. ${NO_SERVER_BUILD}`);
 }
 
-const offline = (env) => env.PRISM_CODE_TIER === 'offline';
-
 /** Where the front end runs: `wasm`, on this machine. With LexLean as WebAssembly missing the step is refused, never sent. */
 export function frontendWhere({ env = process.env, hasWasm = () => false } = {}) {
   if (hasWasm()) return 'wasm';
-  throw frontendUnavailable(offline(env)
-    ? 'LexLean as WebAssembly is not on this machine, and PRISM_CODE_TIER=offline fetches nothing'
-    : 'LexLean as WebAssembly is not on this machine and could not be fetched; nothing was sent anywhere');
+  throw frontendUnavailable('LexLean as WebAssembly is not in this prism-code package or the pinned store; prism-code fetches nothing and nothing was sent anywhere');
 }
 
 /** Where an app's theorems are proved: Lean's kernel, in this process. */

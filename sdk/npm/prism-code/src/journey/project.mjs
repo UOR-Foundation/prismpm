@@ -16,7 +16,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { PrismCodeError } from '../errors.mjs';
 import { templateFiles } from '../init.mjs';
 import { kappa } from '../blake3.mjs';
@@ -42,10 +42,33 @@ const write = (dir, path, content) => {
   writeFileSync(join(dir, path), content);
 };
 
+/** The model folder's record of what prism-code last did there: written by the build, no file of the project's own. */
+export const SESSION_FILE = 'session.json';
+
+/** `path`, a file under `dir`, as a record kept in `dir` names it: from `dir`, with `/`. Null for one outside it. */
+export function pathInside(dir, path) {
+  if (typeof path !== 'string' || path === '') return null;
+  const from = relative(resolve(dir), resolve(dir, path));
+  return from === '' || from === '..' || /^\.\.[\\/]/.test(from) || isAbsolute(from) ? null : from.replaceAll('\\', '/');
+}
+
+/** The session's status with every path it holds passed through `each`. The record names files of its own folder only. */
+function withPaths(status, each) {
+  const out = { ...status };
+  if (out.holo) out.holo = each(out.holo);
+  for (const name of ['built', 'ruleApp']) if (out[name]) out[name] = { ...out[name], path: each(out[name].path), site: each(out[name].site) };
+  return out;
+}
+
+/**
+ * The record, its paths absolute in `dir` as it is now. A project copied or moved is answered from its own files: a
+ * path that leads out of `dir`, as an earlier prism-code wrote of the folder it was copied from, is read as none.
+ */
 export function readSession(dir) {
+  const here = (path) => { const inside = pathInside(dir, path); return inside === null ? null : resolve(dir, inside); };
   try {
-    const session = JSON.parse(readFileSync(join(dir, 'session.json'), 'utf8'));
-    if (session.schema === SESSION_SCHEMA) return session;
+    const session = JSON.parse(readFileSync(join(dir, SESSION_FILE), 'utf8'));
+    if (session.schema === SESSION_SCHEMA) return { ...session, status: withPaths(session.status ?? {}, here) };
   } catch {
     // No session yet, or one of an earlier prism-code: either way the record starts empty.
   }
@@ -53,7 +76,7 @@ export function readSession(dir) {
 }
 
 export function writeSession(dir, session) {
-  write(dir, 'session.json', `${JSON.stringify(session, null, 2)}\n`);
+  write(dir, SESSION_FILE, `${JSON.stringify({ ...session, status: withPaths(session.status ?? {}, (path) => pathInside(dir, path)) }, null, 2)}\n`);
 }
 
 /** The starters this package carries: `{ name: { module, shape, files } }`. */
@@ -63,63 +86,43 @@ export function starters({ root = STARTERS } = {}) {
   return JSON.parse(readFileSync(new URL('index.json', root), 'utf8')).starters;
 }
 
+/** The files under `folder` of the app folder, relative to the app folder, sorted: on disk, or in `read`. */
+function filesUnder(dir, folder, read = null) {
+  if (read) return [...read.keys()].map((p) => p.slice(1)).filter((p) => p.startsWith(`${folder}/`)).sort();
+  const visit = (at) => (existsSync(join(dir, at)) ? readdirSync(join(dir, at), { withFileTypes: true }) : [])
+    .flatMap((e) => (e.isDirectory() ? visit(`${at}/${e.name}`) : e.isFile() ? [`${at}/${e.name}`] : []));
+  return visit(folder).sort();
+}
+
 /** The model's source files, relative to the app folder, sorted. */
-export function sourceFiles(dir) {
-  const root = join(dir, 'src');
-  if (!existsSync(root)) return [];
-  const out = [];
-  const visit = (d, rel) => {
-    for (const entry of readdirSync(d, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) visit(join(d, entry.name), r);
-      else if (entry.name.endsWith('.lex.tex')) out.push(`src/${r}`);
-    }
-  };
-  visit(root, '');
-  return out.sort();
+export const sourceFiles = (dir, read = null) => filesUnder(dir, 'src', read).filter((p) => p.endsWith('.lex.tex'));
+
+/** κ over `files` and, when it is there, `last`, each framed by its path and length. */
+function framed(dir, read, files, last) {
+  const there = read ? read.has(`/${last}`) : existsSync(join(dir, last));
+  return kappa(new Uint8Array(Buffer.concat([...files, ...(there ? [last] : [])].flatMap((path) => {
+    const bytes = read ? read.get(`/${path}`) : readFileSync(join(dir, path));
+    return [Buffer.from(`${path}\0${bytes.length}\0`), bytes];
+  }))));
 }
 
 /**
- * The identity of the app's own page as it is on disk (app-view.mjs): the κ-label of every file under `view/`, each
- * framed by its path and length, or null when the app has no page. Apart from the model's identity, so a change to
- * the page rebuilds the app and leaves every proof as it was.
+ * The identity of the app's own page as it is on disk (app-view.mjs): the κ-label of every file under `view/`, and of
+ * the theme the design system compiles in (`design/theme.json`, DK-54) when there is one, or null when the app has no
+ * page. Apart from the model's identity, so a change to the page rebuilds the app and leaves every proof as it was.
+ * `read`, the project's files as a build read them (`projectFiles`), names what that build was of, whatever is on disk now.
  */
-export function pageDigest(dir) {
-  const root = join(dir, 'view');
-  if (!existsSync(root)) return null;
-  const files = [];
-  const visit = (d, rel) => {
-    for (const entry of readdirSync(d, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) visit(join(d, entry.name), r);
-      else if (entry.isFile()) files.push(r);
-    }
-  };
-  visit(root, '');
-  if (files.length === 0) return null;
-  const parts = [];
-  for (const file of files.sort()) {
-    const bytes = readFileSync(join(root, file));
-    parts.push(Buffer.from(`view/${file}\0${bytes.length}\0`), bytes);
-  }
-  return kappa(new Uint8Array(Buffer.concat(parts)));
+export function pageDigest(dir, read = null) {
+  const files = filesUnder(dir, 'view', read);
+  return files.length ? framed(dir, read, files, 'design/theme.json') : null;
 }
 
 /**
- * The identity of the model as it is on disk: the UOR κ-label (`blake3:<hex>`) of every source file and the project
- * file, each framed by its path and length. Every status, the audit and the build cache name the model by it, so an
- * agent, prism_inspect and a page in a browser all say which bytes were checked, proved and built.
+ * The identity of the model as it is on disk, or in `read`: the UOR κ-label (`blake3:<hex>`) of every source file and
+ * the project file. Every status, the audit and the build cache name the model by it, so an agent, prism_inspect and a
+ * page in a browser all say which bytes were checked, proved and built.
  */
-export function sourceDigest(dir) {
-  const parts = [];
-  for (const file of [...sourceFiles(dir), 'lexlean.toml']) {
-    const path = join(dir, file);
-    if (!existsSync(path)) continue;
-    const bytes = readFileSync(path);
-    parts.push(Buffer.from(`${file}\0${bytes.length}\0`), bytes);
-  }
-  return kappa(new Uint8Array(Buffer.concat(parts)));
-}
+export const sourceDigest = (dir, read = null) => framed(dir, read, sourceFiles(dir, read), 'lexlean.toml');
 
 /** Write the template's project files the folder lacks. Never overwrites. Returns the paths written. */
 export function scaffold(dir) {
@@ -132,7 +135,7 @@ export function scaffold(dir) {
     written.push(path);
   }
   if (!existsSync(join(dir, '.gitattributes'))) {
-    write(dir, '.gitattributes', '* text eol=lf\n');
+    write(dir, '.gitattributes', '* text=auto eol=lf\n');
     written.push('.gitattributes');
   }
   if (!existsSync(join(dir, '.gitignore'))) {

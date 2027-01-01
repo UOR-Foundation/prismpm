@@ -116,7 +116,7 @@ export function pageElements(source) {
     }
     const tag = m[0].toLowerCase();
     const { attrs, end, selfClosing } = attributesOf(source, lt + 1 + m[0].length);
-    const el = { tag, id: attrs.id ?? null, classes: (attrs.class ?? '').split(/\s+/).filter(Boolean), href: tag === 'link' ? attrs.href ?? null : null, rel: tag === 'link' ? (attrs.rel ?? '').toLowerCase() : null, start: lt, openEnd: end, closeStart: end, end, text: null, void: VOID.has(tag) || selfClosing === true };
+    const el = { tag, id: attrs.id ?? null, classes: (attrs.class ?? '').split(/\s+/).filter(Boolean), href: tag === 'link' ? attrs.href ?? null : null, rel: tag === 'link' ? (attrs.rel ?? '').toLowerCase() : null, slot: attrs['data-slot'] ?? null, attrs, start: lt, openEnd: end, closeStart: end, end, text: null, void: VOID.has(tag) || selfClosing === true };
     out.push(el);
     if (el.void) {
       i = end;
@@ -140,6 +140,33 @@ export function pageElements(source) {
 
 /** An element's text as a person reads it, from the file's text range: the five references `escapeText` writes or a page may hold. */
 export const plainText = (html) => html.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&');
+
+/** The attributes an on-screen edit may set: the class list and a component's variants (data-*, aria-orientation). */
+export const EDITABLE_ATTRIBUTE = /^(?:class|data-[a-z][a-z-]{0,30}|aria-orientation)$/;
+
+/**
+ * The page with attribute `name` of its element number `index` set to `value`, or removed when `value` is null,
+ * and every other byte as it was. An attribute already there keeps its place; a new one goes at the end of the start
+ * tag. Refuses an attribute an on-screen edit does not set, and an element the page does not have (edit.refused).
+ */
+export function setAttribute(source, index, name, value) {
+  if (typeof name !== 'string' || !EDITABLE_ATTRIBUTE.test(name) || name === 'data-slot') throw new PrismCodeError('edit.refused', `an on-screen edit does not set the attribute ${JSON.stringify(String(name).slice(0, 40))}`);
+  if (value !== null && (typeof value !== 'string' || value.length > 2048 || /[\u0000-\u001f]/.test(value))) throw new PrismCodeError('edit.refused', `${name} is set to plain text of at most 2048 characters`);
+  const el = pageElements(source)[index];
+  if (!el) throw new PrismCodeError('edit.refused', `the page has no element number ${index}`);
+  const tag = source.slice(el.start, el.openEnd);
+  const quoted = value === null ? '' : ` ${name}="${value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
+  const existing = new RegExp(String.raw`\s${name}(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?(?=[\s/>])`, 'i').exec(tag);
+  let next;
+  if (existing) next = tag.slice(0, existing.index) + quoted + tag.slice(existing.index + existing[0].length);
+  else if (value === null) return source;
+  else {
+    const close = tag.endsWith('/>') ? tag.length - 2 : tag.length - 1;
+    const at = tag.slice(0, close).trimEnd().length;
+    next = tag.slice(0, at) + quoted + tag.slice(at);
+  }
+  return source.slice(0, el.start) + next + source.slice(el.openEnd);
+}
 
 /** Text as HTML holds it: `&`, `<` and `>` escaped, and nothing else changed. */
 export const escapeText = (text) => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

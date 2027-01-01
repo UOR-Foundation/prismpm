@@ -1,0 +1,93 @@
+\begin{lexlean}{ListedAxioms}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\title{Natural number addition}
+\begin{semanticmodule}
+structure{
+  name: Axioms,
+  type_parameters: [],
+  parameters: [],
+  fields: [
+    {name: answered, type: Nat},
+    {name: usesPropext, type: Nat},
+    {name: usesChoice, type: Nat},
+    {name: usesQuot, type: Nat},
+    {name: usesOther, type: Nat},
+    {name: listsPropext, type: Nat},
+    {name: listsChoice, type: Nat},
+    {name: listsQuot, type: Nat},
+    {name: listsOther, type: Nat}
+  ]
+}
+
+definition{
+  name: proved,
+  parameters: [],
+  result: Nat,
+  body: 0
+}
+
+definition{
+  name: provedOnFewer,
+  parameters: [],
+  result: Nat,
+  body: 1
+}
+
+definition{
+  name: nothingReported,
+  parameters: [],
+  result: Nat,
+  body: 2
+}
+
+definition{
+  name: listsWhatDoesNotExist,
+  parameters: [],
+  result: Nat,
+  body: 3
+}
+
+definition{
+  name: restsOutside,
+  parameters: [],
+  result: Nat,
+  body: 4
+}
+
+definition{
+  name: restsOnUnlisted,
+  parameters: [],
+  result: Nat,
+  body: 5
+}
+
+definition{
+  name: within,
+  parameters: [a : Axioms],
+  result: Bool,
+  body: (((((project a usesPropext) =? 0) || (not ((project a listsPropext) =? 0))) && (((project a usesChoice) =? 0) || (not ((project a listsChoice) =? 0)))) && (((project a usesQuot) =? 0) || (not ((project a listsQuot) =? 0))))
+}
+
+definition{
+  name: allUsed,
+  parameters: [a : Axioms],
+  result: Bool,
+  body: ((((not ((project a usesPropext) =? 0)) || ((project a listsPropext) =? 0)) && ((not ((project a usesChoice) =? 0)) || ((project a listsChoice) =? 0))) && ((not ((project a usesQuot) =? 0)) || ((project a listsQuot) =? 0)))
+}
+
+definition{
+  name: verdict,
+  parameters: [a : Axioms],
+  result: Nat,
+  body: (if (not ((project a listsOther) =? 0)) then (listsWhatDoesNotExist) else (if ((project a answered) =? 0) then (nothingReported) else (if (not ((project a usesOther) =? 0)) then (restsOutside) else (if (not (within a)) then (restsOnUnlisted) else (if (allUsed a) then (proved) else (provedOnFewer))))))
+}
+
+definition{
+  name: holds,
+  parameters: [a : Axioms],
+  result: Bool,
+  body: (((verdict a) =? (proved)) || ((verdict a) =? (provedOnFewer)))
+}
+\end{semanticmodule}
+\end{lexlean}

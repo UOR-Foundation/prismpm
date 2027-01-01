@@ -1,12 +1,13 @@
-![PrismPM provisional banner: build, verify, package. Placeholder not approved](assets/readme-banner-PLACEHOLDER.png)
-
-*Illustrative placeholder artwork, pending UOR Foundation brand approval.*
+<picture>
+  <source srcset="assets/readme-banner.webp" type="image/webp">
+  <img src="assets/readme-banner.png" alt="PrismPM: model to application, UOR Foundation" width="100%">
+</picture>
 
 # PrismPM
 
 **Turn a software model into an application you can build, check, and share.**
 
-[Why it exists](#why-prismpm-exists) · [What it provides](#what-this-repository-provides) · [Calculator quick start](#calculator-getting-started) · [Verification scope](#verification-scope) · [Development](#development-and-acceptance) · [Reference docs](#key-documents)
+[Why it exists](#why-prismpm-exists) · [What it provides](#what-this-repository-provides) · [Try prism-code](#try-the-portable-runtime) · [Native Calculator quick start](#calculator-getting-started) · [Verification scope](#verification-scope) · [Development](#development-and-acceptance) · [Reference docs](#key-documents)
 
 [![Conformance gate](https://github.com/UOR-Foundation/prismpm/actions/workflows/conformance-gate.yml/badge.svg?branch=main)](https://github.com/UOR-Foundation/prismpm/actions/workflows/conformance-gate.yml) [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-718096)](LICENSE-MIT)
 
@@ -38,15 +39,57 @@ subject to explicit acceptance requirements. See the
 
 ## Start here
 
-- [Calculator getting started](#calculator-getting-started): try the model-and-build workflow in the repository's devcontainer
+New to Prism SDK? One command starts an app, with Node.js 22 or later:
+
+```sh
+npx prism-code@latest init my-app
+```
+
+| Surface | Where to start | Status boundary |
+| --- | --- | --- |
+| Portable JavaScript runtime and CLI | [prism-code package](sdk/npm/prism-code/README.md) | Package source declares 0.12.0; matching [release record](https://github.com/UOR-Foundation/prismpm/releases/tag/prism-code-v0.12.0). |
+| Native PrismPM SDK | [Calculator getting started](#calculator-getting-started) | Latest SDK release [v0.5.0](https://github.com/UOR-Foundation/prismpm/releases/tag/v0.5.0); production SDK and ecosystem acceptance are separate. |
+| Planned unified `prism` CLI and other distribution surfaces | [Release roadmap](docs/site/reference/release-status.md) | Read the machine-readable [release register](docs/site/release-status.json); planned release IDs are not prism-code package versions. |
+
+The package's current release does not establish acceptance of the native SDK,
+a downstream product, or the complete ecosystem.
+
+- [Try the portable runtime](#try-the-portable-runtime): load the included Calculator fixture with Node.js 22 or later
+- [Calculator getting started](#calculator-getting-started): try the native model-and-build workflow in the repository's devcontainer
 - [Artifact model](#artifact-model): see how source, checks, and outputs fit together
 - [Verification scope](#verification-scope): understand which claims the tooling supports
 - [Development and acceptance](#development-and-acceptance): reproduce the project's checks
 - [Key documents](#key-documents): read the specification, architecture, and release evidence
 
+## Try the portable runtime
+
+In a new local working directory with Node.js 22 or later and npm, install the
+version named by the inspected package source and release record:
+
+```sh
+npm install prism-code@0.12.0
+node --input-type=module <<'JS'
+import { load } from 'prism-code';
+const app = await load('node_modules/prism-code/fixtures/Calculator.holo');
+console.log(new TextDecoder().decode(
+  await app.dispatch(new TextEncoder().encode('1\tadd\t20\t22'))
+));
+console.log(await app.acceptance());
+JS
+```
+
+The package documents an expected tab-delimited response of `1\tok\t42` and
+a fixture report with 22 passed vectors. These are documented expectations,
+not a fresh execution receipt. Package download requires registry access; the
+fixture exercise is local and does not publish or deploy anything. Check the
+[package README](sdk/npm/prism-code/README.md) for installation and runtime
+contracts, the [package changelog](sdk/npm/prism-code/CHANGELOG.md) for released
+changes, and the [call-a-holo example](docs/site/examples/call-a-holo.md) for
+the maintained source of the documentation example.
+
 ## Technical model and release boundaries
 
-PrismPM compiles authoritative Prism models into verified software artifacts. A
+The native PrismPM contract compiles authoritative Prism models into verified software artifacts. A
 model is a closed `.lex.tex` source graph: LexLean produces its semantic
 snapshot and Lean, Lean checks the proofs, `lean4-prod` exports only named
 verified roots, and generic generators produce Cargo, Core-Wasm, View, browser,
@@ -54,17 +97,20 @@ and Hologram artifacts. Prism application behavior is never supplied by
 handwritten Lean or target-specific application code.
 
 The historical `v0.1.0` release is a systems-modeling prototype; `v0.2.0`
-introduced portable applications. The production-system SDK candidate is
-`v0.4.0`, and it is releasable only when the generated
+introduced portable applications. The production-system SDK was published as
+`v0.4.0` on 11 November 2026 and as `v0.5.0` on 28 December 2026. It is accepted
+as a production system only when the generated
 `prism-stdlib` and `prism-calculator` crates, `Calculator.holo`, the independent
 Hologram execution evidence, and the public `calculator-example` Pages
 application and complete CalculatorSystem reference all pass the atomic release
 contract in [SPEC.md](SPEC.md).
 
-Version 0.4.0 is not an accepted production-system release. Component tests,
-contract fixtures and a successful Pages upload do not establish that acceptance.
+Neither version is an accepted production-system release. Publication, component
+tests, contract fixtures and a successful Pages upload do not establish that acceptance.
 [Release status](RELEASE-STATUS.md) records the remaining release boundaries.
 ## Artifact model
+
+The following describes the native SDK contract in [SPEC.md](SPEC.md), not every format or execution path supported by the separately versioned portable runtime.
 
 ```text
 authoritative .lex.tex + lock
@@ -74,13 +120,15 @@ authoritative .lex.tex + lock
              +-- generated Cargo crate and registry package
              +-- import-free hologram:guest/core-wasm@1 guest
              +-- evaluated View -> portable HOLOVIEW + browser adapter/assets
-             `-- binary Hologram v4 ApplicationName.holo
+             `-- binary ApplicationName.holo
 ```
 
 [`hologram-live`](https://github.com/Hologram-Technologies/hologram-live)
 is the `.holo` format authority. Holo/1 is the Prism profile defined by
-`prism-stdlib`; its physical container
-is Hologram archive version 4. Every `.holo` begins with `HOLO\x04\x00`.
+`prism-stdlib`, not a physical version. Builds today write a holo v6, a `UORC`
+archive sealed by BLAKE3 ([ADR-018](docs/adr/018-blake3-content-address.md)).
+Older holos stay readable: v5, also a `UORC` archive, and v4, the Hologram
+archive that begins with `HOLO` and little-endian physical version 4.
 `model.prism.json` is the separate canonical Prism model document. JSON is
 never accepted as a `.holo` archive.
 
@@ -109,7 +157,10 @@ Successful verification writes a content-addressed build beneath
 - generated Hologram and browser View artifacts; and
 - the model, Lean, LCNF, provenance, identity, and manifest evidence.
 
-Inspect and headlessly plan the archive with the pinned Hologram Live binary:
+Inspect an archive with `prismpm inspect path/to/Calculator.holo`. The pinned
+Hologram Live binary inspects and headlessly plans v4 archives only; it refuses the
+`UORC` archive a current build writes
+([ADR-019](docs/adr/019-one-holo-manifest-identity.md)):
 
 ```sh
 hologram --json holo inspect path/to/Calculator.holo
@@ -136,12 +187,14 @@ assert_eq!(calculate(Operation::Add, 20, 22), Ok(42));
 ```
 
 The public reference application is
-[`UOR-Foundation/calculator-example`](https://github.com/UOR-Foundation/calculator-example).
+[the calculator example](examples/calculator-example/).
 Its publication contract requires the exact content-addressed model, repeated
 PrismPM acceptance, the published registry crate and only the generated browser
 closure (six files before closure v2, sixteen since; see SPEC §1.2.1). Registry publication remains deferred as recorded in release status.
 
 ## Verification scope
+
+The portable package separately documents local model checking, theorem proving, artifact integrity, request dispatch and vector replay through its supported WebAssembly toolchain. These are distinct checks: a successful vector replay does not prove every application claim, and an integrity check is not a production acceptance decision. See [the package guide](sdk/npm/prism-code/README.md) and [proof and assurance](docs/site/concepts/proof-and-assurance.md). The native contract below retains its own acceptance and publication gates.
 
 [CONFORMANCE.md](CONFORMANCE.md) is the generated capability/test inventory.
 [VERIFICATION.md](VERIFICATION.md) records revision-specific component evidence;
@@ -158,6 +211,8 @@ and the served exchanges); a release of one holds the consumer's workspace, asse
 and `prismpm replay-acceptance` rebuilds the released program and answers every vector without the source.
 
 ## Development and acceptance
+
+For repository contributors, [GOVERNANCE.md](GOVERNANCE.md), [AGENTS.md](AGENTS.md), and [ARCHITECTURE_INDEX.md](ARCHITECTURE_INDEX.md) define the governed source and verification boundaries. The [docs generator](sdk/docs/README.md) owns generated reference pages; do not edit generated pages in place.
 
 The host needs only Git, Docker with Buildx, the Dev Container CLI, and
 repository credentials. Rust, Lean, Wasm, Node, browser, and conformance tools
@@ -199,13 +254,27 @@ integrity against the release's own evidence, not deployment acceptance.
 
 ## Key Documents
 
-- [RELEASE-STATUS.md](RELEASE-STATUS.md) — Current release status and required acceptance
+- [RELEASE-STATUS.md](RELEASE-STATUS.md) — Native production release acceptance requirements and historical evidence
+- [Portable package changelog](sdk/npm/prism-code/CHANGELOG.md) — Versioned prism-code changes
+- [Release register](docs/site/release-status.json) — Planned and shipped distribution surfaces
 - [VERIFICATION.md](VERIFICATION.md) — Detailed verification evidence, digests, and test descriptions
 - [SPEC.md](SPEC.md) — Atomic release contract specification
 - [docs/vocabulary.md](docs/vocabulary.md) — Prism nouns and verbs mapped to Docker's
 - [CONFORMANCE.md](CONFORMANCE.md) — Conformance requirements
 - [COMPLIANCE.md](COMPLIANCE.md) — Generated matrix of which runtime passes which part of the runtime contract
 - [ERRORS.md](ERRORS.md) — Error code registry
+- [ROADMAP.md](ROADMAP.md) — Product definition, user journeys, releases, schedule and how to take part
 - [STABILITY.md](STABILITY.md) — Stability tiers and pre-1.0 versioning policy
 - [RELEASES.md](RELEASES.md) — How releases are cut, what each may contain, and support windows
 - [SECURITY.md](SECURITY.md) — How to report a vulnerability, and how to verify a release
+
+## Repositories folded in
+
+Use the local folder for current work. The archive preserves the original repository at the time of migration.
+
+| Current folder | Archived source | Source commit | Notes |
+| --- | --- | --- | --- |
+| [`examples/calculator-example/`](examples/calculator-example/) | [calculator-example](https://github.com/The-UOR-Foundation-Archive/calculator-example) | `3c2f3a00633a` | Reference app. Its own CI and Pages site are not ported yet; the SDK lock fix lands here. |
+| [`examples/dataflow-policy/`](examples/dataflow-policy/) | [prism-code](https://github.com/The-UOR-Foundation-Archive/prism-code) | `467b887500a8` | The dataflow-policy example app. Its own CI and Pages site are not ported yet. |
+| [`examples/mnist/`](examples/mnist/) | [mnist](https://github.com/The-UOR-Foundation-Archive/mnist) | `d1bf800e6523` | The MNIST classifier example, with its [full history](migration-history/README.md). Its own CI is not ported; its SDK lock files are still to be rendered ([#1062](https://github.com/UOR-Foundation/prismpm/issues/1062)). |
+| [`devrel/`](devrel/) | [prism-devrel](https://github.com/The-UOR-Foundation-Archive/prism-devrel) | `edfe0f7db53b` | Learning material for PrismPM models. Its own CI and site are not ported yet. |

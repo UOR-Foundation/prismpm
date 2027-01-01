@@ -13,7 +13,7 @@
  *                                                     write the acceptance vectors as a recording
  *   prism-code replay <recording | dir>... --image <app.holo> [--statement <file>] [--json]
  *                                                     re-execute histories against a build; a divergence exits 1
- *   prism-code init [<dir>] [--name N] [--no-skill] [--force]
+ *   prism-code init [<dir>] [--name N] [--no-skill]
  *                                                     start a Prism app: a starter model and the Prism skill, in this folder
  *   prism-code manifest [<dir>] [--target browser|node] [--json]
  *                                                     check and lint prism.toml, with its overlay merged
@@ -31,7 +31,7 @@
  *   prism-code generate <app.holo> --out <dir>        write bindings and a typed client from the world
  *   prism-code publish-model <app.holo> --project <dir> --out <dir>
  *                                                     write the holo's model beside its page, with a record of both
- *   prism-code check [<dir>] [--project <dir>] [--json]
+ *   prism-code check [<dir>] [--project <dir>] [--json] [--theorem-ms <n>]
  *                                                     check the model and prove every theorem, in this process
  *   prism-code check <app.holo> [--policy <file>] [--json]
  *                                                     judge the holo against a policy and print its verdict
@@ -39,11 +39,15 @@
  *                                                     watch the project, rebuild and re-check on every change, serve the local studio
  *   prism-code edit [<dir>] [--port N] [--no-open] [--project <dir>]
  *                                                     run the app and change its page on screen or in code, each change a sealed version
- *   prism-code push <app.holo> <reference>            put the holo and its attestations in a registry or a local store
+ *   prism-code push <app.holo> <reference>            put the holo and its attestations in a registry or a local store,
+ *                                                     or, to ipfs or github:<owner>/<repo>, share it with one link anyone opens
  *   prism-code pull <reference> [<out.holo>]          fetch a holo, verify it, then write it
  *   prism-code build [<dir>] [--out <dir>] [--no-sources] [--json]  check, then write the app, in this process
+ *   prism-code demo tamper [<app.holo>]              change one byte in a copy of a built app, and see it refused
  *   prism-code verify <app.holo | dir> [--json]      replay every acceptance vector and prove the holo again; for a project, check it again first
+ *   prism-code guide [<topic>]                       print one of the guides this package ships, or list them
  *   prism-code skill --out <dir>                     copy the Prism skill into a project folder
+ *   prism-code design [<dir>] [--json]               the design system an app's page is built from, with its theme
  *   prism-code <plugin> [args]                        run prism-<plugin> from the PATH (experimental)
  *
  * Exit codes: 0 ok or the policy passed, 1 vectors failed, a replay diverged,
@@ -52,7 +56,7 @@
  * capability set grants, a world outside the grant, a manifest that fails
  * its checks, or a provider that failed, included), no verdict, or an export that
  * differs from its build manifest, 3 signing failed or the sigstore
- * packages are missing, 10 to 13 a typed error from a run, 64 usage, 70
+ * packages are missing, 10 to 13 a typed error from a run, 64 usage (2 for an unknown command), 70
  * something untyped, otherwise the plugin's code. The model verbs (check,
  * build, verify) exit 0, 1 or 2, as src/model-cli.mjs says. `EXIT_CODES` in src/errors.mjs is the table for typed errors.
  * `push` and `pull` exit 1 when a digest or the holo fails, 2 when the registry
@@ -63,19 +67,22 @@
  */
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { lexleanProjectDir } from '../src/tiers.mjs';
 import { createPrism } from '../src/index.mjs';
 import { fromFile, serve, readManifest, fileContainerStore, resolveProviders, releaseProviders } from '../src/node.mjs';
 import { replayFiles, recordingApplication, writeHistory, formatReplay, replayJson } from '../src/replay-cli.mjs';
 import { PrismCodeError, PrismError, VerificationError, errorFromVerdict, exitCodeFor } from '../src/errors.mjs';
+import { thrownText } from '../src/thrown.mjs';
 import { unverifiedWarning } from '../src/containers.mjs';
 import { ASSURANCE } from '../src/vendor/verify.mjs';
 import { inspect, formatInspection, select } from '../src/inspect.mjs';
 import { manifestProviders } from '../src/manifest.mjs';
 import { canonicalJson } from '../src/archive.mjs';
 import { resolveAliases } from '../src/developer-view.mjs';
+import { prismHome } from '../src/home.mjs';
 import { GROUPS, MODULE_ALIASES, TOP_LEVEL, groupUsage, groupVerb, moduleOf } from '../src/cli/index.mjs';
 import { generate, WRITERS } from '../src/generate/index.mjs';
 import { check, pinnedPolicy, readPolicy, formatVerdict, verdictJson, exitCodeOf, EXIT as CHECK_EXIT } from '../src/check.mjs';
@@ -87,12 +94,17 @@ const { version } = require('../package.json');
 const USAGE = `prism-code ${version}
 
 Usage:
-  prism-code run [<project>] [<input> | --input <text>] [--rm] [--port N] [--host H]
+  prism-code run [<project>] [<input> | --input <text>] [--rm] [--port N] [--host H] [--watch | --no-watch] [--no-open]
                                                     in a project, or given its folder: build it when the model changed,
                                                     proving every theorem and replaying every vector in this process,
-                                                    then run exactly the holo that build wrote, pinned by its digest
+                                                    then run exactly the holo that build wrote, pinned by its digest,
+                                                    and open it in the browser on a terminal (--no-open: do not).
+                                                    served, a project is watched: every save, on disk or in the IDE
+                                                    beside the app, is built again, reusing what did not change, and
+                                                    every open page opens the new holo (--no-watch: build it once)
   prism-code run <app.holo> [--policy <file>] [--capabilities <file>] [--capability-set <name>] [--record <file>] [--port N] [--host H]
                                                     check the holo, then serve its view; POST /_hologram/intent
+                                                    {"version":1,"name":"application.invoke","payload":"<request>"}
                                                     dispatches. A holo that fails check is refused (exit 1, 2 for
                                                     no verdict) unless --allow-unverified, which warns every start.
                                                     With no --policy, a holo the default policy refuses that carries
@@ -102,6 +114,9 @@ Usage:
   prism-code run <app.holo> --input <text> [--rm] ...
                                                     one run as a container: check the holo, dispatch the input, print
                                                     the output, exit with the container's code; --rm removes it on exit
+  prism-code run [<project-or-holo>] --mcp          serve the app to a coding agent as one tool, over the Model Context
+                                                    Protocol on standard input and output; a holo that fails check is
+                                                    refused as above
   prism-code rm <container>...                      remove exited containers
   prism-code vectors <app.holo | closure-dir> [--allow-unverified] [--json]
                                                     replay every acceptance vector through the guest, each on a fresh
@@ -112,13 +127,14 @@ Usage:
   prism-code replay <recording | dir>... --image <app.holo | closure-dir> [--statement <file>] [--json]
                                                     re-execute recordings against this build and compare every
                                                     outcome: exit 0 unchanged, 1 diverged, 2 could not replay
-  prism-code init [<dir>] [--name <name>] [--no-skill] [--force]
+  prism-code init [<dir>] [--name <name>] [--no-skill]
                                                     start a Prism app, the one command it begins with: npx prism-code@latest init.
-                                                    Writes the canonical template, UOR-Foundation/template, which this package
+                                                    Writes the canonical template, which this package
                                                     carries and admits by BLAKE3 label, prism.toml naming the app, and the Prism
-                                                    skill for an agent, all inside the folder. A folder that holds a model keeps
-                                                    it and gets only the skill. Nothing outside the folder is written or
-                                                    configured, and nothing is fetched. npm create prism-code runs the same command
+                                                    skill for an agent, all inside the folder. No file of yours is written over:
+                                                    your README, LICENSE and .gitignore stay, and any other file in the way stops
+                                                    it first. A folder that holds a model keeps it and gets only the skill. Nothing outside the folder is written or
+                                                    configured, and nothing is fetched
   prism-code manifest [<dir>] [--target <browser|node>] [--json]
                                                     check and lint prism.toml, with prism.<target>.toml merged;
                                                     a secret written as a literal is an error
@@ -168,21 +184,66 @@ Usage:
                                                     put the holo in an OCI registry or a local store, each attestation
                                                     a referrer; a signer also signs a statement naming the manifest;
                                                     with no holo, the image of that name in the local image store
+  prism-code push [<app.holo>] ipfs                share the holo on IPFS: add it, with the model's proofs beside it, to
+                                                    the IPFS node at PRISM_IPFS_API (default this machine's kubo) as one
+                                                    store named by BLAKE3 label, read it back through a gateway, and
+                                                    print holo://blake3:<hex>?from=ipfs:<cid> and the link that opens it
+                                                    in its holospace; with no holo, in a project: build it first
+  prism-code push [<app.holo>] github:<owner>/<repo>[@<branch>]
+                                                    publish the holo to a public GitHub repository, named by its BLAKE3
+                                                    label, read it back, and print one link that opens it in any
+                                                    browser, which takes the bytes only if they are that label; with no
+                                                    holo, in a project: build it and publish what the build wrote.
+                                                    The model's proofs go beside it, by the model's key, and the holo
+                                                    link holo://blake3:<hex>?from=github:<owner>/<repo> is printed
+  prism-code run <owner>/<repository>               run the app the Prism registry lists under that name, by its label
+  prism-code run holo://blake3:<hex>[?from=<store>] check the holo a holo link names, from the stores it names and those
+                                                    this machine knows, taken only if it is that label, then run it
   prism-code pull <reference> [<out.holo> | dir://store:tag] [--policy <file>] [--store <dir>]
                                                     fetch a holo and write it only after it verifies: digests, archive,
                                                     verdict, attestations; the verify-attestation flags add a signer policy;
                                                     a verified holo is also kept in the local image store
-  prism-code lock [<dir>] [--project <dir>] [--check] [--json]
+  prism-code lock [<dir>] [--project <dir>] [--check] [--toolchain] [--json]
                                                     write the project's lexlean.lock again after lexlean.toml, a workspace
                                                     file or a lexicon of its own changed. LexLean, as WebAssembly, checks
-                                                    the lock byte for byte before it is written; --check only says whether
+                                                    the lock byte for byte before it is written, and a model file with CRLF
+                                                    line ends is saved again without them; --check only says whether
                                                     the lock is current, and exits 1 when it is not
-  prism-code check [<dir>] [--project <dir>] [--json]
+                                                    --toolchain moves the project to the Lean toolchain of the template this
+                                                    package carries: lexlean.toml, lean-toolchain and the lock, written only
+                                                    when LexLean accepts them
+  prism-code check [<dir>] [--project <dir>] [--json] [--theorem-ms <n>]
                                                     check the project: prism.toml, then LexLean as WebAssembly checks
                                                     the model, then Lean's kernel, as WebAssembly, proves every theorem.
                                                     All in this process; writes nothing. Exit 0 passed, 1 a theorem is not
                                                     proved or the template contract is broken, 2 the manifest or the model
+                                                    does not check. --theorem-ms <n> bounds each theorem's proof search
+                                                    and its judging by n ms, names one that passes it, and reports each
+                                                    theorem's times with --json. Without it a proof has no bound, and
+                                                    a very long one shows nothing until it ends; the kernel's check
+                                                    of a refutation always has one, 10000 ms without it
+  prism-code eval [<request>...] [--project <dir>] [--vectors] [--as-vector] [--json]
+                                                    what the model on disk answers each request, before anything is
+                                                    built: LexLean as WebAssembly reads the model and its own program
+                                                    runs each request on a fresh instance. --vectors also runs every
+                                                    acceptance vector the model states and says which it no longer
+                                                    answers as stated. --as-vector prints each answer as the acceptance
+                                                    vector to paste into the model once you agree with it.
+                                                    Proves nothing, writes nothing. Exit 0 every
+                                                    answer came, 1 a request faulted or a vector differs, 2 the model
                                                     does not check
+  prism-code brief [<dir>] [--print] [--json]       write BRIEF.md from the registers and model/brief.toml: the thesis,
+                                                    each guarantee marked proved, stated or open, each refusal, each
+                                                    limit with its examples below, at and above it, the facts the page
+                                                    never holds, and each defect with what caught it when last run.
+                                                    A guarantee is marked proved only for a statement someone accepted
+                                                    and whose key is the one the last build's kernel judged; each says
+                                                    whether it is about a rule and not the app's answer
+                      --accept <ID> [--by <name>]  record in model/ids.toml that the row's statement, as the last build
+                                                    proved it, was read and accepted, by its statement key
+  prism-code defects [<dir>] [--json]               plant each defect model/brief.toml names in a copy of the workspace,
+                                                    run check and every stated example there, and require the model to
+                                                    refuse it; exit 1 when one is missed: that guarantee does not bite
   prism-code build [<dir>] [--project <dir>] [--out <dir>] [--no-sources] [--json]
                                                     check, then write the app under .prism/build with nothing compiled,
                                                     and replay its acceptance vectors; --out also copies it there.
@@ -195,6 +256,15 @@ Usage:
                                                     theorems again and LexLean reads its sources again, from the holo
                                                     alone. The report says each apart: sealed, vectors, reproved, sources. A project: check it again, then the same
                                                     for what build wrote, which must be the build of the model on disk
+  prism-code demo tamper [<app.holo>]               change one byte in a copy of a built app, held in memory, and judge the
+                                                    copy as check does; without a file, the app built here. Exits 0 when
+                                                    the copy was refused. Your file is only read; no network
+  prism-code design [<dir>] [--json]                the design system an app's page is built from: its theme's tokens,
+                                                    every component with its variants, states and an example, the
+                                                    utilities, and what check refuses; --json prints prism.design/1
+  prism-code guide [<topic>]                        print one of the guides this package ships: the language, the page, the
+                                                    design system, the contract and whole apps to imitate; without a
+                                                    topic, list them. Reads only this package and reaches no network
   prism-code skill --out <dir>                      copy the Prism skill, SKILL.md and its references, into <dir>;
                                                     reads only this package and reaches no network
   prism-code skill verify [<dir>]                   judge an installed skill again: its SKILL.md has the label prism-code
@@ -204,6 +274,9 @@ ${groupUsage()}
 The singular spellings name the same groups: prism-code container ls, image ls, volume ls
   prism-code <plugin> [args]                        run prism-<plugin> from the PATH; a built-in verb always wins
   prism-code --version | --help
+  prism-code version --json                         the version, and the BLAKE3 label of the package that is running:
+                                                    each file's label, listed in path order, labelled; check it against
+                                                    the label published for that version away from npm
 
 Options for inspect:  --json                       the whole inspection as canonical JSON
                       --format <path>              one value, by dotted path: sections[0].digest.sha256
@@ -256,7 +329,7 @@ Options for manifest: --target <browser|node>      merge prism.browser.toml or p
 Options for dev:      --port <n>                   the studio's port, default 4100; a port in use is an error, not a move
                       --no-open                    do not open the studio in a browser
                       --policy <file>              the policy the Check tab judges by, a file or a shipped name, as for check; an edit to a file re-checks
-                      --build <command>            the build, in a shell; default [model].build of prism.toml, then prism-code build --update
+                      --build <command>            the build, in a shell; default [model].build of prism.toml, then prism-code build
                       --image <path>               the file the build writes; default the one the build reports
 Options for providers: --target <browser|node>     merge prism.browser.toml or prism.node.toml over prism.toml
                       --json                       the result as canonical JSON, with the values; text output never prints one
@@ -264,21 +337,46 @@ Options for export:   --out <dir>                  a new directory name in the p
                       --tar <file>                 a new <name>.tar in the project instead of a directory
                       --project <dir>              the project holding .prism/oci, default the current directory
                       --json                       print the prismpm/browser-export/1 receipt
-Options for closures: --model <model.prism.json>   the model document (numeric-profile closures need it)
+For a closure folder: --model <model.prism.json>   the model document (numeric-profile closures need it)
 `;
 
 // The built-in verbs are the ones the usage text names and the delegated ones, so a new verb shadows a plugin of its name.
 const BUILTINS = new Set([...[...USAGE.matchAll(/^ {2}prism-code ([a-z][a-z-]*)/gm)].map((m) => m[1]), ...Object.keys(TOP_LEVEL), ...Object.keys(MODULE_ALIASES), 'help', 'version']);
 
-function usage(message) {
+// What `--help` prints: the commands an app is made with. Everything else is one word further, `--help --all`.
+const SHORT = `prism-code ${version}
+
+Usage:
+  prism-code init [<dir>]            start an app here: its rules, its page, and the skill for your agent
+  prism-code run [<dir>]             build it, open it, and build again on every save
+  prism-code check [<dir>]           is the model right: every theorem, judged by Lean's kernel
+  prism-code build [<dir>]           check, then write the app as one holo and replay its examples
+  prism-code verify [<dir>|<holo>]   judge what was built again, from the file alone
+  prism-code eval <request>...       what the rules answer now, before anything is built
+  prism-code lock [<dir>]            write lexlean.lock again after the project changed
+  prism-code guide [<topic>]         read a guide: the language, the page, the design system, whole apps
+
+  prism-code <command> --help        everything one command takes
+  prism-code --help --all            every command
+
+Add --json to check, build, verify, eval or lock for a report a program reads.
+With no network, npx waits about a minute before it starts the copy it kept: npx --prefer-offline prism-code@<version> does not.
+`;
+
+function usage(message, code = 64) {
   if (message) process.stderr.write(`${message}\n\n`);
-  process.stderr.write(USAGE);
-  return 64;
+  // The usage of the command that was misused, which the message starts with; never the whole list.
+  const command = /^[a-z][a-z-]*/.exec(message ?? '')?.[0];
+  process.stderr.write((command && command !== 'unknown' && commandHelp(command)) || SHORT);
+  return code;
 }
 
 // Options that take a value. `--subject` also repeats, and collects into an array.
 const VALUE_OPTIONS = [
+  'accept',
+  'by',
   'timeout',
+  'theorem-ms',
   'port',
   'host',
   'model',
@@ -563,6 +661,9 @@ async function commandExport(positional, options) {
 async function commandTransfer(verb, positional, options) {
   const bad = missingValue(options);
   if (bad) return usage(`--${bad} takes a value`);
+  // A push to GitHub publishes for browsers (push-github.mjs, a client concern); every other push goes to a registry or store.
+  if (verb === 'push' && positional.at(-1) === 'ipfs') return (await import('../src/push-ipfs.mjs')).runPushIpfs(positional, options, usage);
+  if (verb === 'push' && /^github:/.test(positional.at(-1) ?? '')) return (await import('../src/push-github.mjs')).runPushGithub(positional, options, usage);
   const cli = await import('../src/push-pull-cli.mjs');
   return verb === 'push' ? cli.runPush(positional, options, usage) : cli.runPull(positional, options, usage);
 }
@@ -681,6 +782,8 @@ async function commandRunOnce(path, input, options) {
   });
   await container.start();
   if (container.output) process.stdout.write(container.output);
+  // On a terminal an answer with no line end would run into the line after it; a pipe gets the bytes as they are.
+  if (container.output && process.stdout.isTTY && process.stderr.isTTY && !/\n$/.test(String(container.output))) process.stderr.write('\n');
   const { error } = container;
   if (error?.verdict) refusal(path, error.verdict);
   else if (error instanceof VerificationError) process.stderr.write(`no verdict: ${error.check ?? error.code}: ${error.message}\nrun refused: pass --allow-unverified to run a holo check cannot judge\n`);
@@ -717,7 +820,7 @@ function isProject(path, explicit = null) {
  * digest: nothing else passes it, and a holo from anywhere else is still judged by the default policy.
  * Resolves `{ path, policy }`, or `{ code }` when the build did not pass.
  */
-async function buildToRun(dir, options) {
+async function buildToRun(dir, options, making = null) {
   const model = await import('../src/model-cli.mjs');
   const pinned = async (path) => ({ path: resolve(path), policy: await pinnedPolicy(resolve(path), 'built-here') });
   // The model is as it was when it was last built: that build proved it and replayed it, and would write the same bytes.
@@ -726,18 +829,24 @@ async function buildToRun(dir, options) {
     process.stderr.write(`running ${basename(kept.path)}, the build of the model as it is on disk\n`);
     return pinned(kept.path);
   }
-  const built = await model.modelBuild(dir, { project: options.project ?? null });
+  // The model changed: say what runs while it is checked, proved and built, rather than leave the terminal silent.
+  process.stderr.write('building: the project changed since its last build\n');
+  const log = (line) => process.stderr.write(`  ${line}\n`);
+  const built = making ? await making.build({ log }) : await model.modelBuild(dir, { project: options.project ?? null, log });
   if (built.code !== 0) {
     process.stderr.write(model.formatReport(built.report));
     process.stderr.write('run refused: the project did not build. Fix what the report names, then run again.\n');
     return { code: built.code };
   }
-  const { artifact, theoremsVerified, vectorsPassed } = built.report.summary;
+  const { artifact, theoremsVerified, vectorsPassed, reused } = built.report.summary;
   if (!/\.holo$/i.test(artifact)) {
     process.stderr.write(`run refused: the project builds ${artifact}, which is not a holo; replay it with prism-code verify\n`);
     return { code: CHECK_EXIT.NO_VERDICT };
   }
-  process.stderr.write(`built ${artifact}: ${theoremsVerified} theorem${theoremsVerified === 1 ? '' : 's'} proved, ${vectorsPassed} acceptance vector${vectorsPassed === 1 ? '' : 's'} replayed, in this process\n`);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  process.stderr.write(reused
+    ? `built ${artifact}: ${plural(theoremsVerified, 'theorem')} proved by the earlier build that judged this model\n`
+    : `built ${artifact}: ${plural(theoremsVerified, 'theorem')} proved, ${plural(vectorsPassed, 'acceptance vector')} replayed, in this process\n`);
   return pinned(artifact);
 }
 
@@ -767,18 +876,77 @@ async function reprovedToRun(path) {
   return pinnedPolicy(resolve(path), 'reproved-here');
 }
 
+// The holospace link flag that opens the page with the IDE shown, as the shell reads it.
+const IDE_SHOWN = 'edit';
+
+const RUN_OPTIONS = ['mcp', 'input', 'rm', 'port', 'host', 'watch', 'no-watch', 'no-open', 'policy', 'allow-unverified', 'capabilities', 'capability-set', 'record', 'project', 'model'];
+
 async function commandRun(positional, options) {
+  const unknown = Object.keys(options).find((name) => !RUN_OPTIONS.includes(name));
+  if (unknown) return usage(`run has no option --${unknown}`);
   if (positional.length > 2) return usage('run takes one artifact and at most one input');
+  // `--watch` keeps a project running as it changes: every save is built again (only what changed, build-cache.mjs),
+  // and every open page, the app's own and its holospace, opens the new holo.
+  // A project served, not asked one request, is being worked on: it is watched unless told not to (--no-watch), and
+  // its holospace opens with the IDE shown and its saves written to the project on disk (&dev), in one window.
+  const serving = !Object.hasOwn(options, 'input') && positional.length < 2;
+  const projectHere = positional.length === 0 ? isProject('.', options.project ?? null) : isProject(positional[0], options.project ?? null);
+  // `--mcp` answers an agent on standard input and output, so nothing else may be written there, served or opened.
+  const forAgent = options.mcp === true;
+  if (options.mcp !== undefined && !forAgent) return usage('--mcp takes no value');
+  const clash = forAgent && ['input', 'port', 'host', 'watch', 'record', 'rm'].find((name) => options[name] !== undefined);
+  if (clash || (forAgent && positional.length === 2)) return usage(`--mcp takes each request from the agent; it does not go with ${clash ? `--${clash}` : 'an input'}`);
+  delete options.mcp;
+  const watching = !forAgent && (options.watch === true || (serving && projectHere && options['no-watch'] !== true));
+  delete options['no-watch'];
+  // On a terminal, run opens the app in the browser itself, unless told not to; a script or CI gets the address only.
+  const opening = options['no-open'] !== true && process.stdout.isTTY === true && !process.env.CI;
+  delete options['no-open'];
+  const watched = { path: positional[0] ?? '.', project: options.project ?? null };
+  let making = null;
+  delete options.watch;
+  // A port someone else holds is said before anything is built.
+  if (serving && /^[1-9][0-9]{0,4}$/.test(String(options.port ?? ''))) await (await import('../src/node.mjs')).portFree(Number(options.port), options.host ?? '127.0.0.1');
   // No artifact, or a project folder: build the project and run what it built.
+  if (watching && positional.length > 0 && !isProject(positional[0], options.project ?? null)) return usage('--watch builds a project as it changes; name a project folder, or run it in one, not a holo');
   if (positional.length === 0 || isProject(positional[0], options.project ?? null)) {
     if (positional.length === 0 && !isProject('.', options.project ?? null)) return usage('run takes a holo, or runs the project in this folder: there is no project here');
     if (options.policy !== undefined || options['allow-unverified'] !== undefined) return usage('--policy and --allow-unverified judge a holo; a project is built and proved here before it runs');
-    const built = await buildToRun(positional[0] ?? '.', options);
-    if (built.code !== undefined) return built.code;
+    // Watched before it is first built, so a save made during that build is built after it.
+    making = watching ? await buildsFor(watched) : null;
+    const built = await buildToRun(positional[0] ?? '.', options, making);
+    if (built.code !== undefined) { await making?.end(); return built.code; }
     positional[0] = built.path;
     options.policy = built.policy;
     delete options.project;
   } else {
+    // A holo link: the holo from the stores the link names and those this machine knows, taken only if it is the label.
+    if (positional[0].startsWith('holo://')) {
+      const { holoFile } = await import('../src/journey/stores.mjs');
+      try {
+        const { file, store } = await holoFile(positional[0]);
+        process.stderr.write(`${positional[0].slice(7, 26)}... from ${store}: the bytes of its label\n`);
+        positional[0] = file;
+      } catch (error) {
+        if (!String(error.code ?? '').startsWith('holo.')) throw error;
+        process.stderr.write(`${error.code}: ${error.message}\n`);
+        return error.code === 'holo.link' ? 1 : 2;
+      }
+    }
+    // An app's name, <owner>/<repository>, where no file, folder or local image here has it: the app the Prism
+    // registry resolves the name to, taken only if its bytes are the label the registry names.
+    else if (!existsSync(resolve(positional[0])) && (await import('../src/journey/stores.mjs')).isAppName(positional[0]) && (await imageOrPath(positional[0])) === positional[0]) {
+      const { namedHoloFile } = await import('../src/journey/stores.mjs');
+      try {
+        const { file, label } = await namedHoloFile(positional[0]);
+        process.stderr.write(`${positional[0]} is ${label.slice(0, 19)}... in the Prism registry: the bytes of its label\n`);
+        positional[0] = file;
+      } catch (error) {
+        if (!String(error.code ?? '').startsWith('holo.')) throw error;
+        process.stderr.write(`${error.code}: ${error.message}\n`);
+        return error.code === 'holo.link' ? 1 : 2;
+      }
+    }
     positional[0] = await imageOrPath(positional[0]);
     // A holo the caller names no policy for, which the default policy would refuse: prove it again here, then run it.
     if (options.policy === undefined && options['allow-unverified'] === undefined) {
@@ -802,19 +970,97 @@ async function commandRun(positional, options) {
   if (gate.refuse !== undefined) return gate.refuse;
   if (gate.warning) process.stderr.write(`warning: ${gate.warning}\n`);
   const opened = await open(positional[0], options);
+  if (forAgent) {
+    const { serveMcp } = await import('../src/mcp.mjs');
+    process.stderr.write(`${opened.name ?? 'app'} answers an agent on standard input and output, until the input ends\n`);
+    await serveMcp(opened, { input: process.stdin, output: process.stdout, version, checked: gate.verdict?.passed === true });
+    return 0;
+  }
   const app = options.record ? recordingApplication(opened, options.record) : opened;
   const port = options.port === undefined ? 0 : Number(options.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) return usage('--port must be 0..65535');
-  const { url, close } = await serve(app, { port, host: options.host ?? '127.0.0.1' });
+  // The app opens in its own holospace, framed, with its IDE, from this server alone: the holospace page is served
+  // beside the holo, so the browser reads both from one origin and asks nothing about reaching this machine. Its files
+  // come from IPFS, each admitted by its pinned label, and are kept under PRISM_HOME, so a run with no network opens from what was kept.
+  // The page takes the holo only if it is the label the link names. The app's page alone stays at the server's root.
+  const holo = new Uint8Array(await readFile(positional[0]));
+  const { kappa } = await import('../src/blake3.mjs');
+  // The page is the release this prism-code pins, kept from IPFS and served only as the bytes the pin names.
+  const { holospaceRelease } = await import('../src/holospace-link.mjs');
+  const shell = { pin: await holospaceRelease(), dir: join(prismHome(), 'cache', 'holospace-shell'), fetching: (bytes) => process.stderr.write(`Fetching the page apps open in, ${Math.ceil(bytes / 1e6)} MB, once; later runs read it from this machine. This can take a minute.\n`) };
+  // A holo built in a project made from the canonical template has that project served beside it, so its IDE shows the
+  // template's own tree (template-workspace.mjs). The holo itself carries only what decides its model.
+  const { workspaceOfHolo } = await import('../src/template-workspace.mjs');
+  const project = workspaceOfHolo(positional[0]);
+  const { url, holospaceUrl, close, swap, saving, runtime } = await serve(app, { port, host: options.host ?? '127.0.0.1', holo, shell, workspace: project ?? null, live: watching });
+  const opens = holospaceUrl ? `${holospaceUrl}#app=${kappa(holo)}&holo=${encodeURIComponent('/_hologram/app.holo')}${watching && project ? `&dev&${IDE_SHOWN}` : ''}` : url;
+  if (holospaceUrl) process.stdout.write(`open: ${opens}\n`);
   process.stdout.write(`${app.name ?? 'application'} (${app.kind}) at ${url}\n`);
   process.stdout.write(app.capabilities.set === null ? 'capabilities: none granted\n' : `capabilities: set ${app.capabilities.set} of ${options.capabilities}\n`);
   if (app.world?.contract) process.stdout.write(`world: ${app.world.contract} within the grant, ${app.world.pure ? 'pure' : `impure (${app.world.effects.join(', ')})`}\n`);
   if (options.record) process.stdout.write(`recording: every dispatch to ${options.record}\n`);
   process.stdout.write(gate.verdict?.passed ? `check: passed, ${gate.verdict.level}, policy ${gate.verdict.policy.name}\n` : 'check: NOT PASSED, running unverified\n');
+  if (holospaceUrl && project) process.stdout.write(`workspace: ${project.root}, shown in the IDE as the template keeps it\n`);
+  // Which holospace it opens in, so what ran is never in doubt: the release this server gives the page, and the
+  // kernel and IDE that release names, each by its label.
+  const ran = await runtime();
+  const short = (label) => (label ? `${label.slice(0, 19)}…` : 'not named');
+  if (ran) process.stdout.write(ran.release ? `holospace: release ${ran.release}, kernel ${short(ran.kernel)}, IDE ${short(ran.ide)}\n` : 'holospace: the pinned release is not kept yet; each file of it is fetched from IPFS as the page asks for it\n');
+  const stopWatching = watching ? await watchProject(watched, options, { swap, saving }, making) : () => {};
+  // The browser opens once everything is said, on the server that is now listening.
+  if (opening) (await import('../src/dev-cli.mjs')).openBrowser(opens);
+  const { onLauncherGone } = await import('../src/launcher.mjs');
   await new Promise((done) => {
-    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => close().then(done));
+    let stopping = null;
+    const stop = () => { stopping ??= Promise.all([stopWatching(), close()]).then(done, done); };
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, stop);
+    onLauncherGone(stop);
   });
-  return 0;
+  // The server is closed and nothing is left to serve. A download or a build still under way would hold the process open.
+  process.exit(0);
+}
+
+/**
+ * `run --watch`: build the project again after each save and serve what it built. A build reuses what did not change
+ * (build-cache.mjs), so a page edit is written in about a second and nothing unchanged is proved again; the new holo
+ * runs under a policy that pins it by digest, as the first did, and `swap` tells every open page its label. A save
+ * that does not build leaves the last build serving and prints why, and until the new build is served every answer says
+ * it is from the version before (node.mjs, `saving`). Resolves a function that stops watching.
+ */
+async function watchProject(watched, options, { swap, saving }, making) {
+  const model = await import('../src/model-cli.mjs');
+  const root = resolve(watched.path);
+  Object.assign(making.on, {
+    state: saving,
+    failed: (error) => process.stderr.write(`${thrownText(error, faultOf())}watch: the last build is still served\n`),
+    built: async (built, ms) => {
+      if (built.code !== 0) {
+        process.stderr.write(model.formatReport(built.report));
+        process.stderr.write('watch: this change does not build; the last build is still served\n');
+        return false;
+      }
+      const path = resolve(built.report.summary.artifact);
+      const next = await open(path, { ...options, policy: await pinnedPolicy(path, 'built-here') });
+      const { label, changed, page } = swap(next, new Uint8Array(await readFile(path)));
+      const reused = built.report.summary.reused;
+      const pages = !changed ? 'the holo is unchanged: no page reloads' : page ? 'the page changed: open pages reload' : 'only the model changed: open pages keep their state and take it';
+      process.stdout.write(`watch: ${label} served in ${ms} ms${reused?.build ? ', every input as before' : reused?.model ? ', the model as before: only the page was built again' : ', proved again'}; ${pages}\n`);
+      return true;
+    },
+  });
+  process.stdout.write(`watch: building ${root} again on every save\n`);
+  making.follow();
+  return making.end;
+}
+
+/** The builds of a project `run` keeps running, on a thread of their own (journey/build-thread.mjs). What is done with each is said once the app is served. */
+async function buildsFor(watched) {
+  const { builds } = await import('../src/journey/build-thread.mjs');
+  const { watchSaves } = await import('../src/journey/watch-saves.mjs');
+  const on = { state: () => {}, failed: () => {}, built: () => {} };
+  const making = Object.assign(builds({ path: watched.path, options: { project: watched.project }, following: false, onBuilt: (...a) => on.built(...a), onFailed: (e) => on.failed(e), onState: (s) => on.state(s) }), { on });
+  const unwatch = watchSaves(resolve(watched.path), making);
+  return Object.assign(making, { end: async () => { unwatch(); await making.close(); } });
 }
 
 async function commandManifest(positional, options) {
@@ -880,7 +1126,7 @@ async function commandProviders(positional, options) {
   return 0;
 }
 
-const MODEL_OPTIONS = { lock: ['project', 'check', 'json'], check: ['project', 'json'], build: ['project', 'out', 'json', 'check', 'no-sources'], verify: ['project', 'policy', 'json'] };
+const MODEL_OPTIONS = { lock: ['project', 'check', 'toolchain', 'json'], check: ['project', 'json', 'theorem-ms'], build: ['project', 'out', 'json', 'check', 'no-sources', 'theorem-ms'], verify: ['project', 'policy', 'json'] };
 
 /**
  * The model verbs (src/model-cli.mjs): check, build and verify, each in this process. LexLean as WebAssembly checks the
@@ -896,13 +1142,72 @@ async function commandModel(verb, positional, options) {
   if (bad) return usage(`--${bad} takes a value`);
   if (positional.length > 1) return usage(`${verb} takes at most one ${verb === 'verify' ? 'holo or project directory' : 'project directory'}`);
   const model = await import('../src/model-cli.mjs');
-  const shared = { project: options.project ?? null, log: options.json ? () => {} : (line) => process.stderr.write(`${line}\n`) };
+  // --theorem-ms <n>: each theorem's proof search and kernel judging bounded by n ms; one past it is named and not proved.
+  const ms = options['theorem-ms'];
+  if (ms !== undefined && !/^[1-9][0-9]*$/.test(String(ms))) return usage('--theorem-ms takes a whole number of milliseconds');
+  const env = ms === undefined ? process.env : { ...process.env, PRISM_THEOREM_MS: String(ms) };
+  const shared = { project: options.project ?? null, env, log: options.json ? () => {} : (line) => process.stderr.write(`${line}\n`) };
   let result;
-  if (verb === 'lock') result = await model.modelLock(positional[0], { project: shared.project, check: options.check === true });
+  if (verb === 'lock') result = await model.modelLock(positional[0], { project: shared.project, check: options.check === true, toolchain: options.toolchain === true });
   else if (verb === 'check' || (verb === 'build' && options.check)) result = await model.modelCheck(positional[0], shared);
   else if (verb === 'build') result = await model.modelBuild(positional[0], { ...shared, out: options.out ?? null, sources: options['no-sources'] !== true });
   else result = await model.modelVerify(positional[0], { ...shared, policy: options.policy ?? null });
   process.stdout.write(options.json ? `${JSON.stringify(result.report, null, 2)}\n` : model.formatReport(result.report));
+  return result.code;
+}
+
+/** `eval`: what the model on disk answers, before anything is built (src/model-cli.mjs, modelEval). */
+async function commandEval(positional, options) {
+  const unknown = Object.keys(options).find((name) => !['project', 'vectors', 'as-vector', 'json'].includes(name));
+  if (unknown) return usage(`eval has no option --${unknown}`);
+  const bad = missingValue(options);
+  if (bad) return usage(`--${bad} takes a value`);
+  if (positional.length === 0 && options.vectors !== true) return usage('eval takes one or more requests, or --vectors');
+  if (options['as-vector'] === true && positional.length === 0) return usage('--as-vector writes the vector of each request given; name the requests');
+  const model = await import('../src/model-cli.mjs');
+  const result = await model.modelEval(null, { project: options.project ?? null, requests: positional, vectors: options.vectors === true, asVector: options['as-vector'] === true });
+  process.stdout.write(options.json ? `${JSON.stringify(result.report, null, 2)}\n` : model.formatReport(result.report));
+  return result.code;
+}
+
+/** `brief` and `defects` (brief-cli.mjs): the brief as a page, and the defects the model must catch. */
+async function commandBrief(verb, positional, options) {
+  const allowed = verb === 'brief' ? ['print', 'json', 'accept', 'by'] : ['json'];
+  const unknown = Object.keys(options).find((name) => !allowed.includes(name));
+  if (unknown) return usage(`${verb} has no option --${unknown}`);
+  if (positional.length > 1) return usage(`${verb} takes at most one workspace folder`);
+  if (Object.hasOwn(options, 'accept') && (typeof options.accept !== 'string' || options.accept === '')) return usage('--accept takes the ID of a row of model/ids.toml');
+  if (Object.hasOwn(options, 'by') && (typeof options.by !== 'string' || !Object.hasOwn(options, 'accept'))) return usage('--by takes a name, and goes with --accept');
+  const cli = await import('../src/brief-cli.mjs');
+  if (verb === 'brief' && options.accept) {
+    const accepted = await cli.acceptRow(positional[0] ?? '.', options.accept, options.by ?? '');
+    if (accepted.code !== 0) {
+      if (options.json) process.stdout.write(`${JSON.stringify(accepted.report, null, 2)}\n`);
+      else process.stdout.write(`${[`failed   brief, in ${accepted.report.durationMs} ms`, ...accepted.report.diagnostics.flatMap((d) => [`  error   ${d.file}: ${d.code}: ${d.message}`, `          ${d.remediation}`])].join('\n')}\n`);
+      return accepted.code;
+    }
+    if (!options.json) process.stdout.write(`  accepted   ${accepted.report.summary.accepted.id} at ${accepted.report.summary.accepted.key}${accepted.report.summary.accepted.by ? `, by ${accepted.report.summary.accepted.by}` : ''}\n`);
+  }
+  const result = verb === 'brief'
+    ? await cli.modelBrief(positional[0] ?? '.', { print: options.print === true })
+    : await cli.modelDefects(positional[0] ?? '.', { log: options.json ? () => {} : (line) => process.stderr.write(`  ${line}\n`) });
+  if (options.json) process.stdout.write(`${JSON.stringify(result.report, null, 2)}\n`);
+  else {
+    const s = result.report.summary;
+    const lines = [`${result.report.ok ? 'ok      ' : 'failed  '} ${verb}, in ${result.report.durationMs} ms`];
+    if (verb === 'brief') {
+      if (options.print) process.stdout.write(s.text);
+      lines.push(`  brief      ${options.print ? 'printed above' : `written to ${s.brief}`}${s.hasBrief ? '' : '; there is no model/brief.toml yet, so it shows the registers alone'}`);
+      lines.push(`  rows       ${s.guarantees} guarantees and ${s.refusals} refusals; ${s.proved === null ? 'not checked yet: run prism-code build' : `${s.proved} of ${s.guarantees + s.refusals} proved by the last build's kernel for a statement someone accepted; ${s.notAccepted} proved and not accepted; ${s.changed} proved with a statement changed since it was accepted`}`);
+      if (s.ruleOnly) lines.push(`  gap        ${s.ruleOnly} proved row${s.ruleOnly === 1 ? ' is' : 's are'} about a rule, not the app's answer: no theorem of ${s.ruleOnly === 1 ? 'it' : 'theirs'} reaches the definition that answers a request`);
+      if (s.hasBrief) lines.push(`  brief      ${s.limits} limits, ${s.defects} defects${s.defectsCaught === null ? ' (not run: prism-code defects)' : `, ${s.defectsCaught} caught when last run`}`);
+    } else {
+      for (const r of s.results) lines.push(`  ${r.caught ? 'caught ' : 'MISSED '}  ${r.guarantee}: ${r.defect}${r.caught ? ` (by ${r.by.join(', ')})` : ''}`);
+      lines.push(`  defects    ${s.caught} of ${s.defects} caught`);
+    }
+    for (const d of result.report.diagnostics) lines.push(`  error   ${d.file}: ${d.code}: ${d.message}`, ...(d.remediation ? [`          ${d.remediation}`] : []));
+    process.stdout.write(`${lines.join('\n')}\n`);
+  }
   return result.code;
 }
 
@@ -933,7 +1238,8 @@ let ran = null;
 
 async function commandPlugin(command, args) {
   const file = BUILTINS.has(command) ? null : discover().get(command);
-  if (!file) return usage(`unknown command ${command}`);
+  // A verb prism-code does not have is a malformed invocation: exit 2, as the standalone CLI contract says.
+  if (!file) return usage(`unknown command ${command}`, 2);
   const { problem } = readMetadata(file);
   if (problem) return usage(`prism-${command} is not a valid plugin: ${problem}`);
   ran = command;
@@ -946,25 +1252,41 @@ async function main(argv) {
   // The container tool's singular management commands name the plural groups: `image ls` is `images ls` (#347).
   const command = moduleOf(word);
   if (!command || command === '--help' || command === '-h' || command === 'help') {
-    process.stdout.write(command ? USAGE + pluginHelp(listPlugins({ builtins: BUILTINS })) : USAGE);
+    process.stdout.write((rest.includes('--all') ? USAGE : SHORT) + (command ? pluginHelp(listPlugins({ builtins: BUILTINS })) : ''));
     return command ? 0 : 64;
   }
   if (command === '--version' || command === '-v' || command === 'version') {
+    // With --json, also the BLAKE3 κ-label of the package that is running (self-label.mjs), to check against the one
+    // published for this version away from npm.
+    if (rest.includes('--json')) {
+      const { packageLabel } = await import('../src/self-label.mjs');
+      const { blake3, files } = packageLabel();
+      process.stdout.write(`${JSON.stringify({ schema: 'prism-code/version/1', version, blake3, files })}\n`);
+      return 0;
+    }
     process.stdout.write(`${version}\n`);
     return 0;
   }
   // `prism-code <module> <verb>` (#441): a module's verb, or the flat verb it names.
+  const own = rest.includes('--') ? rest.slice(0, rest.indexOf('--')) : rest;
+  const helps = own.includes('--help') || own.includes('-h');
+  // `--help` after a group's own verb, or its top-level name (`ps`, `tag`, `login`), prints that verb's usage and runs nothing.
+  const alias = Object.hasOwn(TOP_LEVEL, command) && !Object.hasOwn(GROUPS, command) ? TOP_LEVEL[command] : null;
+  const asked = helps ? groupVerb(alias ? alias[0] : command, alias ? alias.slice(1) : rest) : null;
+  const askedHelp = asked?.verb.run ? commandHelp(`${asked.module} ${asked.name}`) : null;
+  if (askedHelp !== null) {
+    process.stdout.write(askedHelp);
+    return 0;
+  }
   const group = groupVerb(command, rest);
   if (group !== null) return group.verb.run ? group.verb.run(rest.slice(1)) : main([group.verb.flat, ...rest.slice(1)]);
   // A top-level alias that is also a module (`images` for `images ls`) applies only when no group verb follows.
-  const helps = rest.includes('--help') || rest.includes('-h');
   if (Object.hasOwn(TOP_LEVEL, command) && !(Object.hasOwn(GROUPS, command) && helps)) return main([...TOP_LEVEL[command], ...rest]);
   if (Object.hasOwn(GROUPS, command) && !helps) {
     return usage(`${command} takes one of ${Object.keys(GROUPS[command]).join(', ')}`);
   }
   // `--help` after a built-in verb prints that verb's usage and runs nothing.
-  const own = rest.includes('--') ? rest.slice(0, rest.indexOf('--')) : rest;
-  if (BUILTINS.has(command) && (own.includes('--help') || own.includes('-h'))) {
+  if (BUILTINS.has(command) && helps) {
     const help = commandHelp(command);
     if (help !== null) {
       process.stdout.write(help);
@@ -1008,6 +1330,54 @@ async function main(argv) {
       const { runEdit } = await import('../src/edit-cli.mjs');
       return runEdit(rest);
     }
+    case 'demo': {
+      if (rest[0] !== 'tamper' || rest.length > 2 || Object.keys(options).length > 0) return usage('demo takes tamper [<app.holo>]');
+      const path = rest[1] ?? (await (await import('../src/model-cli.mjs')).modelBuilt('.'))?.path;
+      if (!path) {
+        process.stderr.write('demo tamper: no app is built here from the model as it is. Run prism-code build first, or name a .holo\n');
+        return 2;
+      }
+      const { demoTamper, tamperText } = await import('../src/tamper-demo.mjs');
+      let shown;
+      try {
+        shown = await demoTamper(new Uint8Array(await readFile(resolve(path))));
+      } catch (error) {
+        if (!(error instanceof PrismError)) throw error;
+        process.stderr.write(`demo tamper: ${error.check ?? error.code}: ${error.message}\n`);
+        return 2;
+      }
+      process.stdout.write(tamperText(shown, path));
+      return shown.refused ? 0 : 1;
+    }
+    case 'design': {
+      if (positional.length > 1) return usage('design takes [<dir>] [--json]');
+      const { designCatalogue, designMarkdown } = await import('../src/design/describe.mjs');
+      const dir = resolve(positional[0] ?? '.');
+      const themeFile = [join(dir, 'design', 'theme.json'), join(dir, 'app', 'design', 'theme.json')].find((file) => existsSync(file));
+      const themeBytes = themeFile ? new Uint8Array(await readFile(themeFile)) : null;
+      try {
+        process.stdout.write(options.json ? `${JSON.stringify(designCatalogue(themeBytes), null, 2)}
+` : designMarkdown(themeBytes));
+      } catch (error) {
+        if (error?.code !== 'design.theme') throw error;
+        process.stderr.write(`design.theme: ${error.message}
+${error.remediation}
+`);
+        return 1;
+      }
+      return 0;
+    }
+    case 'guide': {
+      if (rest.length > 1) return usage('guide takes at most one topic');
+      const { guideList, readGuide } = await import('../src/skills.mjs');
+      const text = rest.length === 0 ? guideList() : readGuide(rest[0]);
+      if (text === null) {
+        process.stderr.write(`guide: there is no guide ${JSON.stringify(rest[0])}.\n\n${guideList()}`);
+        return 64;
+      }
+      process.stdout.write(text);
+      return 0;
+    }
     case 'skill': {
       if (rest[0] !== 'verify') return positional.length === 0 ? commandSkillCopy(options) : usage('skill takes --out <dir>, or verify [<dir>]');
       if (rest.length > 2) return usage('skill takes --out <dir>, or verify [<dir>]');
@@ -1039,31 +1409,58 @@ async function main(argv) {
     case 'build':
     case 'verify':
       return commandModel(command, positional, options);
+    case 'eval':
+      return commandEval(positional, options);
+    case 'brief':
+    case 'defects':
+      return commandBrief(command, positional, options);
     default:
       return commandPlugin(command, rest);
   }
 }
 
+// A reader that stops reading (`prism-code init | head`) has read what it wanted. The command still finishes its work, so
+// no project is left half written; what it says after that goes nowhere.
+for (const stream of [process.stdout, process.stderr]) stream.on('error', (error) => { if (error.code !== 'EPIPE') throw error; });
+function faultOf() { return { version, runtime: `Node ${process.version} on ${process.platform}`, home: homedir() }; }
+// An error nothing caught ends the command as a fault of prism-code (70). Node's own code for it is 1, a refused model's.
+process.on('uncaughtException', (error) => {
+  process.stderr.write(thrownText(error, faultOf()), () => process.exit(70));
+});
 const argv = process.argv.slice(2);
-main(argv).then(
+// Inside a project made by a newer prism-code, an older one (a stale install answering a bare `npx prism-code`) hands
+// the command to the version the project names (version-pin.mjs). A newer one runs as itself.
+const pinned = (await import('../src/version-pin.mjs'));
+const pin = pinned.handOffTarget(version, { argv });
+const start = pin ? Promise.resolve(pinned.handOff(version, pin, argv)) : main(argv);
+let threw = false;
+start.then(
   (code) => {
     process.exitCode = code;
   },
   (error) => {
-    if (error instanceof PrismCodeError) {
-      process.stderr.write(`${error.code}: ${error.message}\n`);
-    } else if (error instanceof PrismError) {
-      process.stderr.write(`${error.code}: ${error.message}\n`);
-      if (error.check) process.stderr.write(`check: ${error.check}\n`);
+    threw = true;
+    if (error?.code === 'ENOSPC' && !error.path) {
+      // A write to an open file names no path; the reason is the whole answer.
+      process.stderr.write('ENOSPC: the disk is full. Free some space, then run the same command again.\n');
+    } else if (error?.syscall === 'listen') {
+      process.stderr.write(`${error.code}: ${error.address ?? 'this address'}${error.port ? `:${error.port}` : ''} cannot be served on; name another with --port or --host\n`);
+    } else if (error?.code === 'ENOENT' && error.path) {
+      process.stderr.write(`ENOENT: there is no ${error.path}.\n`);
+    } else if (['EACCES', 'EPERM', 'EROFS', 'ENOSPC'].includes(error?.code) && error.path) {
+      // The folder's doing, not a fault of prism-code: the file and the reason, no trace.
+      process.stderr.write(`${error.code}: ${error.path} cannot be ${error.syscall === 'open' || error.syscall === 'mkdir' ? 'opened or written' : 'changed'}: ${error.code === 'ENOSPC' ? 'the disk is full' : 'this user has no permission, or the folder is read-only'}.${error.code !== 'ENOSPC' && `${resolve(error.path)}${sep}`.startsWith(`${resolve(prismHome())}${sep}`) ? ' Set PRISM_HOME to a directory you can write, and run the same command again.' : ''}\n`);
     } else {
-      process.stderr.write(`${error?.stack ?? error}\n`);
+      process.stderr.write(thrownText(error, faultOf()));
     }
     // A flag the caller got wrong is usage; every other outcome is the table's.
     process.exitCode = error instanceof VerificationError && error.check === 'policy.invalid' ? 64 : exitCodeFor(error);
   },
 ).then(() => {
   // A plugin may have something to say about a verb that failed, as the container tool's error-hooks do.
-  if (!ran || !process.exitCode) return;
-  const messages = errorHookMessages({ command: ran, args: argv.slice(1), exitCode: process.exitCode, builtins: BUILTINS });
+  const messages = ran && process.exitCode ? errorHookMessages({ command: ran, args: argv.slice(1), exitCode: process.exitCode, builtins: BUILTINS }) : [];
   if (messages.length > 0) process.stderr.write(`\nWhat's next:\n${messages.map((m) => `  ${m}\n`).join('')}`);
+  // A command that threw has nothing left to do, and a download it began would hold the process open: once what it said
+  // is written, it ends.
+  if (threw) process.stdout.write('', () => process.stderr.write('', () => process.exit()));
 });

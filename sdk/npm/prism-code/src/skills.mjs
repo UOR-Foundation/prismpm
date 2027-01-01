@@ -35,7 +35,7 @@ export const RECEIPT_SCHEMA = 'prism/skill-receipt/1';
 export const readPins = (dir = SKILL_DIR) => JSON.parse(readFileSync(join(dir, 'skills.json'), 'utf8'));
 
 /** Hosts a skill may point at: Prism's own sites and the registries it installs from. */
-export const SKILL_HOSTS = Object.freeze(['github.com', 'universal-coordinate-foundation.lovable.app', 'www.npmjs.com', 'docs.anthropic.com', 'claude.ai', 'chatgpt.com', 'cursor.com', 'code.visualstudio.com']);
+export const SKILL_HOSTS = Object.freeze(['github.com', 'raw.githubusercontent.com', 'www.npmjs.com', 'docs.anthropic.com', 'claude.ai', 'chatgpt.com', 'cursor.com', 'code.visualstudio.com']);
 const SECRET = /\b(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})|-----BEGIN [A-Z ]*PRIVATE KEY-----/g;
 const TEXT = /\.(md|json|toml|lock|tex)$/;
 
@@ -52,9 +52,9 @@ export function modelLabel(dir = GATE_DIR) {
   return kappa(new Uint8Array(Buffer.concat(parts)));
 }
 
-/** The verbs this CLI ships, read from its own --help. */
+/** The verbs this CLI ships, read from its own `--help --all`. */
 export function shippedVerbs({ run = spawnSync } = {}) {
-  const r = run(process.execPath, [BIN, '--help'], { encoding: 'utf8' });
+  const r = run(process.execPath, [BIN, '--help', '--all'], { encoding: 'utf8' });
   return new Set([...String(r.stdout).matchAll(/^\s+prism-code ([a-z][a-z-]*)/gm)].map((m) => m[1]));
 }
 
@@ -62,7 +62,7 @@ export function shippedVerbs({ run = spawnSync } = {}) {
 const codeOf = (markdown) => [...markdown.matchAll(/```[\s\S]*?```|`[^`\n]+`/g)].map((m) => m[0]).join('\n');
 
 /** Every distinct `prism-code <verb>` the markdown teaches in its code. */
-export const namedVerbs = (markdown) => new Set([...codeOf(markdown).matchAll(/prism-code(?:@[\w.]+)? ([a-z][a-z-]*)/g)].map((m) => m[1]));
+export const namedVerbs = (markdown) => new Set([...codeOf(markdown).matchAll(/prism-code(?:@(?:<version>|[\w.-]+))? ([a-z][a-z-]*)/g)].map((m) => m[1]));
 
 /** Every distinct `prism_<tool>` the markdown teaches in its code. */
 export const namedTools = (markdown) => new Set([...codeOf(markdown).matchAll(/(?<![\w-])prism_[a-z]+(?![\w-])/g)].map((m) => m[0]));
@@ -74,15 +74,51 @@ export async function servedTools() {
 
 /**
  * `prism-code skill --out <dir>`: copy the skill this package ships, SKILL.md and its references, into `dir`.
- * Reads only the package and reaches no network. Returns `{ directory, files }`.
+ * Reads only the package and reaches no network. Returns `{ directory, files }`. Without `references`, as `init` asks,
+ * SKILL.md alone: `prism-code guide <topic>` prints each reference from the package.
  */
-export function copySkill(directory, { from = SKILL_DIR } = {}) {
-  const shipped = files(from).filter((p) => p === 'SKILL.md' || p.startsWith('references/')).sort();
+export function copySkill(directory, { from = SKILL_DIR, references = true } = {}) {
+  const shipped = files(from).filter((p) => p === 'SKILL.md' || (references && p.startsWith('references/'))).sort();
   for (const p of shipped) {
     mkdirSync(dirname(join(directory, p)), { recursive: true });
     writeFileSync(join(directory, p), readFileSync(join(from, p)));
   }
   return { directory, files: shipped };
+}
+
+/** What each guide is for, in the order they are listed. The text is the reference of the same subject. */
+const GUIDES = Object.freeze([
+  ['lexlean', 'references/lexlean-1.2.md', 'the language a model is written in: read it before the first edit'],
+  ['page', 'references/page.md', "how to build the app's page, and how an app keeps state"],
+  ['design', 'references/design.md', 'every token and component a page may use'],
+  ['upgrade', 'references/upgrade.md', 'what changes for you in each release, and how to move a project to it'],
+  ['contract', 'references/template-contract.md', 'the rules check holds a project to, and what each refusal means'],
+  ['chess', 'references/apps/chess.md', 'a whole app to imitate: a board game'],
+  ['budget', 'references/apps/budget.md', 'a whole app to imitate: sums and limits'],
+  ['messenger', 'references/apps/messenger.md', 'a whole app to imitate: a conversation'],
+  ['dashboard', 'references/apps/dashboard.md', 'a whole app to imitate: figures and charts'],
+  ['booking', 'references/apps/booking.md', 'a whole app to imitate: steps and choices'],
+].map(([topic, file, what]) => Object.freeze({ topic, file, what })));
+
+/** The guides `prism-code guide` prints: `{ topic, file, what }`, `file` within the skill this package ships. */
+export const guides = () => GUIDES;
+
+/** The list `prism-code guide` prints. */
+export const guideList = () => `Guides, printed from this package with no network:\n\n${GUIDES.map((g) => `  ${g.topic.padEnd(12)}${g.what}\n`).join('')}\n  prism-code guide <topic>\n`;
+
+/** One guide's text, or null when there is no such topic. */
+export function readGuide(topic, { from = SKILL_DIR } = {}) {
+  const guide = GUIDES.find((g) => g.topic === topic);
+  return guide ? readFileSync(join(from, ...guide.file.split('/')), 'utf8') : null;
+}
+
+/**
+ * What `init` writes where Claude Code looks for a skill: the shipped skill's own name and description, by which an
+ * agent chooses it, and where the skill is. One copy of the skill is then the only one there is to read, or to go stale.
+ */
+export function skillPointer(folder, { from = SKILL_DIR } = {}) {
+  const front = /^---\n[\s\S]*?\n---\n/.exec(readFileSync(join(from, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n'))[0];
+  return `${front}\nThe Prism skill is kept once in this project. Read \`${folder}/SKILL.md\`, from the project's own folder, now, and follow it. \`npx prism-code@<version> guide\` lists the longer guides.\n`;
 }
 
 /** The facts about the folder itself: links outside the skill's hosts, credential-shaped strings, non-text files. */

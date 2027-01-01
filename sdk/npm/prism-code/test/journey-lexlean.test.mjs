@@ -30,7 +30,7 @@ const sha = (bytes) => `sha256:${createHash('sha256').update(bytes).digest('hex'
 
 test('every starter file is the bytes its index names, and no starter names a spec', () => {
   const all = starters();
-  assert.deepEqual(Object.keys(all).sort(), ['decision-app', 'rule-app', 'stateful-app']);
+  assert.deepEqual(Object.keys(all).sort(), ['arcade-app', 'decision-app', 'rule-app', 'stateful-app']);
   for (const [name, s] of Object.entries(all)) {
     assert.ok(s.files[`src/${s.module}.lex.tex`], `${name} carries its module`);
     for (const [path, want] of Object.entries(s.files)) {
@@ -75,7 +75,7 @@ test('offline, with no LexLean as WebAssembly, every step fails with build.front
       assert.equal(r.ok, false, `${starter} ${step.name}`);
       assert.equal(r.code, 'build.frontend-unavailable', `${starter} ${step.name}`);
       assert.match(r.message, /Phase 3/);
-      assert.match(r.message, /PRISM_CODE_TIER=offline fetches nothing/);
+      assert.match(r.message, /prism-code fetches nothing/);
     }
     assert.deepEqual(lexlean.asked, [], 'no snapshot was taken');
   }
@@ -115,7 +115,7 @@ test('with nothing set and no LexLean as WebAssembly here, a rule app is refused
   const none = snapshotOf(ruleAppSnapshot());
   const b = await build(other.dir, other.session, { env: {}, snapshot: none.snapshot, wasm: () => false });
   assert.equal(b.code, 'build.frontend-unavailable');
-  assert.match(b.message, /LexLean as WebAssembly is not on this machine/);
+  assert.match(b.message, /LexLean as WebAssembly is not in this prism-code package/);
   assert.deepEqual(none.asked, [], 'no snapshot was taken');
 });
 

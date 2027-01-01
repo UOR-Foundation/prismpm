@@ -190,7 +190,7 @@ definition{
   name: plumbing,
   parameters: [],
   result: (List String),
-  body: (cons ".github/workflows/release-cut.yml" (cons ".github/workflows/release-qualify.yml" (cons ".github/workflows/release.yml" (cons "factory/" (cons "prism-factory/" (cons "scripts/browser-api-sdk-check.test.mjs" (cons "scripts/ci-capacity.test.mjs" (cons "scripts/factory.mjs" (cons "scripts/factory.test.mjs" (cons "scripts/lexlean-pin.test.mjs" (cons "scripts/library-sdk-check.test.mjs" (cons "scripts/product-sdk-check.test.mjs" (cons "scripts/release-gate-evidence.mjs" (cons "scripts/release-gate-evidence.test.mjs" (cons "scripts/release-native-contract.test.mjs" (cons "scripts/release-phases.md" (cons "scripts/release-phases.mjs" (cons "scripts/release-phases.test.mjs" (cons "scripts/release-publication.mjs" (cons "scripts/release-publication.test.mjs" (cons "scripts/release-rebuild.sh" (cons "scripts/rust-oracle-tools-inputs.test.mjs" (cons "scripts/sdk-candidate-sbom.test.mjs" (cons "scripts/sdk-construction-handoff.test.mjs" (cons "scripts/sdk-image-inputs.test.mjs" (cons "scripts/sdk-release-evidence.mjs" (cons "scripts/sdk-release-evidence.test.mjs" (cons "scripts/sdk-vv-check.test.mjs" (cons "scripts/unpublished-sdk-qualification.test.mjs" (nil String))))))))))))))))))))))))))))))
+  body: (cons ".github/workflows/release-cut.yml" (cons ".github/workflows/release-qualify.yml" (cons ".github/workflows/release.yml" (cons "factory/" (cons "prism-factory/" (cons "scripts/binary-sdk-check.test.mjs" (cons "scripts/browser-api-sdk-check.test.mjs" (cons "scripts/ci-capacity.test.mjs" (cons "scripts/factory.mjs" (cons "scripts/factory.test.mjs" (cons "scripts/lexlean-pin.test.mjs" (cons "scripts/library-sdk-check.test.mjs" (cons "scripts/product-sdk-check.test.mjs" (cons "scripts/release-gate-evidence.mjs" (cons "scripts/release-gate-evidence.test.mjs" (cons "scripts/release-native-contract.test.mjs" (cons "scripts/release-phases.md" (cons "scripts/release-phases.mjs" (cons "scripts/release-phases.test.mjs" (cons "scripts/release-publication.mjs" (cons "scripts/release-publication.test.mjs" (cons "scripts/release-rebuild.sh" (cons "scripts/rust-oracle-tools-inputs.test.mjs" (cons "scripts/sdk-candidate-sbom.test.mjs" (cons "scripts/sdk-construction-handoff.test.mjs" (cons "scripts/sdk-image-inputs.test.mjs" (cons "scripts/sdk-release-evidence.mjs" (cons "scripts/sdk-release-evidence.test.mjs" (cons "scripts/sdk-vv-check.test.mjs" (cons "scripts/unpublished-sdk-qualification.test.mjs" (nil String)))))))))))))))))))))))))))))))
 }
 
 theorem{
@@ -256,6 +256,7 @@ theorem{
   proof: decide{},
   axioms: []
 }
+
 theorem{
   name: aBuildReceiptRebuildsNoImage,
   parameters: [],

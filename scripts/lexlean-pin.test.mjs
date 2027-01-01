@@ -10,10 +10,12 @@ import {REPOSITORY, REVISION_SITES, VERSION_SITES, pin, registered} from './lexl
 // which scripts/reconcile-lexlean.mjs rewrites. The lean-prover engine lock is the
 // sealed engine's record of the LexLean it was built with, by bytes and labels: a
 // re-seal moves it, never a text rewrite, which would leave its labels false.
+// migration-history/ lists the refs of a folded repository as they were; a
+// branch named after a LexLean version is that repository's name, not a pin.
 const HISTORY = [
   /^CHANGELOG\.md$/, /^RELEASE_NOTES\.md$/, /^VERIFICATION\.md$/, /\/VERIFICATION\.md$/, /^docs\/release\//,
   /^vendor\//, /^tests\/golden\//, /^model\/dependencies\.toml$/, /\.inspect\.(json|txt)$/,
-  /^sdk\/npm\/lean-prover\/engine\.lock\.json$/,
+  /^sdk\/npm\/lean-prover\/engine\.lock\.json$/, /^migration-history\//,
 ];
 // Tracked files, outside the history, that contain any of the needles.
 const carriers = needles => [...new Set(needles.flatMap(needle => {
@@ -47,6 +49,14 @@ test('a bump rewrites every site, and a repeat without reconcile refuses', t => 
   const to = {revision: 'f'.repeat(40), version: '9.8.7'};
   const result = pin(root, to);
   assert.deepEqual(result.from, from);
+  for (const path of ['AGENTS.md', 'SPEC.md']) {
+    const text = readFileSync(join(root, path), 'utf8');
+    assert.ok(text.includes('annotated `v9.8.7` tag'));
+    assert.ok(text.includes('LexLean v9.8.7 release'));
+  }
+  for (const path of ['.github/workflows/m0-lexlean-reconcile.yml', 'scripts/reconcile-lexlean.test.mjs']) {
+    assert.ok(readFileSync(join(root, path), 'utf8').includes('reconcile LexLean v9.8.7'));
+  }
   assert.deepEqual(result.changed.sort(), [...new Set([...REVISION_SITES, ...Object.keys(VERSION_SITES)])].sort());
   for (const path of REVISION_SITES) {
     const text = readFileSync(join(root, path), 'utf8');

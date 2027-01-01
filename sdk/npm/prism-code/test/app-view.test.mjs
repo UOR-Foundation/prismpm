@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { loadArchive } from '../src/index.mjs';
 import { VIEW_CONTENT_SECURITY_POLICY, serve } from '../src/node.mjs';
 import { decodeHoloview } from '../src/view.mjs';
-import { PAGE_CLIENT, PAGE_LIMITS, appViewBundle, pageClient, pageFiles, pageKind } from '../src/journey/app-view.mjs';
+import { PAGE_CLIENT, PAGE_LIMITS, appViewBundle, pageClient, pageFiles, pageKind, intentPayload } from '../src/journey/app-view.mjs';
 import { holoFromSnapshot } from '../src/journey/build-core.mjs';
 import { EVALUATOR_GUEST } from '../src/journey/model-guest.mjs';
 import { agreementKey, buildHolo } from '../src/journey/model-holo.mjs';
@@ -158,22 +158,31 @@ test("init's starter page is the same for every app, kept when the app has a pag
   try {
     assert.equal(pageDigest(dir), null);
     const written = writeStarterPage(dir);
-    assert.deepEqual(written, ['view/app.js', 'view/index.html', 'view/style.css']);
+    assert.deepEqual(written, ['view/app.js', 'view/index.html']);
     writeStarterPage(other);
     assert.equal(pageDigest(other), pageDigest(dir), 'the page ships in the holo, so the folder an app starts in must not change it');
     const html = readFileSync(join(dir, 'view', 'index.html'), 'utf8');
     assert.match(html, /<title>Prism app<\/title>/);
     assert.doesNotMatch(html, /https?:\/\//, 'the starter page loads nothing from outside the app');
-    assert.match(readFileSync(join(dir, 'view', 'app.js'), 'utf8'), /from '\.\/prism\.js'/);
+    // A holospace inlines each file, so the page reaches the model through the global prism.js sets, never an import.
+    assert.match(readFileSync(join(dir, 'view', 'app.js'), 'utf8'), /globalThis\.prism\b/);
+    assert.match(html, /<link rel="stylesheet" href="prism\.css">/);
     const project = new Map(readdirSync(join(dir, 'view')).map((f) => [`view/${f}`, readFileSync(join(dir, 'view', f))]));
-    assert.equal(pageFiles(project).size, 3);
+    assert.equal(pageFiles(project).size, 2);
     const before = pageDigest(dir);
     assert.match(before, /^blake3:[0-9a-f]{64}$/);
     assert.deepEqual(writeStarterPage(dir), [], 'a page already there is kept');
-    writeFileSync(join(dir, 'view', 'style.css'), 'body{}');
+    writeFileSync(join(dir, 'view', 'own.css'), 'body{}');
     assert.notEqual(pageDigest(dir), before);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(other, { recursive: true, force: true });
   }
+});
+
+test('a request that is not one is refused with the form to send, and that form is read', () => {
+  const shape = '{"version":1,"name":"application.invoke","payload":"<request>"}';
+  for (const text of ['hello', '', 'null', '{}', '{"version":2,"name":"application.invoke","payload":"x"}', '{"version":1,"name":"application.invoke","payload":7}']) assert.throws(() => intentPayload(text), (e) => e.message.endsWith(`send ${shape}`), text);
+  assert.equal(intentPayload(shape), '<request>');
+  assert.equal(intentPayload(shape.replace('<request>', '')), '');
 });

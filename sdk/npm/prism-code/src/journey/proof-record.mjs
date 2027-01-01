@@ -143,11 +143,13 @@ function opened(holoBytes) {
  * statement names that snapshot and the holo's model document by their digests; the model document is the
  * snapshot's (its semantic_id, and its snapshot_id when it names one); the statement lists every theorem the
  * snapshot states and no other; and the kernel just accepted a proof of each, within its declared axioms. Nothing
- * kept from an earlier proof is used. `theorems` is what the kernel answered now, never what the statement says.
+ * kept from an earlier proof is used as a verdict: `proofs`, as `proveSnapshot` takes it (prove-core.mjs), may give
+ * the model's proofs by its key, and the kernel judges them now instead of finding them. `theorems` is what the
+ * kernel answered now, never what the statement says.
  * `reason` is null when it passed, and otherwise the first thing that failed. It does not throw for a holo it
  * cannot judge.
  */
-export async function reprove(holoBytes, { kernel } = {}) {
+export async function reprove(holoBytes, { kernel, proofs = null } = {}) {
   const refused = (reason, more = {}) => ({ passed: false, theorems: [], semantic_id: null, kernel: null, library: null, reason, ...more });
   if (!kernel || (typeof kernel !== 'function' && typeof kernel.check !== 'function')) return refused("No kernel was given: reprove(holo, { kernel }) takes Lean's kernel, opened.");
   const holo = opened(holoBytes);
@@ -188,9 +190,16 @@ export async function reprove(holoBytes, { kernel } = {}) {
   if (built.semantic_id !== semanticId) return refused(`The model document is of the model ${built.semantic_id}, and the snapshot is of ${semanticId}.`, more);
   if (built.snapshot_id !== undefined && built.snapshot_id !== sha256HexSync(snapshotBytes)) return refused('The model document names another snapshot than the one the holo carries.', more);
 
+  // A kernel that does not open is no finding on the holo, and says so by its code; what it does with the holo's bytes is.
+  let judge;
+  try {
+    judge = typeof kernel === 'function' ? await kernel() : kernel;
+  } catch (error) {
+    return { ...refused(`Lean's kernel could not be opened: ${error?.message ?? error}.`, more), code: 'kernel.unavailable' };
+  }
   let record;
   try {
-    record = await kernelRecord(snapshot, typeof kernel === 'function' ? await kernel() : kernel);
+    record = await kernelRecord(snapshot, judge, { proofs });
   } catch (error) {
     return refused(`Lean's kernel did not finish: ${error?.message ?? error}.`, more);
   }
@@ -224,7 +233,8 @@ export async function reprove(holoBytes, { kernel } = {}) {
  *
  * Resolves `{ matchesSnapshot, semantic_id, lexlean, reason }`. `matchesSnapshot` is true only when the holo
  * verifies, carries its sources and its snapshot, and LexLean, reading those sources and nothing else, writes the
- * snapshot's exact bytes. `semantic_id` is the one LexLean gave now. It does not throw for a holo it cannot judge.
+ * snapshot's exact bytes. `semantic_id` is the one LexLean gave now. When LexLean did not finish, `code` says why:
+ * with `lexlean.wasm-memory` the sources were not judged, and nothing is said against the holo. It does not throw for a holo it cannot judge.
  */
 export async function relex(holoBytes, { lexlean } = {}) {
   let label = null;
@@ -243,7 +253,7 @@ export async function relex(holoBytes, { lexlean } = {}) {
     label = typeof bound?.kappa === 'string' && LABEL.test(bound.kappa) ? bound.kappa : null;
     taken = await lexleanSnapshot(bound.module, files);
   } catch (error) {
-    return refused(`LexLean did not finish on the sources: ${error?.message ?? error}.`);
+    return { ...refused(`LexLean did not finish on the sources: ${error?.message ?? error}.`), ...(typeof error?.code === 'string' ? { code: error.code } : {}) };
   }
   if (!taken.ok) {
     const first = (taken.check?.diagnostics ?? []).find((d) => d.severity !== 'warning');

@@ -15,7 +15,7 @@ import { loadArchive } from '../index.mjs';
 import { NO_SERVER_BUILD } from './frontend.mjs';
 import { lexleanCheck, lexleanSnapshot } from './lexlean-core.mjs';
 import { buildHolo } from './model-holo.mjs';
-import { withProofHints } from './proof-hints.mjs';
+import { notChecked, withProofHints } from './proof-hints.mjs';
 
 /** A Lean warning, such as an unused simp argument: reported, never a reason a step failed. */
 export const isWarning = (d) => d.severity === 'warning' || /^Lean rejected `[^`]+` \(warning\):/.test(d.message);
@@ -57,6 +57,24 @@ export async function readBack(bytes) {
   return { verified: app.identities.verified === true, passed: acceptance.passed, total: acceptance.total, failed: acceptance.failed.length };
 }
 
+/**
+ * The holo made from a checked snapshot, then read back: the step of a build that runs the app's guest, once per
+ * request it is compared on and once per acceptance vector read back, each in a fresh instance. Resolves
+ * `{ made, back }`, or `{ made, backError: { code, message } }` when the holo does not load; plain data throughout,
+ * so it can be run in another worker and the instances end with it (buildFromFiles' `make`).
+ */
+export async function makeHolo(snapshot, options) {
+  const made = await holoFromSnapshot(snapshot, options);
+  if (!made.ok) return { made };
+  const { bytes, label, name, carries, page, compared } = made.built;
+  const plain = { ok: true, built: { bytes, label, name, carries, page, compared } };
+  try {
+    return { made: plain, back: await readBack(bytes) };
+  } catch (error) {
+    return { made: plain, backError: { code: error.code ?? null, message: String(error.message ?? error) } };
+  }
+}
+
 const enc = new TextEncoder();
 
 /**
@@ -90,9 +108,10 @@ export function placed(d) {
  * `stage` is the last step reached. `diagnostics` are LexLean's, warnings among them, each as `placed` gives it.
  * `semanticId` is the model's, once LexLean has checked it. `proved` is true only when a prover was given and
  * accepted every theorem. `holo` is `{ bytes, label, name, semanticId, carries }`, `carries` saying whether it holds
- * its snapshot, its sources and its proof record.
+ * its snapshot, its sources and its proof record. When no verdict was reached, since LexLean was refused its memory or
+ * Lean's kernel could not run, `checked` is false and `reason` says why; they are absent otherwise.
  */
-export async function buildFromFiles({ files, lexlean, evaluator, prove = null, sources = true, log = () => {}, onStage = () => {} }) {
+export async function buildFromFiles({ files, lexlean, evaluator, prove = null, sources = true, log = () => {}, onStage = () => {}, make = makeHolo }) {
   const started = performance.now();
   const ms = () => Math.round(performance.now() - started);
   const given = filesOf(files);
@@ -106,7 +125,7 @@ export async function buildFromFiles({ files, lexlean, evaluator, prove = null, 
     taken = await lexleanSnapshot(lexlean, given);
     if (!taken.ok) return { ok: false, stage: 'check', diagnostics: (taken.check.diagnostics ?? []).map(placed), ...nothing, ms: ms(), message: 'LexLean refused the model, so it has no semantic snapshot.' };
   } catch (error) {
-    return { ok: false, stage: 'check', code: error.code ?? null, diagnostics: [], ...nothing, ms: ms(), message: error.message };
+    return { ok: false, stage: 'check', code: error.code ?? null, diagnostics: [], ...nothing, ms: ms(), message: error.message, ...notChecked(error.code, error.message) };
   }
   const diagnostics = (check.diagnostics ?? []).map(placed);
   const semanticId = `sha256:${taken.snapshot.semantic_id}`;
@@ -123,7 +142,9 @@ export async function buildFromFiles({ files, lexlean, evaluator, prove = null, 
     try {
       judged = await prove({ files: given, snapshot: taken.snapshot, lexlean });
     } catch (error) {
-      return { ok: false, stage: 'prove', code: error.code ?? 'kernel.unavailable', diagnostics, ...nothing, semanticId, ms: ms(), message: `Lean's kernel could not run (${error.message}). This says nothing about the app.` };
+      const code = error.code ?? 'kernel.unavailable';
+      const message = code === 'lexlean.wasm-memory' ? error.message : `Lean's kernel could not run (${error.message}). This says nothing about the app.`;
+      return { ok: false, stage: 'prove', code, diagnostics, ...nothing, semanticId, ms: ms(), message, ...notChecked(code, message) };
     }
     // A theorem that is not proved says where the model states it and what to try (proof-hints.mjs).
     theorems = withProofHints(judged.theorems ?? null, given);
@@ -134,14 +155,11 @@ export async function buildFromFiles({ files, lexlean, evaluator, prove = null, 
 
   onStage('build');
   const carried = sources ? [...given].map(([path, bytes]) => ({ path: path.slice(1), bytes })) : null;
-  const made = await holoFromSnapshot(taken.snapshot, { evaluator, snapshotBytes: taken.bytes, proved: prove !== null, sources: carried, proof: record, page: given });
+  const { made, back, backError } = await make(taken.snapshot, { evaluator, snapshotBytes: taken.bytes, proved: prove !== null, sources: carried, proof: record, page: given });
   if (!made.ok) return { ...made, diagnostics, semanticId, proved: prove !== null, theorems, holo: null, ms: ms() };
   const { built } = made;
-  let back;
-  try {
-    back = await readBack(built.bytes);
-  } catch (error) {
-    return { ok: false, stage: 'build', where: 'kernel', code: error.code ?? null, diagnostics, semanticId, proved: prove !== null, theorems, holo: null, ms: ms(), message: `The holo that was built does not load (${error.message}).` };
+  if (backError) {
+    return { ok: false, stage: 'build', where: 'kernel', code: backError.code, diagnostics, semanticId, proved: prove !== null, theorems, holo: null, ms: ms(), message: `The holo that was built does not load (${backError.message}).` };
   }
   const ok = back.verified && back.failed === 0;
   const proof = prove

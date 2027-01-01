@@ -157,6 +157,10 @@ test('the vv-sdk image carries every module its in-image tests import', () => {
   const graph = definition(model, 'graph');
   const vvSdk = graph.slice(graph.indexOf('(obligation "vv-sdk"'), graph.indexOf('(obligation "source-vv"'));
   const inputs = strings(vvSdk).slice(3).filter(value => value === '' || value.includes('/') || value.startsWith('!'));
+  // The image's conformance root is the complete tracked source the source-free capture compares against the
+  // compiled workspace (OC-10), so this closure, unlike source V&V's and the build's, leaves nothing out.
+  assert.deepEqual(inputs.filter(input => input.startsWith('!')), [], 'vv-sdk reads the whole source, plumbing included');
+  assert.equal(inputs[0], '');
   const reach = (input, path) => {
     const prefix = input.startsWith('!') ? input.slice(1) : input;
     return path.startsWith(prefix) ? prefix.length + 1 : 0;

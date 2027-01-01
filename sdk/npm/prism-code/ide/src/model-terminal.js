@@ -18,10 +18,12 @@ import { Emitter } from '@codingame/monaco-vscode-api/vscode/vs/base/common/even
 /**
  * The service override for `initialize`. `makeLine({ sink, echo, clear })` resolves a command line
  * (programs.mjs, createCommandLine) that writes through the three it is given. `seen` records each terminal made.
- * `machine` is the hosting holospace's machine (`{ arch, terminal(listener) -> { write, close } }`) or null; given
- * one, every terminal is a console on it, not the command line.
+ * `host`, in a holospace that offers its shell (host-channel.mjs, terminal), makes the panel that shell's screen:
+ * one terminal, the holospace's, with its commands, its files and its toolchain. Where it is refused, or there is no
+ * holospace, the panel is the Prism command line as before.
+ * A direct machine ({ arch, terminal(listener) }) takes precedence: its TTY receives exact input/output, not Prism commands.
  */
-export function prismTerminal(makeLine, seen = [], machine = null) {
+export function prismTerminal(makeLine, seen = [], host = null, machine = null) {
   let next = 0;
   class Process extends SimpleTerminalProcess {
     constructor(id, out) {
@@ -37,6 +39,15 @@ export function prismTerminal(makeLine, seen = [], machine = null) {
     }
     async start() {
       const fire = (text) => { if (text) this.out.fire(text); };
+      if (host) {
+        try {
+          this.hosted = await host.open({ cols: this.size?.[0] ?? 80, rows: this.size?.[1] ?? 24, write: fire, ended: () => fire('[the shell ended]') });
+          if (this.size) this.hosted.resize(this.size[0], this.size[1]);
+          seen.push(this);
+          setTimeout(() => this.properties.fire({ type: 'title', value: this.hosted.name }), 0);
+          return undefined;
+        } catch { this.hosted = null; /* no shell is offered here: the command line below */ }
+      }
       this.line = await makeLine({
         // A piece may end inside a character, so the decoder keeps what is unfinished for the next piece.
         // The panel acknowledges characters, in batches of 5000, so the piece is counted in characters and drained
@@ -52,7 +63,7 @@ export function prismTerminal(makeLine, seen = [], machine = null) {
       this.line.editor.start();
       return undefined;
     }
-    input(data) { this.line?.editor.feed(data); }
+    input(data) { if (this.hosted) this.hosted.input(data); else this.line?.editor.feed(data); }
     /** The panel has drawn this many more characters. */
     acknowledgeDataEvent(count) {
       let left = count;
@@ -65,38 +76,53 @@ export function prismTerminal(makeLine, seen = [], machine = null) {
         if (head[0] === 0) this.waiting.shift();
       }
     }
-    sendSignal() { this.line?.writer.stop(); }
-    shutdown() { this.line?.writer.stop(); }
-    resize() {}
+    sendSignal() { if (this.hosted) this.hosted.input(String.fromCharCode(3)); else this.line?.writer.stop(); }
+    shutdown() { if (this.hosted) this.hosted.close(); else this.line?.writer.stop(); }
+    resize(cols, rows) { this.size = [cols, rows]; this.hosted?.resize(cols, rows); }
     clearBuffer() {}
   }
-  // A terminal on the machine the app names, when its holospace runs one (holospaceHost.machine): the panel is the
-  // machine's console. Keys go to its tty as they are and what it prints is drawn as it is, control sequences
-  // included, so its shell's line editing, colours and full-screen programs work as in any terminal.
+  // The direct holospace machine is a separate, explicitly offered console. A refusal never becomes a Prism shell.
   class MachineProcess extends SimpleTerminalProcess {
     constructor(id, out) {
       super(id, id, '/workspace', out.event);
       this.out = out;
       this.properties = new Emitter();
       this.onDidChangeProperty = this.properties.event;
+      this.closed = false;
+      this.started = false;
     }
     async start() {
-      this.session = machine.terminal((text) => { if (text) this.out.fire(text); });
+      if (this.closed || this.started) return undefined;
+      this.started = true;
+      const session = await machine.terminal((text) => { if (!this.closed && text) this.out.fire(text); });
+      if (this.closed) { session?.close(); return undefined; }
+      if (!session || typeof session.write !== 'function' || typeof session.close !== 'function') {
+        session?.close?.();
+        this.closed = true;
+        throw new Error('The machine did not offer a terminal session');
+      }
+      this.session = session;
+      if (this.size) session.resize?.(...this.size);
       seen.push(this);
-      setTimeout(() => this.properties.fire({ type: 'title', value: `${machine.arch} Linux` }), 0);
+      setTimeout(() => { if (!this.closed) this.properties.fire({ type: 'title', value: `${machine.arch} Linux` }); }, 0);
       return undefined;
     }
-    input(data) { this.session?.write(data); }
+    input(data) { if (!this.closed) this.session?.write(data); }
     acknowledgeDataEvent() {}
-    // Ctrl+C is a key like any other; the machine's tty turns it into the signal.
-    sendSignal() {}
-    shutdown() { this.session?.close(); }
-    resize() {}
+    sendSignal() { this.input(String.fromCharCode(3)); }
+    shutdown() {
+      if (this.closed) return;
+      this.closed = true;
+      const session = this.session;
+      this.session = null;
+      session?.close();
+    }
+    resize(cols, rows) { this.size = [cols, rows]; if (!this.closed) this.session?.resize?.(cols, rows); }
     clearBuffer() {}
   }
   class Backend extends SimpleTerminalBackend {
-    getDefaultSystemShell = async () => (machine ? 'sh' : 'prism');
-    createProcess = async () => (machine ? new MachineProcess(++next, new Emitter()) : new Process(++next, new Emitter()));
+    getDefaultSystemShell = async () => machine ? 'sh' : 'prism';
+    createProcess = async () => machine ? new MachineProcess(++next, new Emitter()) : new Process(++next, new Emitter());
   }
   return getTerminalOverride(new Backend());
 }
