@@ -109,6 +109,10 @@ function validateSm121Payload(payload, hdrBlockX) {
 
 const VALID_SPIRV_CAPS = new Set([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 21, 22, 33, 34, 35, 36, 37, 38, 39]);
 const VALID_SPIRV_STORAGE_CLASSES = new Set([0, 1, 4, 5, 6, 7, 8]);
+// Closed annotation subset. SPIR-V 1.0 §§3.6, 3.20–3.21: only the
+// Kernel execution modes and the modeled BuiltIn decoration are admitted here.
+// Other legal SPIR-V annotations require explicit emitter/VM coverage first.
+const SPIRV_KERNEL_BUILTINS = new Set([24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]);
 const SPIRV_BINOPS = new Set([128, 129, 130, 131, 132, 133, 134, 136, 137, 176, 186]);
 
 /**
@@ -162,6 +166,9 @@ function validateSpirvPayload(payload) {
   const entryIds = new Set();
   const definedFns = new Set();
   const definedIds = new Set();
+  const executionModes = new Set();
+  const builtinTargets = new Set();
+  const moduleInputVariables = new Set();
   let inFn = false;
   const utf8 = new TextDecoder('utf-8', { fatal: true });
 
@@ -238,12 +245,34 @@ function validateSpirvPayload(payload) {
       if (inFn || stage !== 2 || wc < 3) return 'SPIR-V OpExecutionMode must follow OpEntryPoint before functions with word count >= 3.';
       const target = w(p + 1);
       if (!entryIds.has(target)) return `SPIR-V OpExecutionMode targets undeclared entry point ${target}.`;
+      const mode = w(p + 2);
+      // LocalSize / LocalSizeHint have exactly three nonzero u32 literals.
+      if (mode === 17 || mode === 18) {
+        if (wc !== 6) return `SPIR-V OpExecutionMode ${mode} must have word count 6.`;
+        if (w(p + 3) === 0 || w(p + 4) === 0 || w(p + 5) === 0) {
+          return `SPIR-V OpExecutionMode ${mode} requires nonzero workgroup dimensions.`;
+        }
+      } else if (mode === 31) { // ContractionOff
+        if (wc !== 3) return 'SPIR-V OpExecutionMode ContractionOff must have word count 3.';
+      } else {
+        return `SPIR-V unsupported Kernel execution mode ${mode}.`;
+      }
+      const key = `${target}:${mode}`;
+      if (executionModes.has(key)) return `SPIR-V duplicate execution mode ${mode} for entry point ${target}.`;
+      executionModes.add(key);
     } else if (op === 71) {
       // OpDecorate <Target> <Decoration> [literals...]
       if (inFn || stage !== 2 || wc < 3) return 'SPIR-V OpDecorate must appear before functions with word count >= 3.';
       const targetErr = checkId(w(p + 1), 'OpDecorate target');
       if (targetErr) return targetErr;
-      if (w(p + 2) === 11 && wc !== 4) return 'SPIR-V OpDecorate BuiltIn must have word count 4.';
+      const decoration = w(p + 2);
+      if (decoration !== 11) return `SPIR-V unsupported Kernel decoration ${decoration}.`;
+      if (wc !== 4) return 'SPIR-V OpDecorate BuiltIn must have word count 4.';
+      const builtin = w(p + 3);
+      if (!SPIRV_KERNEL_BUILTINS.has(builtin)) return `SPIR-V unsupported Kernel BuiltIn ${builtin}.`;
+      const target = w(p + 1);
+      if (builtinTargets.has(target)) return `SPIR-V duplicate BuiltIn decoration for id ${target}.`;
+      builtinTargets.add(target);
     } else if (op === 19 || op === 20) {
       // OpTypeVoid / OpTypeBool <ResultId>
       if (inFn || stage !== 2 || wc !== 2) return `SPIR-V opcode ${op} must appear before functions with word count 2.`;
@@ -310,6 +339,7 @@ function validateSpirvPayload(payload) {
       if (!VALID_SPIRV_STORAGE_CLASSES.has(sc)) return `SPIR-V OpVariable unsupported storage class ${sc}.`;
       if (inFn && sc !== 7) return 'SPIR-V function-scope OpVariable must use Function storage class (7).';
       if (!inFn && sc === 7) return 'SPIR-V module-scope OpVariable cannot use Function storage class (7).';
+      if (!inFn && sc === 1) moduleInputVariables.add(w(p + 2));
       if (wc === 5) {
         const initErr = checkId(w(p + 4), 'OpVariable initializer');
         if (initErr) return initErr;
@@ -465,6 +495,9 @@ function validateSpirvPayload(payload) {
     if (!definedFns.has(eid)) return `SPIR-V OpenCL module does not define Kernel OpEntryPoint function ${eid}.`;
   }
   if (inFn) return 'SPIR-V OpenCL module has an unterminated OpFunction.';
+  for (const target of builtinTargets) {
+    if (!moduleInputVariables.has(target)) return `SPIR-V BuiltIn target ${target} must be a module-scope Input variable.`;
+  }
   return null;
 }
 

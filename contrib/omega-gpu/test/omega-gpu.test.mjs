@@ -531,3 +531,77 @@ test('tampered UOR-GPU-1 payload fails integrity, reports computed seal identity
     assert.equal(allowed.response.result.fingerprint, expectedSealB);
   });
 });
+
+
+// Structural annotation controls: independently seal each modified payload so
+// digest rejection cannot mask a parser false positive.
+function annotatedKernel({ modes = [], decorations = [], targetStorage = 1 } = {}) {
+  const words = [
+    0x07230203, 0x00010000, 0, 9, 0,
+    (2 << 16) | 17, 4, // Addresses
+    (2 << 16) | 17, 6, // Kernel
+    (2 << 16) | 17, 11, // Int64
+    (3 << 16) | 14, 2, 2, // Physical64 OpenCL
+    (6 << 16) | 15, 6, 3, 0x64646176, 0, 7, // Kernel %3 "vadd" %7
+    ...modes.flatMap(operands => [((operands.length + 1) << 16) | 16, ...operands]),
+    ...decorations.flatMap(operands => [((operands.length + 1) << 16) | 71, ...operands]),
+    (2 << 16) | 19, 1, // OpTypeVoid %1
+    (3 << 16) | 33, 2, 1, // OpTypeFunction %2 %1
+    (4 << 16) | 21, 4, 64, 0, // OpTypeInt %4 64 unsigned
+    (4 << 16) | 23, 5, 4, 3, // OpTypeVector %5 %4 3
+    (4 << 16) | 32, 6, targetStorage, 5, // OpTypePointer %6 Input %5
+    (4 << 16) | 59, 6, 7, targetStorage, // OpVariable %6 %7 Input
+    (5 << 16) | 54, 1, 3, 0, 2, // OpFunction %1 %3 None %2
+    (2 << 16) | 248, 8, // OpLabel %8
+    (1 << 16) | 253, // OpReturn
+    (1 << 16) | 56, // OpFunctionEnd
+  ];
+  const bytes = Buffer.alloc(words.length * 4);
+  words.forEach((v, i) => bytes.writeUInt32LE(v >>> 0, i * 4));
+  return buildUorGpuBundle({ isa: 2, blockX: 64, payload: bytes });
+}
+
+for (const [label, options, admit] of [
+  ['unannotated Kernel', {}, true],
+  ['LocalSize with three dimensions', { modes: [[3, 17, 64, 1, 1]] }, true],
+  ['LocalSizeHint and ContractionOff', { modes: [[3, 18, 64, 1, 1], [3, 31]] }, true],
+  ['GlobalInvocationId on an Input variable', { decorations: [[7, 11, 28]] }, true],
+  ['reserved execution mode', { modes: [[3, 0xffffffff]] }, false],
+  ['graphics-only execution mode', { modes: [[3, 7]] }, false],
+  ['LocalSize missing dimensions', { modes: [[3, 17]] }, false],
+  ['LocalSize trailing literal', { modes: [[3, 17, 64, 1, 1, 1]] }, false],
+  ['LocalSize zero dimension', { modes: [[3, 17, 64, 0, 1]] }, false],
+  ['LocalSizeHint missing dimension', { modes: [[3, 18, 64, 1]] }, false],
+  ['ContractionOff trailing literal', { modes: [[3, 31, 1]] }, false],
+  ['duplicate execution mode', { modes: [[3, 17, 64, 1, 1], [3, 17, 32, 1, 1]] }, false],
+  ['execution mode on undeclared entry', { modes: [[7, 17, 64, 1, 1]] }, false],
+  ['reserved decoration', { decorations: [[7, 0xffffffff]] }, false],
+  ['BuiltIn missing operand', { decorations: [[7, 11]] }, false],
+  ['BuiltIn with trailing operand', { decorations: [[7, 11, 28, 0]] }, false],
+  ['reserved BuiltIn', { decorations: [[7, 11, 0xffffffff]] }, false],
+  ['graphics-only BuiltIn', { decorations: [[7, 11, 0]] }, false],
+  ['duplicate BuiltIn target', { decorations: [[7, 11, 28], [7, 11, 27]] }, false],
+  ['BuiltIn on a function rather than Input variable', { decorations: [[3, 11, 28]] }, false],
+  ['BuiltIn on non-Input variable', { decorations: [[7, 11, 28]], targetStorage: 5 }, false],
+]) {
+  test(`SPIR-V annotations: ${label}`, async () => {
+    await withBundle(annotatedKernel(options), async archive => {
+      const inspect = await callShim(SHIM, { op: 'inspect', archive, input: {} });
+      const load = await callShim(SHIM, { op: 'load', archive, input: {} });
+      const verify = await callShim(SHIM, { op: 'verify', archive, input: { policy: { minimum: 'P0' } } });
+      assert.equal(inspect.response.ok, true);
+      assert.equal(inspect.response.result.world.conforms, admit);
+      assert.equal(load.response.ok, admit);
+      assert.equal(verify.response.ok, true);
+      assertValidVerdict(verify.response.result);
+      assert.equal(verify.response.result.passed, admit);
+      if (admit) {
+        assert.equal(load.response.result.verified, true);
+      } else {
+        assertRegisteredCode(load.response.error.code, label);
+        assert.equal(load.response.error.code, 'world_mismatch');
+        assert.ok(verify.response.result.reasons.some(r => r.check === 'world.contract'));
+      }
+    });
+  });
+}
