@@ -3,23 +3,112 @@
 //! Validator probe intervals are allocation-free; separately registered public
 //! package APIs may allocate their owned outputs and have consumer API checks.
 
+mod proof;
+pub mod server;
+
 use crate::config::ProjectConfig;
 use crate::controller::{BuildRequest, BuildResult, Controller, VerifyRequest, VerifyResult};
 use crate::error::PrismError;
-use crate::holo::canonical::{content_id, decode_canonical, encode_value};
+use crate::holo::canonical::{content_id, encode_value};
+use crate::holo::model_document::decode_canonical;
 use fs4::fs_std::FileExt;
 use lexlean::{Engine, Selection, VerifyRequest as LexVerifyRequest};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
-const CHILD_OUTPUT_LIMIT: usize = 16_777_216;
-const CHILD_TIMEOUT_SECONDS: &str = "300";
+pub(crate) use crate::sdk::process::{executable, executables, progress, CHILD_OUTPUT_LIMIT};
+#[cfg(test)]
+use crate::sdk::process::{failure_excerpt, stable_success_output, CHILD_TIMEOUT_SECONDS};
+#[cfg(test)]
+use std::process::Command;
+
+/// A process record of the export chain, which may carry the exporter's
+/// custody record.
+pub(crate) type ProcessRecord =
+    crate::sdk::process::ProcessRecord<crate::exporter::ExporterExecution>;
+
+/// Run one bounded child process for the export chain.
+pub(crate) fn run_process(
+    tool: &str,
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    extra_env: &BTreeMap<String, String>,
+    replacements: &[(&Path, &str)],
+    failure_code: &'static str,
+) -> Result<ProcessRecord, PrismError> {
+    crate::sdk::process::run_process(
+        tool,
+        program,
+        args,
+        cwd,
+        extra_env,
+        replacements,
+        failure_code,
+    )
+}
+
+/// Run one bounded child process for the export chain with its own deadline
+/// and output limit.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_process_limited(
+    tool: &str,
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    extra_env: &BTreeMap<String, String>,
+    replacements: &[(&Path, &str)],
+    failure_code: &'static str,
+    timeout_seconds: &str,
+    output_limit: usize,
+) -> Result<ProcessRecord, PrismError> {
+    crate::sdk::process::run_process_limited(
+        tool,
+        program,
+        args,
+        cwd,
+        extra_env,
+        replacements,
+        failure_code,
+        timeout_seconds,
+        output_limit,
+    )
+}
+
+/// Run one bounded child process for the export chain that may exit with one
+/// of `allowed_exit_codes`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_process_limited_allowed(
+    tool: &str,
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    extra_env: &BTreeMap<String, String>,
+    replacements: &[(&Path, &str)],
+    failure_code: &'static str,
+    timeout_seconds: &str,
+    output_limit: usize,
+    allowed_exit_codes: &[i32],
+) -> Result<ProcessRecord, PrismError> {
+    crate::sdk::process::run_process_limited_allowed(
+        tool,
+        program,
+        args,
+        cwd,
+        extra_env,
+        replacements,
+        failure_code,
+        timeout_seconds,
+        output_limit,
+        allowed_exit_codes,
+    )
+}
+
 const GENERATED_NATIVE_BUILD_TIMEOUT_SECONDS: &str = "600";
 const ROOTS_SOURCE: &str = include_str!("../model/runtime-roots.toml");
 const STDLIB_EXPORTS_SOURCE: &str = include_str!("../model/stdlib-exports.toml");
@@ -27,17 +116,11 @@ const EXECUTION_CORPUS_SOURCE: &str = include_str!("../model/execution-corpus.to
 const ALLOCATION_COUNTER_SOURCE: &str = include_str!("prod_alloc_counter.rs.inc");
 const HOLOGRAM_ORACLE_SOURCE: &[u8] = include_bytes!("../vendor/hologram-live.tar");
 const HOLOGRAM_ORACLE_SOURCE_SHA256: &str =
-    "85f65bb80b4e2f79823bff95d85616e6584add4875127b81f260e7bf4ec94c0f";
+    "caf5c34ef2b21d58c1aa12acf81cb13ace1adaffb3c69a641f54f490ed61cf66";
 const HOLOGRAM_ORACLE_CARGO: &[u8] = include_bytes!("embedded/hologram-oracle.Cargo.toml");
 const HOLOGRAM_ORACLE_LOCK: &[u8] = include_bytes!("embedded/hologram-oracle.Cargo.lock");
 const HOLOGRAM_ORACLE_MAIN: &[u8] = include_bytes!("embedded/hologram-oracle.main.rs");
 const HOLOGRAM_ORACLE_BROWSER: &[u8] = include_bytes!("embedded/hologram-oracle.browser.mjs");
-const ELAN_PROXY_SHA256: &str = "840179e70803ef373c2ec53342d6a45ea7d022533e4145489fc1278b4f716385";
-const RUSTUP_PROXY_SHA256: &str =
-    "20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c";
-const TIMEOUT_SHA256: &str = "5ef0eaaaa4220593add7716aad74da927ca3bb10605e964330de64fecc3ef15e";
-// Node 22.23.2 x64 binary from the Dockerfile's checksum-verified tarball.
-const NODE_SHA256: &str = "3517c2df0b2f8cd7f422b4b8450ef81c6889f08eb03e281d6de9079b15e6a327";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -272,93 +355,6 @@ fn execution_corpus(roots: &RuntimeRoots) -> Result<(ExecutionCorpus, String), P
     Ok((corpus, corpus_sha256))
 }
 
-#[derive(Debug, Serialize)]
-pub(crate) struct ProcessRecord {
-    pub(crate) tool: String,
-    pub(crate) argv: Vec<String>,
-    pub(crate) executable_sha256: String,
-    pub(crate) exit_code: i32,
-    pub(crate) stdout: String,
-    pub(crate) stderr: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) exporter: Option<crate::exporter::ExporterExecution>,
-}
-
-pub(crate) fn executable(name: &str) -> Result<PathBuf, PrismError> {
-    // A released SDK has a generated, signed inventory of the exact final
-    // runtime filesystem for its architecture.  It is the authority for
-    // executables in that environment; the constants below remain the
-    // independent pins for the source-bootstrap devcontainer and native CLI.
-    if crate::sdk::inventory_path().is_some() {
-        return crate::sdk::executable(name);
-    }
-    let path =
-        std::env::var_os("PATH").ok_or_else(|| PrismError::new("PP5008", "PATH is unavailable"))?;
-    for directory in std::env::split_paths(&path) {
-        let candidate = directory.join(name);
-        if candidate.is_file() {
-            let resolved = candidate.canonicalize().map_err(|error| {
-                PrismError::new("PP5008", format!("{}: {error}", candidate.display()))
-            })?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let mode = std::fs::metadata(&resolved)
-                    .map_err(|error| {
-                        PrismError::new("PP5008", format!("{}: {error}", resolved.display()))
-                    })?
-                    .permissions()
-                    .mode();
-                if mode & 0o111 == 0 {
-                    return Err(PrismError::new(
-                        "PP5008",
-                        format!("required executable {name} is not executable"),
-                    ));
-                }
-            }
-            let expected = match name {
-                "lake" | "lean" => Some(ELAN_PROXY_SHA256),
-                "rustc" | "rustfmt" => Some(RUSTUP_PROXY_SHA256),
-                "timeout" => Some(TIMEOUT_SHA256),
-                "node" => Some(NODE_SHA256),
-                _ => None,
-            };
-            if let Some(expected) = expected {
-                let observed = format!(
-                    "{:x}",
-                    Sha256::digest(std::fs::read(&resolved).map_err(|error| {
-                        PrismError::new("PP5008", format!("{}: {error}", resolved.display()))
-                    })?)
-                );
-                if observed != expected {
-                    return Err(PrismError::new(
-                        "PP5008",
-                        format!("required executable {name} has an unpinned digest"),
-                    ));
-                }
-            }
-            return Ok(candidate);
-        }
-    }
-    Err(PrismError::new(
-        "PP5008",
-        format!("required executable {name} is unavailable"),
-    ))
-}
-
-// Coalesce only adjacent pre-child selections. Bootstrap keeps every original
-// pinned launcher check; SDK commands retain fresh selected-executable hashes.
-pub(crate) fn executables<const N: usize>(names: [&str; N]) -> Result<[PathBuf; N], PrismError> {
-    if crate::sdk::inventory_path().is_some() {
-        return crate::sdk::executables(names);
-    }
-    let mut paths = std::array::from_fn(|_| PathBuf::new());
-    for (name, path) in names.into_iter().zip(&mut paths) {
-        *path = executable(name)?;
-    }
-    Ok(paths)
-}
-
 pub(crate) struct Toolchain {
     lake: PathBuf,
     rustfmt: PathBuf,
@@ -385,7 +381,7 @@ pub(crate) fn preflight_toolchain(
         executables(["lake", "lean", "rustfmt", "rustc", "timeout"])?;
     let no_env = BTreeMap::new();
     let lean_version = format!(
-        "Lean (version 4.32.1, {lean_host}, commit f054605aea4b840552cca2e725580bffd1e1b704, Release)\n"
+        "Lean (version 4.32.2, {lean_host}, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)\n"
     );
     let specifications = [
         (
@@ -398,7 +394,7 @@ pub(crate) fn preflight_toolchain(
             "lake-version",
             lake.as_path(),
             vec!["--version".to_owned()],
-            "Lake version 5.0.0-src+f054605 (Lean version 4.32.1)\n",
+            "Lake version 5.0.0-src+f3b06c7 (Lean version 4.32.2)\n",
         ),
         (
             "rustfmt-version",
@@ -476,85 +472,6 @@ pub(crate) fn preflight_toolchain(
     })
 }
 
-fn normalized(value: &str, replacements: &[(&Path, &str)]) -> String {
-    let mut out = value.to_owned();
-    for (path, token) in replacements {
-        out = out.replace(&path.to_string_lossy().replace('\\', "/"), token);
-        out = out.replace(path.to_string_lossy().as_ref(), token);
-    }
-    out
-}
-
-fn stable_success_output(tool: &str, value: String) -> String {
-    let had_final_newline = value.ends_with('\n');
-    let mut value = value
-        .lines()
-        .map(|line| {
-            if let Some((prefix, duration)) = line.rsplit_once(" in ") {
-                if duration
-                    .strip_suffix('s')
-                    .is_some_and(|seconds| seconds.parse::<f64>().is_ok())
-                {
-                    return format!("{prefix} in <DURATION>");
-                }
-            }
-            line.to_owned()
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    if had_final_newline {
-        value.push('\n');
-    }
-    if tool == "hologram-oracle-build" {
-        return String::new();
-    }
-    if tool == "hologram-oracle" {
-        return value
-            .lines()
-            .find(|line| line.starts_with('{'))
-            .map_or_else(String::new, |line| format!("{line}\n"));
-    }
-    if !matches!(
-        tool,
-        "lake-build-generated"
-            | "lean4-prod-build"
-            | "prod-export"
-            | "application-lean"
-            | "application-exporter"
-            | "application-export"
-    ) {
-        return value;
-    }
-    let mut lines = value
-        .lines()
-        .map(|line| {
-            let mut line = line.to_owned();
-            for prefix in ["✔ [", "⚠ ["] {
-                if line.starts_with(prefix) {
-                    if let Some((_, message)) = line.split_once("] ") {
-                        line = format!("{} {message}", &prefix[..prefix.len() - 2]);
-                    }
-                    break;
-                }
-            }
-            if line.contains("Built ") {
-                if let Some((prefix, suffix)) = line.rsplit_once(" (") {
-                    if suffix.ends_with(')') {
-                        return format!("{prefix} (<DURATION>)");
-                    }
-                }
-            }
-            line
-        })
-        .collect::<Vec<_>>();
-    lines.sort();
-    if lines.is_empty() {
-        String::new()
-    } else {
-        format!("{}\n", lines.join("\n"))
-    }
-}
-
 fn hologram_oracle_environment(root: &Path) -> BTreeMap<String, String> {
     // run_process clears the ambient Cargo policy. Bound this independent
     // cold compiler explicitly; debug symbols and incremental state do not
@@ -598,7 +515,6 @@ fn run_hologram_oracle(
     validate_portable_target_bounds(
         application.request_maximum(),
         application.response_maximum(),
-        matches!(application, crate::holo::model_document::Application::Text(text) if text.profile == "prismpm/text-application/4"),
     )?;
     crate::holo::browser_application::require_runtime(application)?;
     if format!("{:x}", Sha256::digest(HOLOGRAM_ORACLE_SOURCE)) != HOLOGRAM_ORACLE_SOURCE_SHA256 {
@@ -702,26 +618,18 @@ fn run_hologram_oracle(
     Ok([node_version, build, run])
 }
 
-// Earlier profiles retain upstream defaults. Text/4 selects explicit finite
-// session bounds in the patched broker; these verifier ceilings match the
-// browser oracle and prevent unbounded model-sized probes before allocation.
+// These are the pinned hologram-view-surface transport limits, not a new model
+// range. The embedded harness asserts equality against the upstream constants
+// and rechecks them before invoking any guest or allocating boundary probes.
 fn validate_portable_target_bounds(
     request_maximum: u32,
     response_maximum: u32,
-    file_session: bool,
 ) -> Result<(), PrismError> {
-    let (request_limit, response_limit) = if file_session {
-        (8 * 1024 * 1024, 16 * 1024 * 1024)
-    } else {
-        (64 * 1024, 1024 * 1024)
-    };
-    if request_maximum == 0
-        || response_maximum == 0
-        || request_maximum > request_limit
-        || response_maximum > response_limit
-    {
-        return Err(PrismError::new("PP5301", format!(
-            "application bounds exceed pinned portable View transport limits (request: {request_limit} bytes; response: {response_limit} bytes)")));
+    if request_maximum > 64 * 1024 || response_maximum > 1024 * 1024 {
+        return Err(PrismError::new(
+            "PP5301",
+            "application bounds exceed pinned portable View transport limits (request: 65536 bytes; response: 1048576 bytes)",
+        ));
     }
     Ok(())
 }
@@ -735,7 +643,6 @@ pub(crate) fn validate_hologram_oracle_report(
     validate_portable_target_bounds(
         application.request_maximum(),
         application.response_maximum(),
-        matches!(application, crate::holo::model_document::Application::Text(text) if text.profile == "prismpm/text-application/4"),
     )?;
     let invalid = || {
         PrismError::new(
@@ -750,11 +657,9 @@ pub(crate) fn validate_hologram_oracle_report(
         "direct_vectors",
         "footer_verified",
         "guest_allocation_boundary",
-        "intent_rejected_vectors",
         "intent_vectors",
         "portable_browser",
         "resident_vectors",
-        "runtime_source",
         "schema",
         "view_attached",
         "view_detached",
@@ -765,9 +670,19 @@ pub(crate) fn validate_hologram_oracle_report(
     {
         return Err(invalid());
     }
+    // Every κ-label of one holo is on one axis: `sha256:` in a v5 (ADR-017),
+    // `blake3:` in a v6 (ADR-018). The report names the holo that was built.
+    let label = ["sha256:", "blake3:"]
+        .into_iter()
+        .find(|prefix| {
+            report["application_kappa"]
+                .as_str()
+                .is_some_and(|value| value.starts_with(prefix))
+        })
+        .ok_or_else(invalid)?;
     for (field, prefix) in [
-        ("application_kappa", "blake3:"),
-        ("archive_kappa", "blake3:"),
+        ("application_kappa", label),
+        ("archive_kappa", label),
         ("archive_fingerprint", ""),
     ] {
         if report[field] != identities[field] {
@@ -786,16 +701,6 @@ pub(crate) fn validate_hologram_oracle_report(
         }
     }
     let vectors = application.acceptance_vectors();
-    let file_session = matches!(application, Application::Text(text) if text.profile == "prismpm/text-application/4");
-    let rejected_intents = vectors
-        .iter()
-        .filter(|vector| {
-            file_session
-                && vector.request.len() > application.request_maximum() as usize
-                && std::str::from_utf8(&vector.request).is_ok()
-                && std::str::from_utf8(&vector.response).is_ok()
-        })
-        .count();
     let intents = vectors
         .iter()
         .filter(|vector| {
@@ -803,17 +708,14 @@ pub(crate) fn validate_hologram_oracle_report(
                 && std::str::from_utf8(&vector.response).is_ok()
         })
         .count();
-    if report["runtime_source"]
-        != json!({"archive_sha256": "85f65bb80b4e2f79823bff95d85616e6584add4875127b81f260e7bf4ec94c0f", "base_revision": "d8208266d8abdc2445b7bbc0cef412a566adfaf1", "patch_sha256": "8ecf5003de3a738aa47dfd83293dd4f797115c1be36fd744368667172391051a"})
-        || report["schema"] != "prismpm/hologram-oracle/3"
+    if report["schema"] != "prismpm/hologram-oracle/2"
         || report["footer_verified"] != true
         || report["guest_allocation_boundary"] != "verified"
         || report["view_attached"] != 1
         || report["view_detached"] != 1
         || report["direct_vectors"] != vectors.len()
         || report["resident_vectors"] != vectors.len()
-        || report["intent_vectors"] != intents - rejected_intents
-        || report["intent_rejected_vectors"] != rejected_intents
+        || report["intent_vectors"] != intents
     {
         return Err(invalid());
     }
@@ -831,6 +733,18 @@ pub(crate) fn validate_hologram_oracle_report(
                 crate::holo::workbench::oracle_vectors(workbench.as_ref().expect("checked"))
                     .ui
                     .contains(&index)
+            }
+            Application::Server(_) => {
+                return Err(PrismError::new(
+                    "PP9001",
+                    "a server application has no Hologram oracle",
+                ));
+            }
+            Application::Binary(_) => {
+                return Err(PrismError::new(
+                    "PP9001",
+                    "a binary application has no Hologram oracle: hologram-live does not run its guest (#630, maintainer decision 1)",
+                ));
             }
             Application::Text(value) => vector.request.len() <= value.request_maximum as usize,
             Application::Legacy(value) => {
@@ -856,9 +770,6 @@ pub(crate) fn validate_hologram_oracle_report(
     if indexes.is_empty() {
         return Err(invalid());
     }
-    let file_session = workbench
-        .as_ref()
-        .is_some_and(|value| value.session.is_some());
     let mut names = vec!["attachment-assets", "modeled-vectors"];
     if workbench.is_some() {
         names.extend(["workbench-direct-vectors", "workbench-ui-input-boundaries"]);
@@ -873,6 +784,18 @@ pub(crate) fn validate_hologram_oracle_report(
     let profile = match application {
         Application::Browser(_) => {
             return crate::holo::browser_application::require_runtime(application);
+        }
+        Application::Server(_) => {
+            return Err(PrismError::new(
+                "PP9001",
+                "a server application has no Hologram oracle",
+            ));
+        }
+        Application::Binary(_) => {
+            return Err(PrismError::new(
+                "PP9001",
+                "a binary application has no Hologram oracle: hologram-live does not run its guest (#630, maintainer decision 1)",
+            ));
         }
         Application::Text(_) => {
             names.extend(["text-response-bounds", "text-safe-rendering"]);
@@ -892,22 +815,6 @@ pub(crate) fn validate_hologram_oracle_report(
         Application::Legacy(_) => "legacy-numeric",
     };
     names.push("detached-session");
-    let profile = if file_session {
-        names = vec![
-            "attachment-assets",
-            "file-session-vectors",
-            "file-session-roundtrip",
-            "file-session-refusal-preserves-state",
-            "file-session-file-inputs",
-            "file-session-next-form",
-            "file-session-intent-boundaries",
-            "file-session-privacy",
-            "detached-session",
-        ];
-        "utf8-file-session"
-    } else {
-        profile
-    };
     let cases = names
         .into_iter()
         .map(|name| json!({"name":name,"status":"passed","attempts":1}))
@@ -1090,78 +997,90 @@ mod portable_oracle_tests {
     }
 
     #[test]
-    fn file_session_transport_has_explicit_finite_bounds() {
-        assert!(validate_portable_target_bounds(8_388_608, 16_777_216, true).is_ok());
-        assert!(validate_portable_target_bounds(2_097_152, 8_388_608, true).is_ok());
-        for (request, response) in [
-            (0, 1),
-            (1, 0),
-            (8_388_609, 1),
-            (1, 16_777_217),
-            (u32::MAX, 1),
-        ] {
-            assert_eq!(
-                validate_portable_target_bounds(request, response, true)
-                    .unwrap_err()
-                    .code,
-                "PP5301"
-            );
-        }
-    }
-
-    #[test]
     fn portable_transport_bounds_fail_before_any_boundary_allocation() {
-        assert!(validate_portable_target_bounds(64 * 1024, 1024 * 1024, false).is_ok());
+        assert!(validate_portable_target_bounds(64 * 1024, 1024 * 1024).is_ok());
         for (request, response) in [
             (65537, 1048576),
             (65536, 1048577),
             (u32::MAX, 1),
             (1, u32::MAX),
         ] {
-            let error = validate_portable_target_bounds(request, response, false).unwrap_err();
+            let error = validate_portable_target_bounds(request, response).unwrap_err();
             assert_eq!(error.code, "PP5301");
             assert!(error.message.contains("transport limits"));
         }
     }
-}
 
-fn pipe<R: Read>(mut reader: R, limit: usize) -> std::io::Result<Vec<u8>> {
-    let mut saved = Vec::new();
-    let mut buffer = [0_u8; 8192];
-    loop {
-        let count = reader.read(&mut buffer)?;
-        if count == 0 {
-            break;
+    #[test]
+    fn oracle_report_names_a_holo_on_one_label_axis() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let document: crate::holo::model_document::ModelDocument = serde_json::from_slice(
+            &std::fs::read(root.join("tests/data/text-model-document.json")).unwrap(),
+        )
+        .unwrap();
+        let application = document.application.as_ref().unwrap();
+        let cases = [
+            "attachment-assets",
+            "modeled-vectors",
+            "input-validation-recovery",
+            "transport-failure-recovery",
+            "pre-init-privacy",
+            "delayed-init",
+            "intent-boundaries",
+            "text-response-bounds",
+            "text-safe-rendering",
+            "detached-session",
+        ]
+        .map(|name| json!({"name": name, "status": "passed", "attempts": 1}));
+        // The report of a holo whose application and archive labels are on these axes.
+        let subject = |application_axis: &str, archive_axis: &str| {
+            let identities = json!({
+                "application_kappa": format!("{application_axis}:{}", "a".repeat(64)),
+                "archive_fingerprint": "b".repeat(64),
+                "archive_kappa": format!("{archive_axis}:{}", "c".repeat(64)),
+            });
+            let report = json!({
+                "application_kappa": identities["application_kappa"],
+                "archive_fingerprint": identities["archive_fingerprint"],
+                "archive_kappa": identities["archive_kappa"],
+                "direct_vectors": 6,
+                "footer_verified": true,
+                "guest_allocation_boundary": "verified",
+                "intent_vectors": 5,
+                "portable_browser": {
+                    "browser_version": "157.0.8099.0",
+                    "cases": cases,
+                    "engine": "chromium",
+                    "playwright": "1.62.1",
+                    "profile": "utf8-text",
+                    "retries": 0,
+                    "schema": "prismpm/portable-browser-oracle/1",
+                    "skipped": 0,
+                    "status": "passed",
+                    "vector_indexes": [0, 2, 3],
+                },
+                "resident_vectors": 6,
+                "schema": "prismpm/hologram-oracle/2",
+                "view_attached": 1,
+                "view_detached": 1,
+            });
+            validate_hologram_oracle_report(&report, application, &identities)
+        };
+        // A holo v5 is named by `sha256:` labels, a holo v6 by `blake3:` labels.
+        subject("sha256", "sha256").expect("the report of a holo v5");
+        subject("blake3", "blake3").expect("the report of a holo v6");
+        // The report agrees with the build in each of these, so only the axes refuse it.
+        for (application_axis, archive_axis) in [
+            ("sha256", "blake3"),
+            ("blake3", "sha256"),
+            ("sha512", "sha512"),
+            ("blake3", "sha512"),
+        ] {
+            let error = subject(application_axis, archive_axis)
+                .expect_err("labels of two axes, or of an axis no holo uses");
+            assert_eq!(error.code, "PP5301", "{application_axis} {archive_axis}");
         }
-        if saved.len() <= limit {
-            let remaining = limit.saturating_add(1).saturating_sub(saved.len());
-            saved.extend_from_slice(&buffer[..count.min(remaining)]);
-        }
     }
-    Ok(saved)
-}
-
-// Keep both ends of a failed child's progress without enlarging the process
-// output allowance, retaining decoded source graphs, or changing its deadline.
-fn failure_excerpt(output: &str) -> String {
-    const END_BYTES: usize = 2048;
-    if output.len() <= 2 * END_BYTES {
-        return output.to_owned();
-    }
-    let mut prefix = END_BYTES;
-    while !output.is_char_boundary(prefix) {
-        prefix -= 1;
-    }
-    let mut suffix = output.len() - END_BYTES;
-    while !output.is_char_boundary(suffix) {
-        suffix += 1;
-    }
-    format!(
-        "{}\n[{} bytes omitted]\n{}",
-        &output[..prefix],
-        suffix - prefix,
-        &output[suffix..]
-    )
 }
 
 #[derive(Clone, Copy)]
@@ -1193,198 +1112,6 @@ pub(crate) fn run_native_compilation(
         GENERATED_NATIVE_BUILD_TIMEOUT_SECONDS,
         CHILD_OUTPUT_LIMIT,
     )
-}
-
-pub(crate) fn run_process(
-    tool: &str,
-    program: &Path,
-    args: &[String],
-    cwd: &Path,
-    extra_env: &BTreeMap<String, String>,
-    replacements: &[(&Path, &str)],
-    failure_code: &'static str,
-) -> Result<ProcessRecord, PrismError> {
-    run_process_limited(
-        tool,
-        program,
-        args,
-        cwd,
-        extra_env,
-        replacements,
-        failure_code,
-        CHILD_TIMEOUT_SECONDS,
-        CHILD_OUTPUT_LIMIT,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn run_process_limited(
-    tool: &str,
-    program: &Path,
-    args: &[String],
-    cwd: &Path,
-    extra_env: &BTreeMap<String, String>,
-    replacements: &[(&Path, &str)],
-    failure_code: &'static str,
-    timeout_seconds: &str,
-    output_limit: usize,
-) -> Result<ProcessRecord, PrismError> {
-    run_process_limited_allowed(
-        tool,
-        program,
-        args,
-        cwd,
-        extra_env,
-        replacements,
-        failure_code,
-        timeout_seconds,
-        output_limit,
-        &[0],
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn run_process_limited_allowed(
-    tool: &str,
-    program: &Path,
-    args: &[String],
-    cwd: &Path,
-    extra_env: &BTreeMap<String, String>,
-    replacements: &[(&Path, &str)],
-    failure_code: &'static str,
-    timeout_seconds: &str,
-    output_limit: usize,
-    allowed_exit_codes: &[i32],
-) -> Result<ProcessRecord, PrismError> {
-    if allowed_exit_codes.is_empty()
-        || allowed_exit_codes
-            .iter()
-            .any(|code| !(0..=125).contains(code))
-    {
-        return Err(PrismError::new(
-            "PP9001",
-            "allowed process exit-code set is empty or malformed",
-        ));
-    }
-    let timeout = executable("timeout")?;
-    let program_bytes =
-        std::fs::read(program).or_else(|_| program.canonicalize().and_then(std::fs::read));
-    let executable_sha256 = format!(
-        "{:x}",
-        Sha256::digest(program_bytes.map_err(|error| {
-            PrismError::new("PP5008", format!("{}: {error}", program.display()))
-        })?)
-    );
-    let mut command = Command::new(timeout);
-    command
-        .arg("--signal=TERM")
-        .arg("--kill-after=5")
-        .arg(timeout_seconds)
-        .arg(program)
-        .args(args)
-        .current_dir(cwd)
-        .env_clear()
-        .env("LC_ALL", "C")
-        .env("LANG", "C")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for key in [
-        "PATH",
-        "ELAN_HOME",
-        "ELAN_TOOLCHAIN",
-        "RUSTUP_HOME",
-        "RUSTUP_TOOLCHAIN",
-        "CARGO_HOME",
-        "HOME",
-        "XDG_CACHE_HOME",
-    ] {
-        if let Some(value) = std::env::var_os(key) {
-            command.env(key, value);
-        }
-    }
-    for (key, value) in extra_env {
-        command.env(key, value);
-    }
-    // This bounds Lake's runtime pool, not Lean CLI children: those require
-    // the traced -j2 argument in lean_project's generated configuration.
-    // No build, export, kernel check or deadline is removed or extended.
-    command.env("LEAN_NUM_THREADS", "2");
-    let mut child = command
-        .spawn()
-        .map_err(|error| PrismError::new("PP5008", format!("start {tool}: {error}")))?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| PrismError::new("PP9001", "child stdout pipe is missing"))?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| PrismError::new("PP9001", "child stderr pipe is missing"))?;
-    let stdout_thread = std::thread::spawn(move || pipe(stdout, output_limit));
-    let stderr_thread = std::thread::spawn(move || pipe(stderr, output_limit));
-    let status = child
-        .wait()
-        .map_err(|error| PrismError::new(failure_code, format!("wait for {tool}: {error}")))?;
-    let stdout = stdout_thread
-        .join()
-        .map_err(|_| PrismError::new("PP9001", "stdout reader terminated"))?
-        .map_err(|error| PrismError::new(failure_code, format!("read stdout: {error}")))?;
-    let stderr = stderr_thread
-        .join()
-        .map_err(|_| PrismError::new("PP9001", "stderr reader terminated"))?
-        .map_err(|error| PrismError::new(failure_code, format!("read stderr: {error}")))?;
-    if stdout.len() > output_limit || stderr.len() > output_limit {
-        return Err(PrismError::new(
-            "PP5007",
-            format!("{tool} output limit exceeded"),
-        ));
-    }
-    let exit_code = status.code().unwrap_or(128);
-    let stdout = normalized(&String::from_utf8_lossy(&stdout), replacements);
-    let stderr = normalized(&String::from_utf8_lossy(&stderr), replacements);
-    if matches!(exit_code, 124 | 137) {
-        let mut error = PrismError::new("PP5007", format!("{tool} timed out"));
-        // The observed wrapper exit is evidence, not a claim that exit 137
-        // identifies a timeout rather than an external resource kill.
-        for message in [
-            format!("observed process exit code: {exit_code}"),
-            format!("stdout: {}", failure_excerpt(&stdout)),
-            format!("stderr: {}", failure_excerpt(&stderr)),
-            format!(
-                "normalized child streams: stdout_bytes={}, stdout_sha256={:x}; stderr_bytes={}, stderr_sha256={:x}",
-                stdout.len(),
-                Sha256::digest(stdout.as_bytes()),
-                stderr.len(),
-                Sha256::digest(stderr.as_bytes())
-            ),
-        ] {
-            error.notes.push(crate::error::PrismNote {
-                message,
-                span: None,
-            });
-        }
-        return Err(error);
-    }
-    if !allowed_exit_codes.contains(&exit_code) {
-        return Err(PrismError::new(
-            failure_code,
-            format!("{tool} exited {exit_code}: stdout={stdout:?}; stderr={stderr:?}"),
-        ));
-    }
-    let stdout = stable_success_output(tool, stdout);
-    let stderr = stable_success_output(tool, stderr);
-    Ok(ProcessRecord {
-        tool: tool.to_owned(),
-        argv: args
-            .iter()
-            .map(|arg| normalized(arg, replacements))
-            .collect(),
-        executable_sha256,
-        exit_code,
-        stdout,
-        stderr,
-        exporter: None,
-    })
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), PrismError> {
@@ -2221,6 +1948,16 @@ fn comparable_acceptance(bytes: &[u8]) -> Option<Vec<u8>> {
     encode_value(&value).ok()
 }
 
+/// A proof statement as a re-verification compares it: without the time it
+/// was made, which is the only member that differs between two runs.
+fn comparable_proof(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut value: Value = serde_json::from_slice(bytes).ok()?;
+    if let Some(predicate) = value.get_mut("predicate").and_then(Value::as_object_mut) {
+        predicate.remove("timeVerified");
+    }
+    encode_value(&value).ok()
+}
+
 pub(crate) fn publish(
     output_root: &Path,
     attestation_id: &str,
@@ -2318,6 +2055,8 @@ pub(crate) fn publish(
                 .map_err(|_| PrismError::new("PP4002", "verified artifact is missing"))?;
             let identical = if relative == "application-acceptance.json" {
                 comparable_acceptance(&observed) == comparable_acceptance(expected)
+            } else if relative == proof::FILE {
+                comparable_proof(&observed) == comparable_proof(expected)
             } else {
                 &observed == expected
             };
@@ -2509,8 +2248,8 @@ fn application_harness(
     module: &prod_ir::Module,
 ) -> Result<String, PrismError> {
     let crate_name = application.cargo_name().replace('-', "_");
-    let entry = application
-        .entry_root()
+    let entry_root = application.entry_root();
+    let entry = entry_root
         .rsplit('.')
         .next()
         .ok_or_else(|| PrismError::new("PP2001", "application entry root is malformed"))?;
@@ -2563,6 +2302,7 @@ fn run_application(
             .map_err(|error| PrismError::new("PP5004", format!("application kernel: {error}")))?;
         application_harness(application, &parse_kernel(&kernel)?)?
     };
+    progress("holo");
     let holo_path = build_root.join(format!("{}.holo", application.name()));
     let holo = std::fs::read(&holo_path)
         .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", holo_path.display())))?;
@@ -2740,14 +2480,8 @@ fn run_application(
     };
 
     let browser = build_root.join("view/browser");
-    let expected_browser = [
-        "app.css",
-        "app.js",
-        "index.html",
-        &format!("{}.js", application.cargo_name().replace('-', "_")),
-        &format!("{}_bg.wasm", application.cargo_name().replace('-', "_")),
-        "provenance.json",
-    ];
+    // This compiler writes closure v2: the six-file page plus the brand files.
+    let expected_browser = crate::brand::closure_v2(&application.cargo_name().replace('-', "_"));
     let observed_browser = std::fs::read_dir(&browser)
         .map_err(|error| PrismError::new("PP5203", format!("browser output: {error}")))?
         .map(|entry| {
@@ -2769,7 +2503,7 @@ fn run_application(
                 })
         })
         .collect::<Result<BTreeSet<_>, _>>()?;
-    if observed_browser != expected_browser.into_iter().map(str::to_owned).collect() {
+    if observed_browser != expected_browser.into_iter().collect() {
         return Err(PrismError::new(
             "PP5203",
             "browser production file closure is not exact",
@@ -2801,8 +2535,13 @@ fn run_application(
         .collect::<BTreeSet<_>>();
     // Retain only separately attested inputs, not any generated product files.
     // Recompute containing-system projections just as the original build did.
+    // Design views and the OSCAL rendering of a threat model are projections of
+    // the checked snapshot, which `check` and this verify's own build rendered;
+    // the application regeneration does not produce them (#612).
     for path in &expected_artifacts {
         if path.starts_with("lexlean/")
+            || path.starts_with("design/")
+            || path.starts_with("oscal/")
             || path.starts_with("application/lexlean-build/")
             || matches!(
                 path.as_str(),
@@ -2889,11 +2628,48 @@ fn run_application(
     });
     let manifest_bytes = encode_value(&manifest)?;
     let attestation_id = content_id(&manifest_bytes);
-    let files = vec![
+    // The proof statement (#266) is written beside the evidence it names. It
+    // is unsigned; a signer adds it to the holo (#582). Its `timeVerified`
+    // varies per run, so it is not part of the attestation identity.
+    let lock = match std::fs::read(controller.root.join("prismpm.lock")) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(PrismError::new("PP4002", format!("prismpm.lock: {error}"))),
+    };
+    let snapshot: Value = serde_json::from_slice(
+        &std::fs::read(build_root.join("lexlean/snapshot.json"))
+            .map_err(|error| PrismError::new("PP4002", format!("LexLean snapshot: {error}")))?,
+    )
+    .map_err(|error| PrismError::new("PP4004", format!("LexLean snapshot: {error}")))?;
+    let lex_value: Value = serde_json::from_slice(&lex_attestation)
+        .map_err(|error| PrismError::new("PP4004", format!("LexLean attestation: {error}")))?;
+    let guest = format!(
+        "core-wasm/{}_core_wasm.wasm",
+        application.cargo_name().replace('-', "_")
+    );
+    let proof = proof::write(&proof::Evidence {
+        holo: &holo,
+        guest: &guest,
+        lock: lock.as_deref(),
+        snapshot: &snapshot,
+        attestation: &lex_value,
+        attestation_bytes: &lex_attestation,
+        build_manifest: &build_manifest,
+        verification_manifest: &manifest_bytes,
+        processes: &processes,
+        time: crate::holo::provenance::now_utc(),
+    })?;
+    let mut files = vec![
         ("application-acceptance.json".to_owned(), acceptance_bytes),
         ("lexlean-attestation.json".to_owned(), lex_attestation),
         ("manifest.json".to_owned(), manifest_bytes),
     ];
+    match proof {
+        proof::Outcome::Statement(statement) => files.push((proof::FILE.to_owned(), statement)),
+        proof::Outcome::Refused(code, message) => {
+            eprintln!("prismpm: no proof statement ({code}): {message}");
+        }
+    }
     let output_root = config.output_root(&controller.root)?;
     publish(&output_root, &attestation_id, &files)?;
     Ok(VerifyResult {
@@ -2902,6 +2678,120 @@ fn run_application(
         build_id: build.build_id,
         verified_root: format!("{}/verified/{attestation_id}", config.build_root),
     })
+}
+
+/// Hold a LexLean build manifest to the label its attestation gives it.
+///
+/// LexLean 0.4.4 names its own documents by κ-labels, `blake3:` and 64
+/// lowercase hexadecimal digits, under `kappa`. The `sha256` member LexLean
+/// 0.4.3 wrote is not a label and is not read: a record states the LexLean
+/// identity tuple in one representation (SPEC §4).
+fn attested_manifest(attestation: &Value, lex_manifest: &[u8]) -> Result<(), PrismError> {
+    let label = attestation
+        .get("build_manifest")
+        .and_then(|value| value.get("kappa"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| PrismError::new("PP4004", "LexLean manifest hash is absent"))?;
+    let label = lexlean::Kappa::parse(label)
+        .map_err(|_| PrismError::new("PP4004", "invalid LexLean manifest hash"))?;
+    if lexlean::Kappa::of(lex_manifest) != label {
+        return Err(PrismError::new(
+            "PP4001",
+            "LexLean build manifest is not attested",
+        ));
+    }
+    Ok(())
+}
+
+/// The generated Lean modules a LexLean 0.4.4 build manifest attests: each
+/// `modules/**.lean` output with its size and its κ-label.
+fn attested_lean_modules(
+    lex_manifest: &[u8],
+) -> Result<BTreeMap<String, (u64, lexlean::Kappa)>, PrismError> {
+    let lex_manifest_value: Value = serde_json::from_slice(lex_manifest)
+        .map_err(|error| PrismError::new("PP4004", format!("LexLean manifest: {error}")))?;
+    let output_rows = lex_manifest_value
+        .get("outputs")
+        .and_then(Value::as_array)
+        .ok_or_else(|| PrismError::new("PP4004", "LexLean manifest outputs are absent"))?;
+    let mut attested_lean = BTreeMap::new();
+    for row in output_rows {
+        if row.get("kind").and_then(Value::as_str) != Some("lean") {
+            continue;
+        }
+        let path = row
+            .get("path")
+            .and_then(Value::as_str)
+            .ok_or_else(|| PrismError::new("PP4004", "attested Lean path is absent"))?;
+        let relative = Path::new(path);
+        if relative.is_absolute()
+            || relative
+                .components()
+                .any(|component| !matches!(component, std::path::Component::Normal(_)))
+            || !path.starts_with("modules/")
+            || !path.ends_with(".lean")
+        {
+            return Err(PrismError::new(
+                "PP4004",
+                format!("invalid attested Lean path {path}"),
+            ));
+        }
+        let byte_length = row
+            .get("byte_length")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| PrismError::new("PP4004", "attested Lean size is absent"))?;
+        let label = row
+            .get("kappa")
+            .and_then(Value::as_str)
+            .ok_or_else(|| PrismError::new("PP4004", "attested Lean hash is absent"))?;
+        let label = lexlean::Kappa::parse(label).map_err(|_| {
+            PrismError::new("PP4004", format!("invalid attested Lean hash for {path}"))
+        })?;
+        if attested_lean
+            .insert(path.to_owned(), (byte_length, label))
+            .is_some()
+        {
+            return Err(PrismError::new(
+                "PP4004",
+                format!("duplicate attested Lean path {path}"),
+            ));
+        }
+    }
+    if attested_lean.is_empty() {
+        return Err(PrismError::new(
+            "PP4004",
+            "LexLean manifest attests no generated Lean modules",
+        ));
+    }
+    Ok(attested_lean)
+}
+
+/// Read one generated Lean module of a LexLean build and hold it to the size
+/// and the κ-label its manifest row attests.
+fn attested_lean_file(
+    lex_build: &Path,
+    path: &str,
+    expected_size: u64,
+    expected: &lexlean::Kappa,
+) -> Result<Vec<u8>, PrismError> {
+    let source = lex_build.join(path);
+    let metadata = std::fs::symlink_metadata(&source)
+        .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", source.display())))?;
+    if !metadata.file_type().is_file() || metadata.len() != expected_size {
+        return Err(PrismError::new(
+            "PP4001",
+            format!("attested generated Lean file {path} has the wrong type or size"),
+        ));
+    }
+    let bytes = std::fs::read(&source)
+        .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", source.display())))?;
+    if lexlean::Kappa::of(&bytes) != *expected {
+        return Err(PrismError::new(
+            "PP4001",
+            format!("attested generated Lean file {path} has changed"),
+        ));
+    }
+    Ok(bytes)
 }
 
 pub(crate) fn run(
@@ -2938,6 +2828,7 @@ pub(crate) fn run(
         )
     })?;
     controller.check_model_configuration(request.config_path.as_deref())?;
+    progress("lean-proof");
     let lex_verified = lex_engine.verify(LexVerifyRequest {
         selection: Selection::Entrypoints,
     });
@@ -3025,80 +2916,31 @@ pub(crate) fn run(
         .into_iter()
         .collect::<Vec<_>>();
     let package_exports_sha256 = format!("{:x}", Sha256::digest(STDLIB_EXPORTS_SOURCE.as_bytes()));
-    if model.application.is_none() && model.library.is_none() {
+    if model.application.is_none() && model.library.is_none() && model.program.is_none() {
         validate_lexlean_declarations(&lex_value, &lex_snapshot, &corpus)?;
         validate_control_coverage_corpus(&lex_snapshot, &corpus)?;
     }
     let lex_manifest = std::fs::read(build_root.join("lexlean/build/manifest.json"))
         .map_err(|error| PrismError::new("PP4002", format!("LexLean manifest: {error}")))?;
-    let attested_manifest = lex_value
-        .get("build_manifest")
-        .and_then(|value| value.get("sha256"))
-        .and_then(Value::as_str)
-        .ok_or_else(|| PrismError::new("PP4004", "LexLean manifest hash is absent"))?;
-    if format!("{:x}", Sha256::digest(&lex_manifest)) != attested_manifest {
-        return Err(PrismError::new(
-            "PP4001",
-            "LexLean build manifest is not attested",
-        ));
-    }
-    let lex_manifest_value: Value = serde_json::from_slice(&lex_manifest)
-        .map_err(|error| PrismError::new("PP4004", format!("LexLean manifest: {error}")))?;
-    let output_rows = lex_manifest_value
-        .get("outputs")
-        .and_then(Value::as_array)
-        .ok_or_else(|| PrismError::new("PP4004", "LexLean manifest outputs are absent"))?;
-    let mut attested_lean = BTreeMap::new();
-    for row in output_rows {
-        if row.get("kind").and_then(Value::as_str) != Some("lean") {
-            continue;
-        }
-        let path = row
-            .get("path")
-            .and_then(Value::as_str)
-            .ok_or_else(|| PrismError::new("PP4004", "attested Lean path is absent"))?;
-        let relative = Path::new(path);
-        if relative.is_absolute()
-            || relative
-                .components()
-                .any(|component| !matches!(component, std::path::Component::Normal(_)))
-            || !path.starts_with("modules/")
-            || !path.ends_with(".lean")
-        {
-            return Err(PrismError::new(
-                "PP4004",
-                format!("invalid attested Lean path {path}"),
-            ));
-        }
-        let byte_length = row
-            .get("byte_length")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| PrismError::new("PP4004", "attested Lean size is absent"))?;
-        let sha256 = row
-            .get("sha256")
-            .and_then(Value::as_str)
-            .ok_or_else(|| PrismError::new("PP4004", "attested Lean hash is absent"))?;
-        if sha256.len() != 64 || !sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err(PrismError::new(
-                "PP4004",
-                format!("invalid attested Lean hash for {path}"),
-            ));
-        }
-        if attested_lean
-            .insert(path.to_owned(), (byte_length, sha256.to_owned()))
-            .is_some()
-        {
-            return Err(PrismError::new(
-                "PP4004",
-                format!("duplicate attested Lean path {path}"),
-            ));
-        }
-    }
-    if attested_lean.is_empty() {
-        return Err(PrismError::new(
-            "PP4004",
-            "LexLean manifest attests no generated Lean modules",
-        ));
+    attested_manifest(&lex_value, &lex_manifest)?;
+    let attested_lean = attested_lean_modules(&lex_manifest)?;
+    if model.program.is_some() {
+        return crate::library_verification::binary::run(
+            crate::library_verification::LibraryVerification {
+                repository_root: &controller.root,
+                config: &config,
+                build,
+                model,
+                model_bytes,
+                build_manifest,
+                build_root: &build_root,
+                lex_attestation,
+                lex_attestation_id,
+                lex_snapshot,
+                processes: toolchain.records,
+                exporter_owner,
+            },
+        );
     }
     if model.library.is_some() {
         return crate::library_verification::run(
@@ -3117,6 +2959,25 @@ pub(crate) fn run(
                 exporter_owner,
             },
         );
+    }
+    if matches!(
+        model.application,
+        Some(crate::holo::model_document::Application::Server(_))
+    ) {
+        // A server application has no View, guest or archive: what is verified is the
+        // acceptance of the program that its published build produces.
+        return crate::verification::server::run(crate::verification::server::ServerVerification {
+            project_root: &controller.root,
+            config: &config,
+            build,
+            model,
+            model_bytes,
+            build_manifest,
+            build_root: &build_root,
+            lex_attestation,
+            lex_attestation_id,
+            processes: toolchain.records,
+        });
     }
     if model.application.is_some() {
         return run_application(
@@ -3143,7 +3004,6 @@ pub(crate) fn run(
     drop(build_manifest);
     drop(lex_value);
     drop(canonical_attestation);
-    drop(lex_manifest_value);
     drop(lex_manifest);
     drop(lex_verified);
 
@@ -3171,23 +3031,12 @@ pub(crate) fn run(
     let mut modules = Vec::new();
     let mut generated = Vec::new();
     for (path, (expected_size, expected_hash)) in &attested_lean {
-        let source = build_root.join("lexlean/build").join(path);
-        let metadata = std::fs::symlink_metadata(&source)
-            .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", source.display())))?;
-        if !metadata.file_type().is_file() || metadata.len() != *expected_size {
-            return Err(PrismError::new(
-                "PP4001",
-                format!("attested generated Lean file {path} has the wrong type or size"),
-            ));
-        }
-        let bytes = std::fs::read(&source)
-            .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", source.display())))?;
-        if format!("{:x}", Sha256::digest(&bytes)) != *expected_hash {
-            return Err(PrismError::new(
-                "PP4001",
-                format!("attested generated Lean file {path} has changed"),
-            ));
-        }
+        let bytes = attested_lean_file(
+            &build_root.join("lexlean/build"),
+            path,
+            *expected_size,
+            expected_hash,
+        )?;
         let relative = Path::new(path)
             .strip_prefix("modules")
             .map_err(|_| PrismError::new("PP9001", "generated module path escaped"))?;
@@ -3216,7 +3065,7 @@ pub(crate) fn run(
     write(&workspace.join("lakefile.toml"), lakefile.as_bytes())?;
     write(
         &workspace.join("lean-toolchain"),
-        b"leanprover/lean4:v4.32.1\n",
+        b"leanprover/lean4:v4.32.2\n",
     )?;
 
     let lake = toolchain.lake;
@@ -4109,6 +3958,266 @@ mod tests {
         .expect("an exact, snapshot-bound definition policy is accepted");
     }
 
+    /// A build manifest as the vendored LexLean writes it (LexLean SPEC §21.6),
+    /// with one output row for each generated Lean module and one other row.
+    fn lexlean_manifest(modules: &[(&str, &[u8])]) -> Vec<u8> {
+        use lexlean::artifact::manifest::{BuildManifest, FileRow, ModuleRow};
+        let source = b"\\begin{lexlean}\\end{lexlean}\n";
+        let map = b"{}\n";
+        let mut outputs = modules
+            .iter()
+            .map(|(path, bytes)| FileRow {
+                kind: "lean".to_owned(),
+                path: (*path).to_owned(),
+                byte_length: bytes.len(),
+                kappa: lexlean::Kappa::of(bytes),
+            })
+            .collect::<Vec<_>>();
+        outputs.push(FileRow {
+            kind: "map".to_owned(),
+            path: "source-map.json".to_owned(),
+            byte_length: map.len(),
+            kappa: lexlean::Kappa::of(map),
+        });
+        let manifest = BuildManifest {
+            language: "1.2".to_owned(),
+            compiler_version: "0.4.4".to_owned(),
+            semantics_id: lexlean::compiler_semantics_id_for("1.2"),
+            project: "fixture".to_owned(),
+            source_id: lexlean::Kappa::of(b"source identity"),
+            semantic_id: lexlean::Kappa::of(b"semantic identity"),
+            build_id: lexlean::Kappa::of(b"build identity"),
+            selection: vec!["Main".to_owned()],
+            modules: vec![ModuleRow {
+                module: "Main".to_owned(),
+                lean_module: "PrismPM.Main".to_owned(),
+                source_path: "src/Main.lex.tex".to_owned(),
+                origin: None,
+            }],
+            inputs: vec![FileRow {
+                kind: "source".to_owned(),
+                path: "src/Main.lex.tex".to_owned(),
+                byte_length: source.len(),
+                kappa: lexlean::Kappa::of(source),
+            }],
+            outputs,
+        };
+        manifest.to_json().to_file_bytes()
+    }
+
+    /// Every way a string is not LexLean's label of `bytes`, with the first
+    /// being the bare SHA-256 that LexLean 0.4.3 wrote in its place.
+    fn not_the_label(bytes: &[u8]) -> Vec<Value> {
+        let label = lexlean::Kappa::of(bytes).label();
+        let digits = &label["blake3:".len()..];
+        vec![
+            json!(format!("{:x}", Sha256::digest(bytes))),
+            json!(digits),
+            json!(format!("sha256:{digits}")),
+            json!(format!("BLAKE3:{digits}")),
+            json!(format!("blake3:{}", &digits[1..])),
+            json!(format!("blake3:{digits}0")),
+            json!(format!("blake3:{}", digits.to_uppercase())),
+            json!(format!("{label} ")),
+            json!(""),
+        ]
+    }
+
+    #[test]
+    fn a_lexlean_0_4_4_attestation_names_its_documents_by_kappa() {
+        // A real record: the attestation the vendored LexLean 0.4.4 wrote for
+        // the certified factory core, with the preservation record it names.
+        let evidence =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prism-factory/certified/evidence");
+        let attestation: Value =
+            serde_json::from_slice(&std::fs::read(evidence.join("attestation.json")).unwrap())
+                .unwrap();
+        assert_eq!(attestation["spec"], "lexlean/attestation/4");
+        assert_eq!(attestation["lexlean"]["version"], "0.4.4");
+        assert!(attestation["build_manifest"].get("sha256").is_none());
+        // Its build manifest is not committed. The descriptor is read as a
+        // complete label, so other bytes are a mismatch and never a malformed
+        // record.
+        let error = attested_manifest(&attestation, b"not the attested manifest\n").unwrap_err();
+        assert_eq!(error.code, "PP4001");
+        assert_eq!(error.message, "LexLean build manifest is not attested");
+        // The preservation record is committed beside it under the same
+        // descriptor form, `byte_length` and `kappa`: the label LexLean wrote
+        // is the label this reader computes for the same bytes.
+        let preservation = std::fs::read(evidence.join("preservation.json")).unwrap();
+        assert_eq!(
+            attestation["preservation"]["byte_length"].as_u64(),
+            Some(preservation.len() as u64)
+        );
+        attested_manifest(
+            &json!({"build_manifest": attestation["preservation"]}),
+            &preservation,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_lexlean_manifest_label_is_one_complete_kappa_label() {
+        let manifest = lexlean_manifest(&[("modules/PrismPM/Main.lean", b"module\n")]);
+        let schema: Value = serde_json::from_slice(
+            &std::fs::read(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../vendor/lexlean/schemas/build-manifest-v2.schema.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let document: Value = serde_json::from_slice(&manifest).unwrap();
+        assert!(
+            jsonschema::validator_for(&schema)
+                .unwrap()
+                .is_valid(&document),
+            "the fixture is a lexlean/build-manifest/2"
+        );
+        let descriptor = |kappa: Value| json!({"build_manifest": {"byte_length": manifest.len(), "kappa": kappa}});
+        attested_manifest(
+            &descriptor(json!(lexlean::Kappa::of(&manifest).label())),
+            &manifest,
+        )
+        .unwrap();
+
+        // LexLean 0.4.3 described the manifest by `sha256`. That member is not
+        // a LexLean 0.4.4 label and is not read.
+        let earlier = json!({"build_manifest": {
+            "byte_length": manifest.len(),
+            "sha256": format!("{:x}", Sha256::digest(&manifest))
+        }});
+        for absent in [
+            earlier,
+            json!({}),
+            descriptor(json!(7)),
+            descriptor(Value::Null),
+        ] {
+            let error = attested_manifest(&absent, &manifest).unwrap_err();
+            assert_eq!(error.code, "PP4004", "{absent}");
+            assert_eq!(error.message, "LexLean manifest hash is absent", "{absent}");
+        }
+        for label in not_the_label(&manifest) {
+            let error = attested_manifest(&descriptor(label.clone()), &manifest).unwrap_err();
+            assert_eq!(error.code, "PP4004", "{label}");
+            assert_eq!(error.message, "invalid LexLean manifest hash", "{label}");
+        }
+        // A complete label of other bytes is a checksum mismatch.
+        let other = descriptor(json!(lexlean::Kappa::of(b"another manifest").label()));
+        let error = attested_manifest(&other, &manifest).unwrap_err();
+        assert_eq!(error.code, "PP4001");
+        assert_eq!(error.message, "LexLean build manifest is not attested");
+        let mut changed = manifest.clone();
+        changed.pop();
+        let error = attested_manifest(
+            &descriptor(json!(lexlean::Kappa::of(&manifest).label())),
+            &changed,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PP4001");
+    }
+
+    #[test]
+    fn attested_lean_modules_are_read_by_their_kappa_labels() {
+        let main = b"module\npublic import Init\n".as_slice();
+        let other = b"module\n".as_slice();
+        let path = "modules/PrismPM/Main.lean";
+        let manifest = lexlean_manifest(&[(path, main), ("modules/PrismPM/Other.lean", other)]);
+        let attested = attested_lean_modules(&manifest).unwrap();
+        assert_eq!(
+            attested,
+            BTreeMap::from([
+                (
+                    path.to_owned(),
+                    (main.len() as u64, lexlean::Kappa::of(main))
+                ),
+                (
+                    "modules/PrismPM/Other.lean".to_owned(),
+                    (other.len() as u64, lexlean::Kappa::of(other))
+                ),
+            ])
+        );
+
+        let changed = |change: &dyn Fn(&mut Value)| {
+            let mut value: Value = serde_json::from_slice(&manifest).unwrap();
+            let row = value["outputs"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|row| row["path"] == path)
+                .unwrap();
+            change(row);
+            attested_lean_modules(&serde_json::to_vec(&value).unwrap()).unwrap_err()
+        };
+        // The row LexLean 0.4.3 wrote: the same bytes under `sha256`.
+        let error = changed(&|row| {
+            let row = row.as_object_mut().unwrap();
+            row.remove("kappa");
+            row.insert(
+                "sha256".to_owned(),
+                json!(format!("{:x}", Sha256::digest(main))),
+            );
+        });
+        assert_eq!(error.code, "PP4004");
+        assert_eq!(error.message, "attested Lean hash is absent");
+        let error = changed(&|row| row["kappa"] = json!(7));
+        assert_eq!(error.message, "attested Lean hash is absent");
+        for label in not_the_label(main) {
+            let error = changed(&|row| row["kappa"] = label.clone());
+            assert_eq!(error.code, "PP4004", "{label}");
+            assert_eq!(
+                error.message,
+                format!("invalid attested Lean hash for {path}"),
+                "{label}"
+            );
+        }
+        // A manifest of LexLean 0.4.3 attests nothing this reader takes.
+        let mut earlier: Value = serde_json::from_slice(&manifest).unwrap();
+        earlier["spec"] = json!("lexlean/build-manifest/1");
+        for row in earlier["outputs"].as_array_mut().unwrap() {
+            let row = row.as_object_mut().unwrap();
+            row.remove("kappa");
+            row.insert("sha256".to_owned(), json!("0".repeat(64)));
+        }
+        let error = attested_lean_modules(&serde_json::to_vec(&earlier).unwrap()).unwrap_err();
+        assert_eq!(error.code, "PP4004");
+        assert_eq!(error.message, "attested Lean hash is absent");
+    }
+
+    #[test]
+    fn an_attested_lean_file_is_held_to_its_size_and_kappa_label() {
+        let build = tempfile::tempdir().unwrap();
+        let path = "modules/PrismPM/Main.lean";
+        let bytes = b"module\npublic import Init\n".as_slice();
+        let file = build.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, bytes).unwrap();
+        let label = lexlean::Kappa::of(bytes);
+        assert_eq!(
+            attested_lean_file(build.path(), path, bytes.len() as u64, &label).unwrap(),
+            bytes
+        );
+
+        let error =
+            attested_lean_file(build.path(), path, bytes.len() as u64 + 1, &label).unwrap_err();
+        assert_eq!(error.code, "PP4001");
+        assert_eq!(
+            error.message,
+            format!("attested generated Lean file {path} has the wrong type or size")
+        );
+        // The same size with one byte changed.
+        std::fs::write(&file, b"module\npublic import Inis\n").unwrap();
+        let error = attested_lean_file(build.path(), path, bytes.len() as u64, &label).unwrap_err();
+        assert_eq!(error.code, "PP4001");
+        assert_eq!(
+            error.message,
+            format!("attested generated Lean file {path} has changed")
+        );
+        std::fs::remove_file(&file).unwrap();
+        let error = attested_lean_file(build.path(), path, bytes.len() as u64, &label).unwrap_err();
+        assert_eq!(error.code, "PP4002");
+    }
+
     #[test]
     fn named_export_coverage_rejects_each_gap_class() {
         let roots = vec!["PrismPM.Foundation.Holo.validateComponentIndexes".to_owned()];
@@ -4381,7 +4490,7 @@ mod tests {
             exit_code: 0,
             stdout: format!(
                 "{}\n",
-                json!({"schema":"prismpm/hologram-oracle/3","portable_browser":{
+                json!({"schema":"prismpm/hologram-oracle/2","portable_browser":{
                     "skipped":skipped,
                     "browser_timing":[{"vector_index":0,"duration_milliseconds":duration}]}})
             ),

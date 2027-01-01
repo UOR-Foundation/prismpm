@@ -1,0 +1,57 @@
+{
+  "roots": [
+    {
+      "package": {
+        "name": "factory_delegate",
+        "version": "0.1.0"
+      },
+      "root": "PrismFactory.Factory.delegate",
+      "targets": [
+        {
+          "digest": "blake3:d01c621eb73168a0c052c5179fd337e29d9fbe53aade1b9a780639611e7800df",
+          "id": "rust-std"
+        }
+      ]
+    },
+    {
+      "package": {
+        "name": "factory_plan",
+        "version": "0.1.0"
+      },
+      "root": "PrismFactory.Factory.plan",
+      "targets": [
+        {
+          "digest": "blake3:d01c621eb73168a0c052c5179fd337e29d9fbe53aade1b9a780639611e7800df",
+          "id": "rust-std"
+        }
+      ]
+    },
+    {
+      "package": {
+        "name": "factory_reweigh",
+        "version": "0.1.0"
+      },
+      "root": "PrismFactory.Factory.reweigh",
+      "targets": [
+        {
+          "digest": "blake3:d01c621eb73168a0c052c5179fd337e29d9fbe53aade1b9a780639611e7800df",
+          "id": "rust-std"
+        }
+      ]
+    },
+    {
+      "package": {
+        "name": "factory_workflow",
+        "version": "0.1.0"
+      },
+      "root": "PrismFactory.Factory.workflow",
+      "targets": [
+        {
+          "digest": "blake3:d01c621eb73168a0c052c5179fd337e29d9fbe53aade1b9a780639611e7800df",
+          "id": "rust-std"
+        }
+      ]
+    }
+  ],
+  "spec": "lexlean/production-request/2"
+}

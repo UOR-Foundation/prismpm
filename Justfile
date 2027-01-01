@@ -7,6 +7,21 @@ default:
 vv:
     ./scripts/vv.sh
 
+# Run one separately run part of vv: source, gates, conformance, ho-oc, st-sy, dk-0-1, dk-2 or dk-3
+vv-part part:
+    ./scripts/vv.sh vv-part {{part}}
+
+# Planted defects: a gate counts only when a deliberate defect makes it fail.
+# G2 text refusals, G3 statement time, G5 axioms outside Lean's three, G7
+# integrity under every policy (P0 included), G8 the removed author route, G9
+# nothing fetched or sent by a first run, B3 init never writes over a model.
+defects:
+    cd sdk/npm/prism-code && node --test test/defects.test.mjs
+    cd sdk/npm/prism-code && node --test --test-name-pattern 'fetching nothing|the one command an app starts with|fetches nothing' test/standalone.test.mjs test/init.test.mjs test/kernel-store.test.mjs
+    cd sdk/npm/prism-code && node --test --test-name-pattern 'drops to P0 and fails the default|tampered blob is a failed verdict|--help after a verb|routing' test/check.test.mjs test/verify.test.mjs test/skills.test.mjs
+    cd sdk/npm/verify && node --test --test-name-pattern 'minimum is P0|integrity fails it|reported as holo.integrity' test/policy.test.mjs test/verify.test.mjs
+    cargo test -p prismpm --lib -- inspect::verdict holo::provenance
+
 # Validate claim registers and spec links
 validate:
     cargo run --package xtask -- validate
@@ -14,6 +29,10 @@ validate:
 # Check the nine-module dependency table and its baseline
 check-modules:
     cargo run --package xtask -- check-modules
+
+# Check the prism-code surface against the developer view's glossary (#347)
+check-developer-view:
+    cargo run --package xtask -- check-developer-view
 
 # Run conformance test suite by category (contracts, core, holo-stdlib, desktop-browser, system-oci, verification-schemas, or all)
 conformance category="all":
@@ -54,6 +73,14 @@ stdlib-package-check:
 stdlib-package-write:
     cargo run --locked --package xtask -- stdlib-package --write
 
+# Check the generated bindings writers against a fresh certified LexLean export.
+bindings-package-check:
+    cargo run --locked --package xtask -- bindings-package
+
+# Regenerate the bindings writer packages from the LexLean model.
+bindings-package-write:
+    cargo run --locked --package xtask -- bindings-package --write
+
 # Verify examples and standard library
 verify-examples:
     cargo run --package xtask -- verify-examples
@@ -80,3 +107,11 @@ release-check:
 # Stage release artifacts
 release-artifacts:
     cargo run --package xtask -- release-artifacts
+
+# Check the complete owning installed binary-package boundary suite (DK-36).
+binary-sdk-check-tests:
+    node scripts/binary-sdk-check.mjs tests
+
+# Qualify the exact current native installed SDK binary package; never publication.
+binary-sdk-check image revision:
+    bash scripts/binary-sdk-check.sh '{{image}}' '{{revision}}'

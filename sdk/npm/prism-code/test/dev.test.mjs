@@ -41,10 +41,24 @@ after(() => {
 
 const delay = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** Save as an editor does: a temporary file renamed over the source, so nothing sees it half written. */
+/**
+ * Save as an editor does: a temporary file renamed over the source, so nothing sees it half written. On Windows a
+ * rename over a file the watcher holds open for reading fails with EPERM, EACCES or EBUSY until the read ends, so
+ * it is tried again, as an editor's save is.
+ */
 function save(root, path, text) {
   writeFileSync(join(root, `${path}.tmp`), text);
-  renameSync(join(root, `${path}.tmp`), join(root, path));
+  // Tried until a deadline rather than a count: on a loaded machine the watcher's read of the file, every 50 ms, can
+  // hold it past any fixed number of short waits.
+  const end = Date.now() + 10000;
+  for (;;) {
+    try {
+      return renameSync(join(root, `${path}.tmp`), join(root, path));
+    } catch (error) {
+      if (Date.now() > end || !['EPERM', 'EACCES', 'EBUSY'].includes(error?.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
 }
 
 async function until(predicate, what, ms = 15000) {
@@ -124,6 +138,23 @@ test('the watcher fires on an edit, once, and not for a file outside its pattern
   } finally {
     watcher.close();
   }
+});
+
+test('planted defect: an edit that keeps the size and the time, within a tick of the last read, is still a change', async () => {
+  const root = project({ 'src/a.lex.tex': 'one' });
+  const file = join(root, 'src/a.lex.tex');
+  const { statSync } = await import('node:fs');
+  // What a coarse clock does to a quick edit: the same length, and the same time, a whole second now.
+  const tick = Math.floor(Date.now() / 1000);
+  utimesSync(file, tick, tick);
+  const snapshot = createSnapshot({ root, patterns: DEFAULT_WATCH });
+  await snapshot.scan();
+  const before = statSync(file).mtimeMs;
+  writeFileSync(file, 'two');
+  utimesSync(file, tick, tick);
+  assert.equal(statSync(file).mtimeMs, before);
+  const { changed } = await snapshot.scan();
+  assert.deepEqual(changed, ['src/a.lex.tex']);
 });
 
 test('with no file system events the slow scan still notices an edit', async () => {
@@ -468,9 +499,12 @@ async function withStudio(work, { state = { schema: 'prism/dev-state/1', revisio
 
 test('the port is 4100 and the documents agree', () => {
   assert.equal(STUDIO_PORT, 4100);
-  const help = spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }).stdout;
+  const help = spawnSync(process.execPath, [bin, '--help', '--all'], { encoding: 'utf8' }).stdout;
   assert.match(help, /http:\/\/localhost:4100/);
   assert.match(help, /--port <n> +the studio's port, default 4100/);
+  // The build it names is one this package has: with no command given, dev runs `build` as it stands.
+  assert.match(help, /then prism-code build\n/);
+  assert.doesNotMatch(help, /build --update/);
   const verbs = JSON.parse(readFileSync(cliJson, 'utf8'));
   assert.equal(verbs.verbs.find((verb) => verb.name === 'dev').flags.find((flag) => flag.flag === '--port <n>').default, '4100');
   assert.ok(verbs.prismCode.verbs.find((verb) => verb.name === 'dev'));
@@ -611,7 +645,7 @@ test('dev rebuilds and re-checks on a model edit, and the studio shows each new 
   const policy = (minimum) => JSON.stringify({ name: 'local', minimum, digests: { archive: { sha256: pinned } } });
   const root = project({ 'prismpm.toml': 'spec = "prismpm/project/1"\nproject = "App"\nbuild_root = ".prism"\n', 'src/App.lex.tex': 'model one\n', 'build.mjs': BUILD, 'policy.json': policy('P0') });
   copyFileSync(fixture, join(root, 'base.bin'));
-  const dev = startDev([root, '--build', 'node build.mjs base.bin', '--holo', 'App.holo', '--policy', join(root, 'policy.json')]);
+  const dev = startDev([root, '--build', 'node build.mjs base.bin', '--image', 'App.holo', '--policy', join(root, 'policy.json')]);
   t.after(async () => {
     dev.child.kill();
     await dev.exited;
@@ -678,7 +712,7 @@ test('dev refuses what it cannot serve: no project, a missing directory, a bad o
     assert.equal(bad.status, 64, `${args}: ${bad.stderr}`);
     assert.match(bad.stderr, /Usage: dev/);
   }
-  const help = run(['--help']);
+  const help = run(['--help', '--all']);
   assert.equal(help.status, 0);
   assert.match(help.stdout, /default 4100/);
 });
@@ -688,12 +722,12 @@ test('a bad manifest is refused at the start, and dev is a built-in verb no plug
   const refused = spawnSync(process.execPath, [bin, 'dev', root, '--no-open'], { encoding: 'utf8', timeout: 20000 });
   assert.equal(refused.status, 2, refused.stderr);
   assert.match(refused.stderr, /manifest\./);
-  assert.match(spawnSync(process.execPath, [bin, '--help'], { encoding: 'utf8' }).stdout, /prism-code dev \[<dir>\]/);
+  assert.match(spawnSync(process.execPath, [bin, '--help', '--all'], { encoding: 'utf8' }).stdout, /prism-code dev \[<dir>\]/);
 });
 
 test('Ctrl-C stops dev with exit 0 and frees the port', { skip: process.platform === 'win32' ? 'Windows has no signal to catch' : false, timeout: 30000 }, async () => {
   const root = project({ 'prismpm.toml': 'project = "App"\n', 'src/App.lex.tex': 'model\n', 'build.mjs': `import { copyFileSync } from 'node:fs';copyFileSync(process.argv[2], 'App.holo');` });
-  const dev = startDev([root, '--build', `node build.mjs ${JSON.stringify(fixture)}`, '--holo', 'App.holo']);
+  const dev = startDev([root, '--build', `node build.mjs ${JSON.stringify(fixture)}`, '--image', 'App.holo']);
   const url = await until(() => /Studio at (http:\/\/localhost:\d+)/.exec(dev.output.out)?.[1], 'the studio address');
   const local = url.replace('localhost', '127.0.0.1');
   await until(async () => (await stateOf(local)).result?.outcome === 'verdict', 'the first verdict');
@@ -704,12 +738,12 @@ test('Ctrl-C stops dev with exit 0 and frees the port', { skip: process.platform
 
 // The default build, and the policies check takes
 
-test('the default build updates the lock, because a plain build refuses every edit to the model', async () => {
-  const image = `ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`;
-  const root = project({ 'prismpm.lock': JSON.stringify({ sdk_image: image }) });
-  const built = await runBuild({ directory: root, command: null, env: { ...process.env, PRISM_CODE_DRY_RUN: '1' } });
-  assert.equal(built.code, 0, built.log);
-  assert.match(built.log, new RegExp(`${image} prismpm build --update --json`));
+test('the default build is prism-code build in this process, and a folder with no model is refused by it', async () => {
+  const root = project({ 'notes.txt': 'n' });
+  const built = await runBuild({ directory: root, command: null, env: { ...process.env, PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-home-')) } });
+  assert.equal(built.code, 2, built.log);
+  assert.match(built.log, /"command": "build"/);
+  assert.match(built.log, /tier\.project/);
 });
 
 test('the page verifier takes each policy check takes, and reaches the same verdict', async () => {
@@ -725,7 +759,7 @@ test('the page verifier takes each policy check takes, and reaches the same verd
 
 test('dev judges by a shipped policy name, which is no file to resolve or watch', { timeout: 30000 }, async (t) => {
   const root = project({ 'prismpm.toml': 'project = "App"\n', 'src/App.lex.tex': 'model\n', 'build.mjs': `import { copyFileSync } from 'node:fs';copyFileSync(process.argv[2], 'App.holo');` });
-  const dev = startDev([root, '--build', `node build.mjs ${JSON.stringify(fixture)}`, '--holo', 'App.holo', '--policy', 'pure-only']);
+  const dev = startDev([root, '--build', `node build.mjs ${JSON.stringify(fixture)}`, '--image', 'App.holo', '--policy', 'pure-only']);
   t.after(async () => {
     dev.child.kill();
     await dev.exited;

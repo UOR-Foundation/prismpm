@@ -21,9 +21,9 @@ node sdk/npm/conformance/bin/prism-conformance.mjs run --runtime js
 js: prism-code 0.3.0
 pass            capabilities.none.denies-everything
 ...
-xfail           replay.history.unchanged  #284: Histories and replay are not on main yet; ...
+pass            replay.statement.written
 
-122 checks: 117 pass, 0 fail, 5 xfail, 0 unexpected pass, 0 n/a
+138 checks: 138 pass, 0 fail, 0 xfail, 0 unexpected pass, 0 n/a
 PASSED
 ```
 
@@ -110,11 +110,12 @@ The checks compare what they name and ignore the rest.
 | `op` | Archive | Input | `result` |
 | --- | --- | --- | --- |
 | `describe` | no | none | `contract` (required, must be `prism/conformance-shim/1`), `name`, `version`, `revisions`. Called once, before anything else. |
-| `load` | yes | `capabilities`, `capabilitySet`, both optional | `kind`, `name`, `verified`, `fingerprint`, `limits` (`request`, `response`, `guestAllocation`), `vectors` (a count), `world` (`contract`, `within`, `pure`, `effects`), `capabilities` (`set`, null when no file was given) |
+| `load` | yes | `capabilities`, `capabilitySet`, `allowUnverified` (open a holo whose identities do not verify, which is refused with `digest_mismatch` otherwise), all optional | `kind`, `name`, `verified`, `fingerprint`, `limits` (`request`, `response`, `guestAllocation`), `vectors` (a count), `world` (`contract`, `within`, `pure`, `effects`), `capabilities` (`set`, null when no file was given) |
 | `verify` | yes | `policy`, optional; `throw`, optional | A `prism/verdict/1` object. With `throw: true`, a failed verdict is the error that explains it, carrying the verdict. A verdict is always checked against the schema. |
 | `inspect` | yes | none | A `prismpm/holo-inspection/1` object |
 | `dispatch` | yes | `requests`, an array of hex | `responses`, one per request, in order: `{ "hex": "..." }`, or `{ "error": { "code": "..." } }` when that request was refused |
 | `acceptance` | yes | none | `total`, `passed` |
+| `replay` | yes | `history`, a `prism/history/1` document as a JSON value or as text; or `record`, an array of hex requests to dispatch through the runtime's recorder first, refusals included | `events`, `divergenceCount`, `divergences` (the index of each diverging event), `statement` (the `prism/replay/v1` in-toto statement), and with `record`, `history`, the recorded document. A divergence is the error `determinism_violation`, and a history that does not read is `replay_failed`. |
 | `capabilities` | no | `capabilities`, `capabilitySet`, `queries` and `asserts`, each a list of `{ kind, resource }`; all optional | `set`, and `answers`, one boolean per query. An assert that is denied is the error. |
 | `auth` | no | `call`: `login` or `logout` with `request`, `inspect` or `stores.get` with `registry`, `identities.fromKey` with `key`, `identities.keyless` with `identityToken`. Optional: `config`, the Docker config to start from, as a JSON value or as text, and `env`, variables beside `DOCKER_CONFIG`. | `value`, what the call returned, and `config`, the Docker config afterwards, null when there is none. Every value in these checks is a test value. |
 
@@ -206,13 +207,15 @@ An expectation is a subset, so members it does not name are free. Arrays match w
 Pin a fact from its source, such as ADR-015 for a digest, not from what a runtime printed.
 
 A new archive is a recipe in `src/corpus.mjs` plus `corpus --update-lock`.
-Baseline mutations derive from `corpus/Calculator.holo`, the same bytes as the `prism-code` fixture. `corpus/FileSession.holo` is compiled from `tests/fixtures/holo/ho-32-file-session/project` (build `8b8c9f26be361e26344e57046243b869d13f41054f1f9536d0ebbe91517c2dee`); its inspection check exercises model-document/7. The lock pins every archive. The inspection witness is not a production attestation. The current npm runtime refuses the compiled guest’s SDK stack-bound exports at `core.exports`; dispatch remains covered by the SDK’s native/Wasm tests and is not claimed by this format scenario.
+Every archive derives from `corpus/Calculator.holo`, the same bytes as the `prism-code` fixture, and the lock pins each result.
 
 A placeholder names work that is not on main yet. It has an issue and a reason, reports `xfail` for every runtime, and never runs:
 
 ```json
 { "id": "replay.history.unchanged", "title": "...", "placeholder": { "issue": 284, "reason": "..." } }
 ```
+
+The replay checks were placeholders until #284 merged. The suite has none today.
 
 ## The format-change gate
 

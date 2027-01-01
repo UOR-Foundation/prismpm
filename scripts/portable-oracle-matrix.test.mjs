@@ -296,7 +296,7 @@ const diagnosticRoot=t=>{const root=mkdtempSync(join(tmpdir(),'portable-diagnost
 const hash=value=>createHash('sha256').update(value).digest('hex');
 test('live observation qualification transforms only diagnostics and retains all original acceptance predicates',()=>{
  const source=read('crates/prismpm/src/embedded/hologram-oracle.browser.mjs');
- const call='    network = await submissionNetworkOwner(target, `${origin}/_hologram/intent`, expectedRequest, record, diagnosticCleanup, transportRequestMaximum);';
+ const call='    network = await submissionNetworkOwner(target, `${origin}/_hologram/intent`, expectedRequest, record, diagnosticCleanup);';
  for(const mode of ['observed','unobserved','ordinary'])for(const trigger of ['click','keyboard']){
   const driver=observationDriver(source,mode,trigger);
   assert.equal(driver.includes(call),mode!=='unobserved');
@@ -327,7 +327,7 @@ test('live observation qualification transforms only diagnostics and retains all
  assert(owner.includes("for (const mode of ['observed', 'unobserved', 'ordinary'])"));
  assert(owner.includes('assert.deepEqual(acceptanceReport(pair[2].report),acceptanceReport(pair[1].report)'));
  // Only the per-run timing samples are exempt; every other report field stays strict.
- const timed=(duration,status='passed')=>({schema:'prismpm/hologram-oracle/3',direct_vectors:22,
+ const timed=(duration,status='passed')=>({schema:'prismpm/hologram-oracle/2',direct_vectors:22,
   portable_browser:{status,cases:[{name:'modeled-vectors',status:'passed',attempts:1}],
    browser_timing:[{vector_index:0,duration_milliseconds:duration,engine:'chromium',engine_version:'157.0.8099.0'}]}});
  assert.deepEqual(acceptanceReport(timed(54.86)),acceptanceReport(timed(54.29)));
@@ -1091,7 +1091,7 @@ test('diagnostics retain exact independently measured subjects and drivers incre
  assert.throws(()=>bundle.bytes('late',Buffer.alloc(0)));
  const matrixSource=read('scripts/portable-oracle-matrix.mjs');assert(matrixSource.includes("'scripts/portable-oracle-diagnostics.mjs'"));
  assert(matrixSource.indexOf('original_receipt_sha256')<matrixSource.indexOf('assert.ifError(result.error)'));
- for(const path of ['.github/workflows/vv.yml','.github/workflows/bootstrap.yml'])assert(read(path).includes('target/ci-diagnostics/'));
+ for(const path of ['.github/workflows/bootstrap.yml'])assert(read(path).includes('target/ci-diagnostics/'));
 });
 test('diagnostic custody rejects aliases, hard links, substituted hashes and unowned destinations without acceptance',t=>{
  const root=diagnosticRoot(t),source=join(root,'source');writeFileSync(source,'source');const bundle=new PortableDiagnosticBundle(root);

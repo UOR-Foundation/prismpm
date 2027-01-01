@@ -14,8 +14,8 @@
  * that is `prism verify` (#272) and `@prism-code/verify` (#273).
  */
 import { fail } from './errors.mjs';
-import { asBytes, parseArchive, KIND, MAGIC, VERSION, HEADER_LENGTH, TABLE_ENTRY_LENGTH, FOOTER_LENGTH } from './archive.mjs';
-import { blake3 } from './blake3.mjs';
+import { writeObjects } from './uorc.mjs';
+import { asBytes, parseArchive, encodeArchive, canonicalOrder, isCanonicalV4, KIND } from './archive.mjs';
 
 export const ATTESTATION_EXTENSION = 'https://uor.foundation/extension/attestation-bundle/v1';
 export const BUNDLE_MEDIA_TYPE = 'application/vnd.dev.sigstore.bundle.v0.3+json';
@@ -60,7 +60,8 @@ export function attestationSection(source) {
   if (rows.length === 0) return null;
   if (rows.length > 1) fail('attestation.duplicate', `${rows.length} attestation sections, at most one is allowed`);
   const [row] = rows;
-  if (row.section !== parsed.sections.length - 1) {
+  // Canonical v4 keeps it in key order among the extensions (ADR-016 §4.2); every other container keeps it last.
+  if (!isCanonicalV4(parsed) && row.section !== parsed.sections.length - 1) {
     fail('attestation.position', `attestation section is row ${row.section}, it must be the last row (${parsed.sections.length - 1})`);
   }
   return { section: row.section, payload: row.payload };
@@ -81,9 +82,18 @@ function splitLines(payload) {
   return lines;
 }
 
-function digestSet(digest, where) {
+function digestSet(digest, where, legacy) {
   if (!isObject(digest)) fail('attestation.subject', `${where} has no digest set`);
   const keys = Object.keys(digest).sort();
+  // A holo v4 or v6 names its objects by blake3 (ADR-018 §4); a subject carries blake3 and sha256 over the same bytes.
+  if (!legacy) {
+    // A holo v5 names its objects by κ (sha256), so a subject is sha256 alone (ADR-017).
+    if (keys.length !== 1 || keys[0] !== 'sha256') {
+      fail('attestation.subject', `${where} must carry exactly sha256, the κ of the object it names (ADR-017), found ${keys.join(', ') || 'none'}`);
+    }
+    if (typeof digest.sha256 !== 'string' || !HEX64.test(digest.sha256)) fail('attestation.subject', `${where} sha256 is not 64 lowercase hex characters`);
+    return { sha256: digest.sha256 };
+  }
   if (keys.length !== 2 || keys[0] !== 'blake3' || keys[1] !== 'sha256') {
     fail('attestation.subject', `${where} must carry exactly blake3 and sha256 (ADR-015), found ${keys.join(', ') || 'none'}`);
   }
@@ -134,8 +144,9 @@ export function decodeBundle(line, labels = new Set()) {
     if (subject.name === OCI_MANIFEST_SUBJECT) {
       fail('attestation.subject', 'a statement inside the holo cannot name the OCI manifest; that statement is signed at push');
     }
-    const digest = digestSet(subject.digest, where);
-    const label = `blake3:${digest.blake3}`;
+    const legacy = [...labels].some((label) => label.startsWith('blake3:'));
+    const digest = digestSet(subject.digest, where, legacy);
+    const label = legacy ? `blake3:${digest.blake3}` : `sha256:${digest.sha256}`;
     return { name: subject.name, digest, blob: labels.has(label) ? label : null };
   });
   return {
@@ -166,32 +177,8 @@ export function readAttestations(source) {
   return splitLines(row.payload).map((line, index) => ({ index, ...decodeBundle(line, labels) }));
 }
 
-/**
- * Encode a physical v4 archive from its rows: header, table, contiguous bodies,
- * then the BLAKE3 footer over every earlier byte.
- */
-export function encodeArchive(sections, { version = VERSION, flags = 0 } = {}) {
-  if (sections.length > 0xffff) fail('archive.bounds', 'more than 65535 sections');
-  const tableEnd = HEADER_LENGTH + sections.length * TABLE_ENTRY_LENGTH;
-  const bodyLength = sections.reduce((n, s) => n + s.body.length, tableEnd);
-  const out = new Uint8Array(bodyLength + FOOTER_LENGTH);
-  const view = new DataView(out.buffer);
-  for (let i = 0; i < 4; i++) out[i] = MAGIC.charCodeAt(i);
-  view.setUint16(4, version, true);
-  view.setUint16(6, flags, true);
-  view.setUint16(8, sections.length, true);
-  let offset = tableEnd;
-  sections.forEach((section, i) => {
-    const at = HEADER_LENGTH + i * TABLE_ENTRY_LENGTH;
-    view.setBigUint64(at, BigInt(section.kind), true);
-    view.setBigUint64(at + 8, BigInt(offset), true);
-    view.setBigUint64(at + 16, BigInt(section.body.length), true);
-    out.set(section.body, offset);
-    offset += section.body.length;
-  });
-  out.set(blake3(out.subarray(0, bodyLength)), bodyLength);
-  return out;
-}
+// The physical v4 encoder lives in archive.mjs, which also writes canonical v4 (ADR-019); it is exported here as before.
+export { encodeArchive };
 
 function extensionBody(name, payload) {
   const nameBytes = encoder.encode(name);
@@ -218,13 +205,17 @@ function hex(bytes) {
 
 /**
  * Return a new archive with `bundles` added to its attestation section,
- * creating the section as the last row when absent. Every other row's body is
- * copied byte for byte; offsets shift by one table row and the footer is
- * recomputed. The input must already verify, so nothing is signed over a
- * corrupted archive. Pure: the input is not modified.
+ * creating the section when absent: as the last row of a holo v5 or v6, and in
+ * key order among the extensions of a canonical v4 holo (ADR-016 §4.2,
+ * ADR-019). Every other row's body is copied byte for byte; offsets shift by
+ * one table row and the footer or seal is recomputed. The input must already
+ * verify, so nothing is signed over a corrupted archive. A legacy v4 holo is
+ * read-only. Pure: the input is not modified.
  */
 export function appendAttestations(source, bundles) {
   const parsed = parsedOf(source);
+  const canonical = isCanonicalV4(parsed);
+  if (!(parsed.format >= 5) && !canonical) fail('attestation.format', 'a legacy physical-v4 holo is read-only; re-emit it as canonical v4 (ADR-019), or rebuild it, before signing');
   if (!parsed.verification.footer) fail('attestation.footer', 'the archive footer does not verify; refusing to append');
   if (!Array.isArray(bundles) || bundles.length === 0) fail('attestation.input', 'appendAttestations takes a non-empty array of bundles');
   const existing = attestationSection(parsed);
@@ -246,9 +237,12 @@ export function appendAttestations(source, bundles) {
     payload[line.length + at] = LF;
     at += line.length + 1;
   }
-  const kept = parsed.sections.filter((s) => !existing || s.index !== existing.section).map(({ kind, body }) => ({ kind, body }));
-  kept.push({ kind: KIND.EXTENSION, body: extensionBody(ATTESTATION_EXTENSION, payload) });
-  return encodeArchive(kept, { version: parsed.version, flags: parsed.flags });
+  if (canonical) {
+    const rows = parsed.sections.filter((s) => !existing || s.index !== existing.section).map(({ kind, body }) => ({ kind, body }));
+    return encodeArchive(canonicalOrder([...rows, { kind: KIND.EXTENSION, body: extensionBody(ATTESTATION_EXTENSION, payload) }]));
+  }
+  const kept = parsed.sections.filter((s) => !existing || s.index !== existing.section).map((s) => s.body);
+  return writeObjects([...kept, payload], parsed.format);
 }
 
 /**
@@ -261,6 +255,7 @@ export function stripAttestations(source) {
   const parsed = parsedOf(source);
   const existing = attestationSection(parsed);
   if (!existing) return parsed.bytes.slice();
+  if (parsed.format >= 5) return writeObjects(parsed.sections.filter((s) => s.index !== existing.section).map((s) => s.body), parsed.format);
   const kept = parsed.sections.filter((s) => s.index !== existing.section).map(({ kind, body }) => ({ kind, body }));
   return encodeArchive(kept, { version: parsed.version, flags: parsed.flags });
 }

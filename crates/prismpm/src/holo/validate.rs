@@ -37,16 +37,35 @@ pub(super) fn identifier(value: &str, field: &str) -> Result<(), PrismError> {
     Ok(())
 }
 
+// A projection binds one compiler identity format throughout. The emitter
+// is PrismPM-owned and remains SHA-256 in both formats.
+pub(super) fn compiler_identity(value: &str, field: &str, tagged: bool) -> Result<(), PrismError> {
+    if !tagged {
+        return digest(value, field);
+    }
+    lexlean::Kappa::parse(value)
+        .map(|_| ())
+        .map_err(|_| PrismError::new("PP4004", format!("invalid LexLean identity for {field}")))
+}
+
 /// Validate a model-document DTO before encoding or after strict decoding.
 pub fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
-    let expected_schema = if doc.library.is_some() {
-        "prismpm/model-document/3"
+    let expected_schema = if doc.program.is_some() {
+        "prismpm/model-document/10"
+    } else if doc.library.is_some() {
+        if super::facet_validate::declared(doc) {
+            "prismpm/model-document/8"
+        } else {
+            "prismpm/model-document/3"
+        }
     } else if matches!(&doc.application, Some(Application::Browser(_))) {
         "prismpm/model-document/4"
+    } else if matches!(&doc.application, Some(Application::Server(_))) {
+        "prismpm/model-document/7"
+    } else if matches!(&doc.application, Some(Application::Binary(_))) {
+        super::binary_application::SCHEMA
     } else if let Some(Application::Text(application)) = &doc.application {
-        if application.profile == "prismpm/text-application/4" {
-            "prismpm/model-document/7"
-        } else if application.profile == "prismpm/text-application/3" {
+        if application.profile == "prismpm/text-application/3" {
             "prismpm/model-document/6"
         } else if application.profile == "prismpm/text-application/2" {
             "prismpm/model-document/5"
@@ -62,16 +81,20 @@ pub fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
             "unsupported model-document schema",
         ));
     }
-    digest(&doc.provenance.source_id, "source_id")?;
-    digest(&doc.provenance.semantic_id, "semantic_id")?;
-    digest(
-        &doc.provenance.compiler_semantics_id,
-        "compiler_semantics_id",
-    )?;
-    digest(&doc.provenance.snapshot_id, "snapshot_id")?;
+    let provenance = &doc.provenance;
+    let tagged = provenance.source_id.starts_with("blake3:");
+    for (value, field) in [
+        (&provenance.source_id, "source_id"),
+        (&provenance.semantic_id, "semantic_id"),
+        (&provenance.compiler_semantics_id, "compiler_semantics_id"),
+        (&provenance.snapshot_id, "snapshot_id"),
+    ] {
+        compiler_identity(value, field, tagged)?;
+    }
     digest(&doc.provenance.emitter_semantics_id, "emitter_semantics_id")?;
-    if let Some(library) = &doc.library {
+    if let Some(program) = &doc.program {
         if doc.application.is_some()
+            || doc.library.is_some()
             || !doc.standards_profile.is_empty()
             || !doc.provenance.facet_packages.is_empty()
             || doc.architecture != Default::default()
@@ -80,8 +103,26 @@ pub fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
         {
             return Err(PrismError::new(
                 "PP4004",
-                "native libraries cannot declare application or facet records",
+                "binary programs cannot declare application, library or facet records",
             ));
+        }
+        return super::binary_program::validate(program);
+    }
+    if let Some(library) = &doc.library {
+        if doc.application.is_some() {
+            return Err(PrismError::new(
+                "PP4004",
+                "native libraries cannot declare application records",
+            ));
+        }
+        if super::facet_validate::declared(doc) {
+            if doc.provenance.facet_packages.is_empty() {
+                return Err(PrismError::new(
+                    "PP2001",
+                    "a native library may carry architecture facet records only when its lexicon closure includes prism.arch, prism.qual and prism.sec",
+                ));
+            }
+            super::facet_validate::validate(doc)?;
         }
         return super::library::validate(library);
     }
@@ -99,12 +140,7 @@ pub fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
             Application::Legacy(value) => validate_application(value)?,
             Application::Text(value) => {
                 validate_text_application(value)?;
-                if value.workbench.is_some()
-                    && !matches!(
-                        value.profile.as_str(),
-                        super::workbench::PROFILE | super::workbench::SESSION_PROFILE
-                    )
-                {
+                if value.workbench.is_some() && value.profile != super::workbench::PROFILE {
                     return Err(PrismError::new(
                         "PP2009",
                         "a workbench is admitted only by the text/3 profile",
@@ -126,6 +162,8 @@ pub fn validate(doc: &ModelDocument) -> Result<(), PrismError> {
                 }
             }
             Application::Browser(value) => super::browser_application::validate(value)?,
+            Application::Server(value) => super::server_application::validate(value)?,
+            Application::Binary(value) => super::binary_application::validate(value)?,
         }
         return Ok(());
     }
@@ -194,10 +232,7 @@ pub(crate) fn validate_text_application(
             })
     };
     // text/3 treats an absent bound as the V1 implicit budget; text/2 requires both.
-    let (pages, stack) = if matches!(
-        application.profile.as_str(),
-        "prismpm/text-application/3" | "prismpm/text-application/4"
-    ) {
+    let (pages, stack) = if application.profile == "prismpm/text-application/3" {
         (
             Some(
                 application
@@ -215,13 +250,7 @@ pub(crate) fn validate_text_application(
     };
     let resource_profile_valid = match (application.profile.as_str(), pages, stack) {
         ("prismpm/text-application/1", None, None) => true,
-        (
-            "prismpm/text-application/2"
-            | "prismpm/text-application/3"
-            | "prismpm/text-application/4",
-            Some(pages),
-            Some(stack),
-        ) => {
+        ("prismpm/text-application/2" | "prismpm/text-application/3", Some(pages), Some(stack)) => {
             let bytes = u64::from(pages) * 65_536;
             (1..=32_767).contains(&pages)
                 && stack > 0
@@ -235,17 +264,13 @@ pub(crate) fn validate_text_application(
     };
     let command_surface_valid = matches!(
         (application.profile.as_str(), &application.cli),
-        (
-            "prismpm/text-application/3" | "prismpm/text-application/4",
-            Some(_)
-        ) | (
-            "prismpm/text-application/1" | "prismpm/text-application/2",
-            None
-        )
+        ("prismpm/text-application/3", Some(_))
+            | (
+                "prismpm/text-application/1" | "prismpm/text-application/2",
+                None
+            )
     );
-    if (application.profile == "prismpm/text-application/4") != application.session.is_some()
-        || (application.session.is_some() && application.workbench.is_none())
-        || !resource_profile_valid
+    if !resource_profile_valid
         || !command_surface_valid
         || application.core_contract != "hologram:guest/core-wasm@1"
         || application.request_maximum == 0

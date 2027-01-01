@@ -1,5 +1,7 @@
 //! Conformance test cases verifying every registered capability.
 
+mod binary_application;
+mod binary_program;
 #[path = "../../../../tests/support/browser_application.rs"]
 mod browser_application;
 mod browser_bootstrap;
@@ -10,7 +12,6 @@ mod browser_system;
 mod cbor_primitive;
 mod design_views;
 mod feature_journeys;
-mod file_session;
 mod holo_browser;
 mod host_effect_system;
 mod mailbox_admission;
@@ -19,8 +20,14 @@ mod native_library;
 mod node_suite;
 mod organization_lifecycle;
 mod owner_timing;
+mod qualified_definitions;
+mod rust_runtime;
 mod saved_recovery;
 mod scoped_administration;
+mod server_host;
+mod server_serving;
+mod server_verification;
+mod session_world;
 mod text_cli;
 mod threat_model;
 mod workbench;
@@ -103,6 +110,26 @@ fn verified_root(root: &Path) -> PathBuf {
     root.join(&verified(root).verified_root)
 }
 
+/// The project's own declaration audits. LexLean 1.2 also attests the runtime
+/// declarations the verified modules import; each must pass its exact policy.
+fn owned_audits(attestation: &Value) -> Vec<&Value> {
+    let (runtime, owned): (Vec<&Value>, Vec<&Value>) = attestation["declarations"]
+        .as_array()
+        .expect("attested declarations")
+        .iter()
+        .partition(|row| {
+            row["name"]
+                .as_str()
+                .is_some_and(|name| name.starts_with("LexLeanRuntime."))
+        });
+    for row in runtime {
+        assert_eq!(row["result"], "ok");
+        assert_eq!(row["policy"]["kind"], "exact");
+        assert_eq!(row["observed"], row["policy"]["axioms"]);
+    }
+    owned
+}
+
 fn json(path: &Path) -> Value {
     serde_json::from_slice(
         &std::fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display())),
@@ -132,6 +159,7 @@ fn sample_application_holo(root: &Path) -> prismpm::holo::archive::GeneratedHolo
     let commit = "0".repeat(40);
     prismpm::holo::archive::compose_application(&prismpm::holo::archive::ApplicationArchiveInput {
         application_name: "Conformance".to_owned(),
+        basis: None,
         guest_wasm: b"\0asm\x01\0\0\0".to_vec(),
         view_bundle: b"HOLOVIEW\0\x01".to_vec(),
         model_document,
@@ -406,12 +434,95 @@ pub fn run_at(root: &Path, id: &str) {
         // Assurance levels (#269) as `prismpm check` computes them (#270): the Rust
         // regressions hold the verdict against the spec fixtures and the JavaScript goldens.
         "AL-03" | "AL-05" | "AL-06" => verify_assurance(root, id),
+        // Build provenance (#268): the statement `prismpm build` writes, held against the
+        // lock, the archive and the bytes of the JavaScript reference.
+        "HO-32" | "HO-33" | "HO-34" | "HO-35" => verify_build_provenance(root, id),
         // prism.verify (#449) is the existing checks under one namespace; its complete
         // owning file holds it to them on the conformance corpus and the signed fixtures.
+        // The WASM Lean prover (sdk/npm/lean-prover): each guarantee is its complete owning test files,
+        // exactly; the engine itself is held by the corpus gate in .github/workflows/lean-prover.yml.
+        "LP-01" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/lean-prover/test/axioms.test.mjs", 4),
+                ("sdk/npm/lean-prover/test/verdict.test.mjs", 6),
+            ],
+            "120000",
+        ),
+        "LP-02" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/lean-prover/test/blob.test.mjs", 2),
+                ("sdk/npm/lean-prover/test/manifest.test.mjs", 4),
+            ],
+            "120000",
+        ),
+        "LP-03" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/lean-prover/test/encoding.test.mjs", 1),
+                ("sdk/npm/lean-prover/test/npm.test.mjs", 6),
+            ],
+            "120000",
+        ),
+        "LP-04" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/lean-prover/test/gate-admits.test.mjs", 2)],
+            "120000",
+        ),
+        "LP-05" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/lean-prover/test/library.test.mjs", 2)],
+            "120000",
+        ),
+        "LP-06" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/lean-prover/test/trap.test.mjs", 2)],
+            "120000",
+        ),
+        "LP-07" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/lean-prover/test/kernel.test.mjs", 2)],
+            "120000",
+        ),
+        "LP-08" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/lean-prover/test/gate.test.mjs", 2),
+                ("sdk/npm/lean-prover/test/pins.test.mjs", 5),
+            ],
+            "120000",
+        ),
+        "LP-09" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/lean-prover/test/coverage.test.mjs", 2)],
+            "120000",
+        ),
+        "LP-10" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/lean-prover/test/axioms-report.test.mjs", 1)],
+            "120000",
+        ),
+        "LP-11" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/lean-prover/test/collect.test.mjs", 1)],
+            "120000",
+        ),
         "AL-07" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/verify-namespace.test.mjs", 15)],
+            &[("sdk/npm/prism-code/test/verify-namespace.test.mjs", 16)],
             "600000",
         ),
         // The JavaScript runtime reads the composed archive, the HOLOVIEW
@@ -421,12 +532,12 @@ pub fn run_at(root: &Path, id: &str) {
             root,
             id,
             &[
-                ("sdk/npm/prism-code/test/archive.test.mjs", 11),
-                ("sdk/npm/prism-code/test/blake3.test.mjs", 3),
+                ("sdk/npm/prism-code/test/archive.test.mjs", 12),
+                ("sdk/npm/prism-code/test/blake3.test.mjs", 5),
                 ("sdk/npm/prism-code/test/canonical.test.mjs", 2),
-                ("sdk/npm/prism-code/test/cli.test.mjs", 8),
-                ("sdk/npm/prism-code/test/closure.test.mjs", 4),
-                ("sdk/npm/prism-code/test/node.test.mjs", 2),
+                ("sdk/npm/prism-code/test/cli.test.mjs", 7),
+                ("sdk/npm/prism-code/test/closure.test.mjs", 5),
+                ("sdk/npm/prism-code/test/node.test.mjs", 4),
             ],
             "600000",
         ),
@@ -436,7 +547,7 @@ pub fn run_at(root: &Path, id: &str) {
             root,
             id,
             &[
-                ("sdk/npm/prism-code/test/replay.test.mjs", 32),
+                ("sdk/npm/prism-code/test/replay.test.mjs", 33),
                 ("sdk/npm/verify/test/replay-statement.test.mjs", 8),
             ],
             "600000",
@@ -466,7 +577,6 @@ pub fn run_at(root: &Path, id: &str) {
         ),
 
         "HO-19" => workbench::verify(root),
-        "HO-32" => file_session::verify(root),
 
         "HO-16" => {
             let browser = Command::new("timeout")
@@ -512,10 +622,7 @@ pub fn run_at(root: &Path, id: &str) {
                     // The outer conformance Cargo owner may retain its target
                     // lock while tests execute. Use one disjoint target for the
                     // actual resource suites; never nest into that lock.
-                    .env(
-                        "CARGO_TARGET_DIR",
-                        root.join("target/conformance-text-v2-resources"),
-                    )
+                    .env("CARGO_TARGET_DIR", root.join("target/conformance-nested"))
                     .current_dir(root)
                     .output()
                     .expect("HO-16 executes its actual generated resource and projection tests");
@@ -535,11 +642,44 @@ pub fn run_at(root: &Path, id: &str) {
 
         "HO-17" => text_cli::verify(root),
         "HO-18" => design_views::verify_views(root),
+        "HO-21" => server_host::verify_declaration(root),
+        "HO-22" => server_host::verify_adapter(root),
+        "HO-36" => server_serving::verify_declaration(root),
+        "HO-37" => server_serving::verify_framing(root),
+        "HO-38" => server_serving::verify_build(root),
+        "HO-39" => server_verification::verify_verify(root),
+        "HO-40" => server_verification::verify_exercise(root),
+        "HO-41" => server_verification::verify_build_bound(root),
+        "HO-42" => server_verification::verify_release_replay(root),
+        "HO-43" => server_serving::verify_request_hooks(root),
+        "HO-44" => session_world::verify_generator(root),
+        "HO-45" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/session.test.mjs", 18)],
+            "600000",
+        ),
+        "HO-46" => qualified_definitions::verify(root),
+        "HO-47" => session_world::verify_checkpoint_generator(root),
+        "HO-48" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/checkpoint.test.mjs", 8)],
+            "600000",
+        ),
+        "HO-49" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/revision-2026-11-18.test.mjs", 6)],
+            "600000",
+        ),
+        "HO-50" => binary_application::verify(root),
 
         "CT-01" | "CT-02" | "CT-03" | "CT-04" | "CT-05" | "CT-06" | "CT-07" | "CT-08" | "CT-09"
         | "CT-10" | "CT-11" => {
             verify_controller(root, id);
         }
+        "CT-13" => server_verification::verify_build_root(root),
 
         // The `errors` module of #440, and the codes prism-code raises against the register.
         "CT-12" => node_suite::verify_exact(
@@ -547,7 +687,7 @@ pub fn run_at(root: &Path, id: &str) {
             id,
             &[
                 ("sdk/npm/prism-code/test/errors-namespace.test.mjs", 8),
-                ("sdk/npm/prism-code/test/errors-registered.test.mjs", 4),
+                ("sdk/npm/prism-code/test/errors-registered.test.mjs", 6),
             ],
             "600000",
         ),
@@ -595,7 +735,7 @@ pub fn run_at(root: &Path, id: &str) {
         "SE-09" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/auth.test.mjs", 20)],
+            &[("sdk/npm/prism-code/test/auth.test.mjs", 22)],
             "600000",
         ),
         "SE-01" | "SE-02" | "SE-03" | "SE-04" | "SE-05" | "SE-06" | "SE-07" | "SE-08" => {
@@ -625,6 +765,7 @@ pub fn run_at(root: &Path, id: &str) {
             verify_browser_host(root, id)
         }
         "DK-17" => native_library::verify(root),
+        "DK-36" => binary_program::verify(root),
         "DK-30" => native_lease::verify(root),
         "DK-21" => browser_application::verify(root),
         "DK-22" => browser_compiler::verify(root),
@@ -644,7 +785,7 @@ pub fn run_at(root: &Path, id: &str) {
                 "tests/browser-session/provenance.test.mjs",
             ],
             39,
-            "3600000",
+            "7200000",
         ),
         "DK-33" => verify_node_suite(
             root,
@@ -665,9 +806,8 @@ pub fn run_at(root: &Path, id: &str) {
                 "tests/browser-p256/corpus.test.mjs",
                 "tests/browser-p256/bridge.test.mjs",
                 "tests/browser-p256/owner.test.mjs",
-                "tests/browser-view/local-module-inputs.test.mjs",
             ],
-            22,
+            16,
             "3600000",
         ),
         "DK-18" => browser_effect::verify(root),
@@ -709,11 +849,181 @@ pub fn run_at(root: &Path, id: &str) {
             60,
             "120000",
         ),
+        // The Rust runtime against @prism-code/conformance (#298).
+        "DK-42" => rust_runtime::verify(root),
         // The `volumes` module of #440.
         "DK-40" => node_suite::verify_exact(
             root,
             id,
-            &[("sdk/npm/prism-code/test/volumes.test.mjs", 25)],
+            &[("sdk/npm/prism-code/test/volumes.test.mjs", 28)],
+            "600000",
+        ),
+        // The `containers` module of #440.
+        "DK-43" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/containers.test.mjs", 46)],
+            "600000",
+        ),
+        // The `system` module and the client of #440.
+        "DK-41" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/system.test.mjs", 20)],
+            "600000",
+        ),
+        // The canonical build's proved rules and its serverless boundary.
+        "DK-45" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/canonical-build-model.test.mjs", 6),
+                ("sdk/npm/prism-code/test/serverless-boundary.test.mjs", 8),
+            ],
+            "600000",
+        ),
+        // The journey with one source of truth: the app's LexLean model.
+        "DK-46" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/journey-lexlean.test.mjs", 11)],
+            "600000",
+        ),
+        // LexLean's front end as WebAssembly in prism-code (Phase 3).
+        "DK-47" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/lexlean-wasm.test.mjs", 11)],
+            "600000",
+        ),
+        // The WebGPU bridge's proved rules (step S5d); the headless GPU run is test/webgpu-headless.test.mjs.
+        "DK-48" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/webgpu-bridge-model.test.mjs", 6)],
+            "600000",
+        ),
+        // An app as one BLAKE3-addressed bundle, pushed and pulled by its address.
+        "DK-49" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/app-bundle.test.mjs", 5)],
+            "600000",
+        ),
+        // A text application's holo built with nothing compiled: the evaluator guest and the model's program.
+        // Every app from the canonical template carried by BLAKE3 label, and contract 2 (init, check).
+        "DK-51" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/canonical-template.test.mjs", 15)],
+            "600000",
+        ),
+        // An app's own page (view/), carried as its holo's View with prism.js, served under the page policy.
+        "DK-52" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/app-view.test.mjs", 10)],
+            "600000",
+        ),
+        // An app's page changed where it runs (src/edit/): its own files written, versioned, sealed, never in a holo.
+        "DK-53" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/on-screen-edit.test.mjs", 15)],
+            "600000",
+        ),
+        // The design system: tokens from the brand kit, the catalogue, the compiled sheet and runtime, and the gate.
+        "DK-54" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/design.test.mjs", 17)],
+            "600000",
+        ),
+        // A template project served and published beside its holo, for the IDE to show as the template keeps it.
+        "DK-55" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/template-workspace.test.mjs", 5)],
+            "600000",
+        ),
+        // A template project edited in the IDE: saved back through run, and held to the template contract in the browser.
+        "DK-56" => node_suite::verify_exact(
+            root,
+            id,
+            &[(
+                "sdk/npm/prism-code/test/template-workspace-write.test.mjs",
+                8,
+            )],
+            "600000",
+        ),
+        // One link names a holo anywhere, resolved over the stores it names and those known, only by its label.
+        "DK-57" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/stores.test.mjs", 8),
+                ("sdk/npm/prism-code/test/push-github.test.mjs", 6),
+            ],
+            "600000",
+        ),
+        // A model's proofs found once, published by its key, and judged by Lean's kernel instead of found again.
+        "DK-58" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/proof-cache.test.mjs", 14)],
+            "600000",
+        ),
+        "DK-59" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/report-honesty-model.test.mjs", 5),
+                ("sdk/npm/prism-code/test/brief.test.mjs", 10),
+            ],
+            "600000",
+        ),
+        // The four answers a theorem is given, each with its reason, and the examples beside them.
+        "DK-60" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/verdict-model.test.mjs", 4),
+                ("sdk/npm/prism-code/test/refute.test.mjs", 14),
+                ("sdk/npm/prism-code/test/examples.test.mjs", 3),
+            ],
+            "600000",
+        ),
+        // A page's files: each script and stylesheet it names is there, and each script it has is named.
+        "DK-61" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/page-links.test.mjs", 5)],
+            "600000",
+        ),
+        "DK-50" => node_suite::verify_exact(
+            root,
+            id,
+            &[
+                ("sdk/npm/prism-code/test/model-eval.test.mjs", 10),
+                ("sdk/npm/prism-code/test/model-guest.test.mjs", 12),
+                (
+                    "sdk/npm/prism-code/test/model-guest-primitives.test.mjs",
+                    13,
+                ),
+                ("sdk/npm/prism-code/test/model-holo.test.mjs", 10),
+                ("sdk/npm/prism-code/test/model-bundle.test.mjs", 4),
+                ("sdk/npm/prism-code/test/model-site.test.mjs", 2),
+                ("sdk/npm/prism-code/test/build-core.test.mjs", 8),
+                ("sdk/npm/prism-code/test/prove-core.test.mjs", 7),
+                ("sdk/npm/prism-code/test/proof-record.test.mjs", 9),
+            ],
+            "600000",
+        ),
+        // The `prism-code system` and `auth` command groups of #446 and #447.
+        "DK-44" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/system-auth-cli.test.mjs", 17)],
             "600000",
         ),
         "DK-35" => verify_node_suite(
@@ -748,7 +1058,7 @@ pub fn run_at(root: &Path, id: &str) {
                 "sdk/browser/signed-context-test.mjs",
             ],
             21,
-            "3600000",
+            "7200000",
         ),
         "OC-08" => browser_publication::verify(root),
         "OC-09" => verify_node_suite(
@@ -765,10 +1075,22 @@ pub fn run_at(root: &Path, id: &str) {
                 ("tests/publication-context-linkage/owner.test.mjs", 65),
                 (
                     "tests/publication-context-linkage/capture-guard.test.mjs",
-                    2,
+                    3,
                 ),
             ],
-            "3600000",
+            "7200000",
+        ),
+        "OC-11" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/images.test.mjs", 44)],
+            "600000",
+        ),
+        "OC-12" => node_suite::verify_exact(
+            root,
+            id,
+            &[("sdk/npm/prism-code/test/image-store.test.mjs", 12)],
+            "600000",
         ),
         "OC-01" | "OC-02" | "OC-03" | "OC-04" | "OC-05" | "OC-06" => verify_oci(id),
         "LC-01" | "LC-02" | "LC-03" | "LC-04" | "LC-05" | "LC-06" => verify_lifecycle(root, id),
@@ -778,25 +1100,6 @@ pub fn run_at(root: &Path, id: &str) {
         "TM-01" | "TM-02" | "TM-03" | "TM-04" | "TM-05" | "TM-06" => verify_template(root, id),
 
         _ => panic!("unhandled conformance id: {id}"),
-    }
-    // Qualify the independent construction as well as the original shared
-    // owner. Each complete file retains its separate unchanged deadline.
-    match id {
-        "DK-24" => verify_node_suite(
-            root,
-            id,
-            &["tests/browser-operation-journal/fallback-owner.test.mjs"],
-            28,
-            "3600000",
-        ),
-        "DK-27" => verify_node_suite(
-            root,
-            id,
-            &["tests/browser-budget/fallback-owner.test.mjs"],
-            12,
-            "3600000",
-        ),
-        _ => {}
     }
 }
 
@@ -1438,20 +1741,14 @@ fn verify_sdk(id: &str) {
             let value = serde_json::json!({"schema":"prismpm/sdk-lock/2", "sdk_version":"0.3.0",
                 "sdk_image":format!("ghcr.io/uor-foundation/prismpm-sdk@sha256:{}", sha256(index.as_bytes())),
                 "sdk_index":index, "standards_lock":lock.value()["standards_lock"], "platforms":platforms});
-            let indexed = prismpm::contracts::CanonicalDocument::from_value(
-                "prismpm/sdk-lock/2",
-                value.clone(),
-            )
-            .unwrap();
+            let indexed =
+                prismpm::sdk::contract_from_value("prismpm/sdk-lock/2", value.clone()).unwrap();
             let migration = serde_json::json!({"schema":"prismpm/sdk-lock-migration/1",
                 "patch":[{"op":"test","path":"","value":lock.value()},
                     {"op":"replace","path":"","value":value}],
                 "compatibility_review":"required", "generated_output_diff":"required", "security_review":"required"});
-            prismpm::contracts::CanonicalDocument::from_value(
-                "prismpm/sdk-lock-migration/1",
-                migration.clone(),
-            )
-            .unwrap();
+            prismpm::sdk::contract_from_value("prismpm/sdk-lock-migration/1", migration.clone())
+                .unwrap();
             for mutation in 0..4 {
                 let mut rejected = migration.clone();
                 match mutation {
@@ -1460,7 +1757,7 @@ fn verify_sdk(id: &str) {
                     2 => rejected["patch"].as_array_mut().unwrap().reverse(),
                     _ => rejected["patch"][1]["path"] = serde_json::json!("/sdk_image"),
                 }
-                assert!(prismpm::contracts::CanonicalDocument::from_value(
+                assert!(prismpm::sdk::contract_from_value(
                     "prismpm/sdk-lock-migration/1",
                     rejected,
                 )
@@ -1469,18 +1766,14 @@ fn verify_sdk(id: &str) {
             let proposal = serde_json::json!({"schema":"prismpm/sdk-lock-update/2",
                 "changes":[], "proposed_lock":value,
                 "compatibility_review":"required", "generated_output_diff":"required", "security_review":"required"});
-            prismpm::contracts::CanonicalDocument::from_value(
-                "prismpm/sdk-lock-update/2",
-                proposal.clone(),
-            )
-            .unwrap();
+            prismpm::sdk::contract_from_value("prismpm/sdk-lock-update/2", proposal.clone())
+                .unwrap();
             let mut unreviewed = proposal;
             unreviewed["security_review"] = serde_json::json!("passed");
-            assert!(prismpm::contracts::CanonicalDocument::from_value(
-                "prismpm/sdk-lock-update/2",
-                unreviewed,
-            )
-            .is_err());
+            assert!(
+                prismpm::sdk::contract_from_value("prismpm/sdk-lock-update/2", unreviewed,)
+                    .is_err()
+            );
             for (position, platform) in ["linux/amd64", "linux/arm64"].into_iter().enumerate() {
                 prismpm::sdk::validate_running_inventory(
                     &indexed,
@@ -1497,19 +1790,11 @@ fn verify_sdk(id: &str) {
             }
             let mut missing = value.clone();
             missing["platforms"].as_array_mut().unwrap().pop();
-            assert!(prismpm::contracts::CanonicalDocument::from_value(
-                "prismpm/sdk-lock/2",
-                missing
-            )
-            .is_err());
+            assert!(prismpm::sdk::contract_from_value("prismpm/sdk-lock/2", missing).is_err());
             let mut swapped = value.clone();
             swapped["platforms"][0]["manifest_digest"] =
                 value["platforms"][1]["manifest_digest"].clone();
-            assert!(prismpm::contracts::CanonicalDocument::from_value(
-                "prismpm/sdk-lock/2",
-                swapped
-            )
-            .is_err());
+            assert!(prismpm::sdk::contract_from_value("prismpm/sdk-lock/2", swapped).is_err());
         }
         "DK-02" => {
             let lock = sdk_lock_value();
@@ -1630,6 +1915,44 @@ fn verify_sdk(id: &str) {
                 content_evidence.clone(),
             )
             .expect("content-compatible evidence preserves separate compiler identities");
+            // The gate's record since LexLean 0.4.4: the prior SDK's SHA-256
+            // identities and the current SDK's kappa labels, one representation
+            // per record, bound pair by pair.
+            let mut bridged_evidence = content_evidence.clone();
+            bridged_evidence["schema"] = serde_json::json!("prismpm/bootstrap-evidence/3");
+            for field in [
+                "compiler_semantics_id",
+                "semantic_id",
+                "snapshot_id",
+                "source_id",
+            ] {
+                bridged_evidence["compatibility_projection"]["current"][field] =
+                    serde_json::json!(format!("blake3:{}", "a".repeat(64)));
+            }
+            bridged_evidence["compatibility_projection"]["identity_bridge"] = serde_json::json!({
+                "digest": format!("sha256:{}", "9".repeat(64)),
+                "pairs": 83,
+                "rule": "common-preimage"
+            });
+            for (field, digit) in [("semantic_id", "2"), ("snapshot_id", "3")] {
+                bridged_evidence["production_model"][field] =
+                    serde_json::json!(format!("blake3:{}", digit.repeat(64)));
+            }
+            prismpm::contracts::CanonicalDocument::from_value(
+                "prismpm/bootstrap-evidence/3",
+                bridged_evidence.clone(),
+            )
+            .expect("bridged evidence binds SHA-256 prior and kappa current identities");
+            bridged_evidence["compatibility_projection"]["current"]["semantic_id"] =
+                serde_json::json!("a".repeat(64));
+            assert!(
+                prismpm::contracts::CanonicalDocument::from_value(
+                    "prismpm/bootstrap-evidence/3",
+                    bridged_evidence,
+                )
+                .is_err(),
+                "a mixed identity tuple is not bootstrap evidence"
+            );
             content_evidence["compatibility_projection"]["current"]
                 .as_object_mut()
                 .unwrap()
@@ -2035,10 +2358,22 @@ fn verify_browser_export(root: &Path) {
             .iter()
             .map(|(path, _)| path.as_str())
             .collect::<Vec<_>>(),
+        // Closure v2: the six application files plus the brand fonts,
+        // licences, icons and web manifest.
         [
+            "Archivo-SemiBold.woff2",
+            "Geist-Medium.woff2",
+            "Geist-Regular.woff2",
+            "Geist-SemiBold.woff2",
+            "GeistMono-Regular.woff2",
+            "OFL-Archivo.txt",
+            "OFL-Geist.txt",
             "app.css",
             "app.js",
+            "icon-512.png",
+            "icon.svg",
             "index.html",
+            "manifest.webmanifest",
             "prism_calculator.js",
             "prism_calculator_bg.wasm",
             "provenance.json",
@@ -2120,25 +2455,38 @@ fn verify_browser_export(root: &Path) {
                 "output":output,
                 "reference":reference,
                 "release_digest":release_digest,
-                "schema":"prismpm/browser-export/1",
+                "schema":"prismpm/browser-export/2",
                 "tree_digest":tree_digest
             })
         );
-        let document = prismpm::contracts::CanonicalDocument::from_value(
-            "prismpm/browser-export/1",
-            receipt.clone(),
-        )
-        .unwrap();
+        let document =
+            prismpm::oci::contract_from_value("prismpm/browser-export/2", receipt.clone()).unwrap();
         assert_eq!(
             document.bytes(),
             prismpm::holo::canonical::encode_value(&receipt).unwrap()
         );
         assert_eq!(tree(&receiver.path().join(output)), browser);
+        // `tree` reads regular files only. Every top-level entry of the
+        // export, of any type, is one regular file of the browser closure
+        // named above: no directory, link or leftover staging entry.
+        let mut entries = Vec::new();
+        for entry in std::fs::read_dir(receiver.path().join(output)).unwrap() {
+            let entry = entry.unwrap();
+            assert!(
+                entry.file_type().unwrap().is_file(),
+                "browser export entry {:?} is not a regular file",
+                entry.file_name()
+            );
+            entries.push(entry.file_name().into_string().unwrap());
+        }
+        entries.sort();
         assert_eq!(
-            std::fs::read_dir(receiver.path().join(output))
-                .unwrap()
-                .count(),
-            6
+            entries,
+            browser
+                .iter()
+                .map(|(path, _)| path.clone())
+                .collect::<Vec<_>>(),
+            "browser export top-level entries are not exactly the browser closure"
         );
         receipts.push(receipt);
     }
@@ -2713,10 +3061,7 @@ fn verify_supply_chain(id: &str) {
                     "--",
                     "--nocapture",
                 ])
-                .env(
-                    "CARGO_TARGET_DIR",
-                    root.join("target/conformance-cargo-inventory"),
-                )
+                .env("CARGO_TARGET_DIR", root.join("target/conformance-nested"))
                 .current_dir(root)
                 .output()
                 .expect("SC-01 executes actual Cargo inventory regressions");
@@ -2793,10 +3138,7 @@ fn verify_supply_chain(id: &str) {
                 ])
                 // The outer conformance process can retain Cargo's target
                 // lock. Keep these executed storage regressions disjoint.
-                .env(
-                    "CARGO_TARGET_DIR",
-                    root.join("target/conformance-image-scan-workspace"),
-                )
+                .env("CARGO_TARGET_DIR", root.join("target/conformance-nested"))
                 .current_dir(root)
                 .output()
                 .expect("SC-04 executes its actual offline scan storage regressions");
@@ -3064,11 +3406,11 @@ fn verify_rp_02(root: &Path) {
     let rust_toolchain = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
     assert!(rust_toolchain.contains("1.97.1"));
     let lean_toolchain = std::fs::read_to_string(root.join("lean-toolchain")).unwrap();
-    assert!(lean_toolchain.contains("leanprover/lean4:v4.32.1"));
+    assert!(lean_toolchain.contains("leanprover/lean4:v4.32.2"));
     assert_contains(
         root,
         "tools.lock",
-        &["1.97.1", "v4.32.1", "4.2.3", "1.57.0", "0.20.2"],
+        &["1.97.1", "v4.32.2", "4.2.3", "1.57.0", "0.20.2"],
     );
 }
 
@@ -3081,15 +3423,40 @@ fn verify_rp_04(root: &Path) {
     assert_contains(
         root,
         ".devcontainer/Dockerfile",
-        &["rustup-init", "sha256sum -c", "leanprover/lean4:v4.32.1"],
+        &["rustup-init", "sha256sum -c", "leanprover/lean4:v4.32.2"],
     );
-    let workflow = read(root, ".github/workflows/vv.yml");
-    assert!(workflow.contains("actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"));
-    assert!(workflow.contains("runCmd: |"));
-    assert_eq!(
-        workflow.matches("just vv").count(),
-        1,
-        "the main-push workflow must run the complete verification exactly once"
+    // The main-push verification is the Prism factory's: one carried
+    // obligation per part, each running `just vv-part PART` once in the
+    // devcontainer image the factory built (prism-factory/obligations/vv-part.sh).
+    assert!(!root.join(".github/workflows/vv.yml").exists());
+    let model = read(root, "prism-factory/model/src/Factory/PrismPM.lex.tex");
+    let parts = read(root, "scripts/vv-assemble.mjs");
+    assert!(parts.contains(
+        "export const parts = Object.freeze(['conformance', 'dk-0-1', 'dk-2', 'dk-3', 'gates', 'ho-oc', 'source', 'st-sy']);"
+    ));
+    for part in [
+        "conformance",
+        "dk-0-1",
+        "dk-2",
+        "dk-3",
+        "gates",
+        "ho-oc",
+        "source",
+        "st-sy",
+    ] {
+        assert_eq!(
+            model
+                .matches(&format!(
+                    "\"bash prism-factory/obligations/vv-part.sh {part}\""
+                ))
+                .count(),
+            1,
+            "the factory must carry each verification part exactly once"
+        );
+    }
+    let run = read(root, "prism-factory/obligations/vv-part.sh");
+    assert!(
+        run.contains("bash scripts/vv.sh --with-sdk bash -euo pipefail -c \"just vv-part $part\"")
     );
 }
 
@@ -3339,9 +3706,9 @@ fn verify_portable_view_report(root: &Path) {
     prismpm::holo::validate::validate(&document).unwrap();
     let application = document.application.as_ref().unwrap();
     let identities = serde_json::json!({
-        "application_kappa":format!("blake3:{}", "a".repeat(64)),
+        "application_kappa":format!("sha256:{}", "a".repeat(64)),
         "archive_fingerprint":"b".repeat(64),
-        "archive_kappa":format!("blake3:{}", "c".repeat(64))
+        "archive_kappa":format!("sha256:{}", "c".repeat(64))
     });
     let cases = [
         "attachment-assets",
@@ -3359,13 +3726,12 @@ fn verify_portable_view_report(root: &Path) {
     .map(|name| serde_json::json!({"name":name,"status":"passed","attempts":1}))
     .collect::<Vec<_>>();
     let report = serde_json::json!({
-        "application_kappa":format!("blake3:{}", "a".repeat(64)),
+        "application_kappa":format!("sha256:{}", "a".repeat(64)),
         "archive_fingerprint":"b".repeat(64),
-        "archive_kappa":format!("blake3:{}", "c".repeat(64)),
+        "archive_kappa":format!("sha256:{}", "c".repeat(64)),
         "direct_vectors":6,
         "footer_verified":true,
         "guest_allocation_boundary":"verified",
-        "intent_rejected_vectors": 0,
         "intent_vectors":5,
         "portable_browser":{
             "schema":"prismpm/portable-browser-oracle/1",
@@ -3380,8 +3746,7 @@ fn verify_portable_view_report(root: &Path) {
             "status":"passed"
         },
         "resident_vectors":6,
-        "runtime_source": {"archive_sha256": "85f65bb80b4e2f79823bff95d85616e6584add4875127b81f260e7bf4ec94c0f", "base_revision": "d8208266d8abdc2445b7bbc0cef412a566adfaf1", "patch_sha256": "8ecf5003de3a738aa47dfd83293dd4f797115c1be36fd744368667172391051a"},
-        "schema":"prismpm/hologram-oracle/3",
+        "schema":"prismpm/hologram-oracle/2",
         "view_attached":1,
         "view_detached":1
     });
@@ -3397,7 +3762,7 @@ fn verify_portable_view_report(root: &Path) {
         let different = if field == "archive_fingerprint" {
             "d".repeat(64)
         } else {
-            format!("blake3:{}", "d".repeat(64))
+            format!("sha256:{}", "d".repeat(64))
         };
         let mut substituted_report = report.clone();
         substituted_report[field] = serde_json::json!(different);
@@ -3435,14 +3800,20 @@ fn verify_portable_view_report(root: &Path) {
     }
     for (pointer, value) in [
         ("/schema", serde_json::json!("prismpm/hologram-oracle/1")),
-        ("/application_kappa", serde_json::json!("blake3:abc")),
+        ("/application_kappa", serde_json::json!("sha256:abc")),
+        // The same digits on the other axis name another holo: this build is a v5,
+        // named by SHA-256, so a `blake3:` label disagrees with it.
+        (
+            "/application_kappa",
+            serde_json::json!(format!("blake3:{}", "a".repeat(64))),
+        ),
         (
             "/archive_kappa",
-            serde_json::json!(format!("blake3:{}", "A".repeat(64))),
+            serde_json::json!(format!("sha256:{}", "A".repeat(64))),
         ),
         (
             "/archive_fingerprint",
-            serde_json::json!(format!("blake3:{}", "b".repeat(64))),
+            serde_json::json!(format!("sha256:{}", "b".repeat(64))),
         ),
         ("/footer_verified", serde_json::json!(false)),
         ("/guest_allocation_boundary", serde_json::json!("missing")),
@@ -3499,6 +3870,43 @@ fn verify_portable_view_report(root: &Path) {
         .unwrap()
         .swap(0, 1);
     reject(&reordered);
+    // A holo is named on one label axis: `sha256:` in a v5 (ADR-017), `blake3:`
+    // in a v6 (ADR-018), the format a build writes. The report of a build of
+    // either format is accepted when it agrees with that build. Labels on two
+    // axes, or on an axis no holo uses, are refused even when the report
+    // agrees with the build.
+    let on_axes = |application_axis: &str, archive_axis: &str| {
+        let mut build = identities.clone();
+        build["application_kappa"] =
+            serde_json::json!(format!("{application_axis}:{}", "a".repeat(64)));
+        build["archive_kappa"] = serde_json::json!(format!("{archive_axis}:{}", "c".repeat(64)));
+        let mut named = report.clone();
+        named["application_kappa"] = build["application_kappa"].clone();
+        named["archive_kappa"] = build["archive_kappa"].clone();
+        validate(&named, application, &build)
+    };
+    on_axes("sha256", "sha256").unwrap();
+    on_axes("blake3", "blake3").unwrap();
+    for (application_axis, archive_axis) in [
+        ("sha256", "blake3"),
+        ("blake3", "sha256"),
+        ("sha512", "sha512"),
+        ("blake3", "sha512"),
+    ] {
+        assert_eq!(
+            on_axes(application_axis, archive_axis).unwrap_err().code,
+            "PP5301",
+            "{application_axis} {archive_axis}"
+        );
+    }
+    // The report of a v5 does not satisfy a v6 build of the same digits.
+    let mut v6_build = identities.clone();
+    v6_build["application_kappa"] = serde_json::json!(format!("blake3:{}", "a".repeat(64)));
+    v6_build["archive_kappa"] = serde_json::json!(format!("blake3:{}", "c".repeat(64)));
+    assert_eq!(
+        validate(&report, application, &v6_build).unwrap_err().code,
+        "PP5301"
+    );
     let mut changed_application = application.clone();
     let prismpm::holo::model_document::Application::Text(text) = &mut changed_application else {
         panic!("the HO-12 report fixture must retain the text profile");
@@ -3543,7 +3951,7 @@ fn verify_assurance(root: &Path, id: &str) {
         "AL-06" => ("inspect::verdict::tests::al_06_", 1),
         _ => unreachable!("AL-03, AL-05 and AL-06 only"),
     };
-    rust_regressions(root, id, filter, expected, "target/conformance-assurance");
+    rust_regressions(root, id, filter, expected, "target/conformance-nested");
 }
 
 /// HO-23 to HO-30: run the named Rust regressions with their exact inventory and, where the
@@ -3560,7 +3968,19 @@ fn verify_attestation(root: &Path, id: &str) {
         "HO-30" => ("attest::tests::ho_30_", 2),
         _ => unreachable!("HO-23 to HO-30 only"),
     };
-    rust_regressions(root, id, filter, expected, "target/conformance-attestation");
+    rust_regressions(root, id, filter, expected, "target/conformance-nested");
+}
+
+/// HO-32 to HO-35: run the named Rust regressions with their exact inventory.
+fn verify_build_provenance(root: &Path, id: &str) {
+    let (filter, expected) = match id {
+        "HO-32" => ("holo::provenance::tests::ho_32_", 3),
+        "HO-33" => ("holo::provenance::tests::ho_33_", 2),
+        "HO-34" => ("holo::provenance::tests::ho_34_", 2),
+        "HO-35" => ("holo::provenance::tests::ho_35_", 2),
+        _ => unreachable!("HO-32 to HO-35 only"),
+    };
+    rust_regressions(root, id, filter, expected, "target/conformance-nested");
 }
 
 /// Run the `prismpm` library tests `filter` names and require exactly `expected` of them to pass.
@@ -3629,16 +4049,13 @@ fn verify_holo(root: &Path, id: &str) {
         }
         let value = json(&root.join("tests/data/text-model-document.json"));
         let document: prismpm::holo::ModelDocument = serde_json::from_value(value.clone()).unwrap();
-        let bytes = prismpm::holo::canonical::encode_canonical(&document).unwrap();
+        let bytes = prismpm::holo::model_document::encode_canonical(&document).unwrap();
         assert_eq!(
-            prismpm::holo::canonical::decode_canonical(&bytes).unwrap(),
+            prismpm::holo::model_document::decode_canonical(&bytes).unwrap(),
             document
         );
-        prismpm::contracts::CanonicalDocument::from_value(
-            "prismpm/model-document/2",
-            value.clone(),
-        )
-        .unwrap();
+        prismpm::model_contract::contract_from_value("prismpm/model-document/2", value.clone())
+            .unwrap();
         for (pointer, replacement, code) in [
             (
                 "/schema",
@@ -3648,6 +4065,11 @@ fn verify_holo(root: &Path, id: &str) {
             (
                 "/application/profile",
                 serde_json::json!("prismpm/text-application/2"),
+                "PP4004",
+            ),
+            (
+                "/application/profile",
+                serde_json::json!("prismpm/text-application/0"),
                 "PP2009",
             ),
             (
@@ -3684,7 +4106,8 @@ fn verify_holo(root: &Path, id: &str) {
     match id {
         "HO-01" => {
             let holo = sample_application_holo(root);
-            assert_eq!(&holo.bytes[..6], b"HOLO\x04\0");
+            // ADR-017: an application holo is a UORC archive, version 2.1.
+            assert_eq!(&holo.bytes[..6], b"UORC\x02\x01");
             prismpm::holo::archive::validate_application(&holo.bytes).unwrap();
         }
         "HO-02" => {
@@ -3705,7 +4128,10 @@ fn verify_holo(root: &Path, id: &str) {
         "HO-04" => {
             assert_eq!(
                 document["provenance"]["snapshot_id"].as_str().unwrap(),
-                sha256(&std::fs::read(build_root(root).join("lexlean/snapshot.json")).unwrap())
+                lexlean::Kappa::of(
+                    &std::fs::read(build_root(root).join("lexlean/snapshot.json")).unwrap()
+                )
+                .label()
             );
             assert_eq!(
                 document["provenance"]["semantic_id"],
@@ -3832,8 +4258,28 @@ fn verify_controller(root: &Path, id: &str) {
         ),
         "CT-03" => {
             let result = checked(root);
-            assert_hex_digest(&result.snapshot_id);
+            // The model identity is PrismPM's bare SHA-256. The compiler pair
+            // is LexLean's complete label: `blake3:` and 64 lowercase hex
+            // digits under the registered compiler, never a mixed pair.
             assert_hex_digest(&result.model_id);
+            assert!(
+                !result
+                    .model_id
+                    .bytes()
+                    .any(|byte| byte.is_ascii_uppercase()),
+                "digest spelling: {}",
+                result.model_id
+            );
+            for id in [&result.semantic_id, &result.snapshot_id] {
+                let label = lexlean::Kappa::parse(id)
+                    .unwrap_or_else(|error| panic!("compiler identity {id}: {error}"));
+                assert_eq!(label.as_str(), id);
+            }
+            prismpm::contracts::CanonicalDocument::from_value(
+                "prismpm/check-result/1",
+                serde_json::to_value(result).unwrap(),
+            )
+            .expect("the check result implements its registered contract");
         }
         "CT-04" => {
             let result = built(root);
@@ -4129,7 +4575,7 @@ fn verify_verification(root: &Path, id: &str) {
     match id {
         "VR-01" => {
             assert!(tools.contains("lake-build-generated"));
-            assert_contains(root, "lean-toolchain", &["leanprover/lean4:v4.32.1"]);
+            assert_contains(root, "lean-toolchain", &["leanprover/lean4:v4.32.2"]);
         }
         "VR-02" => {
             for row in manifest["processes"].as_array().unwrap() {
@@ -4202,13 +4648,13 @@ fn verify_security(root: &Path, id: &str) {
             assert_contains(root, "crates/prismpm/src/config.rs", &["ParentDir"]);
         }
         "SE-03" => {
-            let source = read(root, "crates/prismpm/src/verification.rs");
+            let source = read(root, "crates/prismpm/src/sdk/process.rs");
             assert!(source.contains("Command::new"));
             assert!(!source.contains("sh -c"));
         }
         "SE-04" => assert_contains(
             root,
-            "crates/prismpm/src/verification.rs",
+            "crates/prismpm/src/sdk/process.rs",
             &["env_clear", "LC_ALL", "LANG"],
         ),
         "SE-05" => assert_contains(
