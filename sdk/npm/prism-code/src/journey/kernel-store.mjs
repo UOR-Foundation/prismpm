@@ -1,19 +1,15 @@
 /**
  * Where Lean's kernel, its loader, the lemma library and the rule judge's holo
- * are kept: in the package (`wasm/pinned/`, kappa-store.mjs), so a first run fetches
- * nothing. A package without them fetches each once per machine into the pinned
- * store (`$PRISM_HOME/kappa/pinned/`), from IPFS (journey/ipfs.mjs, PINNED_OBJECTS_CID).
+ * are kept: in the package (`wasm/pinned/`, kappa-store.mjs), or in the pinned store
+ * (`$PRISM_HOME/kappa/pinned/`) or `PRISM_KERNEL_DIR`. Nothing is ever fetched.
  *
  * Each file is named by the BLAKE3 κ-label of its decoded bytes at one commit
  * of UOR-Foundation/foundry (KERNEL_REPOSITORY and KERNEL_COMMIT say where they were built), and kept as served; its SHA-256 is a secondary
- * digest. A file is used only when it decodes to that label, whether it was just fetched or read
- * from disk, so neither the network nor the disk is trusted. The request
- * names no app and carries nothing of the user's: it is a GET of four public files.
+ * digest. A file is used only when it decodes to that label, so the disk is not trusted.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PINNED_OBJECTS_CID, fetchFromIpfs, pinnedObjectPath } from './ipfs.mjs';
-import { admittedLabel, keptFile, pinnedFile, writeAtomic } from './kappa-store.mjs';
+import { admittedLabel, keptFile, pinnedFile } from './kappa-store.mjs';
 
 export const KERNEL_REPOSITORY = 'UOR-Foundation/foundry';
 export const KERNEL_COMMIT = '7755331b8d1cba879d89a1956c0703b749868abd';
@@ -28,7 +24,7 @@ export const KERNEL_FILES = Object.freeze({
   'kernel.holo': { path: 'studio/shell/kernel/kernel.holo', kappa: 'blake3:9a26402323b5918c8db5568bdec2ebdd5a1579f907d223e9fbbeb2a4bc192af9', encoding: 'identity', sha256: 'e775324ea3abf203d3f7cb0b5a31e2c6c2328d751fdddf5fa1c46aae4e0d8cee', bytes: 657131 },
 });
 
-/** The kernel's files are not on this machine and could not be fetched. `code` is `kernel.unavailable`: it says nothing about an app. */
+/** The kernel's files are not on this machine. `code` is `kernel.unavailable`: it says nothing about an app. */
 export class KernelMissing extends Error {
   constructor(message) {
     super(message);
@@ -46,7 +42,7 @@ export function kernelFile(name, env = process.env) {
 
 /** One kept file as served, admitted when it decodes to its κ-label. Throws `KernelMissing` when it is absent or is not the pinned bytes. */
 export function readKernelFile(name, { env = process.env } = {}) {
-  // Read from the store, else from the package's own copy; a fetched file is written to the store only (kernelFile).
+  // Read from the store, else from the package's own copy.
   const file = env.PRISM_KERNEL_DIR ? kernelFile(name, env) : keptFile(KERNEL_FILES[name]?.kappa ?? '', env);
   if (!KERNEL_FILES[name]) throw new Error(`${name} is not a pinned kernel file`);
   if (!existsSync(file)) throw new KernelMissing(`${name} is not on this machine yet`);
@@ -66,25 +62,10 @@ export function hasKernel({ env = process.env } = {}) {
 }
 
 /**
- * Make sure every file is on this machine, fetching what is missing. A fetched
- * file is written only when its bytes have the pinned address. Resolves the
- * names that were fetched; throws `KernelMissing` when one could not be.
+ * Make sure every file is on this machine with its pinned bytes. prism-code ships them, so nothing is
+ * fetched. Resolves the names that were fetched, always none; throws `KernelMissing` when one is absent.
  */
-export async function ensureKernel({ env = process.env, fetch = globalThis.fetch, log = () => {} } = {}) {
-  // Behind the serverless boundary: the kernel is read from IPFS or not at all, and taken only when it is the pinned bytes.
-  const fetched = [];
-  for (const [name, want] of Object.entries(KERNEL_FILES)) {
-    try {
-      readKernelFile(name, { env });
-      continue;
-    } catch (error) {
-      if (!(error instanceof KernelMissing)) throw error;
-    }
-    if (fetched.length === 0) log(`Fetching Lean's kernel once (about 2.3 MB) from IPFS (${PINNED_OBJECTS_CID}); each file is checked against its BLAKE3 digest. Nothing about the app is sent.`);
-    const { bytes, tried } = await fetchFromIpfs(PINNED_OBJECTS_CID, pinnedObjectPath(want.kappa), { env, fetch, admit: (b) => admittedLabel(b) === want.kappa });
-    if (!bytes) throw new KernelMissing(`${name} (${want.kappa}) was not had from IPFS: ${tried.join('; ') || 'no gateway is named'}`);
-    writeAtomic(kernelFile(name, env), bytes);
-    fetched.push(name);
-  }
-  return fetched;
+export async function ensureKernel({ env = process.env } = {}) {
+  for (const name of Object.keys(KERNEL_FILES)) readKernelFile(name, { env });
+  return [];
 }

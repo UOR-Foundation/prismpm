@@ -13,9 +13,9 @@ if [ "$#" -ne 4 ]; then
 fi
 
 case "$sdk_ref" in
-  ghcr.io/uor-foundation/prismpm-sdk@sha256:????????????????????????????????????????????????????????????????) ;;
+  *@sha256:????????????????????????????????????????????????????????????????) ;;
   *)
-    printf '%s\n' 'SDK_IMAGE must be the public PrismPM SDK at a lowercase SHA-256 index digest' >&2
+    printf '%s\n' 'SDK_IMAGE must be an OCI image name and lowercase SHA-256 manifest digest' >&2
     exit 64
     ;;
 esac
@@ -156,7 +156,6 @@ for path do
   fi
 done
 restore_render_transaction() {
-  if [ -n "${container:-}" ]; then docker rm "$container" >/dev/null || true; fi
   if [ "$transaction_complete" != true ]; then
     while IFS= read -r path; do
       if grep -Fqx "$path" "$present"; then
@@ -168,33 +167,10 @@ restore_render_transaction() {
   fi
   rm -rf "$transaction"
 }
-container=
 trap restore_render_transaction EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-
-# Inspect both children without executing the foreign architecture.
-platforms=$transaction/sdk-platforms
-mkdir "$platforms"
-docker buildx imagetools inspect --raw "$sdk_ref" >"$platforms/index.json"
-docker run --rm --interactive --network none --cap-drop ALL --security-opt no-new-privileges \
-  --user "$(id -u):$(id -g)" --entrypoint node "$sdk_ref" \
-  /opt/prismpm/platform-lock.mjs index "$sdk_ref" <"$platforms/index.json" >"$transaction/children"
-while read -r arch child; do
-  case "$arch" in amd64|arm64) ;; *) exit 64 ;; esac
-  case "$child" in ghcr.io/uor-foundation/prismpm-sdk@sha256:*) ;; *) exit 64 ;; esac
-  dest=$platforms/$arch
-  mkdir "$dest"
-  docker pull --quiet --platform "linux/$arch" "$child" >/dev/null
-  docker image inspect --format '{{json .}}' "$child" >"$dest/image.json"
-  container=$(docker create --platform "linux/$arch" "$child")
-  docker cp "$container:/opt/prismpm/share/inventory.json" "$dest/inventory.json"
-  docker cp "$container:/opt/prismpm/share/standards.lock" "$dest/standards.lock"
-  docker rm "$container" >/dev/null
-  container=
-done <"$transaction/children"
-test -d "$platforms/amd64" && test -d "$platforms/arm64" || exit 64
 
 docker run --rm \
   --user "$(id -u):$(id -g)" \
@@ -203,10 +179,9 @@ docker run --rm \
   --security-opt no-new-privileges \
   --volume "$repository_root:/workspace" \
   --workdir /workspace \
-  --volume "$platforms:/sdk-platforms:ro" \
   --entrypoint node \
   "$sdk_ref" \
-  bootstrap/render.mjs "$sdk_ref" "$action_ref" "$template_revision" /sdk-platforms
+  bootstrap/render.mjs "$sdk_ref" "$action_ref" "$template_revision"
 
 # Only the locked authority fetch needs egress. Keep model execution offline.
 docker run --rm \

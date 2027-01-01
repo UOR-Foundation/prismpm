@@ -56,7 +56,7 @@ export function lower(snap, em, { hash = null } = {}) {
     if (!t || typeof t !== "object") return t;
     const o = { ...t };
     if (t.kind === "named") o.member = { name: ref(here, t.member), abs: true };
-    for (const k of ["element", "value", "argument", "ok", "error"]) if (t[k] && typeof t[k] === "object") o[k] = absType(here, t[k]);
+    for (const k of ["element", "value", "argument", "ok", "error", "left", "right"]) if (t[k] && typeof t[k] === "object") o[k] = absType(here, t[k]);
     if (t.arguments) o.arguments = t.arguments.map((a) => absType(here, a));
     return o;
   };
@@ -71,6 +71,7 @@ export function lower(snap, em, { hash = null } = {}) {
       case "option": return E.app(E.const("Option", [z]), type(here, t.element ?? t.value ?? t.argument));
       case "list": return E.app(E.const("List", [z]), type(here, t.element));
       case "result": return apps(E.const("Except", [z, z]), ...resultOf(t).map((s) => type(here, s)));
+      case "product": return apps(E.const("Prod", [z, z]), type(here, t.left), type(here, t.right));
       default: return fail(`type ${t.kind} is not covered yet`);
     }
   };
@@ -113,6 +114,12 @@ export function lower(snap, em, { hash = null } = {}) {
       case "if": return typeOf(here, ctx, t.then_value);
       case "let": return typeOf(here, bindSem(ctx, t.binder.name, absType(here, t.binder.type)), t.body);
       case "record": return { kind: "named", member: { name: ref(here, t.type), abs: true }, arguments: [] };
+      case "pair": return { kind: "product", left: typeOf(here, ctx, t.left), right: typeOf(here, ctx, t.right) };
+      case "first": case "second": {
+        const s = typeOf(here, ctx, t.value);
+        if (s.kind !== "product") fail(`a projection of a ${s.kind}`);
+        return t.kind === "first" ? s.left : s.right;
+      }
       case "primitive": return absType(here, t.result);
       case "nil": return { kind: "list", element: absType(here, t.element) };
       case "cons": return { kind: "list", element: typeOf(here, ctx, t.head) };
@@ -202,6 +209,15 @@ export function lower(snap, em, { hash = null } = {}) {
         return apps(c0(ctorName(here, t.constructor)), ...(t.arguments ?? []).map(go));
       }
       case "project": return E.app(c0(`${structOf(here, typeOf(here, ctx, t.value))}.${t.field}`), go(t.value));
+      case "pair": {
+        const s = typeOf(here, ctx, t);
+        return apps(E.const("Prod.mk", [z, z]), type(here, s.left), type(here, s.right), go(t.left), go(t.right));
+      }
+      case "first": case "second": {
+        const s = typeOf(here, ctx, t.value);
+        if (s.kind !== "product") fail(`a projection of a ${s.kind}`);
+        return apps(E.const(t.kind === "first" ? "Prod.fst" : "Prod.snd", [z, z]), type(here, s.left), type(here, s.right), go(t.value));
+      }
       case "record": {
         // A record literal: the structure's constructor applied to its fields in declaration order.
         const n = ref(here, t.type), { d } = declOf(n);

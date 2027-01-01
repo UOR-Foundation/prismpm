@@ -142,6 +142,8 @@ const HOST = CHANNEL
   : (() => {
     try { return window.holospaceHost ?? (window.parent !== window ? window.parent.holospaceHost : null) ?? null; } catch { return null; }
   })();
+// A machine console is offered only by a direct, same-origin holospace; the channel keeps its own terminal contract.
+const MACHINE = !CHANNEL && typeof HOST?.machine?.terminal === 'function' ? HOST.machine : null;
 state.host = HOST !== null;
 state.hostChannel = CHANNEL && HOST !== null;
 // Who the visitor is, for every app run in a holospace, is the holospace's to say, so the workbench's Accounts control
@@ -1356,7 +1358,7 @@ try {
     ...getExtensionsOverride({ enableWorkerExtensionHost: true }), ...getFilesOverride(), ...getConfigurationOverride(),
     ...getWorkbenchOverride(), ...getModelOverride(), ...getLanguagesOverride(), ...getThemeOverride(), ...getMarkersOverride(),
     ...getStorageOverride(), ...getLifecycleOverride(), ...getNotificationsOverride(), ...getDialogsOverride(),
-    ...prismTerminal(commandLine, terminals, HOST?.terminal ?? null),
+    ...prismTerminal(commandLine, terminals, HOST?.terminal ?? null, MACHINE),
     // The Explorer, so every file of the model can be opened; the keyboard shortcuts and the command palette.
     ...getExplorerOverride(), ...getKeybindingsOverride(), ...getQuickAccessOverride(),
     ...getSearchOverride(), ...getPreferencesOverride(), ...getOutlineOverride(), ...getOutputOverride(), ...getSnippetsOverride(), ...getAccessibilityOverride(),
@@ -1415,7 +1417,7 @@ try {
     await (await getService(ICommandService)).executeCommand('workbench.view.explorer').catch(() => {});
     await editorService.openEditor({ resource, options: { pinned: true } }).catch(() => {});
   }
-  if (HOST && !terminalKept) (await getService(ICommandService)).executeCommand('workbench.action.closePanel').catch((error) => { state.terminalError = String(error?.message ?? error); });
+  if (HOST && !MACHINE && !terminalKept) (await getService(ICommandService)).executeCommand('workbench.action.closePanel').catch((error) => { state.terminalError = String(error?.message ?? error); });
   else (await getService(ICommandService)).executeCommand('workbench.action.terminal.focus').catch((error) => { state.terminalError = String(error?.message ?? error); });
   const themes = await getService(IWorkbenchThemeService);
   // The editor gives each token a class, mtk<n>, where n indexes the theme's table of colours. In VS Code the

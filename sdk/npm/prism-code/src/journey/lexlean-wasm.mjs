@@ -7,10 +7,9 @@
  * runs `check` and `snapshot`, never `verify`: Lean is not in it.
  *
  * The bytes are named by their UOR κ-label (BLAKE3) and used only when they have it,
- * whether they were just fetched or read from disk. They are kept once per
- * machine in the pinned store (`$PRISM_HOME/kappa/pinned/`, kappa-store.mjs), or
- * read from `PRISM_LEXLEAN_WASM` when that names a file. Where they are fetched from is `LEXLEAN_WASM.url`, read through the
- * serverless boundary (hosts.mjs), once; `PRISM_LEXLEAN_FETCH=0` fetches nothing.
+ * wherever they are read from. prism-code ships them (`wasm/pinned/`); the pinned store
+ * (`$PRISM_HOME/kappa/pinned/`, kappa-store.mjs) or `PRISM_LEXLEAN_WASM` may hold them instead.
+ * They are never fetched: `LEXLEAN_WASM.url` records where the release was published, nothing more.
  *
  * It runs in this process on wasi-memory.mjs, a WASI host over the project's
  * files held in memory: `node:wasi` lists no directory on Windows, and the
@@ -22,9 +21,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { kappa } from '../blake3.mjs';
 import { PrismCodeError } from '../errors.mjs';
-import { buildFetch } from './hosts.mjs';
-import { PINNED_OBJECTS_CID, fetchFromIpfs, pinnedObjectPath } from './ipfs.mjs';
-import { admittedLabel, decoded, keptFile, pinnedFile, receiveDecoded, writeAtomic } from './kappa-store.mjs';
+import { admittedLabel, decoded, keptFile } from './kappa-store.mjs';
 import { withShippedLexicon } from './relock.mjs';
 import { shippedLexicon } from './template.mjs';
 import { heldToOneText } from './one-text.mjs';
@@ -49,7 +46,7 @@ export const LEXLEAN_WASM = Object.freeze({
   // Served and kept gzipped: 4.2 MB on disk in place of 19.1 MB. The label is that of the decoded module.
   encoding: 'gzip',
   encodedBytes: 4153217,
-  // Served from IPFS in the pinned objects (journey/ipfs.mjs) and admitted when it decodes to `kappa`. A page asks this URL itself.
+  // Where the bytes are published, for provenance. prism-code ships these bytes and never fetches them.
   url: 'https://uor.foundation/prism/objects/96/290baea346f309cc243dd1f65a90d5504929a83b307077a6423973ca6b288a',
 });
 
@@ -87,14 +84,14 @@ export function lexleanWasmFile({ env = process.env, pin = null } = {}) {
 }
 
 /**
- * Whether LexLean as WebAssembly can run here, fetching it once when it is not
- * here yet. Never fetches for a user who asked for the hosted verifier, and
- * never throws: a module that cannot be had leaves the other front ends.
+ * Whether LexLean as WebAssembly can run here: the package's own copy, the machine's pinned store or
+ * `PRISM_LEXLEAN_WASM`, each admitted only when it decodes to the pinned label. Nothing is fetched, and
+ * this never throws: a module that is not here leaves the step refused, never sent.
  */
-export async function lexleanReady({ env = process.env, fetch = globalThis.fetch, log = () => {}, pin = null } = {}) {
+export async function lexleanReady({ env = process.env, pin = null } = {}) {
   if (env.PRISM_CODE_TIER === 'hosted') return false;
   try {
-    await ensureLexleanWasm({ env, fetch, log, pin });
+    ensureLexleanWasm({ env, pin });
     return true;
   } catch {
     return false;
@@ -111,35 +108,14 @@ export function hasLexleanWasm(options = {}) {
 }
 
 /**
- * Make sure the executable is on this machine, fetching it once when the pin
- * names where. Resolves its file. Throws `lexlean.wasm-mismatch` for bytes
- * that are not the pinned ones, and `lexlean.wasm-unavailable` when there is
- * nowhere to fetch it from.
+ * The executable's file on this machine. prism-code ships it, so nothing is ever fetched. Throws
+ * `lexlean.wasm-mismatch` for bytes that are not the pinned ones, and `lexlean.wasm-unavailable` when
+ * neither the package, the pinned store nor `PRISM_LEXLEAN_WASM` holds it.
  */
-export async function ensureLexleanWasm({ env = process.env, pin = null, fetch = globalThis.fetch, log = () => {} } = {}) {
-  const want = pinOf(pin);
-  const kept = lexleanWasmFile({ env, pin: want });
+export function ensureLexleanWasm({ env = process.env, pin = null } = {}) {
+  const kept = lexleanWasmFile({ env, pin: pinOf(pin) });
   if (kept) return kept;
-  if (env.PRISM_LEXLEAN_FETCH === '0') throw new PrismCodeError('lexlean.wasm-unavailable', 'LexLean as WebAssembly is not on this machine, and PRISM_LEXLEAN_FETCH=0 says not to fetch it');
-  if (!want.url || !want.kappa) throw new PrismCodeError('lexlean.wasm-unavailable', 'no public copy of LexLean as WebAssembly is pinned in this prism-code yet, and PRISM_LEXLEAN_WASM names no file');
-  log(`Fetching LexLean's front end as WebAssembly once (about ${Math.round((want.encodedBytes ?? 4e6) / 1e6)} MB) from IPFS; it is checked against its κ-label.`);
-  // The package's own pin is read from the pinned objects on IPFS, on every gateway in turn; a pin a caller names is read from its URL.
-  let encoded;
-  if (want === LEXLEAN_WASM) {
-    const got = await fetchFromIpfs(PINNED_OBJECTS_CID, pinnedObjectPath(want.kappa), { env, fetch, admit: (b) => admittedLabel(b) === want.kappa });
-    if (!got.bytes) throw new PrismCodeError('lexlean.wasm-unavailable', `LexLean as WebAssembly (${want.kappa}) was not had from IPFS: ${got.tried.join('; ') || 'no gateway is named'}`);
-    encoded = got.bytes;
-  } else {
-    const response = await buildFetch({ fetch, env })(want.url);
-    if (!response.ok) throw new PrismCodeError('lexlean.wasm-unavailable', `${want.url} answered HTTP ${response.status}`);
-    // Decoded and hashed as it arrives; kept as served.
-    const received = await receiveDecoded(response, encodingOf(want));
-    if (received.label !== want.kappa) throw new PrismCodeError('lexlean.wasm-mismatch', `${want.url} gave bytes that decode to ${received.label ?? 'nothing'}, not the pinned ${want.kappa}`);
-    encoded = received.encoded;
-  }
-  const file = pinnedFile(want.kappa, env);
-  writeAtomic(file, encoded);
-  return file;
+  throw new PrismCodeError('lexlean.wasm-unavailable', 'LexLean as WebAssembly is not in this prism-code package or the pinned store, and prism-code fetches nothing; reinstall prism-code or name the file with PRISM_LEXLEAN_WASM');
 }
 
 /** Folders a check never reads: build outputs, caches and version control. */

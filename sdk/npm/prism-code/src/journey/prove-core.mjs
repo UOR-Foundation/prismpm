@@ -149,13 +149,19 @@ export async function openKernel({ factory, wasm, baseText, image = null, keepIm
   return { get library() { return (library ??= loadLibrary(baseText)); }, baseText, check, memory: () => heap().slice(), reset, resettable, resumed, ...(labels ? { labels } : {}), ...(setAside ? { setAside } : {}) };
 }
 
-/** A theorem's verdict from the axioms the kernel observed for its accepted proof: the same rule for both paths. */
+/** Refuse names outside the policy independently of the proof and any cached verdict. */
+function listedAxiomsProblem(declared) {
+  const listed = declared.filter((a) => !STANDARD_AXIOMS.includes(a));
+  return listed.length ? `not proved: it lists ${listed.join(', ')}, outside Lean's standard axioms` : null;
+}
+
+/** A theorem's verdict from listed and observed axioms, one for one with model/listed-axioms. */
 export function verdictOf(th) {
   const got = th.axioms;
-  return got === null ? 'not proved: the kernel reported nothing for it'
+  return listedAxiomsProblem(th.declared) ?? (got === null ? 'not proved: the kernel reported nothing for it'
     : got.some((a) => !STANDARD_AXIOMS.includes(a)) ? `not proved: it rests on ${got.filter((a) => !STANDARD_AXIOMS.includes(a)).join(', ')}, outside Lean's standard axioms`
     : got.some((a) => !th.declared.includes(a)) ? `not proved: it rests on ${got.filter((a) => !th.declared.includes(a)).join(', ')}, which it does not declare`
-    : got.length < th.declared.length ? 'proved, on fewer axioms than declared' : 'proved';
+    : got.length < th.declared.length ? 'proved, on fewer axioms than declared' : 'proved');
 }
 
 /** A kernel answer that is no verdict on any theorem: the kernel trapped, its stack or its memory exhausted. */
@@ -188,8 +194,9 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
     return { ok: false, theorems: [], declarations: 0, judged: 0, remembered: 0, given: 0, ms: elapsed(), refusal: error.message.replace(/^lower: /, '') };
   }
   const theorems = p.theorems.map((th) => {
-    const v = th.status ? null : known.get(th.key);
-    return { name: th.name, key: th.key, proof: th.proof, declared: th.declared, axioms: v?.axioms ?? null, status: th.status, remembered: !!v, given: false, ms: v?.ms ?? null };
+    const status = listedAxiomsProblem(th.declared) ?? th.status;
+    const v = status ? null : known.get(th.key);
+    return { name: th.name, key: th.key, proof: th.proof, declared: th.declared, axioms: v?.axioms ?? null, status, remembered: !!v, given: false, ms: v?.ms ?? null };
   });
   const named = (n) => theorems.find((t) => t.name === n);
   let todo = theorems.filter((t) => !t.status && !t.remembered).map((t) => t.name);
@@ -540,7 +547,7 @@ export async function proveDeclared(document, k) {
   const theorems = p.theorems.map((th) => ({
     name: th.name, proof: th.proof, declared: th.declared, produced: th.produced ?? null,
     axioms: th.produced ? (j.declarations.axioms?.[th.produced] ?? null) : null,
-    status: th.status, remembered: false, ms: null, ...(j.setAside.has(th.name) ? { setAside: j.setAside.get(th.name) } : {}),
+    status: listedAxiomsProblem(th.declared) ?? th.status, remembered: false, ms: null, ...(j.setAside.has(th.name) ? { setAside: j.setAside.get(th.name) } : {}),
   }));
   let todo = theorems.filter((t) => !t.status && !t.produced).map((t) => t.name);
   const judged = todo.length;
@@ -602,13 +609,14 @@ const short = (name) => name.slice(name.lastIndexOf('.') + 1);
 /**
  * One theorem as the build reports it: `{ theorem, name, proof, status, detail, axioms, remembered, ms }`. `status`
  * is one of three answers. `proved`: the kernel accepted a proof within the declared axioms. `not proved`: the
- * kernel accepted a proof, and it rests on axioms the theorem does not declare or Lean does not hold standard.
+ * kernel accepted a proof, and it rests on axioms the theorem does not declare or Lean does not hold standard, or the
+ * theorem lists a nonstandard axiom (a policy refusal, not evidence of kernel acceptance).
  * `not settled`: no proof was accepted, which says nothing about whether the statement is true. `detail` is the
  * full sentence, and `search`, when set, what the search for a breaking input found (refute.mjs): the words an author
  * reads, refuted among them, are told from both by verdict.mjs.
  */
 export function reported(th) {
-  const status = th.status.startsWith('proved') ? 'proved' : / rests on /.test(th.status) ? 'not proved' : 'not settled';
+  const status = th.status.startsWith('proved') ? 'proved' : / rests on |: it lists /.test(th.status) ? 'not proved' : 'not settled';
   return { theorem: short(th.name), name: th.name, proof: th.proof, status, detail: th.status, axioms: th.axioms ?? null, remembered: th.remembered === true, ms: th.ms ?? null, ...(th.search ? { search: th.search } : {}) };
 }
 

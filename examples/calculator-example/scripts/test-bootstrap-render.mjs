@@ -62,81 +62,52 @@ try {
   const docker = path.join(bin, 'docker');
   writeFileSync(docker, `#!/bin/sh
 set -eu
-case "$1" in
-  buildx) echo '{}' ; exit 0 ;;
-  image) echo '{}' ; exit 0 ;;
-  pull) exit 0 ;;
-  create) echo test-container ; exit 0 ;;
-  cp) touch "$3"; exit 0 ;;
-  rm) exit 0 ;;
-  run) case "$*" in
-    *platform-lock.mjs*)
-      echo "amd64 ghcr.io/uor-foundation/prismpm-sdk@sha256:${'1'.repeat(64)}"
-      if test "\${FAKE_ONE_PLATFORM:-}" != 1; then
-        echo "arm64 ghcr.io/uor-foundation/prismpm-sdk@sha256:${'2'.repeat(64)}"
-      fi
-      exit 0 ;;
-    *' fetch --locked')
-      case "$*" in *'--network none'*|*'lexlean'*|*'update-runtime-binding'*) exit 65 ;; esac
-      test "\${FAIL_FETCH:-}" != 1 || exit 74
-      touch "$PWD/.fetch-called"
-      exit 0 ;;
-    *'lexlean lock'*)
-      test -f "$PWD/.fetch-called" || exit 65
-      rm "$PWD/.fetch-called"
-      case "$*" in *'--network none'*) ;; *) exit 65 ;; esac ;;
-    *bootstrap/render.mjs*) case "$*" in
-      *:/sdk-platforms:ro*' /sdk-platforms') ;;
-      *) exit 65 ;;
-    esac ;;
-  esac ;;
-  *) exit 65 ;;
-esac
 count_file="$PWD/.docker-call-count"
 count=0
 test ! -f "$count_file" || count=$(cat "$count_file")
 count=$((count + 1))
 printf '%s\n' "$count" >"$count_file"
 if test "$count" -eq 1; then
+  case "$*" in *'--network none'*'--entrypoint node'*'bootstrap/render.mjs'*) ;; *) exit 65 ;; esac
   for file in ${outputPaths.map((name) => `'${name}'`).join(' ')}; do
     mkdir -p "$(dirname "$file")"
     printf 'mutated:%s\n' "$file" >"$file"
   done
   exit 0
 fi
+if test "$count" -eq 2; then
+  case "$*" in
+    *'--network none'*|*'lexlean'*|*'update-runtime-binding'*) exit 65 ;;
+  esac
+  case "$*" in *'--cap-drop ALL'*'--security-opt no-new-privileges'*'--entrypoint prismpm'*' fetch --locked') ;; *) exit 65 ;; esac
+  test "\${FAIL_FETCH:-}" != 1 || exit 74
+  exit 0
+fi
+test "$count" -eq 3 || exit 65
+case "$*" in *'--network none'*'--cap-drop ALL'*'--security-opt no-new-privileges'*'--entrypoint bash'*'update-runtime-binding'*'lexlean lock'*) ;; *) exit 65 ;; esac
+case "$*" in *'fetch --locked'*) exit 65 ;; esac
 test "\${FAKE_RENDER_SUCCESS:-}" != 1 || exit 0
 test "\${FAKE_RENDER_SIGNAL:-}" != 1 || kill -TERM $$
 exit 73
 `);
   chmodSync(docker, 0o755);
-  const missing = spawnSync(path.join(repository, 'bootstrap/render.sh'), [
-    `ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`,
-    `UOR-Foundation/PrismPM/action@${'b'.repeat(40)}`,
-    'c'.repeat(40),
-    `ghcr.io/uor-foundation/prismpm-runtime@sha256:${'d'.repeat(64)}`,
-  ], {cwd: repository, env: {...process.env, FAKE_ONE_PLATFORM: '1', PATH: `${bin}:${process.env.PATH}`}});
-  assert.equal(missing.status, 64);
-  assert.ok(!existsSync(path.join(repository, '.docker-call-count')), 'render ran with one platform');
   const fetchFailure = spawnSync(path.join(repository, 'bootstrap/render.sh'), [
     `ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`,
     `UOR-Foundation/PrismPM/action@${'b'.repeat(40)}`,
     'c'.repeat(40),
     `ghcr.io/uor-foundation/prismpm-runtime@sha256:${'d'.repeat(64)}`,
   ], {
-    cwd: repository,
-    encoding: 'utf8',
-    env: {...process.env, FAIL_FETCH: "1", PATH: `${bin}:${process.env.PATH}`},
+    cwd: repository, encoding: 'utf8',
+    env: {...process.env, FAIL_FETCH: '1', PATH: `${bin}:${process.env.PATH}`},
   });
   assert.equal(fetchFailure.status, 74, `planted locked fetch returned ${fetchFailure.status}: ${fetchFailure.stderr}`);
-  for (const [name, bytes] of originals) {
-    assert(readFileSync(path.join(repository, name)).equals(bytes), `${name} was not restored`);
+  assert.equal(readFileSync(path.join(repository, '.docker-call-count'), 'utf8'), '2\n',
+    'model execution ran after failed fetch');
+  for (const name of outputPaths) {
+    const fullPath = path.join(repository, name);
+    if (originals.has(name)) assert(readFileSync(fullPath).equals(originals.get(name)), `${name} not restored on fetch failure`);
+    else assert(!existsSync(fullPath), `${name} survived failed initial fetch`);
   }
-  assert.equal(existsSync(path.join(repository, 'standards.lock')), false,
-    'newly created standards.lock survived a failed render');
-  assert.equal(existsSync(path.join(repository, 'prismpm.lock')), false,
-    'newly created prismpm.lock survived a failed initial render');
-  assert.equal(existsSync(path.join(repository, 'template.lock')), false,
-    'newly created template.lock survived a failed initial render');
   rmSync(path.join(repository, '.docker-call-count'));
   const result = spawnSync(path.join(repository, 'bootstrap/render.sh'), [
     `ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`,
@@ -148,7 +119,7 @@ exit 73
     encoding: 'utf8',
     env: {...process.env, PATH: `${bin}:${process.env.PATH}`},
   });
-  assert.equal(result.status, 73, `planted second render phase returned ${result.status}: ${result.stderr}`);
+  assert.equal(result.status, 73, `planted final render phase returned ${result.status}: ${result.stderr}`);
   for (const [name, bytes] of originals) {
     assert(readFileSync(path.join(repository, name)).equals(bytes), `${name} was not restored`);
   }
@@ -193,6 +164,8 @@ exit 73
     env: {...process.env, FAKE_RENDER_SUCCESS: '1', PATH: `${bin}:${process.env.PATH}`},
   });
   assert.equal(success.status, 0, `complete planted render failed: ${success.stderr}`);
+  assert.equal(readFileSync(path.join(repository, '.docker-call-count'), 'utf8'), '3\n',
+    'expected exactly render, locked fetch, offline model execution');
   for (const name of outputPaths) {
     assert.equal(readFileSync(path.join(repository, name), 'utf8'), `mutated:${name}\n`,
       `${name} was not retained by a successful render`);

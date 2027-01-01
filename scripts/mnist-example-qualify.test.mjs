@@ -564,9 +564,13 @@ test('the published v0.5.0 index alone selects the exact release push and source
   assert.ok(h.calls.some(call => call.includes(`image-verify ${sdkImage} ${sdkRevision} refs/heads/release/v0.5 `)));
   assert.equal(h.calls.filter(call => call.includes('image-verify')).length, 1);
   assert.ok(!h.calls.some(call => call.startsWith('docker ')));
-  assert.equal(record.sdk.signer, 'https://github.com/UOR-Foundation/prismpm/.github/workflows/release.yml@refs/heads/release/v0.5');
+  // Check the failed run against its receipt. The release-phase suite binds
+  // both receipt identities and summaries to the verifier's exact policy.
+  const expected = receipt(facts({ sdk_image: sdkImage, sdk_revision: sdkRevision }));
+  assert.equal(record.sdk.signer, expected.sdk.signer);
+  assert.ok(record.sdk.signer.endsWith('@refs/heads/release/v0.5'));
   assert.equal(record.sdk.signer_event, 'push');
-  assert.ok(summary(record).includes('release.yml on release/v0.5'));
+  assert.ok(summary(record).includes(`on release/v0.5, source \`${sdkRevision}\``));
   const other = receipt(facts({ sdk_image: image, sdk_revision: sdkRevision }));
   assert.ok(other.sdk.signer.endsWith('@refs/heads/main'));
   assert.equal(other.sdk.signer_event, 'workflow_dispatch');

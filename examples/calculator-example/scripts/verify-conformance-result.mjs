@@ -53,36 +53,14 @@ if (separator < 1 || reference.slice(separator + 1) !== result.release_digest) {
   throw new Error('conformance result is bound to a different release reference');
 }
 
-const lock = (await parse(lockPath, true)).value;
-if (lock.schema !== 'prismpm/sdk-lock/2' ||
-    lock.sdk_image !== `ghcr.io/uor-foundation/prismpm-sdk@${result.sdk_digest}` ||
-    typeof lock.sdk_index !== 'string' || sha(lock.sdk_index) !== result.sdk_digest) {
+const lock = (await parse(lockPath)).value;
+if (lock.schema !== 'prismpm/sdk-lock/1' || typeof lock.sdk_image !== 'string' ||
+    lock.sdk_image.slice(lock.sdk_image.lastIndexOf('@') + 1) !== result.sdk_digest) {
   throw new Error('conformance result is bound to a different locked SDK image');
 }
-const sdkIndex = JSON.parse(lock.sdk_index);
-if (sdkIndex.schemaVersion !== 2 || sdkIndex.mediaType !== 'application/vnd.oci.image.index.v1+json' ||
-    !Array.isArray(sdkIndex.manifests) || sdkIndex.manifests.length !== 2 ||
-    !Array.isArray(lock.platforms) || lock.platforms.length !== 2) {
-  throw new Error('expected two SDK platforms');
-}
-const native = {x64: 'amd64', arm64: 'arm64'}[process.arch];
-if (!native) throw new Error('unsupported native SDK architecture');
-const {bytes: inventoryBytes, value: inventory} = await parse(inventoryPath);
-for (const arch of ['amd64', 'arm64']) {
-  const child = sdkIndex.manifests.find(row => row.platform?.os === 'linux' && row.platform.architecture === arch);
-  const binding = lock.platforms.find(row => row.platform === 'linux/' + arch);
-  if (!child || !binding || !digestPattern.test(child.digest) || binding.manifest_digest !== child.digest ||
-      typeof binding.inventory_document !== 'string' || sha(binding.inventory_document) !== binding.inventory_digest) {
-    throw new Error('invalid SDK child or inventory binding: ' + arch);
-  }
-  const document = JSON.parse(binding.inventory_document);
-  if (document.schema !== 'prismpm/sdk-inventory/1' || !Array.isArray(document.artifacts) ||
-      !document.artifacts.length || encode(document.artifacts) !== encode(binding.inventory)) {
-    throw new Error('SDK artifact inventory disagrees with its document: ' + arch);
-  }
-  if (arch === native && !inventoryBytes.equals(Buffer.from(binding.inventory_document))) {
-    throw new Error('native SDK inventory differs from the locked platform');
-  }
+const inventory = (await parse(inventoryPath)).value;
+if (inventory.schema !== 'prismpm/sdk-inventory/1' || !Array.isArray(inventory.artifacts)) {
+  throw new Error('SDK inventory is malformed');
 }
 const runners = inventory.artifacts.filter((row) => row.id === 'prismpm-conformance');
 if (runners.length !== 1 || runners[0].kind !== 'binary' ||
