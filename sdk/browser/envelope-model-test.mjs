@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import {lexiconPaths} from '../../tests/browser-view/lexicon-inputs.mjs';
+import {readSemantic, writeSemantic} from '../../scripts/semantic-source.mjs';
 import {createHash} from 'node:crypto';
 import {run} from '../../tests/browser-journal/compile.mjs';
-import {createPrivateDriverTarget, ensureProdExport} from '../../tests/browser-view/compile.mjs';
+import {createPrivateDriverTarget, ensureProdExport, stageLeanRuntime} from '../../tests/browser-view/compile.mjs';
 import {
   copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
   realpathSync, rmSync, writeFileSync,
@@ -64,12 +66,9 @@ function verifyPins() {
 }
 
 function corpus(source) {
-  const match = /\\semanticdata\{([^\n]+)\}\n/.exec(source);
-  assert.ok(match, 'one canonical semantic module');
-  assert.equal(source.match(/\\semanticdata\{/g)?.length, 1);
-  const data = JSON.parse(match[1]);
-  assert.equal(JSON.stringify(canonical(data)), match[1]);
-  assert.equal(data.spec, 'lexlean/semantic-module/1');
+  // LexLean reads exactly one module from either source surface.
+  const data = readSemantic(source);
+  assert.equal(data.spec, 'lexlean/semantic-module/3');
   const declarations = new Map(data.declarations.map(declaration => [declaration.name, declaration]));
   assert.equal(declarations.size, data.declarations.length);
   const requests = [...declarations.keys()].filter(name => name.startsWith('request'));
@@ -140,26 +139,28 @@ function corpus(source) {
 
 test('envelope corpus binds generated codec and closed literal data', () => {
   const source = readRegular(join(repository, 'stdlib/src/Foundation/Browser/V1/WorkspaceEnvelopeCorpus.lex.tex')).toString('utf8');
-  const match = /\\semanticdata\{([^\n]+)\}\n/.exec(source);
-  assert.ok(match, 'fixture parses before each planted negative');
+  assert.ok(readSemantic(source).declarations.length, 'fixture parses before each planted negative');
   function changed(mutate) {
-    const data = JSON.parse(match[1]); mutate(data.declarations);
-    return source.replace(match[1], JSON.stringify(canonical(data)));
+    const data = readSemantic(source); mutate(data.declarations);
+    return writeSemantic(source, canonical(data));
   }
-  assert.throws(() => corpus(changed(rows => rows.pop())));
-  assert.throws(() => corpus(changed(rows => rows.push(rows[0]))));
-  assert.throws(() => corpus(changed(rows => {
+  // Build each planted source outside the refusal check, so a source that
+  // cannot be written fails the test instead of passing as refused.
+  const refusedBy = (check, text, expected) => assert.throws(() => check(text), expected);
+  refusedBy(corpus, changed(rows => rows.pop()));
+  refusedBy(corpus, changed(rows => rows.push(rows[0])));
+  refusedBy(corpus, changed(rows => {
     rows.find(row => row.name === 'probeRoundTripGenesis').body.arguments[0].function.name = 'workspaceEnvelopeCandidate';
-  })));
-  assert.throws(() => corpus(changed(rows => {
+  }));
+  refusedBy(corpus, changed(rows => {
     rows.find(row => row.name === 'requestRoundTripGenesis').body = {kind: 'call', function: {name: 'requestRoundTripGenesis'}, arguments: []};
-  })));
+  }));
 });
 
 test('fresh generated envelope codec and actual browser crypto interoperability', {timeout: 600_000}, async t => {
   verifyPins();
   const sources = new Map(files.map(file => [file, readRegular(join(repository, 'stdlib/src/Foundation/Browser/V1', file))]));
-  assert.equal(sha256(sources.get('Workspace.lex.tex')), '32e718bc606af3cd00703558ec4c1ecdcf1e69239e88adb6ad3a364e69aacc4e');
+  assert.equal(sha256(sources.get('Workspace.lex.tex')), '3e080c15e7324a9865e4520f9ef1cc7ab23e5f6a9af400b3a0ff15462c086234');
   assert.deepEqual(sources.get('Workspace.lex.tex'), readRegular(join(repository, 'stdlib/src/Foundation/Browser/V1/Workspace.lex.tex')));
   const vectors = corpus(sources.get('WorkspaceEnvelopeCorpus.lex.tex').toString('utf8'));
   const work = mkdtempSync(join(tmpdir(), 'prismpm-workspace-envelope-'));
@@ -169,13 +170,17 @@ test('fresh generated envelope codec and actual browser crypto interoperability'
   mkdirSync(sourceRoot, {recursive: true});
   for (const [file, bytes] of sources) writeFileSync(join(sourceRoot, file), bytes, {flag: 'wx'});
   for (const file of ['lexlean.toml', 'lakefile.toml', 'lean-toolchain']) copyFileSync(join(fixture, file), join(project, file));
+  for (const path of lexiconPaths(repository)) {
+    const destination = join(project, path);
+    mkdirSync(dirname(destination), {recursive: true}); copyFileSync(join(repository, path), destination);
+  }
   const driverTarget = createPrivateDriverTarget(work);
   run('cargo', ['build', '--locked', '--offline', '--jobs', '1', '--config', 'profile.dev.debug=0', '--config', 'build.incremental=false', '--config', 'profile.dev.package.sha2.opt-level=3', '--manifest-path', join(fixture, 'driver/Cargo.toml')], repository, {CARGO_TARGET_DIR: driverTarget});
   const driver = join(driverTarget, 'debug/browser-workspace-envelope-driver');
   run('lake', ['update'], project);
   const verified = JSON.parse(run(driver, ['verify', join(project, 'lexlean.toml')], repository));
   assert.deepEqual(verified.modules, [workspaceModule, moduleName, moduleName + 'Corpus']);
-  assert.equal(verified.root, join(project, '.lexlean/verified', verified.attestation_id));
+  assert.equal(verified.root, join(project, '.lexlean/verified', verified.attestation_id.slice('blake3:'.length)));
   const lean = join(work, 'lean'), leanSource = join(lean, 'PrismPM/Foundation/Browser/V1');
   mkdirSync(leanSource, {recursive: true});
   for (const file of files) {
@@ -183,7 +188,7 @@ test('fresh generated envelope codec and actual browser crypto interoperability'
     copyFileSync(join(verified.root, 'modules/PrismPM/Foundation/Browser/V1', name), join(leanSource, name));
   }
   copyFileSync(join(repository, 'lean-toolchain'), join(lean, 'lean-toolchain'));
-  writeFileSync(join(lean, 'lakefile.toml'), 'name = "workspace_envelope_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = ["PrismPM.' + workspaceModule + '", "PrismPM.' + moduleName + '", "PrismPM.' + moduleName + 'Corpus"]\n', {flag: 'wx'});
+  writeFileSync(join(lean, 'lakefile.toml'), 'name = "workspace_envelope_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = [' + stageLeanRuntime(verified, lean) + '"PrismPM.' + workspaceModule + '", "PrismPM.' + moduleName + '", "PrismPM.' + moduleName + 'Corpus"]\n', {flag: 'wx'});
   run('lake', ['build', 'PrismGenerated'], lean);
   const {dir: exporter, bin: prodExport} = ensureProdExport(repository, work);
   const exported = join(work, 'export');

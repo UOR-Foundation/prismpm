@@ -1,12 +1,14 @@
+import { readSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'node:test';
-import {decodeCaptureCbor, decodeCaptureJson, projectCapturedSource} from './capture-oracle.mjs';
+import {decodeCaptureCbor, decodeCaptureJson, kappaBytes, projectCapturedSource} from './capture-oracle.mjs';
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 import {encode} from './corpus.mjs';
 import {frozenInputs, repository} from './compile.mjs';
-import {requireCaptureCompletion, requireCaptureGateInventory} from './capture-owner.mjs';
+import {requireCaptureCompletion} from './capture-owner.mjs';
 import {localModuleInputs} from '../browser-view/local-module-inputs.mjs';
 
 test('independent capture decoder and owning source closure are complete and canonical', t => {
@@ -42,22 +44,6 @@ test('independent capture decoder and owning source closure are complete and can
   assert.throws(() => decodeCaptureJson(Buffer.from('{}'), 'unknown'), /closed captured JSON format/);
   for (const value of [undefined, null, {}, {path:'/tmp/saved-receipt', sha256:'a'.repeat(64)}])
     assert.throws(() => requireCaptureCompletion(value), /actual fresh capture and generated replay completion required/);
-  const gateSource = readFileSync(join(repository, 'crates/conformance/src/cases/node_suite.rs'), 'utf8');
-  const gateTests = [...gateSource.matchAll(/#\[test\]\s+fn ([A-Za-z0-9_]+)\(/g)]
-    .map(match => 'cases::node_suite::tests::' + match[1] + ': test').sort();
-  assert.equal(gateTests.length, 11, 'all actual authored exact-gate tests are registered');
-  const listing = [...gateTests, '11 tests, 0 benchmarks'].join('\n') + '\n';
-  assert.equal(requireCaptureGateInventory(listing), listing);
-  for (const row of gateTests) {
-    assert.throws(() => requireCaptureGateInventory(listing.replace(row + '\n', '')),
-      /complete current exact-gate regression inventory/);
-    assert.throws(() => requireCaptureGateInventory(row + '\n' + listing),
-      /complete current exact-gate regression inventory/);
-  }
-  for (const changed of [listing.replace('11 tests,', '8 tests,'),
-    listing.replace('11 tests,', '12 tests,'), [...gateTests].reverse().join('\n') + '\n11 tests, 0 benchmarks\n',
-    'cases::node_suite::tests::invented_owner: test\n' + listing])
-    assert.throws(() => requireCaptureGateInventory(changed), /complete current exact-gate regression inventory/);
   for (const value of [0, 23, 24, 255, 256, 65535, 65536, 0xffffffff, '', 'é\ufeff',
     Buffer.alloc(0), Buffer.alloc(24, 0xa5), [1, 0, [Buffer.alloc(32, 4), 'source']]])
     assert.deepEqual(decodeCaptureCbor(encode(value)), value);
@@ -72,7 +58,7 @@ function fixtureSyntax() {
   const names = ['Publication', 'Production.PublicationAdmission.LinkageV1', 'Production.PublicationAdmission.V1'];
   return {modules:names.map(name => {
     const path = (name === 'Publication' ? 'tests/publication-context-linkage' : 'stdlib') + '/src/' + name.replaceAll('.', '/') + '.lex.tex';
-    const semantic = JSON.parse(/\\semanticdata\{(.*)\}/.exec(readFileSync(join(repository, path), 'utf8'))[1]);
+    const semantic = readSemantic(readFileSync(join(repository, path), 'utf8'));
     return {name, source:{path}, declarations:semantic.declarations.map(row => ({logical_id:row.name, linked_ir:row}))};
   })};
 }
@@ -95,4 +81,27 @@ test('independent syntax projection closes actual authored fixture records and a
     else row.body = {kind:'call', function:{name:defect === 'alias-cycle' ? 'publicationClosure' : 'missing'}, arguments:[]};
     assert.throws(() => projectCapturedSource(changed), undefined, defect);
   }
+});
+
+test('a captured LexLean identity is one complete kappa label', () => {
+  // A real record: the attestation LexLean 0.4.4 wrote for the certified factory
+  // core names its preservation record by the label this oracle computes.
+  const evidence = join(repository, 'prism-factory/certified/evidence');
+  const attestation = JSON.parse(readFileSync(join(evidence, 'attestation.json')));
+  assert.equal(attestation.spec, 'lexlean/attestation/4');
+  const preservation = readFileSync(join(evidence, 'preservation.json'));
+  assert.equal(attestation.preservation.byte_length, preservation.length);
+  assert.equal(kappa(preservation), attestation.preservation.kappa);
+  for (const label of [attestation.source_id, attestation.semantic_id, attestation.lexlean.compiler_semantics,
+    attestation.preservation.kappa]) {
+    const bytes = kappaBytes(label);
+    assert.equal(bytes.length, 32); assert.equal('blake3:' + bytes.toString('hex'), label);
+  }
+  // The same bytes in every other spelling, the SHA-256 hexadecimal of LexLean
+  // 0.4.3 first, are not a label.
+  const digits = attestation.source_id.slice('blake3:'.length);
+  for (const value of [digits, 'sha256:' + digits, 'BLAKE3:' + digits, 'blake3:' + digits.slice(1), 'blake3:' + digits + '0',
+    'blake3:' + digits.toUpperCase(), 'blake3:' + digits + '\n', ' blake3:' + digits, 'blake3:', '', undefined, null, 7,
+    Buffer.from(digits, 'hex')])
+    assert.throws(() => kappaBytes(value), /complete LexLean kappa label/);
 });

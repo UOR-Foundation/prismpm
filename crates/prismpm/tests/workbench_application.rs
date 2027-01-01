@@ -18,26 +18,43 @@ fn fixture() -> Value {
     ))
     .unwrap()
 }
+/// The derived workbench application: the text/3 record with its optional
+/// `workbench` in the place of the Text/1 `view`, without `cli`.
+fn workbench_value() -> Value {
+    let mut value = fixture()["application"].clone();
+    let object = value.as_object_mut().unwrap();
+    let workbench = object.remove("workbench").unwrap();
+    object.remove("cli").unwrap();
+    object.insert("view".into(), workbench);
+    value
+}
 fn app() -> WorkbenchApplication {
-    serde_json::from_value(fixture()["application"].clone()).unwrap()
+    serde_json::from_value(workbench_value()).unwrap()
 }
 #[test]
 fn workbench_closed_contract_roundtrip_preserves_explicit_resources() {
     let value = fixture();
     let doc: ModelDocument = serde_json::from_value(value.clone()).unwrap();
     prismpm::holo::validate::validate(&doc).unwrap();
-    assert!(matches!(&doc.application, Some(Application::Workbench(_))));
+    let Some(Application::Text(text)) = &doc.application else {
+        panic!("a workbench is an optional field of the text/3 application");
+    };
+    assert!(text.cli.is_some());
+    assert_eq!(
+        doc.application.as_ref().unwrap().workbench().unwrap(),
+        app()
+    );
     assert_eq!(doc.application.as_ref().unwrap().core_memory_pages(), 64);
     assert_eq!(
         doc.application.as_ref().unwrap().core_stack_bytes(),
         Some(131072)
     );
-    let canonical = prismpm::holo::canonical::encode_canonical(&doc).unwrap();
+    let canonical = prismpm::holo::model_document::encode_canonical(&doc).unwrap();
     assert_eq!(
-        prismpm::holo::canonical::decode_canonical(&canonical).unwrap(),
+        prismpm::holo::model_document::decode_canonical(&canonical).unwrap(),
         doc
     );
-    prismpm::contracts::CanonicalDocument::from_value("prismpm/model-document/6", value.clone())
+    prismpm::model_contract::contract_from_value("prismpm/model-document/6", value.clone())
         .unwrap();
     let schema: Value = serde_json::from_slice(include_bytes!(
         "../../../schemas/model-document-v6.schema.json"
@@ -45,27 +62,53 @@ fn workbench_closed_contract_roundtrip_preserves_explicit_resources() {
     .unwrap();
     let validator = jsonschema::validator_for(&schema).unwrap();
     assert!(validator.is_valid(&value));
+    // Without the optional workbench the same document is a plain text/3
+    // command-line document and still validates.
+    let mut plain = value.clone();
+    plain["application"]
+        .as_object_mut()
+        .unwrap()
+        .remove("workbench");
+    assert!(validator.is_valid(&plain));
+    let plain: ModelDocument = serde_json::from_value(plain).unwrap();
+    prismpm::holo::validate::validate(&plain).unwrap();
+    assert!(plain.application.as_ref().unwrap().workbench().is_none());
     for pointer in [
         "/application",
         "/application/view",
-        "/application/view/operations/0",
-        "/application/view/operations/0/fields/0",
-        "/application/view/errors/0",
-        "/application/view/statuses",
-        "/application/view/labels",
-        "/application/view/execution",
+        "/application/workbench",
+        "/application/workbench/operations/0",
+        "/application/workbench/operations/0/fields/0",
+        "/application/workbench/errors/0",
+        "/application/workbench/statuses",
+        "/application/workbench/labels",
+        "/application/workbench/execution",
     ] {
         let original = value.pointer(pointer).unwrap().as_object().unwrap();
-        for key in original.keys() {
+        for key in original
+            .keys()
+            .filter(|key| !(pointer == "/application" && key.as_str() == "workbench"))
+        {
             let mut bad = value.clone();
             bad.pointer_mut(pointer)
                 .unwrap()
                 .as_object_mut()
                 .unwrap()
                 .remove(key);
+            if pointer == "/application"
+                && matches!(key.as_str(), "core_memory_pages" | "core_stack_bytes")
+            {
+                // The Core-Wasm budgets are optional in text/3: absence takes
+                // the V1 implicit budget, so the schema accepts the removal.
+                assert!(validator.is_valid(&bad), "{pointer}/{key}");
+                continue;
+            }
             assert!(!validator.is_valid(&bad), "{pointer}/{key}");
+            // text/3's `cli` and Core-Wasm budgets are optional in the shared
+            // text DTO and required by validation, so either owner may refuse.
             assert!(
-                serde_json::from_value::<ModelDocument>(bad).is_err(),
+                serde_json::from_value::<ModelDocument>(bad)
+                    .map_or(true, |doc| prismpm::holo::validate::validate(&doc).is_err()),
                 "{pointer}/{key}"
             );
         }
@@ -79,7 +122,7 @@ fn workbench_closed_contract_roundtrip_preserves_explicit_resources() {
         assert!(serde_json::from_value::<ModelDocument>(bad).is_err());
     }
     assert_eq!(
-        value["application"]["view"]["execution"]["wasm_cache_policy"],
+        value["application"]["workbench"]["execution"]["wasm_cache_policy"],
         "no-store"
     );
     for policy in [
@@ -90,7 +133,7 @@ fn workbench_closed_contract_roundtrip_preserves_explicit_resources() {
         json!(0),
     ] {
         let mut bad = value.clone();
-        bad["application"]["view"]["execution"]["wasm_cache_policy"] = policy;
+        bad["application"]["workbench"]["execution"]["wasm_cache_policy"] = policy;
         assert!(!validator.is_valid(&bad));
         assert!(serde_json::from_value::<ModelDocument>(bad).is_err());
     }
@@ -128,7 +171,7 @@ fn workbench_model_rejects_unbound_copy_references_limits_and_examples() {
         ("/view/response/maximum_details", json!(129)),
         ("/view/execution/timeout_milliseconds", json!(0)),
     ] {
-        let mut bad = fixture()["application"].clone();
+        let mut bad = workbench_value();
         *bad.pointer_mut(pointer).unwrap() = replacement;
         let bad: WorkbenchApplication = serde_json::from_value(bad).unwrap();
         assert_eq!(
@@ -185,7 +228,7 @@ fn workbench_source_projection_uses_real_lexlean_snapshot() {
     use lexlean::{CheckRequest, Engine, LockRequest, Selection};
     let r = root();
     let work = tempfile::tempdir().unwrap();
-    let source = r.join("tests/fixtures/holo/ho-17-workbench/project");
+    let source = r.join("tests/fixtures/holo/ho-19-workbench/project");
     for entry in walkdir::WalkDir::new(&source)
         .into_iter()
         .filter_entry(|entry| {
@@ -237,5 +280,86 @@ fn workbench_source_projection_uses_real_lexlean_snapshot() {
     assert_eq!(
         serde_json::to_value(projected.application.unwrap()).unwrap(),
         fixture()["application"]
+    );
+}
+#[test]
+fn workbench_is_text3_only_and_shares_the_command_line_purpose() {
+    let valid: ModelDocument = serde_json::from_value(fixture()).unwrap();
+    prismpm::holo::validate::validate(&valid).unwrap();
+    for (pointer, replacement) in [
+        ("/application/cli/description", json!("Another purpose.\n")),
+        ("/application/workbench/purpose", json!("Another purpose.")),
+    ] {
+        let mut bad = fixture();
+        *bad.pointer_mut(pointer).unwrap() = replacement;
+        let bad: ModelDocument = serde_json::from_value(bad).unwrap();
+        assert_eq!(
+            prismpm::holo::validate::validate(&bad).unwrap_err().code,
+            "PP2009",
+            "{pointer}"
+        );
+    }
+    let mut text2 = fixture();
+    let application = text2["application"].as_object_mut().unwrap();
+    application.remove("cli");
+    application.insert("profile".into(), json!("prismpm/text-application/2"));
+    text2["schema"] = json!("prismpm/model-document/5");
+    let text2: ModelDocument = serde_json::from_value(text2).unwrap();
+    assert_eq!(
+        prismpm::holo::validate::validate(&text2).unwrap_err().code,
+        "PP2009"
+    );
+}
+
+/// The fixture with a command line that speaks its own text protocol: text
+/// outcome prefixes, a text response for every unframed vector, and one more
+/// plain text vector. The
+/// framed `ui-…-v1 U+001F …` vectors keep their JSON workbench results.
+fn text_command_line_beside_workbench() -> Value {
+    let mut value = fixture();
+    *value.pointer_mut("/application/cli/outcomes").unwrap() = json!([
+        {"name": "ok", "prefix": "ok ", "exit_code": 0},
+        {"name": "error", "prefix": "error ", "exit_code": 2}
+    ]);
+    let vectors = value
+        .pointer_mut("/application/acceptance_vectors")
+        .unwrap()
+        .as_array_mut()
+        .unwrap();
+    for vector in vectors.iter_mut() {
+        if vector["request"][0] != json!(b'u') {
+            vector["response"] = json!(b"error boundary".to_vec());
+        }
+    }
+    vectors.push(json!({"request": b"plain".to_vec(), "response": b"ok plain".to_vec()}));
+    value
+}
+#[test]
+fn workbench_framed_vectors_are_not_command_line_reports() {
+    let mixed: ModelDocument =
+        serde_json::from_value(text_command_line_beside_workbench()).unwrap();
+    prismpm::holo::validate::validate(&mixed).unwrap();
+    // Without a workbench the same corpus is not a command-line corpus.
+    let mut bare = text_command_line_beside_workbench();
+    bare["application"]
+        .as_object_mut()
+        .unwrap()
+        .remove("workbench");
+    let bare: ModelDocument = serde_json::from_value(bare).unwrap();
+    assert_eq!(
+        prismpm::holo::validate::validate(&bare).unwrap_err().code,
+        "PP2009"
+    );
+    // A workbench exempts only its own framing: an unframed report that no
+    // command-line outcome classifies is still refused.
+    let mut stray = text_command_line_beside_workbench();
+    stray["application"]["acceptance_vectors"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"request": b"other".to_vec(), "response": b"{}".to_vec()}));
+    let stray: ModelDocument = serde_json::from_value(stray).unwrap();
+    assert_eq!(
+        prismpm::holo::validate::validate(&stray).unwrap_err().code,
+        "PP2009"
     );
 }

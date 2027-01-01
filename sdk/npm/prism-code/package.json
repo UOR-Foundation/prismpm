@@ -1,0 +1,100 @@
+{
+  "name": "prism-code",
+  "version": "0.12.0",
+  "description": "JavaScript runtime and CLI for Prism SDK (PrismPM) applications: load .holo archives and browser closures, dispatch bytes through Core-Wasm, replay acceptance vectors, read proof provenance.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "optionalDependencies": {
+    "@sigstore/bundle": "5.0.0",
+    "@sigstore/protobuf-specs": "0.5.2",
+    "@sigstore/sign": "5.0.0",
+    "@sigstore/tuf": "5.0.0",
+    "@sigstore/verify": "4.1.2"
+  },
+  "bin": {
+    "prism-code": "./bin/prism-code.mjs",
+    "prism-doctor": "./bin/prism-doctor.mjs",
+    "prism-provider-kv": "./bin/prism-provider-kv.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./src/index.mjs"
+    },
+    "./node": {
+      "types": "./types/node.d.ts",
+      "import": "./src/node.mjs"
+    },
+    "./browser": {
+      "types": "./types/browser.d.ts",
+      "import": "./src/browser.mjs"
+    },
+    "./init": {
+      "import": "./src/init-cli.mjs"
+    },
+    "./canonical": {
+      "types": "./src/canonical/index.d.ts",
+      "import": "./src/canonical/index.js"
+    },
+    "./webgpu": {
+      "types": "./types/webgpu.d.ts",
+      "import": "./src/webgpu.mjs"
+    },
+    "./reprove": {
+      "types": "./types/reprove.d.ts",
+      "import": "./src/journey/proof-record.mjs"
+    },
+    "./edit": {
+      "import": "./src/edit/embed.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "browser": {
+    "./src/node.mjs": false,
+    "./src/images-namespace.mjs": false,
+    "./src/check.mjs": false,
+    "./src/attest.mjs": false
+  },
+  "files": [
+    "bin",
+    "src",
+    "types",
+    "templates",
+    "skill",
+    "wasm",
+    "fixtures/Calculator.holo",
+    "fixtures/Calculator.history.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:stress": "node --test \"test/stress-*.test.mjs\""
+  },
+  "keywords": [
+    "prism",
+    "prismpm",
+    "lexlean",
+    "hologram",
+    "holo",
+    "core-wasm",
+    "wasm",
+    "formal-verification",
+    "uor"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/UOR-Foundation/PrismPM",
+    "directory": "sdk/npm/prism-code"
+  },
+  "homepage": "https://github.com/UOR-Foundation/PrismPM/tree/main/sdk/npm/prism-code",
+  "bugs": "https://github.com/UOR-Foundation/PrismPM/issues",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

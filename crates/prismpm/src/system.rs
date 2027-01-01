@@ -8,10 +8,9 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) mod browser;
+pub(crate) mod host_effect;
 
-// Generated from the unchanged, digest-pinned upstream YAML by the registered
-// js-yaml projection writer. This is not an arbitrary YAML parsing interface.
-const INGRESS_NGINX_KIND: &[u8] = include_bytes!("../adapters/ingress-nginx-kind-v1.15.1.json");
+const INGRESS_NGINX_KIND: &[u8] = include_bytes!("../adapters/ingress-nginx-kind-v1.15.1.yaml");
 
 // Production.SystemValidation.modelEntityCount counts the product plus these
 // collections; modelIdsGloballyUnique checks that same complete identity set.
@@ -93,7 +92,11 @@ fn system_root<'a>(
                     linked
                         .pointer("/result/member/module")
                         .and_then(Value::as_str),
-                    Some("Production.System" | "Production.BrowserSystem")
+                    Some(
+                        "Production.System"
+                            | "Production.BrowserSystem"
+                            | "Production.HostEffectSystem"
+                    )
                 )
                 || linked.pointer("/body/kind").and_then(Value::as_str) != Some("record")
                 || linked.pointer("/body/type/module") != linked.pointer("/result/member/module")
@@ -306,7 +309,11 @@ fn system_manifest(
                         linked
                             .pointer("/statement/left/function/module")
                             .and_then(Value::as_str),
-                        Some("Production.SystemValidation" | "Production.BrowserSystem")
+                        Some(
+                            "Production.SystemValidation"
+                                | "Production.BrowserSystem"
+                                | "Production.HostEffectSystem"
+                        )
                     )
                     || linked
                         .pointer("/statement/left/arguments")
@@ -376,7 +383,11 @@ fn system_manifest(
             if member != Some("SystemManifest")
                 || !matches!(
                     owner,
-                    Some("Production.System" | "Production.BrowserSystem")
+                    Some(
+                        "Production.System"
+                            | "Production.BrowserSystem"
+                            | "Production.HostEffectSystem"
+                    )
                 )
             {
                 return Err(PrismError::new(
@@ -400,7 +411,15 @@ fn system_manifest(
                 "secret_flow",
                 "uniqueness",
             ];
-            let relations: &[&str] = if owner == Some(browser::MODULE) {
+            let relations: &[&str] = if owner == Some(host_effect::MODULE) {
+                &[
+                    "application_model_digest",
+                    "effects",
+                    "listeners",
+                    "product_id",
+                    "product_version",
+                ]
+            } else if owner == Some(browser::MODULE) {
                 &[
                     "application_model_digest",
                     "artifact_id",
@@ -446,6 +465,8 @@ fn system_manifest(
     for (name, owner) in &owners {
         let validator = if *owner == browser::MODULE {
             browser::MODULE
+        } else if *owner == host_effect::MODULE {
+            host_effect::MODULE
         } else {
             "Production.SystemValidation"
         };
@@ -1430,11 +1451,16 @@ pub fn project(
         .expect("typed root");
     let schema = if owner == browser::MODULE {
         browser::SCHEMA
+    } else if owner == host_effect::MODULE {
+        host_effect::SCHEMA
     } else {
         "prismpm/system-model/1"
     };
     let mut value = evaluate_model_term(root)?;
     value["schema"] = Value::String(schema.to_owned());
+    if schema == browser::SCHEMA {
+        browser::validate_shape(&value)?;
+    }
     let document = CanonicalDocument::from_value(schema, value)?;
     let manifest =
         system_manifest(snapshot, release, Some((root_name, owner)))?.ok_or_else(|| {
@@ -1445,6 +1471,8 @@ pub fn project(
         })?;
     if schema == browser::SCHEMA {
         browser::validate(document.value(), &manifest)?;
+    } else if schema == host_effect::SCHEMA {
+        host_effect::validate(document.value(), &manifest)?;
     } else {
         validate(document.value(), &manifest)?;
     }
@@ -1464,6 +1492,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<CanonicalDocument, PrismError> {
     let schema = match value["schema"].as_str() {
         Some("prismpm/system-model/1") => "prismpm/system-model/1",
         Some(browser::SCHEMA) => browser::SCHEMA,
+        Some(host_effect::SCHEMA) => host_effect::SCHEMA,
         _ => return Err(PrismError::new("PP2101", "unsupported system profile")),
     };
     CanonicalDocument::parse(schema, bytes)
@@ -2223,17 +2252,25 @@ fn kubernetes_target(system: &Value) -> Result<&Value, PrismError> {
     Ok(target)
 }
 
+/// Parse the pinned multi-document ingress manifest into JSON values.
+///
+/// Empty and null documents are skipped. Duplicate mapping keys are refused
+/// by the parser's default policy, so a corrupted manifest cannot silently
+/// shadow a field.
+fn ingress_nginx_documents() -> Result<Vec<Value>, PrismError> {
+    serde_saphyr::from_slice_multiple::<Value>(INGRESS_NGINX_KIND).map_err(|error| {
+        PrismError::new(
+            "PP7101",
+            format!("pinned ingress controller manifest: {error}"),
+        )
+    })
+}
+
 fn ingress_controller_resources(target: &Value) -> Result<Vec<Value>, PrismError> {
     if target["ingress_class_name"].is_null() {
         return Ok(Vec::new());
     }
-    let mut resources: Vec<Value> =
-        serde_json::from_slice(INGRESS_NGINX_KIND).map_err(|error| {
-            PrismError::new(
-                "PP7101",
-                format!("pinned ingress controller manifest: {error}"),
-            )
-        })?;
+    let mut resources = ingress_nginx_documents()?;
     // The pinned ingress manifest spells the empty ConfigMap as `data: null`.
     // Emit an empty map, as required by the authoritative core/v1 schema;
     // preserve the imported source and every configured value unchanged.
@@ -2840,6 +2877,9 @@ pub fn projections(
     if system.schema() == browser::SCHEMA {
         return browser::projections(system, artifacts);
     }
+    if system.schema() == host_effect::SCHEMA {
+        return host_effect::projections(system);
+    }
     let value = system.value();
     let coverage = capability_coverage(&system.digest())?;
     let documents = [
@@ -2948,6 +2988,22 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
+    fn ingress_manifest_yaml_refuses_duplicate_keys_and_skips_empty_documents() {
+        use serde_json::Value;
+
+        let duplicate = serde_saphyr::from_slice_multiple::<Value>(b"kind: A\nkind: B\n");
+        assert!(duplicate.is_err(), "duplicate keys must be refused");
+        let documents = serde_saphyr::from_slice_multiple::<Value>(
+            b"---\n---\nkind: A\n---\nnull\n---\nkind: B\n",
+        )
+        .unwrap();
+        assert_eq!(documents, vec![json!({"kind": "A"}), json!({"kind": "B"})]);
+        let pinned = super::ingress_nginx_documents().unwrap();
+        assert_eq!(pinned.len(), 19);
+        assert!(pinned.iter().all(|resource| resource["kind"].is_string()));
+    }
+
+    #[test]
     fn ingress_projection_normalizes_only_empty_configmap_data() {
         use serde_json::Value;
 
@@ -2955,10 +3011,7 @@ mod tests {
             "ingress_class_name": "nginx"
         }))
         .unwrap();
-        // The registered Node owner separately checks this entire unnormalized
-        // array against the pinned YAML, including order and every value.
-        let imported: Vec<Value> = serde_json::from_slice(super::INGRESS_NGINX_KIND).unwrap();
-        assert_eq!(imported.len(), 19);
+        let imported = super::ingress_nginx_documents().unwrap();
         assert_eq!(resources.len(), imported.len());
         let mut normalized = 0;
         for (actual, mut original) in resources.into_iter().zip(imported) {

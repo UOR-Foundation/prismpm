@@ -1,17 +1,20 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 // Private test orchestration; no host implementation of modeled transitions.
+import { readSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {run, sha} from '../browser-view/compile.mjs';
-import {requireCompilerOwner} from '../browser-view/compiler-owner.mjs';
+import {ownedAttestations, run, sha, stageLeanRuntime} from '../browser-view/compile.mjs';
+import {compilerInputPaths, requireCompilerOwner} from '../browser-view/compiler-owner.mjs';
 import {localModuleInputs} from '../browser-view/local-module-inputs.mjs';
 import {captureGeneratedPackage} from '../browser-view/generated-package.mjs';
 import {captureGeneratedWasm, requireGeneratedWasm} from '../browser-view/generated-wasm.mjs';
 import {captureCompilerArtifact, requireCompilerArtifact} from '../browser-view/compiler-artifact.mjs';
 import {captureFile, capturedFile} from '../browser-view/file-custody.mjs';
 import {mutateAccountGenesisSource} from './mutations.mjs';
+import {lexiconPaths} from '../browser-view/lexicon-inputs.mjs';
 export {run, sha};
 export const draft = dirname(fileURLToPath(import.meta.url));
 export const repository = resolve(draft, '../..');
@@ -42,12 +45,12 @@ export function frozenInputs() {
     'tests/browser-view/local-module-inputs.test.mjs',
     'tests/browser-view/compiler-artifact-mutations.test.mjs', 'tests/browser-view/generated-package.test.mjs',
     'sdk/browser/account-genesis.mjs', 'sdk/browser/account-genesis-binding.mjs', 'sdk/browser/account-genesis.wasm',
-    'sdk/account-genesis-artifact.mjs', 'sdk/generate-account-genesis.mjs',
+    'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs', 'sdk/generate-account-genesis.mjs',
     'stdlib/src/Foundation/Browser/Application/V1/AccountGenesis.md',
     'stdlib/src/Foundation/Browser/Application/V1/AccountGenesis.cddl',
     'tests/browser-p256/oracles/PKV.rsp.base64',
     'tests/browser-p256/oracles/ACVP-KeyVer-FIPS186-5.json.base64',
-    'tests/fixtures/library/native-library/project/lexlean.toml', 'model/dependencies.toml',
+    ...lexiconPaths(repository), 'tests/fixtures/library/native-library/project/lexlean.toml', 'model/dependencies.toml',
     'model/authorities.toml', 'lean-toolchain', 'rust-toolchain.toml', 'LICENSE-MIT', 'LICENSE-APACHE',
     'sdk/oracles/package.json', 'sdk/oracles/package-lock.json', 'vendor/lean4-prod/lean.tar']) files.add(path);
   const capturedModules = localModuleInputs(repository, [...files].filter(path => path.endsWith('.mjs')), read);
@@ -67,6 +70,7 @@ export function frozenInputs() {
       const input = tree + '/' + relative; assert.equal(sha(read(input)), digest); files.add(input);
     }
   }
+  for (const path of compilerInputPaths('account-genesis')) files.add(path);
   const captures = new Map([...files].sort().map(path => [path, captureFile(join(repository, path))]));
   const inputs = Object.fromEntries([...captures].map(([path, row]) => [path, row.evidence.sha256]));
   for (const [path, bytes] of capturedModules) assert.equal(sha(bytes), inputs[path], 'actual parsed module snapshot ' + path);
@@ -84,7 +88,7 @@ export function verifyFrozenInputs(inputs) {
 }
 export function assertCapturedAccountGenesisSources(inputs, sources) {
   assert.deepEqual([...sources.keys()].map(modulePath).sort(),
-    Object.keys(inputs).filter(path => path.endsWith('.lex.tex')).sort(),
+    Object.keys(inputs).filter(path => path.endsWith('.lex.tex') && !path.startsWith('vendor/')).sort(),
     'complete captured source module inventory');
   for (const [name, bytes] of sources) assert.equal(sha(bytes), inputs[modulePath(name)],
     'actual captured source must match original snapshot ' + name);
@@ -117,6 +121,7 @@ export function prepareAccountGenesis(compilerOwner, mutationId = null, expected
     // generated Lean/IR/native/two Wasm packages are rebuilt for every mutation.
     for (const [name, bytes] of sources) stage('project/src/' + name.replaceAll('.', '/') + '.lex.tex', bytes);
     const project = join(work, 'project');
+    for (const path of lexiconPaths(repository)) stage('project/' + path, captured(path));
     stage('project/lexlean.toml', captured('tests/fixtures/library/native-library/project/lexlean.toml').toString('utf8')
       .replace('name = "library-probe"', 'name = "account-genesis-conformance"')
       .replace('module_prefix = "LibraryProbe"', 'module_prefix = "PrismPM"')
@@ -130,13 +135,15 @@ export function prepareAccountGenesis(compilerOwner, mutationId = null, expected
     const buildManifest = readFileSync(join(verified.root, 'build-manifest.json'));
     const attestation = JSON.parse(attestationBytes);
     assert.equal(attestation.status, 'verified'); assert.equal(attestation.attestation_id, verified.attestation_id);
-    assert.equal(attestation.build_manifest.sha256, sha(buildManifest));
+    assert.equal(attestation.build_manifest.kappa, kappa(buildManifest));
     const expected = new Map([...sources].flatMap(([name, bytes]) => {
-      const data = JSON.parse(/\\semanticdata\{(.*)\}/.exec(bytes.toString('utf8'))[1]);
+      const data = readSemantic(bytes.toString('utf8'));
       return data.declarations.map(declaration => ['PrismPM.' + name + '.' + declaration.name, declaration.axioms ?? []]);
     }));
-    assert.equal(attestation.declarations.length, expected.size);
-    for (const declaration of attestation.declarations) {
+    // LexLean 1.2 also attests the LexLeanRuntime closure the generated modules import.
+    const owned = ownedAttestations(attestation);
+    assert.equal(owned.length, expected.size);
+    for (const declaration of owned) {
       assert.ok(expected.has(declaration.name)); const axioms = expected.get(declaration.name);
       assert.equal(declaration.result, 'ok'); assert.deepEqual(declaration.policy, {kind: axioms.length ? 'exact' : 'none', axioms});
       assert.deepEqual(declaration.observed, axioms); expected.delete(declaration.name);
@@ -149,7 +156,7 @@ export function prepareAccountGenesis(compilerOwner, mutationId = null, expected
     const lean = join(work, 'lean');
     stage('lean/lean-toolchain', captured('lean-toolchain'));
     stage('lean/lakefile.toml', 'name = "account_genesis"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = ['
-      + [...sources.keys()].map(name => '"PrismPM.' + name + '"').join(',') + ']\n');
+      + stageLeanRuntime(verified, lean) + [...sources.keys()].map(name => '"PrismPM.' + name + '"').join(',') + ']\n');
     run('lake', ['build', 'PrismGenerated'], lean);
     const exported = join(work, 'export'), roots = ['PrismPM.' + projection + '.accountGenesisWireBytes'];
     compiler.runExporter(['--module', 'PrismPM.' + projection, ...roots.flatMap(name => ['--root', name]),

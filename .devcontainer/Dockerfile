@@ -6,7 +6,7 @@ ENV SOURCE_DATE_EPOCH=0
 # four real installations. Same-layer cleanup keeps build products out of images.
 RUN test ! -e /opt/prismpm/rust-oracle-target && mkdir -p -m 0700 /opt/prismpm/rust-oracle-target && cargo install --locked --root /opt/prismpm/rust-oracle-tools --target-dir /opt/prismpm/rust-oracle-target wasm-bindgen-cli --version 0.2.122 && cargo install --locked --root /opt/prismpm/rust-oracle-tools --target-dir /opt/prismpm/rust-oracle-target wasm-tools --version 1.258.0 && cargo install --locked --root /opt/prismpm/rust-oracle-tools --target-dir /opt/prismpm/rust-oracle-target wasmtime-cli --version 48.0.1 && cargo install --locked --root /opt/prismpm/rust-oracle-tools --target-dir /opt/prismpm/rust-oracle-target cargo-local-registry --version 0.2.12 && rm -rf /opt/prismpm/rust-oracle-target
 
-FROM docker.io/library/docker:28.4.0-cli@sha256:6a73c9433f2ba4279815be1e60f5739288b939dda1e48151d8c393537802de37 AS docker_cli
+FROM docker.io/library/docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker_cli
 FROM mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e AS browser_oracle
 FROM docker.io/library/golang:1.19.7-alpine3.17@sha256:04065e607052705ede1ac6308ce56aec4715b0fafb1f0c2f4c2333aab9d84442 AS upstream_oracles
 COPY standards/oracles/oci-distribution-1.1.1 /src/distribution
@@ -54,7 +54,7 @@ ENV RUSTUP_HOME=/usr/local/rustup \
 RUN apt-get update \
     && apt-get install --no-install-recommends --yes \
         build-essential ca-certificates coreutils=9.1-1 curl git libgmp10 \
-        libssl-dev pkg-config python3=3.11.2-1+b1 ripgrep unzip xz-utils zstd=1.5.4+dfsg2-5 \
+        libssl-dev pkg-config python3=3.11.2-1+b1 ripgrep unzip xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 # The complete fixed Chromium input is independent of the unchanged driver,
@@ -71,7 +71,10 @@ RUN curl --proto '=https' --tlsv1.2 -sSfL \
     && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.97.1 \
     && rm /tmp/rustup-init \
     && rustup component add rustfmt clippy rust-analyzer \
-    && rustup target add wasm32-unknown-unknown
+    && rustup target add \
+        aarch64-unknown-linux-musl \
+        wasm32-unknown-unknown \
+        x86_64-unknown-linux-musl
 
 RUN curl --proto '=https' --tlsv1.2 -sSfL \
         https://nodejs.org/dist/v22.23.2/node-v22.23.2-linux-x64.tar.xz \
@@ -124,33 +127,9 @@ RUN curl -sSfL https://github.com/leanprover/elan/releases/download/v4.2.3/elan-
     && echo "df0b2b3a439961ffcbb3985214365ffe40f49bc871df04dff268c7d8e21ca8b2  elan.tar.gz" | sha256sum -c - \
     && mkdir -p /tmp/elan-bin && tar -xzf elan.tar.gz -C /tmp/elan-bin \
     && /tmp/elan-bin/elan-init -y --no-modify-path --default-toolchain none \
-    && rm -rf elan.tar.gz /tmp/elan-bin
-
-ARG TARGETARCH
-# Use the official byte-pinned archives with the image's curl TLS stack.
-# Elan 4.2.3 remains the exact proxy; it rejects a second install of this tree.
-RUN case "$TARGETARCH" in \
-      amd64) lean_archive=lean-4.32.1-linux.tar.zst; lean_sha=57d5c062a6b4bae6fba511a1704aa124dff461c37d0fc94585637fbb7d951b50 ;; \
-      arm64) lean_archive=lean-4.32.1-linux_aarch64.tar.zst; lean_sha=99b51cb2ba2ae402c03185f2ca656e82b6c37d28ca99f3b07a1c2d04b58a039a ;; \
-      *) exit 64 ;; \
-    esac \
-    && curl --disable --proto '=https' --proto-redir '=https' --fail --location --silent --show-error "https://github.com/leanprover/lean4/releases/download/v4.32.1/${lean_archive}" --output /tmp/lean.tar.zst \
-    && echo "${lean_sha}  /tmp/lean.tar.zst" | sha256sum --check --strict \
-    && tar --list --zstd --file /tmp/lean.tar.zst > /tmp/lean.members \
-    && awk -v prefix="${lean_archive%.tar.zst}/" 'index($0,prefix) != 1 || $0 ~ /(^|\/)\.\.(\/|$)/ { print "Lean archive member refused" > "/dev/stderr"; exit 1 } END { if (NR == 0) exit 1 }' /tmp/lean.members \
-    && test ! -e /usr/local/elan/toolchains/leanprover--lean4---v4.32.1 \
-    && test ! -L /usr/local/elan/toolchains/leanprover--lean4---v4.32.1 \
-    && mkdir -p /usr/local/elan/toolchains \
-    && mkdir /usr/local/elan/toolchains/.lean-4.32.1-install \
-    && tar --extract --zstd --no-same-owner --file /tmp/lean.tar.zst --strip-components=1 --directory /usr/local/elan/toolchains/.lean-4.32.1-install \
-    && test -x /usr/local/elan/toolchains/.lean-4.32.1-install/bin/lean \
-    && test -x /usr/local/elan/toolchains/.lean-4.32.1-install/bin/lake \
-    && mv --no-clobber --no-target-directory /usr/local/elan/toolchains/.lean-4.32.1-install /usr/local/elan/toolchains/leanprover--lean4---v4.32.1 \
-    && test ! -e /usr/local/elan/toolchains/.lean-4.32.1-install \
-    && chmod -R a+rX,go-w /usr/local/elan/toolchains/leanprover--lean4---v4.32.1 \
-    && ELAN_TOOLCHAIN=leanprover/lean4:v4.32.1 lean --version \
-    && ELAN_TOOLCHAIN=leanprover/lean4:v4.32.1 lake --version \
-    && rm /tmp/lean.tar.zst /tmp/lean.members
+    && rm -rf elan.tar.gz /tmp/elan-bin \
+    && elan toolchain install leanprover/lean4:v4.32.2 \
+    && chmod -R a+rX,go-w /usr/local/elan/toolchains/leanprover--lean4---v4.32.2
 
 RUN curl -sSfL https://github.com/casey/just/releases/download/1.57.0/just-1.57.0-x86_64-unknown-linux-musl.tar.gz -o just.tar.gz \
     && echo "45b548094283cb9739af8f13273b8cddeee869f5b4ef2bb631b1f311cb566155  just.tar.gz" | sha256sum -c - \
@@ -194,8 +173,8 @@ ENV CARGO_HOME=/home/vscode/.cargo \
 
 RUN bash /opt/prismpm/browser-environment/scripts/browser-environment-preflight.sh \
     && runuser -u vscode -- bash /opt/prismpm/browser-environment/scripts/browser-environment-preflight.sh \
-    && runuser -u vscode -- env ELAN_TOOLCHAIN=leanprover/lean4:v4.32.1 lean --version \
-    && runuser -u vscode -- env ELAN_TOOLCHAIN=leanprover/lean4:v4.32.1 lake --version
+    && runuser -u vscode -- env ELAN_TOOLCHAIN=leanprover/lean4:v4.32.2 lean --version \
+    && runuser -u vscode -- env ELAN_TOOLCHAIN=leanprover/lean4:v4.32.2 lake --version
 
 WORKDIR /work
 ENTRYPOINT ["/usr/local/bin/prismpm-devcontainer-init"]

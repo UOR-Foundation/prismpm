@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execute } from './sdk-vv-check.mjs';
 import test from 'node:test';
-import { canonical, readEnvironmentLock, validateSourceBaseline, validateApplicationGenerator, collectProfile, validateImageSpace, seedCargoCache, runReview, validateWorkflow } from './native-golden.mjs';
+import { canonical, readEnvironmentLock, validateSourceBaseline, validateApplicationGenerator, collectProfile, validateImageSpace, seedCargoCache, runReview, validateWorkflow, NATIVE_REVIEW_EVENTS } from './native-golden.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const revision = 'a'.repeat(40), environmentRevision = 'b'.repeat(40);
@@ -281,7 +281,7 @@ function fixture(t, fault, store = 'containerd', architecture = 'arm64') {
       assert.deepEqual(args.slice(2, 5), ['/usr/bin/python3', '-I', '-B']);
       if (args[5].endsWith('.test.py')) {
         if (fault === 'python-suite-failure') return bad();
-        return ok({tests: fault === 'python-suite-omission' ? 21 : 22, status: 'passed'});
+        return ok({tests: fault === 'python-suite-omission' ? 22 : 23, status: 'passed'});
       }
       if (args[6] === 'prepare') {
         assert(created.endsWith('-dependencies'));
@@ -367,6 +367,25 @@ test('native source review rejects unsupported, mismatched and untrusted runner 
     const f = fixture(t, undefined, 'classic', architecture); change(f.context);
     await assert.rejects(f.run()); assert.equal(f.calls.length, 0); assert.equal(f.generations(), 0);
     assert(!existsSync(f.destination));
+  }
+});
+
+test('native source review accepts exactly the pull request, push and dispatch events the workflow can start', async t => {
+  assert.deepEqual([...NATIVE_REVIEW_EVENTS], ['pull_request', 'push', 'workflow_dispatch']);
+  for (const architecture of ['amd64', 'arm64']) {
+    for (const event of ['pull_request', 'push', 'workflow_dispatch']) {
+      const f = fixture(t, undefined, 'classic', architecture); f.context.environment.GITHUB_EVENT_NAME = event;
+      const result = await f.run();
+      assert.equal(result.status, 'review-required', event); assert.equal(f.generations(), 2, event);
+      assert(existsSync(join(f.destination, 'review.json')), event);
+    }
+    for (const event of ['pull_request_target', 'schedule', 'workflow_run', 'release', '', undefined]) {
+      const f = fixture(t, undefined, 'classic', architecture);
+      if (event === undefined) delete f.context.environment.GITHUB_EVENT_NAME; else f.context.environment.GITHUB_EVENT_NAME = event;
+      await assert.rejects(f.run(), /workflow events/, String(event));
+      assert.equal(f.calls.length, 0, String(event)); assert.equal(f.generations(), 0, String(event));
+      assert(!existsSync(f.destination), String(event));
+    }
   }
 });
 
@@ -483,10 +502,11 @@ test('image cache seeding rejects aliases, writable inputs, empty caches and exc
   } finally { for (const path of directories) chmodSync(path, 0o700); }
 });
 
-test('PR workflow has no publication policy bypass and keeps exact native generation and failure uploads', () => {
+test('main/tag workflow has no publication policy bypass and keeps exact native generation and failure uploads', () => {
   const raw = readFileSync(new URL('../.github/workflows/native-golden.yml', import.meta.url), 'utf8');
   validateWorkflow(raw);
-  for (const changed of [raw.replace('ubuntu-24.04-arm', 'ubuntu-24.04'), raw.replace('pull_request:', 'workflow_dispatch:'),
+  for (const changed of [raw.replace('ubuntu-24.04-arm', 'ubuntu-24.04'), raw.replace('  push:\n', '  pull_request_target:\n'), raw.replace("      - 'stdlib/**'\n", ''), raw.replace('    paths:\n', '    paths-ignore:\n'),
+    raw.replace('      max-parallel: 2\n', ''),
     raw.replace('contents: read', 'contents: write'), raw.replace('22.23.2', 'latest'), raw.replace('if: always()', 'if: success()'),
     raw.replace('node scripts/native-golden.mjs run', 'true # node scripts/native-golden.mjs run'),
     raw.replace('          - os: ubuntu-24.04\n            arch: amd64\n', ''),

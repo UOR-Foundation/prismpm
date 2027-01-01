@@ -80,7 +80,11 @@ fn terms_of(declaration: &SemanticDeclaration) -> Vec<&SemanticTerm> {
         | SemanticDeclaration::Logic { .. }
         | SemanticDeclaration::InferenceRule { .. }
         | SemanticDeclaration::Verifier { .. }
-        | SemanticDeclaration::Reasoner { .. } => {}
+        | SemanticDeclaration::Reasoner { .. }
+        | SemanticDeclaration::Tokenizer { .. }
+        | SemanticDeclaration::ContextWindow { .. }
+        | SemanticDeclaration::TextGenerator { .. }
+        | SemanticDeclaration::TextClassifier { .. } => {}
     }
     out
 }
@@ -234,7 +238,11 @@ fn types_of(declaration: &SemanticDeclaration) -> Vec<&SemanticType> {
         | SemanticDeclaration::Logic { .. }
         | SemanticDeclaration::InferenceRule { .. }
         | SemanticDeclaration::Verifier { .. }
-        | SemanticDeclaration::Reasoner { .. } => {}
+        | SemanticDeclaration::Reasoner { .. }
+        | SemanticDeclaration::Tokenizer { .. }
+        | SemanticDeclaration::ContextWindow { .. }
+        | SemanticDeclaration::TextGenerator { .. }
+        | SemanticDeclaration::TextClassifier { .. } => {}
     }
     out
 }
@@ -296,7 +304,11 @@ pub(super) fn declaration_binders(declaration: &SemanticDeclaration, visit: &mut
         | SemanticDeclaration::Logic { .. }
         | SemanticDeclaration::InferenceRule { .. }
         | SemanticDeclaration::Verifier { .. }
-        | SemanticDeclaration::Reasoner { .. } => {}
+        | SemanticDeclaration::Reasoner { .. }
+        | SemanticDeclaration::Tokenizer { .. }
+        | SemanticDeclaration::ContextWindow { .. }
+        | SemanticDeclaration::TextGenerator { .. }
+        | SemanticDeclaration::TextClassifier { .. } => {}
     }
 }
 
@@ -385,13 +397,17 @@ pub(super) fn source_node_count(declaration: &SemanticDeclaration) -> u64 {
         | SemanticDeclaration::Logic { .. }
         | SemanticDeclaration::InferenceRule { .. }
         | SemanticDeclaration::Verifier { .. }
-        | SemanticDeclaration::Reasoner { .. } => 0,
+        | SemanticDeclaration::Reasoner { .. }
+        | SemanticDeclaration::Tokenizer { .. }
+        | SemanticDeclaration::ContextWindow { .. }
+        | SemanticDeclaration::TextGenerator { .. }
+        | SemanticDeclaration::TextClassifier { .. } => 0,
     };
     types.saturating_add(terms).saturating_add(shape)
 }
 
 /// The bytes of every artifact the project locks, by lowercase hexadecimal
-/// SHA-256 (§10.1), and what elaborating artifact declarations may still
+/// κ-label (§10.1), and what elaborating artifact declarations may still
 /// allocate (§17.12 rule 2). Linking reads an artifact only through its
 /// digest.
 ///
@@ -426,15 +442,15 @@ impl ArtifactStore {
         }
     }
 
-    /// Hold the bytes whose digest is `sha256`.
-    pub fn insert(&mut self, sha256: String, bytes: Vec<u8>) {
-        self.bytes.insert(sha256, bytes);
+    /// Hold the bytes whose digest is `kappa`.
+    pub fn insert(&mut self, kappa: String, bytes: Vec<u8>) {
+        self.bytes.insert(kappa, bytes);
     }
 
-    /// The bytes whose digest is `sha256`.
+    /// The bytes whose digest is `kappa`.
     #[must_use]
-    pub fn get(&self, sha256: &str) -> Option<&Vec<u8>> {
-        self.bytes.get(sha256)
+    pub fn get(&self, kappa: &str) -> Option<&Vec<u8>> {
+        self.bytes.get(kappa)
     }
 
     /// Every held artifact's bytes.
@@ -500,12 +516,13 @@ impl ArtifactStore {
     }
 }
 
-/// The kind of a model or reasoning declaration: a declaration linking
-/// elaborates into ordinary declarations (§17.12).
+/// The kind of a model, reasoning, or text declaration: a declaration
+/// linking elaborates into ordinary declarations (§17.12).
 #[must_use]
 pub fn elaborated_construct(declaration: &SemanticDeclaration) -> Option<&'static str> {
     declaration_construct(declaration)
         .or_else(|| super::reasoning::declaration_construct(declaration))
+        .or_else(|| super::language_model::declaration_construct(declaration))
 }
 
 /// The kind of a model declaration, for diagnostics and the closed list of
@@ -527,7 +544,11 @@ pub fn declaration_construct(declaration: &SemanticDeclaration) -> Option<&'stat
         | SemanticDeclaration::Logic { .. }
         | SemanticDeclaration::InferenceRule { .. }
         | SemanticDeclaration::Verifier { .. }
-        | SemanticDeclaration::Reasoner { .. } => None,
+        | SemanticDeclaration::Reasoner { .. }
+        | SemanticDeclaration::Tokenizer { .. }
+        | SemanticDeclaration::ContextWindow { .. }
+        | SemanticDeclaration::TextGenerator { .. }
+        | SemanticDeclaration::TextClassifier { .. } => None,
     }
 }
 
@@ -622,10 +643,22 @@ pub struct Elaboration {
     pub(crate) obligations: Vec<Vec<Obligation>>,
     pub(crate) required: Vec<Vec<ModelCheck>>,
     pub(crate) theorems: Vec<Vec<super::reasoning::GeneratedTheorem>>,
+    /// The Lean modules a generated module must import for what the
+    /// elaboration states elsewhere: the laws library of a text declaration
+    /// (§17.12), in first-use order. Never serialized; a function of the
+    /// declarations, the embedded library, and the compiler semantics.
+    pub(crate) imports: Vec<String>,
     /// The model interfaces this module declares, keyed by local name.
     pub(crate) models: Models,
     /// The reasoning interfaces this module declares, keyed by local name.
     pub(crate) reasoning: super::reasoning::Reasoning,
+    /// The widening conversions each elaborated declaration applied, by its
+    /// name, each now the ordinary term it means (§17.12, *Widening
+    /// conversions*).
+    pub(crate) widened: BTreeMap<String, BTreeSet<&'static str>>,
+    /// The tokenizers and context windows this module declares, keyed by
+    /// local name.
+    pub(crate) text: super::language_model::Texts,
 }
 
 /// The elaboration under construction, declaration by declaration.
@@ -664,10 +697,14 @@ impl Builder {
         declarations: &[SemanticDeclaration],
         models: Models,
         reasoning: super::reasoning::Reasoning,
+        text: super::language_model::Texts,
+        imports: Vec<String>,
     ) -> Result<Elaboration, SemanticFailure> {
         let mut elaboration = Elaboration {
             models,
             reasoning,
+            text,
+            imports,
             ..Elaboration::default()
         };
         for (declaration, lowering) in declarations.iter().zip(self.pending) {
@@ -791,6 +828,13 @@ impl Elaboration {
     #[must_use]
     pub fn all_theorems(&self) -> Vec<&super::reasoning::GeneratedTheorem> {
         self.theorems.iter().flatten().collect()
+    }
+
+    /// Every Lean module the elaboration adds to a generated module's
+    /// imports, in first-use order.
+    #[must_use]
+    pub fn imports(&self) -> &[String] {
+        &self.imports
     }
 
     /// The runtime checks executable code must apply to the model declared
@@ -1838,6 +1882,32 @@ impl ModelAt {
     }
 }
 
+/// What a text generator reads of the model it scores with (§17.12, *Text
+/// components*): its contract's input and output types at the use, whether
+/// the contract is stateful, and the runtime checks every application
+/// needs.
+pub(super) struct ScorerInterface {
+    pub(super) input: SemanticType,
+    pub(super) output: SemanticType,
+    pub(super) stateful: bool,
+    pub(super) required: Vec<ModelCheck>,
+}
+
+/// Resolve a model use for a text generator's scorer.
+pub(super) fn scorer_interface(
+    model_use: &ModelUse,
+    env: &Environment<'_>,
+    failure: fn(String) -> SemanticFailure,
+) -> Result<ScorerInterface, SemanticFailure> {
+    let at = resolve_model(model_use, &BTreeSet::new(), env, failure)?;
+    Ok(ScorerInterface {
+        input: at.contract.input.r#type.clone(),
+        output: at.contract.output.r#type.clone(),
+        stateful: at.contract.state.is_some(),
+        required: at.required(),
+    })
+}
+
 fn resolve_model(
     model_use: &ModelUse,
     scope: &BTreeSet<String>,
@@ -2434,7 +2504,7 @@ fn role_admits(role: ArtifactRole, schema: &ArtifactSchema) -> bool {
     }
 }
 
-fn ordinary_definition(
+pub(super) fn ordinary_definition(
     name: String,
     type_parameters: &[String],
     parameters: Vec<SemanticParameter>,
@@ -2457,6 +2527,18 @@ fn ordinary_definition(
     }
 }
 
+/// What linking knows about a prior artifact, by reference: its role and
+/// schema, for the text family's vocabulary checks (§17.12, text).
+pub(super) fn artifact_info(
+    member: &MemberRef,
+    env: &Environment<'_>,
+) -> Option<(ArtifactRole, ArtifactSchema)> {
+    env.models
+        .artifacts
+        .get(&member_key(member))
+        .map(|info| (info.role, info.schema.clone()))
+}
+
 /// The most dimensions an integer tensor artifact may declare: a closed
 /// language bound, so a shape is never an unbounded input (§17.12 rule 2).
 pub const MAX_TENSOR_RANK: usize = 16;
@@ -2469,7 +2551,7 @@ fn check_artifact(
     let SemanticDeclaration::Artifact {
         name,
         role,
-        sha256,
+        kappa,
         length,
         schema,
         r#type,
@@ -2479,27 +2561,23 @@ fn check_artifact(
         return Ok(Lowering::default());
     };
     check_axioms(name, axioms)?;
-    if sha256.len() != 64
-        || !sha256
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
+    if crate::artifact::content_id::Kappa::parse(kappa).is_err() {
         return Err(format!(
-            "artifact `{name}` SHA-256 `{sha256}` is not 64 lowercase hexadecimal digits"
+            "artifact `{name}` κ-label `{kappa}` is not `blake3:` and 64 lowercase hexadecimal digits"
         )
         .into());
     }
-    let Some(bytes) = artifacts.get(sha256) else {
+    let Some(bytes) = artifacts.get(kappa) else {
         return Err(fail(
             code!("LLR3007"),
-            format!("artifact `{name}` has no project artifact source with SHA-256 {sha256}"),
+            format!("artifact `{name}` has no project artifact source with κ-label {kappa}"),
         ));
     };
-    let observed = crate::artifact::content_id::Sha256Digest::of(bytes).to_hex();
-    if &observed != sha256 {
+    let observed = crate::artifact::content_id::Kappa::of(bytes).label();
+    if &observed != kappa {
         return Err(fail(
             code!("LLR3007"),
-            format!("artifact `{name}` bytes have SHA-256 {observed}, not the declared {sha256}"),
+            format!("artifact `{name}` bytes have κ-label {observed}, not the declared {kappa}"),
         ));
     }
     if u64::try_from(bytes.len()).ok() != Some(*length) {
@@ -5188,7 +5266,11 @@ pub(super) fn type_scope(declaration: &SemanticDeclaration) -> BTreeSet<String> 
         | SemanticDeclaration::Logic { .. }
         | SemanticDeclaration::InferenceRule { .. }
         | SemanticDeclaration::Verifier { .. }
-        | SemanticDeclaration::Reasoner { .. } => &[],
+        | SemanticDeclaration::Reasoner { .. }
+        | SemanticDeclaration::Tokenizer { .. }
+        | SemanticDeclaration::ContextWindow { .. }
+        | SemanticDeclaration::TextGenerator { .. }
+        | SemanticDeclaration::TextClassifier { .. } => &[],
     };
     parameters.iter().cloned().collect()
 }
@@ -5242,7 +5324,11 @@ fn lower_terms(
             | SemanticDeclaration::Logic { .. }
             | SemanticDeclaration::InferenceRule { .. }
             | SemanticDeclaration::Verifier { .. }
-            | SemanticDeclaration::Reasoner { .. } => {}
+            | SemanticDeclaration::Reasoner { .. }
+            | SemanticDeclaration::Tokenizer { .. }
+            | SemanticDeclaration::ContextWindow { .. }
+            | SemanticDeclaration::TextGenerator { .. }
+            | SemanticDeclaration::TextClassifier { .. } => {}
         }
         drop(terms);
         for term in &outer {
@@ -5291,7 +5377,11 @@ pub(super) fn lower_ordinary(
         | SemanticDeclaration::Logic { .. }
         | SemanticDeclaration::InferenceRule { .. }
         | SemanticDeclaration::Verifier { .. }
-        | SemanticDeclaration::Reasoner { .. } => false,
+        | SemanticDeclaration::Reasoner { .. }
+        | SemanticDeclaration::Tokenizer { .. }
+        | SemanticDeclaration::ContextWindow { .. }
+        | SemanticDeclaration::TextGenerator { .. }
+        | SemanticDeclaration::TextClassifier { .. } => false,
     };
     // The elaborated copy is checked admitting generated binders, so every
     // source binder is checked as source first: no source name begins with
@@ -5340,7 +5430,11 @@ pub(super) fn check_declaration(
         | SemanticDeclaration::Logic { .. }
         | SemanticDeclaration::InferenceRule { .. }
         | SemanticDeclaration::Verifier { .. }
-        | SemanticDeclaration::Reasoner { .. } => Lowering::default(),
+        | SemanticDeclaration::Reasoner { .. }
+        | SemanticDeclaration::Tokenizer { .. }
+        | SemanticDeclaration::ContextWindow { .. }
+        | SemanticDeclaration::TextGenerator { .. }
+        | SemanticDeclaration::TextClassifier { .. } => Lowering::default(),
     };
     let name = declaration.name();
     for derived in &lowering.declarations {

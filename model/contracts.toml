@@ -1,12 +1,32 @@
 spec = "prismpm/contracts/1"
 
 [[contract]]
-schema = "prismpm/workbench-view-projection/2"
-path = "schemas/workbench-view-projection-v2.schema.json"
-media_type = "application/vnd.prismpm.workbench-view-projection.v2+json"
+schema = "prismpm/workbench-view-projection/1"
+path = "schemas/workbench-view-projection.schema.json"
+media_type = "application/vnd.prismpm.workbench-view-projection.v1+json"
 identity = "sha256-canonical-json"
 maximum_bytes = 1048576
 maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/model-document/9"
+path = "schemas/model-document-v9.schema.json"
+media_type = "application/vnd.prismpm.model-document.v9+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 65536
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/model-document/8"
+path = "schemas/model-document-v8.schema.json"
+media_type = "application/vnd.prismpm.model-document.v8+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 65536
 extension_policy = "closed"
 compatibility = "exact-major"
 
@@ -15,18 +35,8 @@ schema = "prismpm/model-document/7"
 path = "schemas/model-document-v7.schema.json"
 media_type = "application/vnd.prismpm.model-document.v7+json"
 identity = "sha256-canonical-json"
-maximum_bytes = 67108864
-maximum_items = 33554432
-extension_policy = "closed"
-compatibility = "exact-major"
-
-[[contract]]
-schema = "prismpm/workbench-view-projection/1"
-path = "schemas/workbench-view-projection.schema.json"
-media_type = "application/vnd.prismpm.workbench-view-projection.v1+json"
-identity = "sha256-canonical-json"
-maximum_bytes = 1048576
-maximum_items = 4096
+maximum_bytes = 16777216
+maximum_items = 65536
 extension_policy = "closed"
 compatibility = "exact-major"
 
@@ -64,6 +74,16 @@ compatibility = "exact-major"
 schema = "prismpm/browser-publication-integrity/1"
 path = "schemas/browser-publication-integrity.schema.json"
 media_type = "application/vnd.prismpm.browser-publication-integrity.v1+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 1048576
+maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/browser-publication-integrity/2"
+path = "schemas/browser-publication-integrity-v2.schema.json"
+media_type = "application/vnd.prismpm.browser-publication-integrity.v2+json"
 identity = "sha256-canonical-json"
 maximum_bytes = 1048576
 maximum_items = 4096
@@ -124,6 +144,16 @@ compatibility = "exact-major"
 schema = "prismpm/browser-export/1"
 path = "schemas/browser-export.schema.json"
 media_type = "application/vnd.prismpm.browser-export.v1+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 1048576
+maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/browser-export/2"
+path = "schemas/browser-export-v2.schema.json"
+media_type = "application/vnd.prismpm.browser-export.v2+json"
 identity = "sha256-canonical-json"
 maximum_bytes = 1048576
 maximum_items = 4096
@@ -196,6 +226,16 @@ extension_policy = "closed"
 compatibility = "exact-major"
 
 [[contract]]
+schema = "prismpm/system-model/3"
+path = "schemas/system-model-v3.schema.json"
+media_type = "application/vnd.prismpm.system-model.v3+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 65536
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
 schema = "prismpm/browser-system-release/1"
 path = "schemas/browser-system-release.schema.json"
 media_type = "application/vnd.prismpm.browser-system-release.v1+json"
@@ -214,6 +254,16 @@ maximum_bytes = 1048576
 maximum_items = 4096
 extension_policy = "closed"
 compatibility = "exact-major-additive-minor"
+
+[[contract]]
+schema = "prismpm/bootstrap-evidence/3"
+path = "schemas/bootstrap-evidence-v3.schema.json"
+media_type = "application/vnd.prismpm.bootstrap-evidence.v3+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 1048576
+maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major"
 
 [[contract]]
 schema = "prismpm/bootstrap-evidence/2"
@@ -269,6 +319,16 @@ compatibility = "exact-major"
 schema = "prismpm/sdk-lock/2"
 path = "schemas/sdk-lock-v2.schema.json"
 media_type = "application/vnd.prismpm.sdk-lock.v2+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 67108864
+maximum_items = 65536
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/sdk-lock/3"
+path = "schemas/sdk-lock-v3.schema.json"
+media_type = "application/vnd.prismpm.sdk-lock.v3+json"
 identity = "sha256-canonical-json"
 maximum_bytes = 67108864
 maximum_items = 65536
@@ -486,6 +546,46 @@ extension_policy = "closed"
 compatibility = "exact-major-additive-minor"
 
 [[contract]]
+schema = "prismpm/generate-result/1"
+path = "schemas/generate-result.schema.json"
+media_type = "application/vnd.prismpm.generate-result.v1+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 65536
+extension_policy = "closed"
+compatibility = "exact-major-additive-minor"
+
+[[contract]]
+schema = "prismpm/replay-result/1"
+path = "schemas/replay-result.schema.json"
+media_type = "application/vnd.prismpm.replay-result.v1+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 65536
+extension_policy = "closed"
+compatibility = "exact-major-additive-minor"
+
+[[contract]]
+schema = "prismpm/attest-result/1"
+path = "schemas/attest-result.schema.json"
+media_type = "application/vnd.prismpm.attest-result.v1+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 1048576
+maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major-additive-minor"
+
+[[contract]]
+schema = "prismpm/attestation-verification-result/1"
+path = "schemas/attestation-verification-result.schema.json"
+media_type = "application/vnd.prismpm.attestation-verification-result.v1+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 1048576
+maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major-additive-minor"
+
+[[contract]]
 schema = "prismpm/promotion-policy/1"
 path = "schemas/promotion-policy.schema.json"
 media_type = "application/vnd.prismpm.promotion-policy.v1+json"
@@ -576,6 +676,16 @@ extension_policy = "closed"
 compatibility = "exact-major"
 
 [[contract]]
+schema = "prismpm/sdk-lock-change/1"
+path = "schemas/sdk-lock-change.schema.json"
+media_type = "application/vnd.prismpm.sdk-lock-change.v1+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 1048576
+maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
 schema = "prismpm/signature-result/1"
 path = "schemas/signature-result.schema.json"
 media_type = "application/vnd.prismpm.signature-result.v1+json"
@@ -632,5 +742,65 @@ media_type = "application/vnd.uor.template.lock.v1+json"
 identity = "sha256-canonical-json"
 maximum_bytes = 1048576
 maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/server-release-replay/1"
+path = "schemas/server-release-replay.schema.json"
+media_type = "application/vnd.prismpm.server-release-replay.v1+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 1048576
+maximum_items = 4096
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/binary-verification-manifest/2"
+path = "schemas/binary-verification-manifest-v2.schema.json"
+media_type = "application/vnd.prismpm.binary-verification-manifest.v2+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/model-document/10"
+path = "schemas/model-document-v10.schema.json"
+media_type = "application/vnd.prismpm.model-document.v10+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/binary-build-binding/1"
+path = "schemas/binary-build-binding.schema.json"
+media_type = "application/vnd.prismpm.binary-build-binding+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/binary-acceptance/1"
+path = "schemas/binary-acceptance.schema.json"
+media_type = "application/vnd.prismpm.binary-acceptance+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
+extension_policy = "closed"
+compatibility = "exact-major"
+
+[[contract]]
+schema = "prismpm/binary-verification-manifest/1"
+path = "schemas/binary-verification-manifest.schema.json"
+media_type = "application/vnd.prismpm.binary-verification-manifest+json"
+identity = "sha256-canonical-json"
+maximum_bytes = 16777216
+maximum_items = 2097152
 extension_policy = "closed"
 compatibility = "exact-major"

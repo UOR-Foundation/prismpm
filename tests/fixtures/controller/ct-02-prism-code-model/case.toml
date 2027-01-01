@@ -1,0 +1,10 @@
+# The language-1.2 model of UOR-Foundation/prism-code at 13f62734 (migrated in
+# prism-code#5), relocked with LexLean 0.4.4. The release and manifest
+# bind the application projected with this compiler and emitter (b914fe4e).
+spec = "prismpm/test-case/1"
+command = "check"
+expected_exit = 0
+normalization = "none"
+capabilities = ["CT-02"]
+expected_artifacts = []
+expected_diagnostics = []

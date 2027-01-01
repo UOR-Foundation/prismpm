@@ -19,6 +19,8 @@ function verifyPins(){
 }
 export {ensureProdExport, run} from '../browser-journal/compile.mjs';
 import {createPrivateDriverTarget, ensureProdExport, run} from '../browser-journal/compile.mjs';
+import {stageLeanRuntime} from '../browser-view/compile.mjs';
+import {lexiconPaths} from '../browser-view/lexicon-inputs.mjs';
 import {retireCompletedCompilerCaches} from '../browser-view/driver-cache.mjs';
 export function prepare(){
   verifyPins();
@@ -28,11 +30,12 @@ export function prepare(){
   const files=['Workspace','WorkspaceEnvelope','WorkspaceJournal','WorkspaceQuery','WorkspaceQueryCorpus'];
   const sources=new Map(files.map(name=>[name,readFileSync(join(repository,'stdlib/src/Foundation/Browser/V1',name+'.lex.tex'))]));
   for(const name of ['Workspace','WorkspaceEnvelope','WorkspaceJournal'])assert.deepEqual(sources.get(name),readFileSync(join(repository,'stdlib/src/Foundation/Browser/V1',name+'.lex.tex')),'exact unchanged existing model '+name);
-  assert.equal(sha(sources.get('Workspace')),'32e718bc606af3cd00703558ec4c1ecdcf1e69239e88adb6ad3a364e69aacc4e');
-  assert.equal(sha(sources.get('WorkspaceEnvelope')),'ab5ca1097924ab1286c66cb7e8163ba9429153175c386b674af5e75f86f8855c');
+  assert.equal(sha(sources.get('Workspace')),'3e080c15e7324a9865e4520f9ef1cc7ab23e5f6a9af400b3a0ff15462c086234');
+  assert.equal(sha(sources.get('WorkspaceEnvelope')),'2da49879dc811accffa2aee64ab924283eeaa41acf621e4c090d8923f18dd9db');
   const project=join(work,'project'),sourceRoot=join(project,'src/Foundation/Browser/V1');mkdirSync(sourceRoot,{recursive:true});
   for(const [name,bytes]of sources)writeFileSync(join(sourceRoot,name+'.lex.tex'),bytes,{flag:'wx'});
   for(const file of ['lexlean.toml','lakefile.toml','lean-toolchain'])copyFileSync(join(draft,file),join(project,file));
+  for(const path of lexiconPaths(repository)){const destination=join(project,path);mkdirSync(dirname(destination),{recursive:true});copyFileSync(join(repository,path),destination);}
   copyFileSync(join(repository,'rust-toolchain.toml'),join(work,'rust-toolchain.toml'));
   const driverTarget=createPrivateDriverTarget(work);
   run('cargo',['build','--locked','--offline','--jobs','1','--config','profile.dev.debug=0','--config','build.incremental=false','--config','profile.dev.package.sha2.opt-level=3','--manifest-path',join(draft,'driver/Cargo.toml')],repository,{CARGO_TARGET_DIR:driverTarget});
@@ -43,7 +46,7 @@ export function prepare(){
   const lean=join(work,'lean'),leanSource=join(lean,'PrismPM/Foundation/Browser/V1');mkdirSync(leanSource,{recursive:true});
   for(const name of files)copyFileSync(join(verified.root,'modules/PrismPM/Foundation/Browser/V1',name+'.lean'),join(leanSource,name+'.lean'));
   copyFileSync(join(repository,'lean-toolchain'),join(lean,'lean-toolchain'));
-  writeFileSync(join(lean,'lakefile.toml'),'name = "workspace_query_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = ['+files.map(n=>'"PrismPM.Foundation.Browser.V1.'+n+'"').join(',')+']\n',{flag:'wx'});
+  writeFileSync(join(lean,'lakefile.toml'),'name = "workspace_query_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = ['+stageLeanRuntime(verified,lean)+files.map(n=>'"PrismPM.Foundation.Browser.V1.'+n+'"').join(',')+']\n',{flag:'wx'});
   run('lake',['build','PrismGenerated'],lean);
   const {dir: exporter, bin: prodExport} = ensureProdExport(repository, work);
   const exported=join(work,'export');run(prodExport,['--module','PrismPM.Foundation.Browser.V1.WorkspaceQueryCorpus','--root','PrismPM.Foundation.Browser.V1.WorkspaceJournal.workspaceJournalBytes','--root','PrismPM.Foundation.Browser.V1.WorkspaceQuery.workspaceQueryBytes','--root','PrismPM.Foundation.Browser.V1.WorkspaceQueryCorpus.queryDecodeProbeBytes','--ir-module','BrowserWorkspaceQuery','--out',exported],exporter,{LEAN_PATH:join(lean,'.lake/build/lib/lean')});

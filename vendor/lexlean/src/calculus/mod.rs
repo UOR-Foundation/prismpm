@@ -18,13 +18,15 @@ pub mod interp;
 pub mod library;
 pub mod realization;
 pub mod rust;
+pub mod rust_library;
+pub mod sites;
 pub mod term;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::artifact::content_id::Sha256Digest;
+use crate::artifact::content_id::Kappa;
 use crate::code;
 use crate::diagnostic::Diagnostic;
 use crate::error::LexLeanError;
@@ -60,8 +62,8 @@ pub fn render(program: &Program, profile: rust::Profile) -> Result<String, LexLe
 
 /// Render a package of a target program: the Rust library crate of its
 /// profile with the exported functions its manifest
-/// (`lexlean/rust-package/1`) declares, the Cargo manifest, and the
-/// provenance (`lexlean/rust-provenance/1`), by relative path.
+/// (`lexlean/rust-package/2`) declares, the Cargo manifest, and the
+/// provenance (`lexlean/rust-provenance/2`), by relative path.
 ///
 /// # Errors
 ///
@@ -439,6 +441,31 @@ pub struct Program {
     pub functions: Vec<Function>,
 }
 
+// A package adds one object around the same lowered program. Both replay
+// readers use lowering's bound before disabling serde's smaller default, so
+// malformed external evidence cannot turn a supported deep program into an
+// unbounded recursive read.
+pub(crate) fn read_program_json<T: Send>(
+    bytes: &[u8],
+    wrapper_depth: usize,
+    read: impl FnOnce() -> Result<T, String> + Send,
+) -> Result<T, String> {
+    let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
+    let depth = crate::production::lower::json_depth(text);
+    let limit = crate::production::lower::PROGRAM_JSON_DEPTH + wrapper_depth;
+    if depth > limit {
+        return Err(format!("program JSON depth {depth} exceeds {limit}"));
+    }
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(crate::READER_STACK)
+            .spawn_scoped(scope, read)
+            .map_err(|error| format!("program JSON reader could not start: {error}"))?
+            .join()
+            .map_err(|_| "program JSON reader failed".to_owned())?
+    })
+}
+
 impl Program {
     /// Read a program from JSON.
     ///
@@ -447,8 +474,14 @@ impl Program {
     /// Returns the reason the bytes are not a `lexlean/target-program/1`
     /// value.
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
-        let program: Self = serde_json::from_slice(bytes)
-            .map_err(|error| format!("target program is malformed: {error}"))?;
+        let program: Self = read_program_json(bytes, 0, || {
+            let mut reader = serde_json::Deserializer::from_slice(bytes);
+            reader.disable_recursion_limit();
+            let value = Self::deserialize(&mut reader).map_err(|error| error.to_string())?;
+            reader.end().map_err(|error| error.to_string())?;
+            Ok(value)
+        })
+        .map_err(|error| format!("target program is malformed: {error}"))?;
         if program.spec != PROGRAM_SPEC {
             return Err(format!(
                 "target program has spec `{}`, expected `{PROGRAM_SPEC}`",
@@ -484,6 +517,11 @@ impl Program {
 
     /// The canonical file bytes.
     ///
+    /// The text is read back without the reader's limit on nesting, so a
+    /// program nests as deeply as its expressions do; the depth a program may
+    /// have is bounded where it is lowered
+    /// ([`crate::production::lower::PROGRAM_JSON_DEPTH`]), not here.
+    ///
     /// # Panics
     ///
     /// Panics only if `serde_json` produces text the canonical JSON parser
@@ -491,7 +529,7 @@ impl Program {
     #[must_use]
     pub fn to_file_bytes(&self) -> Vec<u8> {
         let text = serde_json::to_string(self).expect("program serializes");
-        crate::artifact::canonical_json::Json::parse(text.as_bytes())
+        crate::artifact::canonical_json::Json::parse_unbounded(text.as_bytes())
             .expect("program is JSON")
             .to_file_bytes()
     }
@@ -502,8 +540,8 @@ impl Program {
     /// # Errors
     ///
     /// Returns the first violated static rule.
-    pub fn id(&self) -> Result<Sha256Digest, String> {
-        Ok(Sha256Digest::of(&self.canonical()?.to_file_bytes()))
+    pub fn id(&self) -> Result<Kappa, String> {
+        Ok(Kappa::of(&self.canonical()?.to_file_bytes()))
     }
 }
 

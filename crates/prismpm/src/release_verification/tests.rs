@@ -1,6 +1,18 @@
 use super::*;
 
 #[test]
+fn retained_snapshot_identity_is_the_compiler_label_not_a_sha256() {
+    // LexLean 0.4.4 states `snapshot_id` as the κ-label of the snapshot bytes.
+    // A release verifier that hashes them with SHA-256 refuses every release.
+    let bytes = b"{\"spec\":\"lexlean/semantic-snapshot/4\"}\n";
+    let label = snapshot_label(bytes);
+    assert_eq!(label, lex_ids::Kappa::of(bytes).label());
+    assert!(lex_ids::Kappa::parse(&label).is_ok());
+    assert_ne!(label, hex(bytes));
+    assert!(lex_ids::Kappa::parse(&hex(bytes)).is_err());
+}
+
+#[test]
 fn seeded_exporter_authority_matches_the_retained_native_execution_platform() {
     // Reader counterexamples, not native execution or SDK acceptance. Distinct
     // inventories make a foreign receipt valid for the other locked platform.
@@ -61,8 +73,8 @@ fn seeded_exporter_authority_matches_the_retained_native_execution_platform() {
         .enumerate()
     {
         let output = [
-            format!("Lean (version 4.32.1, {host}, commit f054605aea4b840552cca2e725580bffd1e1b704, Release)\n"),
-            "Lake version 5.0.0-src+f054605 (Lean version 4.32.1)\n".to_owned(),
+            format!("Lean (version 4.32.2, {host}, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)\n"),
+            "Lake version 5.0.0-src+f3b06c7 (Lean version 4.32.2)\n".to_owned(),
             "rustfmt 1.9.0-stable (8bab26f4f6 2026-07-14)\n".to_owned(),
             format!("commit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\nhost: {host}\nrelease: 1.97.1\n"),
             "timeout (GNU coreutils) 9.4\n".to_owned(),
@@ -203,6 +215,16 @@ fn native_export_framing_is_the_imported_named_export_format() {
     let value = named_export_json(bytes).unwrap();
     assert!(named_export_json(&encode_value(&value).unwrap()).is_err());
     assert!(named_export_json(b"{\n  \"a\": [],\n  \"a\": []\n}\n").is_err());
+}
+
+/// `acceptance_sha256` binds the acceptance document without its per-run
+/// `browser_timing` measurement.
+fn acceptance_digest(acceptance: &Value) -> String {
+    let mut comparable = acceptance.clone();
+    if let Some(object) = comparable.as_object_mut() {
+        object.remove("browser_timing");
+    }
+    hex(&encode_value(&comparable).unwrap())
 }
 
 /// The owning runtime test supplies genuinely produced evidence. No synthetic
@@ -497,7 +519,7 @@ pub(crate) fn reject_mutations(
     lex["attestation_id"] = json!(lex_ids::attestation_id(
         std::str::from_utf8(&encode_value(&body).unwrap()).unwrap()
     )
-    .to_hex());
+    .label());
     let mut lex_bytes = encode_value(&lex).unwrap();
     lex_bytes.push(b'\n');
     let mut manifest = original.clone();
@@ -565,7 +587,7 @@ pub(crate) fn reject_mutations(
             let acceptance_bytes = encode_value(&acceptance).unwrap();
             let mut verified = canonical_json(&evidence["manifest.json"], false).unwrap();
             verified["build_id"] = json!(new_build_id);
-            verified["acceptance_sha256"] = json!(hex(&acceptance_bytes));
+            verified["acceptance_sha256"] = json!(acceptance_digest(&acceptance));
             evidence.insert("application-acceptance.json".into(), acceptance_bytes);
             evidence.insert("manifest.json".into(), encode_value(&verified).unwrap());
             let error = validate(&encode_value(&build).unwrap(), &files, &evidence).unwrap_err();
@@ -580,10 +602,34 @@ pub(crate) fn reject_mutations(
             canonical_json(&changed["application-acceptance.json"], false).unwrap();
         acceptance["modeled_vectors"] = json!(0);
         let bytes = encode_value(&acceptance).unwrap();
-        manifest["acceptance_sha256"] = json!(hex(&bytes));
+        manifest["acceptance_sha256"] = json!(acceptance_digest(&acceptance));
         changed.insert("application-acceptance.json".into(), bytes);
         changed.insert("manifest.json".into(), encode_value(&manifest).unwrap());
         rejected(&changed, "application acceptance");
+
+        // Browser timing is an unbound per-run measurement: another run's
+        // summary keeps the binding, but only in the closed summary shape.
+        let mut changed = verification_files.clone();
+        let mut acceptance =
+            canonical_json(&changed["application-acceptance.json"], false).unwrap();
+        acceptance["browser_timing"] = json!([{
+            "engine":"chromium", "engine_version":"0", "maximum_microseconds":2,
+            "median_microseconds":1, "repetitions":2, "vector_index":0
+        }]);
+        changed.insert(
+            "application-acceptance.json".into(),
+            encode_value(&acceptance).unwrap(),
+        );
+        assert_eq!(
+            validate(build_manifest, build_files, &changed).unwrap(),
+            binding
+        );
+        acceptance["browser_timing"][0]["median_microseconds"] = json!("1");
+        changed.insert(
+            "application-acceptance.json".into(),
+            encode_value(&acceptance).unwrap(),
+        );
+        rejected(&changed, "browser timing");
 
         let mut changed = verification_files.clone();
         let mut manifest = canonical_json(&changed["manifest.json"], false).unwrap();
@@ -616,56 +662,177 @@ pub(crate) fn reject_mutations(
     }
 }
 
+fn lexlean_attestation_fields() -> Vec<&'static str> {
+    vec![
+        "attestation_id",
+        "build_id",
+        "build_manifest",
+        "declarations",
+        "host",
+        "lake_workspace",
+        "lexlean",
+        "oleans",
+        "processes",
+        "semantic_id",
+        "source_id",
+        "spec",
+        "status",
+        "toolchain",
+    ]
+}
+
+fn lexlean_attestation(spec: &str, extra: &[(&str, Value)]) -> Value {
+    let mut value = serde_json::Map::new();
+    for field in lexlean_attestation_fields() {
+        value.insert(field.to_owned(), json!(null));
+    }
+    value.insert("spec".to_owned(), json!(spec));
+    value.insert("status".to_owned(), json!("verified"));
+    for (name, row) in extra {
+        value.insert((*name).to_owned(), row.clone());
+    }
+    Value::Object(value)
+}
+
 #[test]
-fn core_wasm_inspection_source_free_records_bind_exact_structural_argv() {
-    let build = "a".repeat(64);
-    let guest = "core-wasm/generic_core_wasm.wasm";
-    let path = format!("$BUILD/{guest}");
-    let printed = "(module (export \"memory\" (memory 0)) (export \"holo_alloc\" (func 0)) (export \"holo_run\" (func 1)))";
-    let rows = vec![
-        json!({"argv":["validate",path],"stdout":""}),
-        json!({"argv":["print","--skeleton",path],"stdout":printed}),
+fn lexlean_attestation_schema_follows_the_project_language() {
+    let row = json!({"byte_length": 7, "kappa": lex_ids::Kappa::of(b"payload").label()});
+    let cases = [
+        (
+            "1.1",
+            "lexlean/semantic-snapshot/3",
+            "lexlean/attestation/3",
+            vec![],
+        ),
+        (
+            "1.2",
+            "lexlean/semantic-snapshot/4",
+            "lexlean/attestation/4",
+            vec![
+                ("compiler_input", row.clone()),
+                ("preservation", row.clone()),
+                ("origins", json!({"Main": "pkg"})),
+            ],
+        ),
+        (
+            "1.2",
+            "lexlean/semantic-snapshot/4",
+            "lexlean/attestation/4",
+            vec![],
+        ),
     ];
-    application_core_wasm_processes(&rows, &build, guest).unwrap();
-    let absolute = format!("/retained/{build}/{guest}");
-    let mut admitted_absolute = rows.clone();
-    admitted_absolute[0]["argv"][1] = json!(absolute);
-    admitted_absolute[1]["argv"][2] = json!(absolute);
-    application_core_wasm_processes(&admitted_absolute, &build, guest).unwrap();
-    for (offset, argv) in [
-        (0, json!(["validate", "--skeleton", path])),
-        (0, json!(["validate", "$BUILD/core-wasm/foreign.wasm"])),
-        (1, json!(["print", path])),
-        (1, json!(["print", "--fold-instructions", path])),
-        (1, json!(["print", "--skeleton", "--skeleton", path])),
+    for (language, snapshot_spec, attestation, extra) in cases {
+        let manifest = json!({"spec": "lexlean/build-manifest/2", "language": language});
+        let snapshot = json!({"language": language, "spec": snapshot_spec});
+        let lex = lexlean_attestation(attestation, &extra);
+        attestation_shape(&lex, &manifest, &snapshot, lexlean_attestation_fields()).unwrap();
+    }
+}
+
+#[test]
+fn lexlean_attestation_schema_rejects_cross_language_and_open_shapes() {
+    let row = json!({"byte_length": 7, "kappa": lex_ids::Kappa::of(b"payload").label()});
+    let snapshot_11 = json!({"language": "1.1", "spec": "lexlean/semantic-snapshot/3"});
+    let snapshot_12 = json!({"language": "1.2", "spec": "lexlean/semantic-snapshot/4"});
+    let wrong = [
+        // A 1.2 attestation under a 1.1 snapshot, and the reverse.
         (
-            1,
-            json!(["print", "--skeleton", "$BUILD/core-wasm/foreign.wasm"]),
+            lexlean_attestation("lexlean/attestation/4", &[]),
+            &snapshot_11,
         ),
         (
-            1,
-            json!([
-                "print",
-                "--skeleton",
-                format!("/retained/{}/{guest}", "b".repeat(64))
-            ]),
+            lexlean_attestation("lexlean/attestation/3", &[]),
+            &snapshot_12,
         ),
+        // The 1.2-only rows are closed fields of a 1.1 attestation.
+        (
+            lexlean_attestation("lexlean/attestation/3", &[("compiler_input", row.clone())]),
+            &snapshot_11,
+        ),
+        // A 1.2 snapshot envelope must carry the version 4 spec.
+        (
+            lexlean_attestation("lexlean/attestation/4", &[]),
+            &json!({"language": "1.2", "spec": "lexlean/semantic-snapshot/3"}),
+        ),
+        // Malformed descriptor rows and unknown fields are refused.
+        (
+            lexlean_attestation(
+                "lexlean/attestation/4",
+                &[(
+                    "preservation",
+                    json!({"byte_length": 0, "kappa": lex_ids::Kappa::of(b"payload").label()}),
+                )],
+            ),
+            &snapshot_12,
+        ),
+        (
+            lexlean_attestation("lexlean/attestation/4", &[("origins", json!({"Main": ""}))]),
+            &snapshot_12,
+        ),
+        (
+            lexlean_attestation("lexlean/attestation/4", &[("unknown", json!(1))]),
+            &snapshot_12,
+        ),
+    ];
+    for (index, (lex, snapshot)) in wrong.iter().enumerate() {
+        let manifest = json!({
+            "spec": "lexlean/build-manifest/2",
+            "language": snapshot["language"],
+        });
+        assert!(
+            attestation_shape(lex, &manifest, snapshot, lexlean_attestation_fields()).is_err(),
+            "case {index} was accepted"
+        );
+    }
+}
+
+#[test]
+fn lexlean_build_manifest_schema_follows_the_project_language() {
+    // LexLean 0.4 emits lexlean/build-manifest/2 for languages 1.1 and 1.2.
+    for language in ["1.1", "1.2"] {
+        assert_eq!(
+            build_manifest_spec(language).unwrap(),
+            "lexlean/build-manifest/2"
+        );
+    }
+    for language in ["1.0", "1.3", "2.0", ""] {
+        assert!(
+            build_manifest_spec(language).is_err(),
+            "language {language:?} was accepted"
+        );
+    }
+    let lex = lexlean_attestation("lexlean/attestation/4", &[]);
+    let snapshot = json!({"language": "1.2", "spec": "lexlean/semantic-snapshot/4"});
+    let refused = [
+        json!({"spec": "lexlean/build-manifest/1", "language": "1.2"}),
+        json!({"spec": "lexlean/build-manifest/2", "language": "1.1"}),
+        json!({"spec": "lexlean/build-manifest/2"}),
+    ];
+    for (index, manifest) in refused.iter().enumerate() {
+        assert!(
+            attestation_shape(&lex, manifest, &snapshot, lexlean_attestation_fields()).is_err(),
+            "manifest case {index} was accepted"
+        );
+    }
+    let unknown = json!({"language": "1.3", "spec": "lexlean/semantic-snapshot/4"});
+    let manifest = json!({"spec": "lexlean/build-manifest/2", "language": "1.3"});
+    assert!(attestation_shape(&lex, &manifest, &unknown, lexlean_attestation_fields()).is_err());
+}
+
+#[test]
+fn lexlean_payloads_require_matching_typed_kappa_and_length() {
+    let data = b"fixture";
+    let id = lex_ids::Kappa::of(data);
+    let record = json!({"byte_length":7,"kappa":id.label()});
+    lex_descriptor(&record, data).unwrap();
+    assert!(lex_descriptor(&record, b"changed").is_err());
+    assert!(descriptor(&record, data).is_err());
+    for wrong in [
+        json!({"byte_length":7,"sha256":hex(data)}),
+        json!({"byte_length":7,"kappa":id.hex()}),
+        json!({"byte_length":8,"kappa":id.label()}),
+        json!({"byte_length":7,"kappa":id.label(),"sha256":hex(data)}),
     ] {
-        let mut changed = rows.clone();
-        changed[offset]["argv"] = argv;
-        assert!(application_core_wasm_processes(&changed, &build, guest).is_err());
+        assert!(lex_descriptor(&wrong, data).is_err());
     }
-    for missing in [0, 1] {
-        let mut changed = rows.clone();
-        changed.remove(missing);
-        assert!(application_core_wasm_processes(&changed, &build, guest).is_err());
-    }
-    for name in ["memory", "holo_alloc", "holo_run"] {
-        let mut changed = rows.clone();
-        changed[1]["stdout"] = json!(printed.replace(&format!("(export \"{name}\""), "(other"));
-        assert!(application_core_wasm_processes(&changed, &build, guest).is_err());
-    }
-    let mut changed = rows;
-    changed[1]["stdout"] = json!(format!("(import \"host\" \"foreign\" (func)) {printed}"));
-    assert!(application_core_wasm_processes(&changed, &build, guest).is_err());
 }

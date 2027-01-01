@@ -1,17 +1,27 @@
 # Browser-system source fixture
 
-`Release.lex.tex` models A/B releases for the Calculator selected through this
-fixture's LexLean configuration. Both models and manifests bind
-`sha256:3efd25f24760c7d4bffa5b12ab2900a706f277f4823182362a1359f76a387bc5`.
+`Release.lex.tex` models A/B releases for the language-1.2 `Calculator.lex.tex`
+beside it, selected through this fixture's LexLean configuration (which also
+declares the `prism.arch` lexicon the stdlib modules title themselves from).
+Both models and manifests bind
+`sha256:5d046a897a1baee01444e5c591db16acd3cb24a09f3cc767dc059b8899469e59`.
 
-The original source-selection owner reported a genuine PP2101 refusal
-(pr184-c07-browser-selected-source-diagnostic-v1-20261014). Source CI run
-39172905969 at revision 2bc86cce then reported the previous selected digest.
-After the production emitter was corrected to read the registered Hologram Live
-revision, the unchanged source-selection owner at revision d58d70bf reported a
-new genuine PP2101 refusal. The four current authored bindings use that actual
-selected application digest. Verification never repairs stale source or removes
-negative controls.
+This is the application model that LexLean 0.4.4 and emitter
+`6363582fa76aea220498739274087e6615edbf630103ae080a180feede315818`
+(`model/emitter-inputs.toml`) project for this Calculator. The digest was read
+from the PP2101 refusal of `prismpm check` and `prismpm build --release A`,
+run from a `prismpm` built from these sources outside the SDK image, on a
+project assembled as `scripts/product-sdk-check.mjs` assembles it. An installed
+SDK has not reported this value; the installed product check of the next
+release run is its first installed confirmation. The digest changes whenever
+the compiler semantics, an emitter input, this Calculator, this LexLean
+configuration, the `prism.arch` lexicon or the Calculator example's Lake
+workspace files change.
+
+The binding before it, `sha256:4abf3927...f34d8`, was reported by an installed
+SDK under LexLean 0.4.3 in a genuine PP2101 refusal. The four bindings were
+explicitly updated each time; verification never repairs stale source or
+removes negative controls.
 
 Run in a Docker-enabled devcontainer with the immutable imported-oracle image
 available to its daemon (no image pull is performed by the oracle runner):

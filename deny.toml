@@ -8,8 +8,14 @@ ignore = []
 
 [licenses]
 version = 2
-allow = ["Apache-2.0", "BSD-2-Clause", "MIT", "MIT-0", "Unicode-3.0", "Zlib"]
+allow = ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "MIT", "MIT-0", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.93
+
+# Crates that are never published (publish = false), such as the bindings
+# writer packages that LexLean exports into bindings/generated without a
+# license field, are not distributed, so their license is not checked.
+[licenses.private]
+ignore = true
 
 [bans]
 multiple-versions = "warn"
@@ -20,4 +26,3 @@ deny = []
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = ["https://github.com/Hologram-Technologies/hologram"]

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import {chmodSync, lstatSync, mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {prepare, run, sha, repository, frozenInputs} from './compile.mjs';
 import {corpus, predicates, fixture, labels, designs} from './corpus.mjs';
@@ -13,12 +12,6 @@ export {assertPaletteInventory, executeWasm};
 const tsv = rows => rows.map(row => row.id + '\t' + Buffer.from(row.request).toString('hex')
   + '\t' + Buffer.from(row.response).toString('hex') + '\n').join('');
 export const closure = frozenInputs;
-
-export function createSemanticEvidenceDirectory() {
-  // The installed source is read-only. Keep receipts after build.work retires;
-  // the owning suite controls the lifetime of this private temporary sibling.
-  return mkdtempSync(join(tmpdir(), 'prismpm-semantic-verification-'));
-}
 
 export function captureBrowserEvidence(value) {
   const snapshot = structuredClone(value);
@@ -132,7 +125,7 @@ export function verifyWire(t) {
     {id: 'DesignsBaseline', request: new Uint8Array(), response: encodeWire(designs)},
   ];
   const rows = corpus(), typed = predicates();
-  assert.equal(rows.length, 150); assert.equal(typed.length, 93);
+  assert.equal(rows.length, 150); assert.equal(typed.length, 127);
   nativeReplay(build, [...rows, ...typed, ...samples], 'all-vectors');
   for (const standard of [true, false]) {
     const path = build.compileNative(standard), original = readFileSync(path), changed = Buffer.from(original);
@@ -172,7 +165,8 @@ export function verifyWire(t) {
     }
   }
   assert.equal(build.maxima.length, 8);
-  build.evidenceDirectory = createSemanticEvidenceDirectory();
+  const directory = join(repository, 'target/semantic-verification'); mkdirSync(directory, {recursive: true});
+  build.evidenceDirectory = mkdtempSync(join(directory, 'run-'));
   build.positiveArchive = archive(build, build.evidenceDirectory, 'positive-artifacts', ['all-vectors.tsv']);
   build.mutationEvidence = [];
   build.browserEvidence = [];

@@ -1,292 +1,12 @@
 module
 public import Init
+public import LexLeanRuntime.Portable
+public import PrismPM.Foundation.Holo.V1.Format
 set_option autoImplicit false
 set_option maxRecDepth 100000
 set_option maxHeartbeats 1000000000
+set_option linter.constructorNameAsVariable false
 namespace PrismPM.Foundation.Holo.V1.Wire
-
-namespace LexLeanRuntime
-
-public class ToMathInt (α : Type) where
-  toInt : α -> Int
-
-public class Fixed (α : Type) extends ToMathInt α where
-  fromInt : Int -> α
-  minimum : Int
-  maximum : Int
-  bitAnd : α -> α -> α
-  bitOr : α -> α -> α
-  bitXor : α -> α -> α
-  bitNot : α -> α
-  shiftLeft : α -> UInt32 -> Option α
-  shiftRight : α -> UInt32 -> Option α
-
-public instance : ToMathInt Int where toInt := fun value => value
-
-public instance : Fixed Int8 where
-  toInt := Int8.toInt
-  fromInt := Int8.ofInt
-  minimum := -128
-  maximum := 127
-  bitAnd := Int8.land
-  bitOr := Int8.lor
-  bitXor := Int8.xor
-  bitNot := Int8.complement
-  shiftLeft := fun value amount => if amount.toNat < 8 then some (Int8.shiftLeft value (Int8.ofNat amount.toNat)) else none
-  shiftRight := fun value amount => if amount.toNat < 8 then some (Int8.shiftRight value (Int8.ofNat amount.toNat)) else none
-
-public instance : Fixed Int16 where
-  toInt := Int16.toInt
-  fromInt := Int16.ofInt
-  minimum := -32768
-  maximum := 32767
-  bitAnd := Int16.land
-  bitOr := Int16.lor
-  bitXor := Int16.xor
-  bitNot := Int16.complement
-  shiftLeft := fun value amount => if amount.toNat < 16 then some (Int16.shiftLeft value (Int16.ofNat amount.toNat)) else none
-  shiftRight := fun value amount => if amount.toNat < 16 then some (Int16.shiftRight value (Int16.ofNat amount.toNat)) else none
-
-public instance : Fixed Int32 where
-  toInt := Int32.toInt
-  fromInt := Int32.ofInt
-  minimum := -2147483648
-  maximum := 2147483647
-  bitAnd := Int32.land
-  bitOr := Int32.lor
-  bitXor := Int32.xor
-  bitNot := Int32.complement
-  shiftLeft := fun value amount => if amount.toNat < 32 then some (Int32.shiftLeft value (Int32.ofNat amount.toNat)) else none
-  shiftRight := fun value amount => if amount.toNat < 32 then some (Int32.shiftRight value (Int32.ofNat amount.toNat)) else none
-
-public instance : Fixed Int64 where
-  toInt := Int64.toInt
-  fromInt := Int64.ofInt
-  minimum := -9223372036854775808
-  maximum := 9223372036854775807
-  bitAnd := Int64.land
-  bitOr := Int64.lor
-  bitXor := Int64.xor
-  bitNot := Int64.complement
-  shiftLeft := fun value amount => if amount.toNat < 64 then some (Int64.shiftLeft value (Int64.ofNat amount.toNat)) else none
-  shiftRight := fun value amount => if amount.toNat < 64 then some (Int64.shiftRight value (Int64.ofNat amount.toNat)) else none
-
-public instance : Fixed UInt8 where
-  toInt := fun value => Int.ofNat value.toNat
-  fromInt := UInt8.ofInt
-  minimum := 0
-  maximum := 255
-  bitAnd := UInt8.land
-  bitOr := UInt8.lor
-  bitXor := UInt8.xor
-  bitNot := UInt8.complement
-  shiftLeft := fun value amount => if amount.toNat < 8 then some (UInt8.shiftLeft value (UInt8.ofNat amount.toNat)) else none
-  shiftRight := fun value amount => if amount.toNat < 8 then some (UInt8.shiftRight value (UInt8.ofNat amount.toNat)) else none
-
-public instance : Fixed UInt16 where
-  toInt := fun value => Int.ofNat value.toNat
-  fromInt := UInt16.ofInt
-  minimum := 0
-  maximum := 65535
-  bitAnd := UInt16.land
-  bitOr := UInt16.lor
-  bitXor := UInt16.xor
-  bitNot := UInt16.complement
-  shiftLeft := fun value amount => if amount.toNat < 16 then some (UInt16.shiftLeft value (UInt16.ofNat amount.toNat)) else none
-  shiftRight := fun value amount => if amount.toNat < 16 then some (UInt16.shiftRight value (UInt16.ofNat amount.toNat)) else none
-
-public instance : Fixed UInt32 where
-  toInt := fun value => Int.ofNat value.toNat
-  fromInt := UInt32.ofInt
-  minimum := 0
-  maximum := 4294967295
-  bitAnd := UInt32.land
-  bitOr := UInt32.lor
-  bitXor := UInt32.xor
-  bitNot := UInt32.complement
-  shiftLeft := fun value amount => if amount.toNat < 32 then some (UInt32.shiftLeft value amount) else none
-  shiftRight := fun value amount => if amount.toNat < 32 then some (UInt32.shiftRight value amount) else none
-
-public instance : Fixed UInt64 where
-  toInt := fun value => Int.ofNat value.toNat
-  fromInt := UInt64.ofInt
-  minimum := 0
-  maximum := 18446744073709551615
-  bitAnd := UInt64.land
-  bitOr := UInt64.lor
-  bitXor := UInt64.xor
-  bitNot := UInt64.complement
-  shiftLeft := fun value amount => if amount.toNat < 64 then some (UInt64.shiftLeft value (UInt64.ofNat amount.toNat)) else none
-  shiftRight := fun value amount => if amount.toNat < 64 then some (UInt64.shiftRight value (UInt64.ofNat amount.toNat)) else none
-
-@[expose] public def checkedFromInt {α : Type} [Fixed α] (value : Int) : Option α :=
-  if value < Fixed.minimum (α := α) then none else if Fixed.maximum (α := α) < value then none else some (Fixed.fromInt value)
-
-@[expose] public def checkedConvert {α β : Type} [ToMathInt α] [Fixed β] (value : α) : Option β :=
-  checkedFromInt (ToMathInt.toInt value)
-
-@[expose] public def checkedAdd {α : Type} [Fixed α] (left right : α) : Option α :=
-  checkedFromInt (ToMathInt.toInt left + ToMathInt.toInt right)
-
-@[expose] public def checkedSubtract {α : Type} [Fixed α] (left right : α) : Option α :=
-  checkedFromInt (ToMathInt.toInt left - ToMathInt.toInt right)
-
-@[expose] public def checkedMultiply {α : Type} [Fixed α] (left right : α) : Option α :=
-  checkedFromInt (ToMathInt.toInt left * ToMathInt.toInt right)
-
-@[expose] public def checkedNegate {α : Type} [Fixed α] (value : α) : Option α :=
-  checkedFromInt (-ToMathInt.toInt value)
-
-@[expose] public def checkedQuotient {α : Type} [Fixed α] (left right : α) : Option α :=
-  if ToMathInt.toInt right = 0 then none else checkedFromInt (Int.tdiv (ToMathInt.toInt left) (ToMathInt.toInt right))
-
-@[expose] public def checkedAddInt64 (left right : Int64) : Option Int64 :=
-  let value := left + right
-  if (0 < right && value < left) || (right < 0 && left < value) then none else some value
-
-@[expose] public def checkedSubtractInt64 (left right : Int64) : Option Int64 :=
-  let value := left - right
-  if (0 < right && left < value) || (right < 0 && value < left) then none else some value
-
-@[expose] public def checkedNegateInt64 (value : Int64) : Option Int64 :=
-  if value == (-9223372036854775808 : Int64) then none else some (-value)
-
-public def magnitudeInt64 (value : Int64) : UInt64 :=
-  let bits := value.toUInt64
-  if value < 0 then 0 - bits else bits
-
-public def signedMagnitudeInt64 (negative : Bool) (value : UInt64) : Int64 :=
-  (if negative then 0 - value else value).toInt64
-
-public def divideMagnitudeInt64 : Nat -> UInt64 -> UInt64 -> UInt64 -> UInt64 -> UInt64
-  | 0, _, _, _, quotient => quotient
-  | Nat.succ fuel, source, divisor, remainder, quotient =>
-      let high := 9223372036854775808 <= source
-      let source := source + source
-      let remainder := remainder + remainder + if high then 1 else 0
-      let quotient := quotient + quotient
-      if divisor <= remainder then
-        divideMagnitudeInt64 fuel source divisor (remainder - divisor) (quotient + 1)
-      else
-        divideMagnitudeInt64 fuel source divisor remainder quotient
-
-@[expose] public def checkedQuotientInt64 (left right : Int64) : Option Int64 :=
-  if right == 0 then none
-  else if left == (-9223372036854775808 : Int64) && right == (-1 : Int64) then none
-  else
-    let negative := (left < 0) != (right < 0)
-    some (signedMagnitudeInt64 negative
-      (divideMagnitudeInt64 64 (magnitudeInt64 left) (magnitudeInt64 right) 0 0))
-
-public def multiplyMagnitudeInt64 : Nat -> UInt64 -> UInt64 -> UInt64 -> Bool -> Option UInt64
-  | 0, _, _, accumulator, _ => some accumulator
-  | Nat.succ fuel, source, multiplicand, accumulator, negative =>
-      let high := 9223372036854775808 <= source
-      let limit := if negative then 9223372036854775808 else 9223372036854775807
-      let halfLimit := if negative then 4611686018427387904 else 4611686018427387903
-      if halfLimit < accumulator then none
-      else
-        let doubled := accumulator + accumulator
-        if high then
-          if limit < multiplicand || limit - multiplicand < doubled then none
-          else multiplyMagnitudeInt64 fuel (source + source) multiplicand
-            (doubled + multiplicand) negative
-        else
-          multiplyMagnitudeInt64 fuel (source + source) multiplicand doubled negative
-
-@[expose] public def checkedMultiplyInt64 (left right : Int64) : Option Int64 :=
-  let negative := (left < 0) != (right < 0)
-  match multiplyMagnitudeInt64 64 (magnitudeInt64 right) (magnitudeInt64 left) 0 negative with
-  | none => none
-  | some value => some (signedMagnitudeInt64 negative value)
-
-@[noinline] public def subtract {α : Type} [Sub α] (left right : α) : α := left - right
-@[noinline] public def multiply {α : Type} [Mul α] (left right : α) : α := left * right
-@[noinline] public def negate {α : Type} [Neg α] (value : α) : α := -value
-
-public class Quotient (α : Type) where
-  quotient : α -> α -> α
-  remainder : α -> α -> α
-  isZero : α -> Bool
-
-public instance : Quotient Nat where
-  quotient := Nat.div
-  remainder := Nat.mod
-  isZero := fun value => value == 0
-
-public instance : Quotient Int where
-  quotient := Int.tdiv
-  remainder := Int.tmod
-  isZero := fun value => value == 0
-
-@[noinline] public def quotient {α : Type} [Quotient α] (left right zeroCase : α) : α :=
-  if Quotient.isZero right then zeroCase else Quotient.quotient left right
-
-@[noinline] public def remainder {α : Type} [Quotient α] (left right zeroCase : α) : α :=
-  if Quotient.isZero right then zeroCase else Quotient.remainder left right
-
-@[expose] public def bitAnd {α : Type} [Fixed α] (left right : α) : α := Fixed.bitAnd left right
-@[expose] public def bitOr {α : Type} [Fixed α] (left right : α) : α := Fixed.bitOr left right
-@[expose] public def bitXor {α : Type} [Fixed α] (left right : α) : α := Fixed.bitXor left right
-@[expose] public def bitNot {α : Type} [Fixed α] (value : α) : α := Fixed.bitNot value
-@[expose] public def shiftLeft {α : Type} [Fixed α] (value : α) (amount : UInt32) : Option α := Fixed.shiftLeft value amount
-@[expose] public def shiftRight {α : Type} [Fixed α] (value : α) (amount : UInt32) : Option α := Fixed.shiftRight value amount
-
-public class Appendable (α : Type) where append : α -> α -> α
-public instance {α : Type} : Appendable (List α) where append := List.append
-public instance : Appendable ByteArray where append := ByteArray.append
-@[expose] public def append {α : Type} [Appendable α] (left right : α) : α := Appendable.append left right
-
-public class Lengthable (α : Type) where length : α -> Nat
-public instance {α : Type} : Lengthable (List α) where length := List.length
-public instance : Lengthable ByteArray where length := ByteArray.size
-public instance : Lengthable String where length := String.length
-@[expose] public def length {α : Type} [Lengthable α] (value : α) : Nat := Lengthable.length value
-
-@[expose] public def listIndex {α : Type} : List α -> Nat -> Option α
-  | [], _ => none
-  | head :: _, 0 => some head
-  | _ :: tail, index + 1 => listIndex tail index
-
-public class Indexable (α β : Type) where index : α -> Nat -> Option β
-public instance {α : Type} : Indexable (List α) α where index := listIndex
-public instance : Indexable ByteArray UInt8 where index := fun value offset => value.data[offset]?
-@[noinline] public def index {α β : Type} [Indexable α β] (value : α) (offset : Nat) : Option β := Indexable.index value offset
-
-public class Sliceable (α : Type) where slice : α -> Nat -> Nat -> Option α
-public instance {α : Type} : Sliceable (List α) where
-  slice := fun value start count => if start + count <= value.length then some ((value.drop start).take count) else none
-public instance : Sliceable ByteArray where
-  slice := fun value start count => if start + count <= value.size then some (value.extract start (start + count)) else none
-@[noinline] public def slice {α : Type} [Sliceable α] (value : α) (start count : Nat) : Option α := Sliceable.slice value start count
-
-@[noinline] public def utf8Encode (value : String) : ByteArray := value.toUTF8
-@[noinline] public def utf8Decode (value : ByteArray) : Option String := String.fromUTF8? value
-@[noinline] public def compareBytes (left right : ByteArray) : Ordering := compare left.toList right.toList
-@[expose] public def equal {α : Type} [BEq α] (left right : α) : Bool := left == right
-
-@[noinline] public def splitExact (value delimiter : String) (maximum : UInt32) : Option (List String) :=
-  let fields := value.splitOn delimiter
-  if delimiter.isEmpty || maximum.toNat < fields.length then none else some fields
-
-@[noinline] public def join (values : List String) (delimiter : String) : String := delimiter.intercalate values
-
-public class Decimal (α : Type) where
-  parse : String -> Option α
-  format : α -> String
-
-public instance : Decimal Int where
-  parse := fun value => match value.toInt? with | some parsed => if toString parsed = value then some parsed else none | none => none
-  format := toString
-
-public instance {α : Type} [Fixed α] [ToString α] : Decimal α where
-  parse := fun value => match value.toInt? with | some parsed => if toString parsed = value then checkedFromInt parsed else none | none => none
-  format := toString
-
-@[noinline] public def parseDecimal {α : Type} [Decimal α] (value : String) : Option α := Decimal.parse value
-@[noinline] public def formatDecimal {α : Type} [Decimal α] (value : α) : String := Decimal.format value
-
-end LexLeanRuntime
 
 @[expose] public def wireSlice (value : ByteArray) (start : Nat) (count : Nat) : ByteArray := (match (LexLeanRuntime.slice (value) (start) (count) : Option (ByteArray)) with | Option.none => _root_.ByteArray.mk #[] | Option.some part => part)
 
@@ -340,7 +60,9 @@ end LexLeanRuntime
 
 @[expose] public def wireProvenancePrefix : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireEncodeLe16 (49)) : ByteArray)) ((let __byte47 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 47); let __byte110 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 110); let __byte111 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 111); let __byte116 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 116); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 104)), __byte116, __byte116, (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 115)), (_root_.UInt8.ofNat (nat_lit 58)), __byte47, __byte47, (_root_.UInt8.ofNat (nat_lit 117)), __byte111, (_root_.UInt8.ofNat (nat_lit 114)), (_root_.UInt8.ofNat (nat_lit 46)), (_root_.UInt8.ofNat (nat_lit 102)), __byte111, (_root_.UInt8.ofNat (nat_lit 117)), __byte110, (_root_.UInt8.ofNat (nat_lit 100)), (_root_.UInt8.ofNat (nat_lit 97)), __byte116, (_root_.UInt8.ofNat (nat_lit 105)), __byte111, __byte110, __byte47, (_root_.UInt8.ofNat (nat_lit 101)), (_root_.UInt8.ofNat (nat_lit 120)), __byte116, (_root_.UInt8.ofNat (nat_lit 101)), __byte110, (_root_.UInt8.ofNat (nat_lit 115)), (_root_.UInt8.ofNat (nat_lit 105)), __byte111, __byte110, __byte47, (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 114)), (_root_.UInt8.ofNat (nat_lit 105)), (_root_.UInt8.ofNat (nat_lit 115)), (_root_.UInt8.ofNat (nat_lit 109)), (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 109)), (_root_.UInt8.ofNat (nat_lit 45)), (_root_.UInt8.ofNat (nat_lit 109)), __byte111, (_root_.UInt8.ofNat (nat_lit 100)), (_root_.UInt8.ofNat (nat_lit 101)), (_root_.UInt8.ofNat (nat_lit 108)), __byte47, (_root_.UInt8.ofNat (nat_lit 118)), (_root_.UInt8.ofNat (nat_lit 49))])) : ByteArray)
 
-@[expose] public def wireSectionKind (index : Nat) : ByteArray := (if (Nat.blt (index) (8)) then (if (Nat.beq (index) (0)) then _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 15))] else (if (Nat.beq (index) (1)) then _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 8))] else (if (Nat.blt (index) (4)) then _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 14))] else _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 16))]))) else _root_.ByteArray.mk #[])
+@[expose] public def wireAttestationPrefix : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireEncodeLe16 (54)) : ByteArray)) ((let __byte47 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 47); let __byte101 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 101); let __byte110 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 110); let __byte111 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 111); let __byte116 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 116); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 104)), __byte116, __byte116, (_root_.UInt8.ofNat (nat_lit 112)), (_root_.UInt8.ofNat (nat_lit 115)), (_root_.UInt8.ofNat (nat_lit 58)), __byte47, __byte47, (_root_.UInt8.ofNat (nat_lit 117)), __byte111, (_root_.UInt8.ofNat (nat_lit 114)), (_root_.UInt8.ofNat (nat_lit 46)), (_root_.UInt8.ofNat (nat_lit 102)), __byte111, (_root_.UInt8.ofNat (nat_lit 117)), __byte110, (_root_.UInt8.ofNat (nat_lit 100)), (_root_.UInt8.ofNat (nat_lit 97)), __byte116, (_root_.UInt8.ofNat (nat_lit 105)), __byte111, __byte110, __byte47, __byte101, (_root_.UInt8.ofNat (nat_lit 120)), __byte116, __byte101, __byte110, (_root_.UInt8.ofNat (nat_lit 115)), (_root_.UInt8.ofNat (nat_lit 105)), __byte111, __byte110, __byte47, (_root_.UInt8.ofNat (nat_lit 97)), __byte116, __byte116, __byte101, (_root_.UInt8.ofNat (nat_lit 115)), __byte116, (_root_.UInt8.ofNat (nat_lit 97)), __byte116, (_root_.UInt8.ofNat (nat_lit 105)), __byte111, __byte110, (_root_.UInt8.ofNat (nat_lit 45)), (_root_.UInt8.ofNat (nat_lit 98)), (_root_.UInt8.ofNat (nat_lit 117)), __byte110, (_root_.UInt8.ofNat (nat_lit 100)), (_root_.UInt8.ofNat (nat_lit 108)), __byte101, __byte47, (_root_.UInt8.ofNat (nat_lit 118)), (_root_.UInt8.ofNat (nat_lit 49))])) : ByteArray)
+
+@[expose] public def wireSectionKind (index : Nat) : ByteArray := (if (Nat.blt (index) (9)) then (if (Nat.beq (index) (0)) then _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 15))] else (if (Nat.beq (index) (1)) then _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 8))] else (if (Nat.blt (index) (4)) then _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 14))] else (if (Nat.blt (index) (8)) then _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 16))] else _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 14))])))) else _root_.ByteArray.mk #[])
 
 @[expose] public def wireTableRow (index : Nat) (offset : Nat) (length : Nat) : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireSectionKind (index)) : ByteArray)) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[__byte0, __byte0, __byte0, __byte0, __byte0, __byte0, __byte0])) : ByteArray)) (wireEncodeLe64 (offset)) : ByteArray)) (wireEncodeLe64 (length)) : ByteArray)
 
@@ -352,7 +74,7 @@ end LexLeanRuntime
 
 @[expose] public def wireRowsValid : (body : ByteArray) -> (index : Nat) -> (offset : Nat) -> (remaining : Nat) -> Bool
   | body, _index, offset, Nat.zero => (Nat.beq (offset) ((LexLeanRuntime.length (body) : Nat)))
-  | body, index, offset, Nat.succ rest => (if ((Nat.blt (index) (8)) && ((Nat.ble (offset) ((LexLeanRuntime.length (body) : Nat))) && true)) then (if (wireWindowEquals (body) ((10 + (LexLeanRuntime.multiply (index) (24) : Nat))) (1) (wireSectionKind (index)) && (wireWindowEquals (body) ((11 + (LexLeanRuntime.multiply (index) (24) : Nat))) (7) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[__byte0, __byte0, __byte0, __byte0, __byte0, __byte0, __byte0])) && ((Nat.beq (wireRowOffset (body) (index)) (offset)) && ((Nat.ble (wireRowLength (body) (index)) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (body) : Nat)) (offset) : Nat))) && true)))) then wireRowsValid (body) ((index + 1)) ((offset + wireRowLength (body) (index))) (rest) else false) else false)
+  | body, index, offset, Nat.succ rest => (if ((Nat.blt (index) (9)) && ((Nat.ble (offset) ((LexLeanRuntime.length (body) : Nat))) && true)) then (if (wireWindowEquals (body) ((10 + (LexLeanRuntime.multiply (index) (24) : Nat))) (1) (wireSectionKind (index)) && (wireWindowEquals (body) ((11 + (LexLeanRuntime.multiply (index) (24) : Nat))) (7) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[__byte0, __byte0, __byte0, __byte0, __byte0, __byte0, __byte0])) && ((Nat.beq (wireRowOffset (body) (index)) (offset)) && ((Nat.ble (wireRowLength (body) (index)) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (body) : Nat)) (offset) : Nat))) && true)))) then wireRowsValid (body) ((index + 1)) ((offset + wireRowLength (body) (index))) (rest) else false) else false)
 
 @[expose] public def wireBlobLabel (value : ByteArray) : ByteArray := wireSlice (value) (0) (71)
 
@@ -368,13 +90,95 @@ end LexLeanRuntime
 
 @[expose] public def wirePayloadsValid (manifest : ByteArray) (blob0 : ByteArray) (blob1 : ByteArray) (blob2 : ByteArray) (blob3 : ByteArray) : Bool := (validAppManifest (manifest) && (wireBlobsValid (blob0) (blob1) (blob2) (blob3) && (wireCapabilitiesPresent (wireSlice (manifest) (57) (71)) (blob0) (blob1) (blob2) (blob3) && (wireReferencePresent (wireSlice (manifest) (128) (71)) (blob0) (blob1) (blob2) (blob3) && (wireReferencePresent (wireSlice (manifest) (199) (71)) (blob0) (blob1) (blob2) (blob3) && true)))))
 
+public structure CanonicalSection where
+  kind : PrismPM.Foundation.Holo.V1.Format.SectionKind
+  payload : ByteArray
+
+@[expose] public def wireUtf8Octet (value : ByteArray) (index : Nat) : Nat := wireDecodeOctet (wireSlice (value) (index) (1))
+
+@[expose] public def wireUtf8Range (value : ByteArray) (index : Nat) (low : Nat) (high : Nat) : Bool := ((Nat.ble (low) (wireUtf8Octet (value) (index))) && ((Nat.blt (wireUtf8Octet (value) (index)) (high)) && true))
+
+@[expose] public def wireUtf8Valid : (value : ByteArray) -> (index : Nat) -> (fuel : Nat) -> Bool
+  | value, index, Nat.zero => (Nat.ble ((LexLeanRuntime.length (value) : Nat)) (index))
+  | value, index, Nat.succ rest => (if (Nat.ble ((LexLeanRuntime.length (value) : Nat)) (index)) then true else (if (Nat.blt (wireUtf8Octet (value) (index)) (128)) then wireUtf8Valid (value) ((index + 1)) (rest) else (if wireUtf8Range (value) (index) (194) (224) then (wireUtf8Range (value) ((index + 1)) (128) (192) && wireUtf8Valid (value) ((index + 2)) (rest)) else (if wireUtf8Range (value) (index) (224) (225) then (wireUtf8Range (value) ((index + 1)) (160) (192) && (wireUtf8Range (value) ((index + 2)) (128) (192) && wireUtf8Valid (value) ((index + 3)) (rest))) else (if (wireUtf8Range (value) (index) (225) (237) || wireUtf8Range (value) (index) (238) (240)) then (wireUtf8Range (value) ((index + 1)) (128) (192) && (wireUtf8Range (value) ((index + 2)) (128) (192) && wireUtf8Valid (value) ((index + 3)) (rest))) else (if wireUtf8Range (value) (index) (237) (238) then (wireUtf8Range (value) ((index + 1)) (128) (160) && (wireUtf8Range (value) ((index + 2)) (128) (192) && wireUtf8Valid (value) ((index + 3)) (rest))) else (if wireUtf8Range (value) (index) (240) (241) then (wireUtf8Range (value) ((index + 1)) (144) (192) && (wireUtf8Range (value) ((index + 2)) (128) (192) && (wireUtf8Range (value) ((index + 3)) (128) (192) && wireUtf8Valid (value) ((index + 4)) (rest)))) else (if wireUtf8Range (value) (index) (241) (244) then (wireUtf8Range (value) ((index + 1)) (128) (192) && (wireUtf8Range (value) ((index + 2)) (128) (192) && (wireUtf8Range (value) ((index + 3)) (128) (192) && wireUtf8Valid (value) ((index + 4)) (rest)))) else (if wireUtf8Range (value) (index) (244) (245) then (wireUtf8Range (value) ((index + 1)) (128) (144) && (wireUtf8Range (value) ((index + 2)) (128) (192) && (wireUtf8Range (value) ((index + 3)) (128) (192) && wireUtf8Valid (value) ((index + 4)) (rest)))) else false)))))))))
+
+@[expose] public def wireExtensionKey (payload : ByteArray) : Option (ByteArray) := (if ((Nat.ble (2) ((LexLeanRuntime.length (payload) : Nat))) && ((Nat.ble ((2 + wireDecodeLe16 (wireSlice (payload) (0) (2)))) ((LexLeanRuntime.length (payload) : Nat))) && true)) then (if wireUtf8Valid (wireSlice (payload) (2) (wireDecodeLe16 (wireSlice (payload) (0) (2)))) (0) (wireDecodeLe16 (wireSlice (payload) (0) (2))) then Option.some (wireSlice (payload) (2) (wireDecodeLe16 (wireSlice (payload) (0) (2)))) else Option.none) else Option.none)
+
+@[expose] public def wireSectionOrderKey (kind : PrismPM.Foundation.Holo.V1.Format.SectionKind) (payload : ByteArray) : Option (ByteArray) := (if (Nat.beq (PrismPM.Foundation.Holo.V1.Format.sectionKindCode (kind)) (14)) then wireExtensionKey (payload) else (if (Nat.beq (PrismPM.Foundation.Holo.V1.Format.sectionKindCode (kind)) (16)) then (if wireBlobValid (payload) then Option.some (wireBlobLabel (payload)) else Option.none) else Option.some (_root_.ByteArray.mk #[])))
+
+@[expose] public def wireCanonicalOrderValid (previousRank : Nat) (previousKey : ByteArray) (kind : PrismPM.Foundation.Holo.V1.Format.SectionKind) (key : ByteArray) : Bool := ((Nat.blt (previousRank) (PrismPM.Foundation.Holo.V1.Format.sectionKindRank (kind))) || ((Nat.beq (previousRank) (PrismPM.Foundation.Holo.V1.Format.sectionKindRank (kind))) && (PrismPM.Foundation.Holo.V1.Format.sectionKindRepeatable (kind) && (wireBytesLess (previousKey) (key) && true))))
+
+@[expose] public def wireCanonicalRowKind (body : ByteArray) (index : Nat) : Option (PrismPM.Foundation.Holo.V1.Format.SectionKind) := PrismPM.Foundation.Holo.V1.Format.sectionKindOfCode (wireDecodeOctet (wireSlice (body) ((10 + (LexLeanRuntime.multiply (index) (24) : Nat))) (1)))
+
+@[expose] public def wireCanonicalRowsValid : (body : ByteArray) -> (index : Nat) -> (offset : Nat) -> (previousRank : Nat) -> (previousKey : ByteArray) -> (remaining : Nat) -> Bool
+  | body, _index, offset, _previousRank, _previousKey, Nat.zero => (Nat.beq (offset) ((LexLeanRuntime.length (body) : Nat)))
+  | body, index, offset, previousRank, previousKey, Nat.succ rest => (match wireCanonicalRowKind (body) (index) with | Option.none => false | Option.some kind => (match wireSectionOrderKey (kind) (wireSectionBytesUnchecked (body) (index)) with | Option.none => false | Option.some key => (if (wireWindowEquals (body) ((11 + (LexLeanRuntime.multiply (index) (24) : Nat))) (7) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[__byte0, __byte0, __byte0, __byte0, __byte0, __byte0, __byte0])) && ((Nat.beq (wireRowOffset (body) (index)) (offset)) && ((Nat.ble (1) (wireRowLength (body) (index))) && ((Nat.ble (wireRowLength (body) (index)) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (body) : Nat)) (offset) : Nat))) && (wireCanonicalOrderValid (previousRank) (previousKey) (kind) (key) && true))))) then wireCanonicalRowsValid (body) ((index + 1)) ((offset + wireRowLength (body) (index))) (PrismPM.Foundation.Holo.V1.Format.sectionKindRank (kind)) (key) (rest) else false)))
+
+@[expose] public def wireCanonicalSectionCount (body : ByteArray) : Nat := wireDecodeLe16 (wireSlice (body) (8) (2))
+
+@[expose] public def validCanonicalArchiveBody (body : ByteArray) : Bool := (if ((Nat.ble (10) ((LexLeanRuntime.length (body) : Nat))) && (wireWindowEquals (body) (0) (8) (_root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 72)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 76)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 4)), (_root_.UInt8.ofNat (nat_lit 0)), (_root_.UInt8.ofNat (nat_lit 0)), (_root_.UInt8.ofNat (nat_lit 0))]) && ((Nat.ble ((10 + (LexLeanRuntime.multiply (wireCanonicalSectionCount (body)) (24) : Nat))) ((LexLeanRuntime.length (body) : Nat))) && true))) then wireCanonicalRowsValid (body) (0) ((10 + (LexLeanRuntime.multiply (wireCanonicalSectionCount (body)) (24) : Nat))) (0) (_root_.ByteArray.mk #[]) (wireCanonicalSectionCount (body)) else false)
+
+@[expose] public def validCanonicalArchiveFrame (value : ByteArray) : Bool := (if (Nat.ble (42) ((LexLeanRuntime.length (value) : Nat))) then validCanonicalArchiveBody (wireSlice (value) (0) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (value) : Nat)) (32) : Nat))) else false)
+
+@[expose] public def canonicalFrameArchive (body : ByteArray) (footer : ByteArray) : Option (ByteArray) := (if (validCanonicalArchiveBody (body) && ((Nat.beq ((LexLeanRuntime.length (footer) : Nat)) (32)) && true)) then Option.some ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (body) : ByteArray)) (footer) : ByteArray)) else Option.none)
+
+@[expose] public def canonicalArchiveBodyBytes (value : ByteArray) : Option (ByteArray) := (if validCanonicalArchiveFrame (value) then Option.some (wireSlice (value) (0) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (value) : Nat)) (32) : Nat))) else Option.none)
+
+@[expose] public def canonicalArchiveFooter (value : ByteArray) : Option (ByteArray) := (if validCanonicalArchiveFrame (value) then Option.some (wireSlice (value) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (value) : Nat)) (32) : Nat)) (32)) else Option.none)
+
+@[expose] public def canonicalArchiveSectionKind (value : ByteArray) (index : Nat) : Option (ByteArray) := (if (validCanonicalArchiveFrame (value) && ((Nat.blt (index) (wireCanonicalSectionCount (value))) && true)) then Option.some (wireSlice (value) ((10 + (LexLeanRuntime.multiply (index) (24) : Nat))) (1)) else Option.none)
+
+@[expose] public def canonicalArchiveSection (value : ByteArray) (index : Nat) : Option (ByteArray) := (if (validCanonicalArchiveFrame (value) && ((Nat.blt (index) (wireCanonicalSectionCount (value))) && true)) then Option.some (wireSectionBytesUnchecked (value) (index)) else Option.none)
+
+@[expose] public def wireSectionKeyOrEmpty («section» : CanonicalSection) : ByteArray := (match wireSectionOrderKey ((«section»).kind) ((«section»).payload) with | Option.none => _root_.ByteArray.mk #[] | Option.some key => key)
+
+@[expose] public def wireSectionBefore (left : CanonicalSection) (right : CanonicalSection) : Bool := ((Nat.blt (PrismPM.Foundation.Holo.V1.Format.sectionKindRank ((left).kind)) (PrismPM.Foundation.Holo.V1.Format.sectionKindRank ((right).kind))) || ((Nat.beq (PrismPM.Foundation.Holo.V1.Format.sectionKindRank ((left).kind)) (PrismPM.Foundation.Holo.V1.Format.sectionKindRank ((right).kind))) && (wireBytesLess (wireSectionKeyOrEmpty (left)) (wireSectionKeyOrEmpty (right)) && true)))
+
+@[expose] public def wireSectionMinimumAfter : (sections : List (CanonicalSection)) -> (previousRank : Nat) -> (previousKey : ByteArray) -> Option (CanonicalSection)
+  | List.nil, _previousRank, _previousKey => Option.none
+  | List.cons head tail, previousRank, previousKey => (match wireSectionMinimumAfter (tail) (previousRank) (previousKey) with | Option.none => (if wireCanonicalOrderValid (previousRank) (previousKey) ((head).kind) (wireSectionKeyOrEmpty (head)) then Option.some (head) else Option.none) | Option.some current => (if (wireCanonicalOrderValid (previousRank) (previousKey) ((head).kind) (wireSectionKeyOrEmpty (head)) && (wireSectionBefore (head) (current) && true)) then Option.some (head) else Option.some (current)))
+
+@[expose] public def wireSectionListCount : (sections : List (CanonicalSection)) -> Nat
+  | List.nil => 0
+  | List.cons _ tail => (1 + wireSectionListCount (tail))
+
+@[expose] public def wireCanonicalTableRow (kind : PrismPM.Foundation.Holo.V1.Format.SectionKind) (offset : Nat) (length : Nat) : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireEncodeOctet (PrismPM.Foundation.Holo.V1.Format.sectionKindCode (kind))) : ByteArray)) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[__byte0, __byte0, __byte0, __byte0, __byte0, __byte0, __byte0])) : ByteArray)) (wireEncodeLe64 (offset)) : ByteArray)) (wireEncodeLe64 (length)) : ByteArray)
+
+@[expose] public def wireComposeTableRows : (sections : List (CanonicalSection)) -> (previousRank : Nat) -> (previousKey : ByteArray) -> (offset : Nat) -> (fuel : Nat) -> ByteArray
+  | _sections, _previousRank, _previousKey, _offset, Nat.zero => _root_.ByteArray.mk #[]
+  | sections, previousRank, previousKey, offset, Nat.succ rest => (match wireSectionMinimumAfter (sections) (previousRank) (previousKey) with | Option.none => _root_.ByteArray.mk #[] | Option.some «section» => (LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireCanonicalTableRow ((«section»).kind) (offset) ((LexLeanRuntime.length ((«section»).payload) : Nat))) : ByteArray)) (wireComposeTableRows (sections) (PrismPM.Foundation.Holo.V1.Format.sectionKindRank ((«section»).kind)) (wireSectionKeyOrEmpty («section»)) ((offset + (LexLeanRuntime.length ((«section»).payload) : Nat))) (rest)) : ByteArray))
+
+@[expose] public def wireComposePayloads : (sections : List (CanonicalSection)) -> (previousRank : Nat) -> (previousKey : ByteArray) -> (fuel : Nat) -> ByteArray
+  | _sections, _previousRank, _previousKey, Nat.zero => _root_.ByteArray.mk #[]
+  | sections, previousRank, previousKey, Nat.succ rest => (match wireSectionMinimumAfter (sections) (previousRank) (previousKey) with | Option.none => _root_.ByteArray.mk #[] | Option.some «section» => (LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) ((«section»).payload) : ByteArray)) (wireComposePayloads (sections) (PrismPM.Foundation.Holo.V1.Format.sectionKindRank ((«section»).kind)) (wireSectionKeyOrEmpty («section»)) (rest)) : ByteArray))
+
+@[expose] public def wireComposeCanonicalUnchecked (sections : List (CanonicalSection)) : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (_root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 72)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 76)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 4)), (_root_.UInt8.ofNat (nat_lit 0)), (_root_.UInt8.ofNat (nat_lit 0)), (_root_.UInt8.ofNat (nat_lit 0))]) : ByteArray)) (wireEncodeLe16 (wireSectionListCount (sections))) : ByteArray)) (wireComposeTableRows (sections) (0) (_root_.ByteArray.mk #[]) ((10 + (LexLeanRuntime.multiply (wireSectionListCount (sections)) (24) : Nat))) (wireSectionListCount (sections))) : ByteArray)) (wireComposePayloads (sections) (0) (_root_.ByteArray.mk #[]) (wireSectionListCount (sections))) : ByteArray)
+
+@[expose] public def wireCheckedCanonicalBody (body : ByteArray) : Option (ByteArray) := (if validCanonicalArchiveBody (body) then Option.some (body) else Option.none)
+
+@[expose] public def canonicalArchiveBody (sections : List (CanonicalSection)) : Option (ByteArray) := (if (Nat.beq ((LexLeanRuntime.length (wireComposeTableRows (sections) (0) (_root_.ByteArray.mk #[]) ((10 + (LexLeanRuntime.multiply (wireSectionListCount (sections)) (24) : Nat))) (wireSectionListCount (sections))) : Nat)) ((LexLeanRuntime.multiply (wireSectionListCount (sections)) (24) : Nat))) then wireCheckedCanonicalBody (wireComposeCanonicalUnchecked (sections)) else Option.none)
+
 @[expose] public def wireBodyPayloadsValid (body : ByteArray) : Bool := (wireWindowEquals (wireSectionBytesUnchecked (body) (2)) (0) ((LexLeanRuntime.length (wireDirectoryPrefix) : Nat)) (wireDirectoryPrefix) && (wireWindowEquals (wireSectionBytesUnchecked (body) (3)) (0) ((LexLeanRuntime.length (wireProvenancePrefix) : Nat)) (wireProvenancePrefix) && (wirePayloadsValid (wireSectionBytesUnchecked (body) (0)) (wireSectionBytesUnchecked (body) (4)) (wireSectionBytesUnchecked (body) (5)) (wireSectionBytesUnchecked (body) (6)) (wireSectionBytesUnchecked (body) (7)) && true)))
 
-@[expose] public def validArchiveBody (body : ByteArray) : Bool := (if ((Nat.ble (202) ((LexLeanRuntime.length (body) : Nat))) && (wireWindowEquals (body) (0) (10) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 72)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 76)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 4)), __byte0, __byte0, __byte0, (_root_.UInt8.ofNat (nat_lit 8)), __byte0])) && true)) then (if wireRowsValid (body) (0) (202) (8) then wireBodyPayloadsValid (body) else false) else false)
+@[expose] public def wireNoBlankLines : (value : ByteArray) -> (count : Nat) -> Bool
+  | _value, Nat.zero => true
+  | value, Nat.succ rest => (if wireWindowEquals (value) (rest) (2) (_root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 10)), (_root_.UInt8.ofNat (nat_lit 10))]) then false else wireNoBlankLines (value) (rest))
+
+@[expose] public def wireAttestationRowValid (row : ByteArray) : Bool := ((Nat.ble (((LexLeanRuntime.length (wireAttestationPrefix) : Nat) + 2)) ((LexLeanRuntime.length (row) : Nat))) && (wireWindowEquals (row) (0) ((LexLeanRuntime.length (wireAttestationPrefix) : Nat)) (wireAttestationPrefix) && (wireWindowEquals (row) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (row) : Nat)) (1) : Nat)) (1) (_root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 10))]) && ((if wireWindowEquals (row) ((LexLeanRuntime.length (wireAttestationPrefix) : Nat)) (1) (_root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 10))]) then false else true) && (wireNoBlankLines (row) ((LexLeanRuntime.length (row) : Nat)) && true)))))
+
+@[expose] public def validArchiveBody (body : ByteArray) : Bool := (if ((Nat.ble (202) ((LexLeanRuntime.length (body) : Nat))) && (wireWindowEquals (body) (0) (10) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 72)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 76)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 4)), __byte0, __byte0, __byte0, (_root_.UInt8.ofNat (nat_lit 8)), __byte0])) && true)) then (if validCanonicalArchiveBody (body) then (if wireRowsValid (body) (0) (202) (8) then wireBodyPayloadsValid (body) else false) else false) else (if ((Nat.ble (226) ((LexLeanRuntime.length (body) : Nat))) && (wireWindowEquals (body) (0) (10) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 72)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 76)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 4)), __byte0, __byte0, __byte0, (_root_.UInt8.ofNat (nat_lit 9)), __byte0])) && true)) then (if wireRowsValid (body) (0) (226) (9) then (wireBodyPayloadsValid (body) && ((Nat.ble (1) (wireRowLength (body) (1))) && (wireAttestationRowValid (wireSectionBytesUnchecked (body) (8)) && true))) else false) else false))
+
+@[expose] public def wireRowCount (body : ByteArray) : Nat := wireDecodeLe16 (wireSlice (body) (8) (2))
 
 @[expose] public def wireComposeBodyUnchecked (manifest : ByteArray) (metadata : ByteArray) (directory : ByteArray) (provenance : ByteArray) (blob0 : ByteArray) (blob1 : ByteArray) (blob2 : ByteArray) (blob3 : ByteArray) : ByteArray := (LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 72)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 76)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 4)), __byte0, __byte0, __byte0, (_root_.UInt8.ofNat (nat_lit 8)), __byte0])) : ByteArray)) (wireTableRow (0) (202) ((LexLeanRuntime.length (manifest) : Nat))) : ByteArray)) (wireTableRow (1) ((202 + (LexLeanRuntime.length (manifest) : Nat))) ((LexLeanRuntime.length (metadata) : Nat))) : ByteArray)) (wireTableRow (2) (((202 + (LexLeanRuntime.length (manifest) : Nat)) + (LexLeanRuntime.length (metadata) : Nat))) ((LexLeanRuntime.length (directory) : Nat))) : ByteArray)) (wireTableRow (3) ((((202 + (LexLeanRuntime.length (manifest) : Nat)) + (LexLeanRuntime.length (metadata) : Nat)) + (LexLeanRuntime.length (directory) : Nat))) ((LexLeanRuntime.length (provenance) : Nat))) : ByteArray)) (wireTableRow (4) (((((202 + (LexLeanRuntime.length (manifest) : Nat)) + (LexLeanRuntime.length (metadata) : Nat)) + (LexLeanRuntime.length (directory) : Nat)) + (LexLeanRuntime.length (provenance) : Nat))) ((LexLeanRuntime.length (blob0) : Nat))) : ByteArray)) (wireTableRow (5) ((((((202 + (LexLeanRuntime.length (manifest) : Nat)) + (LexLeanRuntime.length (metadata) : Nat)) + (LexLeanRuntime.length (directory) : Nat)) + (LexLeanRuntime.length (provenance) : Nat)) + (LexLeanRuntime.length (blob0) : Nat))) ((LexLeanRuntime.length (blob1) : Nat))) : ByteArray)) (wireTableRow (6) (((((((202 + (LexLeanRuntime.length (manifest) : Nat)) + (LexLeanRuntime.length (metadata) : Nat)) + (LexLeanRuntime.length (directory) : Nat)) + (LexLeanRuntime.length (provenance) : Nat)) + (LexLeanRuntime.length (blob0) : Nat)) + (LexLeanRuntime.length (blob1) : Nat))) ((LexLeanRuntime.length (blob2) : Nat))) : ByteArray)) (wireTableRow (7) ((((((((202 + (LexLeanRuntime.length (manifest) : Nat)) + (LexLeanRuntime.length (metadata) : Nat)) + (LexLeanRuntime.length (directory) : Nat)) + (LexLeanRuntime.length (provenance) : Nat)) + (LexLeanRuntime.length (blob0) : Nat)) + (LexLeanRuntime.length (blob1) : Nat)) + (LexLeanRuntime.length (blob2) : Nat))) ((LexLeanRuntime.length (blob3) : Nat))) : ByteArray)) (manifest) : ByteArray)) (metadata) : ByteArray)) (directory) : ByteArray)) (provenance) : ByteArray)) (blob0) : ByteArray)) (blob1) : ByteArray)) (blob2) : ByteArray)) (blob3) : ByteArray)
 
-@[expose] public def archiveBody (manifest : ByteArray) (metadata : ByteArray) (directory : ByteArray) (provenance : ByteArray) (blob0 : ByteArray) (blob1 : ByteArray) (blob2 : ByteArray) (blob3 : ByteArray) : Option (ByteArray) := (if wirePayloadsValid (manifest) (blob0) (blob1) (blob2) (blob3) then Option.some (wireComposeBodyUnchecked (manifest) (metadata) ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireDirectoryPrefix) : ByteArray)) (directory) : ByteArray)) ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireProvenancePrefix) : ByteArray)) (provenance) : ByteArray)) (blob0) (blob1) (blob2) (blob3)) else Option.none)
+@[expose] public def archiveBody (manifest : ByteArray) (metadata : ByteArray) (directory : ByteArray) (provenance : ByteArray) (blob0 : ByteArray) (blob1 : ByteArray) (blob2 : ByteArray) (blob3 : ByteArray) : Option (ByteArray) := (if wirePayloadsValid (manifest) (blob0) (blob1) (blob2) (blob3) then wireCheckedCanonicalBody (wireComposeBodyUnchecked (manifest) (metadata) ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireDirectoryPrefix) : ByteArray)) (directory) : ByteArray)) ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireProvenancePrefix) : ByteArray)) (provenance) : ByteArray)) (blob0) (blob1) (blob2) (blob3)) else Option.none)
+
+@[expose] public def wireTableRowShifted (body : ByteArray) (index : Nat) (shift : Nat) : ByteArray := wireTableRow (index) ((wireRowOffset (body) (index) + shift)) (wireRowLength (body) (index))
+
+@[expose] public def wireTableRowUnshifted (body : ByteArray) (index : Nat) (shift : Nat) : ByteArray := wireTableRow (index) ((LexLeanRuntime.subtract (wireRowOffset (body) (index)) (shift) : Nat)) (wireRowLength (body) (index))
+
+@[expose] public def archiveBodyWithAttestation (body : ByteArray) (attestation : ByteArray) : Option (ByteArray) := (if (validArchiveBody (body) && ((Nat.beq (wireRowCount (body)) (8)) && (wireAttestationRowValid ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireAttestationPrefix) : ByteArray)) (attestation) : ByteArray)) && true))) then Option.some ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 72)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 76)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 4)), __byte0, __byte0, __byte0, (_root_.UInt8.ofNat (nat_lit 9)), __byte0])) : ByteArray)) (wireTableRowShifted (body) (0) (24)) : ByteArray)) (wireTableRowShifted (body) (1) (24)) : ByteArray)) (wireTableRowShifted (body) (2) (24)) : ByteArray)) (wireTableRowShifted (body) (3) (24)) : ByteArray)) (wireTableRowShifted (body) (4) (24)) : ByteArray)) (wireTableRowShifted (body) (5) (24)) : ByteArray)) (wireTableRowShifted (body) (6) (24)) : ByteArray)) (wireTableRowShifted (body) (7) (24)) : ByteArray)) (wireTableRow (8) (((LexLeanRuntime.length (body) : Nat) + 24)) (((LexLeanRuntime.length (wireAttestationPrefix) : Nat) + (LexLeanRuntime.length (attestation) : Nat)))) : ByteArray)) (wireSlice (body) (202) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (body) : Nat)) (202) : Nat))) : ByteArray)) ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (wireAttestationPrefix) : ByteArray)) (attestation) : ByteArray)) : ByteArray)) else Option.none)
 
 @[expose] public def frameArchive (body : ByteArray) (footer : ByteArray) : Option (ByteArray) := (if (validArchiveBody (body) && ((Nat.beq ((LexLeanRuntime.length (footer) : Nat)) (32)) && true)) then Option.some ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (body) : ByteArray)) (footer) : ByteArray)) else Option.none)
 
@@ -384,9 +188,13 @@ end LexLeanRuntime
 
 @[expose] public def archiveFooter (value : ByteArray) : Option (ByteArray) := (if validArchiveFrame (value) then Option.some (wireSlice (value) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (value) : Nat)) (32) : Nat)) (32)) else Option.none)
 
-@[expose] public def archiveSection (value : ByteArray) (index : Nat) : Option (ByteArray) := (if (validArchiveFrame (value) && ((Nat.blt (index) (8)) && true)) then Option.some (wireSectionBytesUnchecked (value) (index)) else Option.none)
+@[expose] public def archiveSection (value : ByteArray) (index : Nat) : Option (ByteArray) := (if (validArchiveFrame (value) && ((Nat.blt (index) (wireRowCount (value))) && true)) then Option.some (wireSectionBytesUnchecked (value) (index)) else Option.none)
 
 @[expose] public def archiveExtension (value : ByteArray) (index : Nat) : Option (ByteArray) := (if (validArchiveFrame (value) && ((Nat.blt (index) (2)) && true)) then (if (Nat.beq (index) (0)) then Option.some (wireSlice (wireSectionBytesUnchecked (value) ((index + 2))) ((LexLeanRuntime.length (wireDirectoryPrefix) : Nat)) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (wireSectionBytesUnchecked (value) ((index + 2))) : Nat)) ((LexLeanRuntime.length (wireDirectoryPrefix) : Nat)) : Nat))) else Option.some (wireSlice (wireSectionBytesUnchecked (value) ((index + 2))) ((LexLeanRuntime.length (wireProvenancePrefix) : Nat)) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (wireSectionBytesUnchecked (value) ((index + 2))) : Nat)) ((LexLeanRuntime.length (wireProvenancePrefix) : Nat)) : Nat)))) else Option.none)
+
+@[expose] public def archiveAttestation (value : ByteArray) : Option (ByteArray) := (if (validArchiveFrame (value) && ((Nat.beq (wireRowCount (value)) (9)) && true)) then Option.some (wireSlice (wireSectionBytesUnchecked (value) (8)) ((LexLeanRuntime.length (wireAttestationPrefix) : Nat)) ((LexLeanRuntime.subtract ((LexLeanRuntime.length (wireSectionBytesUnchecked (value) (8)) : Nat)) ((LexLeanRuntime.length (wireAttestationPrefix) : Nat)) : Nat))) else Option.none)
+
+@[expose] public def archiveStripAttestation (value : ByteArray) : Option (ByteArray) := (if (validArchiveFrame (value) && ((Nat.beq (wireRowCount (value)) (9)) && true)) then Option.some ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) ((let __byte0 : _root_.UInt8 := _root_.UInt8.ofNat (nat_lit 0); _root_.ByteArray.mk #[(_root_.UInt8.ofNat (nat_lit 72)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 76)), (_root_.UInt8.ofNat (nat_lit 79)), (_root_.UInt8.ofNat (nat_lit 4)), __byte0, __byte0, __byte0, (_root_.UInt8.ofNat (nat_lit 8)), __byte0])) : ByteArray)) (wireTableRowUnshifted (value) (0) (24)) : ByteArray)) (wireTableRowUnshifted (value) (1) (24)) : ByteArray)) (wireTableRowUnshifted (value) (2) (24)) : ByteArray)) (wireTableRowUnshifted (value) (3) (24)) : ByteArray)) (wireTableRowUnshifted (value) (4) (24)) : ByteArray)) (wireTableRowUnshifted (value) (5) (24)) : ByteArray)) (wireTableRowUnshifted (value) (6) (24)) : ByteArray)) (wireTableRowUnshifted (value) (7) (24)) : ByteArray)) (wireSlice (value) (226) ((LexLeanRuntime.subtract (wireRowOffset (value) (8)) (226) : Nat))) : ByteArray)) else Option.none)
 
 @[expose] public def contentBlob (label : ByteArray) (content : ByteArray) : Option (ByteArray) := (if wireKappaLabelValid (label) then Option.some ((LexLeanRuntime.append ((LexLeanRuntime.append (_root_.ByteArray.mk #[]) (label) : ByteArray)) (content) : ByteArray)) else Option.none)
 

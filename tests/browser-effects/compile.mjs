@@ -1,12 +1,15 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
+import { readSemantic, writeSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 // Reuse the existing pinned-toolchain, override-refusing process boundary.
-import {createPrivateDriverTarget, ensureProdExport, run, sha} from '../browser-view/compile.mjs';
+import {createPrivateDriverTarget, ensureProdExport, run, sha, stageLeanRuntime, ownedAttestations} from '../browser-view/compile.mjs';
 import {retireCompletedCompilerCaches} from '../browser-view/driver-cache.mjs';
 import {requireCompilerOwner} from '../browser-view/compiler-owner.mjs';
+import {lexiconPaths} from '../browser-view/lexicon-inputs.mjs';
 export {ensureProdExport, run, sha};
 export const draft = dirname(fileURLToPath(import.meta.url));
 export const repository = resolve(draft, '../..');
@@ -81,7 +84,7 @@ export function prepare(mutation = null, compilerOwner = null) {
   try {
     if (mutation) {
       const module = mutation === 'trailing' ? 'Foundation.Browser.Application.V1.EffectsWire' : 'Foundation.Browser.Application.V1.Effects';
-      const text = sources.get(module).toString('utf8'), matched = /\\semanticdata\{(.*)\}/.exec(text);
+      const text = sources.get(module).toString('utf8'), matched = [text, JSON.stringify(readSemantic(text))];
       const model = JSON.parse(matched[1]); let changed = 0;
       function walk(node) {
         if (!node || typeof node !== 'object') return;
@@ -105,9 +108,14 @@ export function prepare(mutation = null, compilerOwner = null) {
       assert.equal(changed, mutation === 'trailing' ? 4 : 1, 'exact production guard mutation');
       const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
         ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
-      sources.set(module, Buffer.from(text.replace(matched[0], '\\semanticdata{' + JSON.stringify(canonical(model)) + '}')));
+      sources.set(module, Buffer.from(writeSemantic(text, canonical(model))));
     }
     const project = join(work, 'project');
+    for (const path of lexiconPaths(repository)) {
+      const destination = join(project, path);
+      mkdirSync(dirname(destination), {recursive: true});
+      writeFileSync(destination, readFileSync(join(repository, path)), {flag: 'wx'});
+    }
     for (const [module, bytes] of sources) {
       const destination = join(project, 'src', ...module.split('.')) + '.lex.tex';
       mkdirSync(dirname(destination), {recursive: true}); writeFileSync(destination, bytes, {flag: 'wx'});
@@ -136,15 +144,15 @@ export function prepare(mutation = null, compilerOwner = null) {
     const attestationBytes = readFileSync(join(verified.root, 'attestation.json'));
     const attestation = JSON.parse(attestationBytes);
     assert.equal(attestation.status, 'verified');
-    assert.equal(attestation.build_manifest.sha256, sha(manifestBytes));
+    assert.equal(attestation.build_manifest.kappa, kappa(manifestBytes));
     assert.equal(attestation.attestation_id, verified.attestation_id);
     const expected = new Map([...sources].flatMap(([module, bytes]) => {
-      const semantic = JSON.parse(/\\semanticdata\{(.*)\}/.exec(bytes.toString('utf8'))[1]);
+      const semantic = readSemantic(bytes.toString('utf8'));
       return semantic.declarations.map(declaration => ['PrismPM.' + module + '.' + declaration.name,
         {kind: declaration.axioms?.length ? 'exact' : 'none', axioms: declaration.axioms ?? []}]);
     }));
-    assert.equal(attestation.declarations.length, expected.size);
-    for (const audit of attestation.declarations) {
+    assert.equal(ownedAttestations(attestation).length, expected.size);
+    for (const audit of ownedAttestations(attestation)) {
       assert.equal(audit.result, 'ok'); assert.ok(expected.has(audit.name));
       const policy = expected.get(audit.name); assert.deepEqual(audit.policy, policy);
       assert.deepEqual(audit.observed, policy.axioms); expected.delete(audit.name);
@@ -156,7 +164,7 @@ export function prepare(mutation = null, compilerOwner = null) {
       mkdirSync(dirname(destination), {recursive: true}); copyFileSync(join(verified.root, 'modules', relative), destination);
     }
     copyFileSync(join(repository, 'lean-toolchain'), join(lean, 'lean-toolchain'));
-    writeFileSync(join(lean, 'lakefile.toml'), 'name = "effects_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = [' + modules.map(name => '"PrismPM.' + name + '"').join(',') + ']\n', {flag: 'wx'});
+    writeFileSync(join(lean, 'lakefile.toml'), 'name = "effects_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = [' + stageLeanRuntime(verified, lean) + modules.map(name => '"PrismPM.' + name + '"').join(',') + ']\n', {flag: 'wx'});
     run('lake', ['build', 'PrismGenerated'], lean);
     const exporter = shared ? null : ensureProdExport(repository, work);
     const invokeExporter = args => shared ? shared.runExporter(args, join(lean, '.lake/build/lib/lean'))

@@ -1,0 +1,31 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "guest",
+      "digest": {
+        "sha256": "dcf53677c7c80636f8fc2247676b8f747d1549ce4af742c8505eb0f0ae334c03"
+      }
+    }
+  ],
+  "predicateType": "https://uor.foundation/prism/replay/v1",
+  "predicate": {
+    "runtime": {
+      "name": "prism-code",
+      "version": "0.3.0"
+    },
+    "model": {
+      "sha256": "074921890f5c372c89f4ed794d26dd550231d5e9bf99bf9474cc1a78923292c6"
+    },
+    "histories": [
+      {
+        "digest": {
+          "sha256": "fa3e918c602e19b847c1c0d9d4eb1e81ab0e208d2827e9392024baef9b43338f"
+        },
+        "events": 22,
+        "divergences": 0
+      }
+    ],
+    "divergenceCount": 0
+  }
+}

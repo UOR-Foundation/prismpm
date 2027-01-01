@@ -1,7 +1,7 @@
 //! Closed text application projection, schema, and legacy compatibility witnesses.
 
 use lexlean::{CheckRequest, Engine, LockRequest, Selection};
-use prismpm::holo::canonical::{decode_canonical, encode_canonical};
+use prismpm::holo::model_document::{decode_canonical, encode_canonical};
 use prismpm::holo::model_document::{Application, ModelDocument};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -129,7 +129,7 @@ fn text_application_rejects_unknown_missing_and_legacy_fields() {
 #[test]
 fn text_application_rejects_semantically_invalid_profiles() {
     for (pointer, replacement) in [
-        ("/application/profile", json!("prismpm/text-application/3")),
+        ("/application/profile", json!("prismpm/text-application/9")),
         ("/application/name", json!("../outside")),
         ("/application/name", json!("/absolute")),
         ("/application/name", json!("nested\\outside")),
@@ -187,6 +187,21 @@ fn text_application_rejects_semantically_invalid_profiles() {
         let error = prismpm::holo::validate::validate(&typed(bad)).unwrap_err();
         assert_eq!(error.code, "PP2009", "{pointer}");
     }
+}
+
+/// The profile selects the document schema, so a text/3 profile inside a
+/// model-document/2 envelope is a schema substitution (PP4004), not a
+/// semantically invalid text/1 profile (PP2009).
+#[test]
+fn text_application_profile_must_match_its_document_schema() {
+    let mut bad = fixture();
+    bad["application"]["profile"] = json!("prismpm/text-application/3");
+    assert_eq!(
+        prismpm::holo::validate::validate(&typed(bad))
+            .unwrap_err()
+            .code,
+        "PP4004"
+    );
 }
 
 #[test]
@@ -329,42 +344,44 @@ fn project_fixture_with_resource_model(
 }
 
 fn resource_source() -> String {
+    // The fixture is language-1.2 notation: derive the V2 resource application
+    // by exact textual edits and require each edit to apply exactly once.
     let original = std::fs::read_to_string(
         root().join("tests/fixtures/holo/ho-11-text-application/project/src/TextRequest.lex.tex"),
     )
     .unwrap();
-    let semantic = original
-        .lines()
-        .find(|line| line.starts_with("\\semanticdata{"))
-        .unwrap();
-    let mut value: Value = serde_json::from_str(
-        semantic
-            .strip_prefix("\\semanticdata{")
-            .unwrap()
-            .strip_suffix('}')
-            .unwrap(),
-    )
-    .unwrap();
-    let application = value["declarations"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|d| d["name"] == "application")
-        .unwrap();
-    application["result"]["member"]["module"] = json!("Foundation.View.Text.V2.Model");
-    application["body"]["type"]["module"] = json!("Foundation.View.Text.V2.Model");
-    let fields = application["body"]["fields"].as_array_mut().unwrap();
-    fields.iter_mut().find(|f| f["field"] == "profile").unwrap()["value"]["value"] =
-        json!("prismpm/text-application/2");
-    let resource_index = fields
-        .iter()
-        .position(|f| f["field"] == "guestAllocationMaximum")
-        .unwrap()
-        + 1;
-    fields.insert(resource_index, json!({"field":"coreMemoryPages","value":{"kind":"integer","representation":"uint32","value":"64"}}));
-    fields.insert(resource_index + 1, json!({"field":"coreStackBytes","value":{"kind":"integer","representation":"uint32","value":"131072"}}));
-    original.replace(semantic, &format!("\\semanticdata{{{}}}", serde_json::to_string(&value).unwrap()))
-        .replace("\\importmodule{Foundation.View.Text.V1.Model}", "\\importmodule{Foundation.View.Text.V1.Model}\n\\importmodule{Foundation.View.Text.V2.Model}")
+    let edits = [
+        (
+            "result: Foundation.View.Text.V1.Model::TextApplication,",
+            "result: Foundation.View.Text.V2.Model::TextApplication,",
+        ),
+        (
+            "(record Foundation.View.Text.V1.Model::TextApplication {",
+            "(record Foundation.View.Text.V2.Model::TextApplication {",
+        ),
+        (
+            "{profile := \"prismpm/text-application/1\",",
+            "{profile := \"prismpm/text-application/2\",",
+        ),
+        (
+            "guestAllocationMaximum := (128 : UInt32),",
+            "guestAllocationMaximum := (128 : UInt32), coreMemoryPages := (64 : UInt32), coreStackBytes := (131072 : UInt32),",
+        ),
+        (
+            "\\importmodule{Foundation.View.Text.V1.Model}",
+            "\\importmodule{Foundation.View.Text.V1.Model}\n\\importmodule{Foundation.View.Text.V2.Model}",
+        ),
+    ];
+    let mut source = original;
+    for (from, to) in edits {
+        assert_eq!(
+            source.matches(from).count(),
+            1,
+            "fixture edit anchor {from}"
+        );
+        source = source.replace(from, to);
+    }
+    source
 }
 
 #[test]

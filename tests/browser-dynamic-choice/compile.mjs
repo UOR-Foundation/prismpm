@@ -1,14 +1,17 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
+import { readSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 // Reuse the existing pinned-toolchain, override-refusing process boundary.
-import {createPrivateDriverTarget, ensureProdExport, run, sha} from '../browser-view/compile.mjs';
+import {createPrivateDriverTarget, ensureProdExport, run, sha, stageLeanRuntime, ownedAttestations} from '../browser-view/compile.mjs';
 import {retireCompletedCompilerCaches} from '../browser-view/driver-cache.mjs';
 import {captureGeneratedPackage} from '../browser-view/generated-package.mjs';
 import {captureGeneratedWasm} from '../browser-view/generated-wasm.mjs';
 import {mutateSources, mutationNames} from './mutations.mjs';
+import {lexiconPaths} from '../browser-view/lexicon-inputs.mjs';
 export {ensureProdExport, run, sha};
 export const draft = dirname(fileURLToPath(import.meta.url));
 export const repository = resolve(draft, '../..');
@@ -34,8 +37,8 @@ export function frozenInputs() {
     ...['compile.mjs', 'driver-cache.mjs', 'prerequisites.mjs', 'file-custody.mjs',
       'compiler-owner.mjs', 'compiler-artifact.mjs', 'compiler-owner-checks.mjs', 'generated-package.mjs',
       'generated-package.test.mjs', 'generated-wasm.mjs', 'generated-wasm.test.mjs',
-      'generated-wasm-mutations.test.mjs'].map(path => 'tests/browser-view/' + path),
-    'tests/fixtures/library/native-library/project/lexlean.toml', 'model/authorities.toml',
+      'generated-wasm-mutations.test.mjs', 'lexicon-inputs.mjs'].map(path => 'tests/browser-view/' + path),
+    ...lexiconPaths(repository), 'tests/fixtures/library/native-library/project/lexlean.toml', 'model/authorities.toml',
     'stdlib/src/Foundation/View/Browser/V1/Wire.cddl', 'stdlib/src/Foundation/View/Browser/V1/Wire.md',
     'SPEC.md', 'model/ids.toml', 'features/suites/sdk.feature',
     'crates/conformance/src/cases/mod.rs', 'crates/conformance/tests/conformance.rs',
@@ -43,9 +46,9 @@ export function frozenInputs() {
     'sdk/oracles/package.json', 'sdk/oracles/package-lock.json',
     'sdk/stdlib-sources.tar',
     'model/browser-semantic-presentation-oracles.json', 'model/browser-semantic-presentation-diagnostics.json',
-    'scripts/browser-api-sdk-check.mjs', 'scripts/owning-node-reporter.mjs',
+    'scripts/browser-api-sdk-check.mjs', 'scripts/owning-node-reporter.mjs', 'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs',
     'scripts/sdk-command-owner.mjs', 'scripts/sdk-command-owner.py',
-    'sdk/account-genesis-artifact.mjs',
+    'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs',
     'vendor/lean4-prod/lean.tar', 'vendor/lean4-prod/rust/MANIFEST.sha256', 'vendor/lexlean/MANIFEST.sha256',
   ]);
   for (const tree of ['vendor/lexlean', 'vendor/lean4-prod/rust']) {
@@ -141,6 +144,11 @@ function prepareStage(mutation, sourceOnly, baseline, inputs) {
   try {
     if (mutation) mutateSources(sources, mutation);
     const project = join(work, 'project');
+    for (const path of lexiconPaths(repository)) {
+      const destination = join(project, path);
+      mkdirSync(dirname(destination), {recursive: true});
+      writeFileSync(destination, capturedInput(path, inputs), {flag: 'wx'});
+    }
     for (const [module, bytes] of sources) {
       const destination = join(project, 'src', ...module.split('.')) + '.lex.tex';
       mkdirSync(dirname(destination), {recursive: true}); writeFileSync(destination, bytes, {flag: 'wx'});
@@ -173,15 +181,15 @@ function prepareStage(mutation, sourceOnly, baseline, inputs) {
     const attestationBytes = readFileSync(join(verified.root, 'attestation.json'));
     const attestation = JSON.parse(attestationBytes);
     assert.equal(attestation.status, 'verified');
-    assert.equal(attestation.build_manifest.sha256, sha(manifestBytes));
+    assert.equal(attestation.build_manifest.kappa, kappa(manifestBytes));
     assert.equal(attestation.attestation_id, verified.attestation_id);
     const expected = new Map([...sources].flatMap(([module, bytes]) => {
-      const semantic = JSON.parse(/\\semanticdata\{(.*)\}/.exec(bytes.toString('utf8'))[1]);
+      const semantic = readSemantic(bytes.toString('utf8'));
       return semantic.declarations.map(declaration => ['PrismPM.' + module + '.' + declaration.name,
         {kind: declaration.axioms?.length ? 'exact' : 'none', axioms: declaration.axioms ?? []}]);
     }));
-    assert.equal(attestation.declarations.length, expected.size);
-    for (const audit of attestation.declarations) {
+    assert.equal(ownedAttestations(attestation).length, expected.size);
+    for (const audit of ownedAttestations(attestation)) {
       assert.equal(audit.result, 'ok'); assert.ok(expected.has(audit.name));
       const policy = expected.get(audit.name); assert.deepEqual(audit.policy, policy);
       assert.deepEqual(audit.observed, policy.axioms); expected.delete(audit.name);
@@ -193,7 +201,7 @@ function prepareStage(mutation, sourceOnly, baseline, inputs) {
       mkdirSync(dirname(destination), {recursive: true}); copyFileSync(join(verified.root, 'modules', relative), destination);
     }
     writeFileSync(join(lean, 'lean-toolchain'), capturedInput('lean-toolchain', inputs), {flag: 'wx'});
-    writeFileSync(join(lean, 'lakefile.toml'), 'name = "presentation_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = [' + modules.map(name => '"PrismPM.' + name + '"').join(',') + ']\n', {flag: 'wx'});
+    writeFileSync(join(lean, 'lakefile.toml'), 'name = "presentation_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = [' + stageLeanRuntime(verified, lean) + modules.map(name => '"PrismPM.' + name + '"').join(',') + ']\n', {flag: 'wx'});
     run('lake', ['build', 'PrismGenerated'], lean);
     const {dir: exporter, bin: prodExport} = ensureProdExport(repository, work);
     assert.equal(sha(readFileSync(join(exporter, '.source-lean.tar'))), inputs['vendor/lean4-prod/lean.tar'], 'frozen actual exporter source archive');

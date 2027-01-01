@@ -1,0 +1,169 @@
+\begin{lexlean}{KindsProofs}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\importmodule{Kinds}
+\title{Boolean}
+\begin{semanticmodule}
+definition{
+  name: breaksHashFirst,
+  parameters: [h : Nat, k : Nat, f : Nat],
+  result: Bool,
+  body: ((not (h =? 1)) && (not ((Kinds::verifyOutcome h k f) =? (Kinds::outcomeRefusedHash))))
+}
+
+theorem{
+  name: bytesThatDoNotHashToTheirKappaAreAlwaysRefused,
+  parameters: [h : Nat, k : Nat, f : Nat],
+  statement: ((breaksHashFirst h k f) = false),
+  proof: linear_arithmetic{definitions: [Kinds::kindBytesOnly, Kinds::kindHolo, Kinds::kindRefused, Kinds::outcomeBytesMatch, Kinds::outcomeHoloCheck, Kinds::outcomeRecordRead, Kinds::outcomeRefusedForm, Kinds::outcomeRefusedHash, Kinds::verifyOutcome, breaksHashFirst]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksMalformedNeverRead,
+  parameters: [h : Nat, k : Nat, f : Nat],
+  result: Bool,
+  body: ((not (f =? 1)) && ((Kinds::verifyOutcome h k f) =? (Kinds::outcomeRecordRead)))
+}
+
+theorem{
+  name: aMalformedRecordIsNeverRead,
+  parameters: [h : Nat, k : Nat, f : Nat],
+  statement: ((breaksMalformedNeverRead h k f) = false),
+  proof: linear_arithmetic{definitions: [Kinds::kindBytesOnly, Kinds::kindHolo, Kinds::kindRefused, Kinds::outcomeBytesMatch, Kinds::outcomeHoloCheck, Kinds::outcomeRecordRead, Kinds::outcomeRefusedForm, Kinds::outcomeRefusedHash, Kinds::verifyOutcome, breaksMalformedNeverRead]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksOtherVersionRefused,
+  parameters: [v : Nat, b : Nat],
+  result: Bool,
+  body: ((not (v =? 1)) && (not ((Kinds::kindOf 0 1 v b) =? (Kinds::kindRefused))))
+}
+
+theorem{
+  name: aRecordOfAnotherVersionIsRefused,
+  parameters: [v : Nat, b : Nat],
+  statement: ((breaksOtherVersionRefused v b) = false),
+  proof: linear_arithmetic{definitions: [Kinds::kindBytesOnly, Kinds::kindHolo, Kinds::kindOf, Kinds::kindRefused, Kinds::recordVersion, breaksOtherVersionRefused]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksUnknownKindRefused,
+  parameters: [b : Nat],
+  result: Bool,
+  body: (((b <? 1) || (5 <? b)) && (not ((Kinds::kindOf 0 1 1 b) =? (Kinds::kindRefused))))
+}
+
+theorem{
+  name: anUnknownKindByteIsRefused,
+  parameters: [b : Nat],
+  statement: ((breaksUnknownKindRefused b) = false),
+  proof: linear_arithmetic{definitions: [Kinds::kindBytesOnly, Kinds::kindHolo, Kinds::kindOf, Kinds::kindRefused, Kinds::recordVersion, breaksUnknownKindRefused]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: breaksWrongLengthRefused,
+  parameters: [k : Nat, n : Nat, c : Nat, s : Nat, d : Nat, m : Nat, b : Nat],
+  result: Bool,
+  body: ((not (n =? (Kinds::expectedLength k c s))) && (Kinds::wellFormed k n c s d m b))
+}
+
+theorem{
+  name: aRecordOfAnyOtherLengthIsRefused,
+  parameters: [k : Nat, n : Nat, c : Nat, s : Nat, d : Nat, m : Nat, b : Nat],
+  statement: ((breaksWrongLengthRefused k n c s d m b) = false),
+  proof: linear_arithmetic{definitions: [Kinds::blockSizeOk, Kinds::blockStandard, Kinds::fromMaximum, Kinds::kindKey, Kinds::kindNode, Kinds::kindStep, Kinds::kindVerdict, Kinds::schemeEd25519, Kinds::schemePasskey, Kinds::signatureFormOk, Kinds::wellFormed, breaksWrongLengthRefused]},
+  axioms: [Quot.sound, propext]
+}
+
+theorem{name: example_wrongMagicIsBytesOnly, parameters: [], statement: ((Kinds::kindOf 0 0 1 2) = 0), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_version2IsRefused, parameters: [], statement: ((Kinds::kindOf 0 1 2 2) = 7), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_kind6IsRefused, parameters: [], statement: ((Kinds::kindOf 0 1 1 6) = 7), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_kind2IsAStep, parameters: [], statement: ((Kinds::kindOf 0 1 1 2) = 3), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aHoloHeaderIsAHolo, parameters: [], statement: ((Kinds::kindOf 1 1 1 2) = 1), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aStepWithTwoFromAndA64ByteSignatureIs309Bytes, parameters: [], statement: ((Kinds::expectedLength 3 2 64) = 309), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aCountOneOverTheItemsIsRefused, parameters: [], statement: ((Kinds::wellFormed 2 118 3 0 0 0 0) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aNodeOfTwoChildrenIs118Bytes, parameters: [], statement: ((Kinds::wellFormed 2 118 2 0 0 0 0) = true), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_oneTrailingByteIsRefused, parameters: [], statement: ((Kinds::wellFormed 4 71 0 0 0 0 0) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aVerdictByteOf2IsRefused, parameters: [], statement: ((Kinds::wellFormed 6 7 0 0 2 0 0) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aKeyWith65536FromIsRefused, parameters: [], statement: ((Kinds::wellFormed 5 2097202 65536 0 0 0 0) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aHashMismatchOnAHoloIsRefused, parameters: [], statement: ((Kinds::verifyOutcome 0 1 1) = 1), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_bytesOnlyThatMatchAreReportedSo, parameters: [], statement: ((Kinds::verifyOutcome 1 0 0) = 3), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+theorem{name: example_anEd25519StepWithA63ByteSignatureIsRefused, parameters: [], statement: ((Kinds::wellFormed 3 308 2 63 0 2 0) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_anEd25519StepWithA64ByteSignatureIsWellFormed, parameters: [], statement: ((Kinds::wellFormed 3 309 2 64 0 2 0) = true), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_signatureScheme3IsRefused, parameters: [], statement: ((Kinds::wellFormed 3 309 2 64 0 3 0) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+definition{
+  name: breaksNodeBlock,
+  parameters: [n : Nat, c : Nat, b : Nat],
+  result: Bool,
+  body: ((not ((b =? 0) || (b =? 262144))) && (Kinds::wellFormed 2 n c 0 0 0 b))
+}
+
+theorem{
+  name: aNodeWithAnyOtherBlockSizeIsRefused,
+  parameters: [n : Nat, c : Nat, b : Nat],
+  statement: ((breaksNodeBlock n c b) = false),
+  proof: linear_arithmetic{definitions: [Kinds::blockSizeOk, Kinds::blockStandard, Kinds::fromMaximum, Kinds::kindKey, Kinds::kindNode, Kinds::kindStep, Kinds::kindVerdict, Kinds::schemeEd25519, Kinds::schemePasskey, Kinds::signatureFormOk, Kinds::wellFormed, breaksNodeBlock]},
+  axioms: [Quot.sound, propext]
+}
+
+theorem{name: example_aNodeWithBlock1024IsRefused, parameters: [], statement: ((Kinds::wellFormed 2 118 2 0 0 0 1024) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aNodeWithBlock262144IsWellFormed, parameters: [], statement: ((Kinds::wellFormed 2 86 1 0 0 0 262144) = true), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aParentOf2048OverTwoChildrenOf1000IsRefused, parameters: [], statement: ((Kinds::sizeSumOk 2048 2000) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aParentOf2000OverTwoChildrenOf1000Walks, parameters: [], statement: ((Kinds::sizeSumOk 2000 2000) = true), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+definition{
+  name: breaksHoloOrRecord,
+  parameters: [w : Nat, a : Nat, b : Nat],
+  result: Bool,
+  body: (((Kinds::holoHeaderOf w a b) =? 1) && ((Kinds::recordMagicOf w) =? 1))
+}
+
+theorem{
+  name: noHeaderIsBothAHoloAndARecord,
+  parameters: [w : Nat, a : Nat, b : Nat],
+  statement: ((breaksHoloOrRecord w a b) = false),
+  proof: linear_arithmetic{definitions: [Kinds::holoHeaderOf, Kinds::magicHolo, Kinds::magicKrec, Kinds::magicUorc, Kinds::recordMagicOf, breaksHoloOrRecord]},
+  axioms: [Quot.sound, propext]
+}
+
+theorem{name: example_aHoloV4HeaderIsAHolo, parameters: [], statement: ((Kinds::kindOfBytes 1213156431 4 0) = 1), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aHoloV5HeaderIsAHolo, parameters: [], statement: ((Kinds::kindOfBytes 1431261763 2 1) = 1), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aHoloV6HeaderIsAHolo, parameters: [], statement: ((Kinds::kindOfBytes 1431261763 2 2) = 1), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aUorcOfAnUnknownProfileIsBytesOnly, parameters: [], statement: ((Kinds::kindOfBytes 1431261763 2 3) = 0), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aUorcOfAnotherFormatIsBytesOnly, parameters: [], statement: ((Kinds::kindOfBytes 1431261763 1 2) = 0), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aKrecVerdictHeaderIsAVerdict, parameters: [], statement: ((Kinds::kindOfBytes 1263682883 1 5) = 6), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aWrongRecordMagicIsBytesOnly, parameters: [], statement: ((Kinds::kindOfBytes 1263682884 1 5) = 0), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_oneByteOffUorcIsBytesOnly, parameters: [], statement: ((Kinds::kindOfBytes 1431261764 2 2) = 0), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aNodeWith65536ChildrenIsRefused, parameters: [], statement: ((Kinds::wellFormed 2 2097206 65536 0 0 0 0) = false), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+
+theorem{name: example_aNodeWith65535ChildrenIsWellFormed, parameters: [], statement: ((Kinds::wellFormed 2 2097174 65535 0 0 0 0) = true), proof: reflexivity{}, axioms: [Quot.sound, propext]}
+\end{semanticmodule}
+\end{lexlean}

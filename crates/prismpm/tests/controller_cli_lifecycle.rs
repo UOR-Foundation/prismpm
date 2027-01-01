@@ -26,7 +26,14 @@ fn cli_subcommand_coverage_and_parsing_boundaries() {
 
     // Check
     let check_cli = Cli::try_parse_from(["prismpm", "check"]).unwrap();
-    assert!(matches!(check_cli.command, Commands::Check));
+    assert!(matches!(
+        check_cli.command,
+        Commands::Check {
+            holo: None,
+            policy: None,
+            ..
+        }
+    ));
 
     // Build (with and without locked/tag/release)
     let build_cli = Cli::try_parse_from(["prismpm", "build"]).unwrap();
@@ -243,6 +250,7 @@ fn shell_completions_match_all_executable_commands() {
         "verify",
         "check",
         "export-browser",
+        "replay-acceptance",
     ] {
         assert!(
             registered_commands.contains(expected),
@@ -373,4 +381,14 @@ fn four_command_path_controller_check() {
         check_result.schema, "prismpm/check-result/1",
         "check result must match schema contract"
     );
+    // The exact machine line `prismpm --json check` writes, without its
+    // newline, must implement the registered contract and not only name it.
+    let line = encode_value(&serde_json::to_value(&check_result).expect("check result JSON"))
+        .expect("canonical encode");
+    let document = prismpm::contracts::CanonicalDocument::parse("prismpm/check-result/1", &line)
+        .expect("check result must implement its registered contract");
+    for field in ["semantic_id", "snapshot_id"] {
+        let id = document.value()[field].as_str().expect("compiler identity");
+        assert_eq!(lexlean::Kappa::parse(id).expect(field).as_str(), id);
+    }
 }

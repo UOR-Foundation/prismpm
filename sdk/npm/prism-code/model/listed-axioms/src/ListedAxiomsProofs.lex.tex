@@ -1,0 +1,119 @@
+\begin{lexlean}{ListedAxiomsProofs}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\importmodule{ListedAxioms}
+\title{Natural number addition}
+\begin{semanticmodule}
+definition{
+  name: before,
+  parameters: [a : ListedAxioms::Axioms],
+  result: Nat,
+  body: (if ((project a answered) =? 0) then (ListedAxioms::nothingReported) else (if (not ((project a usesOther) =? 0)) then (ListedAxioms::restsOutside) else (if (not (ListedAxioms::within a)) then (ListedAxioms::restsOnUnlisted) else (if (ListedAxioms::allUsed a) then (ListedAxioms::proved) else (ListedAxioms::provedOnFewer)))))
+}
+
+definition{
+  name: breaksNames,
+  parameters: [a : ListedAxioms::Axioms],
+  result: Bool,
+  body: ((ListedAxioms::holds a) && (not ((project a listsOther) =? 0)))
+}
+
+theorem{
+  name: aListThatNamesWhatDoesNotExistIsNeverProved,
+  parameters: [a : ListedAxioms::Axioms],
+  statement: ((breaksNames a) = false),
+  proof: linear_arithmetic{definitions: [ListedAxioms::allUsed, ListedAxioms::holds, ListedAxioms::listsWhatDoesNotExist, ListedAxioms::nothingReported, ListedAxioms::proved, ListedAxioms::provedOnFewer, ListedAxioms::restsOnUnlisted, ListedAxioms::restsOutside, ListedAxioms::verdict, ListedAxioms::within, breaksNames]},
+  axioms: [Classical.choice, Quot.sound, propext]
+}
+
+definition{
+  name: breaksOutside,
+  parameters: [a : ListedAxioms::Axioms],
+  result: Bool,
+  body: ((ListedAxioms::holds a) && (not ((project a usesOther) =? 0)))
+}
+
+theorem{
+  name: aProofThatRestsOutsideTheStandardIsNeverProved,
+  parameters: [a : ListedAxioms::Axioms],
+  statement: ((breaksOutside a) = false),
+  proof: linear_arithmetic{definitions: [ListedAxioms::allUsed, ListedAxioms::holds, ListedAxioms::listsWhatDoesNotExist, ListedAxioms::nothingReported, ListedAxioms::proved, ListedAxioms::provedOnFewer, ListedAxioms::restsOnUnlisted, ListedAxioms::restsOutside, ListedAxioms::verdict, ListedAxioms::within, breaksOutside]},
+  axioms: [Classical.choice, Quot.sound, propext]
+}
+
+definition{
+  name: breaksUnlisted,
+  parameters: [a : ListedAxioms::Axioms],
+  result: Bool,
+  body: ((ListedAxioms::holds a) && (not (ListedAxioms::within a)))
+}
+
+theorem{
+  name: aProofThatRestsOnWhatIsNotListedIsNeverProved,
+  parameters: [a : ListedAxioms::Axioms],
+  statement: ((breaksUnlisted a) = false),
+  proof: linear_arithmetic{definitions: [ListedAxioms::allUsed, ListedAxioms::holds, ListedAxioms::listsWhatDoesNotExist, ListedAxioms::nothingReported, ListedAxioms::proved, ListedAxioms::provedOnFewer, ListedAxioms::restsOnUnlisted, ListedAxioms::restsOutside, ListedAxioms::verdict, ListedAxioms::within, breaksUnlisted]},
+  axioms: [Classical.choice, Quot.sound, propext]
+}
+
+definition{
+  name: breaksSilence,
+  parameters: [a : ListedAxioms::Axioms],
+  result: Bool,
+  body: ((ListedAxioms::holds a) && ((project a answered) =? 0))
+}
+
+theorem{
+  name: noAnswerIsNeverProved,
+  parameters: [a : ListedAxioms::Axioms],
+  statement: ((breaksSilence a) = false),
+  proof: linear_arithmetic{definitions: [ListedAxioms::allUsed, ListedAxioms::holds, ListedAxioms::listsWhatDoesNotExist, ListedAxioms::nothingReported, ListedAxioms::proved, ListedAxioms::provedOnFewer, ListedAxioms::restsOnUnlisted, ListedAxioms::restsOutside, ListedAxioms::verdict, ListedAxioms::within, breaksSilence]},
+  axioms: [Classical.choice, Quot.sound, propext]
+}
+
+definition{
+  name: breaksSpare,
+  parameters: [a : ListedAxioms::Axioms],
+  result: Bool,
+  body: ((((((project a listsOther) =? 0) && (not ((project a answered) =? 0))) && ((project a usesOther) =? 0)) && (ListedAxioms::within a)) && (not (ListedAxioms::holds a)))
+}
+
+theorem{
+  name: listingMoreStandardAssumptionsThanAreUsedStaysProved,
+  parameters: [a : ListedAxioms::Axioms],
+  statement: ((breaksSpare a) = false),
+  proof: linear_arithmetic{definitions: [ListedAxioms::allUsed, ListedAxioms::holds, ListedAxioms::listsWhatDoesNotExist, ListedAxioms::nothingReported, ListedAxioms::proved, ListedAxioms::provedOnFewer, ListedAxioms::restsOnUnlisted, ListedAxioms::restsOutside, ListedAxioms::verdict, ListedAxioms::within, breaksSpare]},
+  axioms: [Classical.choice, Quot.sound, propext]
+}
+
+definition{
+  name: breaksSaid,
+  parameters: [a : ListedAxioms::Axioms],
+  result: Bool,
+  body: (((ListedAxioms::verdict a) =? (ListedAxioms::proved)) && (not (ListedAxioms::allUsed a)))
+}
+
+theorem{
+  name: aSpareAssumptionIsAlwaysSaid,
+  parameters: [a : ListedAxioms::Axioms],
+  statement: ((breaksSaid a) = false),
+  proof: linear_arithmetic{definitions: [ListedAxioms::allUsed, ListedAxioms::holds, ListedAxioms::listsWhatDoesNotExist, ListedAxioms::nothingReported, ListedAxioms::proved, ListedAxioms::provedOnFewer, ListedAxioms::restsOnUnlisted, ListedAxioms::restsOutside, ListedAxioms::verdict, ListedAxioms::within, breaksSaid]},
+  axioms: [Classical.choice, Quot.sound, propext]
+}
+
+definition{
+  name: breaksBefore,
+  parameters: [a : ListedAxioms::Axioms],
+  result: Bool,
+  body: (((project a listsOther) =? 0) && (not ((ListedAxioms::verdict a) =? (before a))))
+}
+
+theorem{
+  name: everyListOfStandardNamesIsJudgedAsBefore,
+  parameters: [a : ListedAxioms::Axioms],
+  statement: ((breaksBefore a) = false),
+  proof: linear_arithmetic{definitions: [ListedAxioms::allUsed, ListedAxioms::listsWhatDoesNotExist, ListedAxioms::nothingReported, ListedAxioms::proved, ListedAxioms::provedOnFewer, ListedAxioms::restsOnUnlisted, ListedAxioms::restsOutside, ListedAxioms::verdict, ListedAxioms::within, before, breaksBefore]},
+  axioms: [Classical.choice, Quot.sound, propext]
+}
+\end{semanticmodule}
+\end{lexlean}

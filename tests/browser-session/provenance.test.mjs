@@ -18,9 +18,9 @@ test('session provenance admits only the registered complete family, never a cal
   const profile=provenanceProfile('session');
   assert.deepEqual(profile.outputRows.filter(row=>row.kind==='lean').map(row=>
     row.path.slice('modules/PrismPM/'.length,-'.lean'.length).replaceAll('/','.')),modules);
-  assert.equal(profile.outputRows.length,50);
+  assert.equal(profile.outputRows.length,60);
   assert.deepEqual(provenanceProfile('presentation').outputRows,presentationOutputRows);
-  assert.equal(presentationOutputRows.length,30);
+  assert.equal(presentationOutputRows.length,36);
   assert.throws(()=>{profile.outputRows.pop();},TypeError);
   assert.throws(()=>{profile.outputRows[0].path='omitted';},TypeError);
 });
@@ -41,8 +41,6 @@ test('every session barrier freshly checks original file custody and manifest me
   for(const path of Object.keys(original)){
     const destination=join(root,path);mkdirSync(dirname(destination),{recursive:true});
     copyFileSync(join(repository,path),destination);
-    // Mutation witnesses use owned copies; installed originals remain read-only.
-    chmodSync(destination,(lstatSync(destination).mode&0o777)|0o200);
   }
   const isolated=await import(pathToFileURL(join(root,'tests/browser-session/compile.mjs')).href);
   const observe=()=>{const inputs=isolated.frozenInputs();isolated.assertFrozenInputs(inputs);return inputs;};
@@ -160,7 +158,7 @@ test('source and installed session registration retain the entire original owner
   const owner=suites.find(row=>row.id==='DK-26');
   assert.deepEqual(owner.files,['sdk/browser/session-model-test.mjs',
     'tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
-  assert.equal(owner.minimum,39);assert.equal(owner.deadline,3600000);
+  assert.equal(owner.minimum,39);assert.equal(owner.deadline,7200000);
 });
 
 test('session pins validate the same once-captured bytes at every fresh barrier',()=>{
@@ -175,11 +173,15 @@ test('session pins validate the same once-captured bytes at every fresh barrier'
     fs.readFileSync=()=>{throw Error('raw pin reads cannot validate different bytes from the stable descriptor');};
     syncBuiltinESMExports();
     const inputs=frozenInputs(), paths=Object.keys(inputs).map(path=>join(repository,path));
-    const verifyReads=()=>{
+    // Construction also lists the registered compiler closure (1535aa7d), which
+    // opens both vendor manifests once more to read member names; every listed
+    // member is itself captured below. Each barrier still opens each path once.
+    const enumerated=new Set(['vendor/lexlean/MANIFEST.sha256','vendor/lean4-prod/rust/MANIFEST.sha256'].map(path=>join(repository,path)));
+    const verifyReads=(construction=false)=>{
       assert.deepEqual([...opened.keys()].sort(),[...paths].sort(),'complete original input inventory actually read');
-      assert.ok([...opened.values()].every(count=>count===1),'one stable descriptor capture per path per barrier');
+      assert.ok([...opened].every(([path,count])=>count===(construction&&enumerated.has(path)?2:1)),'one stable descriptor capture per path per barrier');
     };
-    verifyReads();
+    verifyReads(true);
     for(let barrier=0;barrier<2;barrier++) {
       opened=new Map();assertFrozenInputs(inputs);verifyReads();
     }

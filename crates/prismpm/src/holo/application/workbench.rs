@@ -1,6 +1,6 @@
 //! Closed Text/3 metadata projection; no executable application behavior is interpreted here.
 use super::*;
-use crate::holo::workbench::{WorkbenchApplication, WorkbenchView, PROFILE};
+use crate::holo::workbench::WorkbenchView;
 
 fn source_shape(name: &str) -> Option<&'static [(&'static str, &'static str)]> {
     match name {
@@ -252,91 +252,40 @@ fn metadata(
     Ok(Value::Object(result))
 }
 
-pub(super) fn project(
+/// Project the optional text/3 `workbench` field. `Option.none` keeps the
+/// unchanged Text/1 page; `Option.some` must hold the exact source-owned
+/// `Foundation.View.Text.V3.Model.WorkbenchView` record.
+pub(super) fn project_view(
     definitions: &Definitions<'_>,
-    _module: &str,
-    declaration: &Value,
     fields: &BTreeMap<&str, (&str, &Value)>,
-) -> Result<WorkbenchApplication, PrismError> {
-    if member_name(declaration) != Some("TextApplication")
-        || declaration
-            .pointer("/result/member/module")
-            .and_then(Value::as_str)
-            != Some("Foundation.View.Text.V3.Model")
-        || string(fields, "profile")? != PROFILE
-    {
-        return Err(invalid(
-            "text/3 requires its exact source-owned Text.V3 application type and profile",
-        ));
-    }
-    exact_fields(
-        fields,
-        &[
-            "profile",
-            "name",
-            "cargoName",
-            "cargoVersion",
-            "cargoDescription",
-            "cargoRepository",
-            "cargoHomepage",
-            "libraryRoots",
-            "acceptanceVectors",
-            "entryRoot",
-            "coreContract",
-            "requestMaximum",
-            "responseMaximum",
-            "guestAllocationMaximum",
-            "coreMemoryPages",
-            "coreStackBytes",
-            "capabilitiesEmpty",
-            "fatArchive",
-            "primaryLayer",
-            "viewLayer",
-            "view",
-        ],
-    )?;
-    let (owner, value) = field(fields, "view")?;
-    let view: WorkbenchView = serde_json::from_value(metadata(
-        definitions,
-        owner,
-        value,
-        "WorkbenchView",
-        &mut 65_536,
-        0,
-    )?)
-    .map_err(|_| invalid("workbench metadata does not match its closed projection"))?;
-    Ok(WorkbenchApplication {
-        profile: string(fields, "profile")?,
-        name: string(fields, "name")?,
-        cargo_name: string(fields, "cargoName")?,
-        cargo_version: string(fields, "cargoVersion")?,
-        cargo_description: string(fields, "cargoDescription")?,
-        cargo_repository: string(fields, "cargoRepository")?,
-        cargo_homepage: string(fields, "cargoHomepage")?,
-        library_roots: string_list(fields, "libraryRoots")?,
-        acceptance_vectors: acceptance_vectors(definitions, fields)?,
-        entry_root: string(fields, "entryRoot")?,
-        core_contract: string(fields, "coreContract")?,
-        request_maximum: u32::try_from(unsigned(fields, "requestMaximum", "uint32")?)
-            .map_err(|_| invalid("workbench resource is out of range"))?,
-        response_maximum: u32::try_from(unsigned(fields, "responseMaximum", "uint32")?)
-            .map_err(|_| invalid("workbench resource is out of range"))?,
-        guest_allocation_maximum: u32::try_from(unsigned(
-            fields,
-            "guestAllocationMaximum",
-            "uint32",
+) -> Result<Option<WorkbenchView>, PrismError> {
+    let (owner, value) = field(fields, "workbench")?;
+    let (owner, value) = evaluated(definitions, owner, value)?;
+    let constructor = value
+        .pointer("/constructor/name")
+        .and_then(Value::as_str)
+        .filter(|_| value.get("kind").and_then(Value::as_str) == Some("constructor"))
+        .ok_or_else(|| invalid("text/3 workbench must be Option WorkbenchView"))?;
+    let arguments = value
+        .get("arguments")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    match (
+        constructor.ends_with("Option.none"),
+        constructor.ends_with("Option.some"),
+        arguments,
+    ) {
+        (true, false, []) => Ok(None),
+        (false, true, [view]) => serde_json::from_value(metadata(
+            definitions,
+            owner,
+            view,
+            "WorkbenchView",
+            &mut 65_536,
+            0,
         )?)
-        .map_err(|_| invalid("workbench resource is out of range"))?,
-        core_memory_pages: u32::try_from(unsigned(fields, "coreMemoryPages", "uint32")?)
-            .map_err(|_| invalid("workbench resource is out of range"))?,
-        core_stack_bytes: u32::try_from(unsigned(fields, "coreStackBytes", "uint32")?)
-            .map_err(|_| invalid("workbench resource is out of range"))?,
-        capabilities_empty: boolean(fields, "capabilitiesEmpty")?,
-        fat_archive: boolean(fields, "fatArchive")?,
-        primary_layer: u8::try_from(unsigned(fields, "primaryLayer", "uint8")?)
-            .map_err(|_| invalid("workbench resource is out of range"))?,
-        view_layer: u8::try_from(unsigned(fields, "viewLayer", "uint8")?)
-            .map_err(|_| invalid("workbench resource is out of range"))?,
-        view,
-    })
+        .map(Some)
+        .map_err(|_| invalid("workbench metadata does not match its closed projection")),
+        _ => Err(invalid("text/3 workbench must be Option WorkbenchView")),
+    }
 }

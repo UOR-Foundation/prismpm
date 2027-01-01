@@ -118,28 +118,15 @@ fn parse_source(bytes: &[u8], expected: &str) -> Result<Source, PrismError> {
             imports.push(module.to_owned());
         }
     }
-    let marker = "\\semanticdata{";
-    let positions = text
-        .match_indices(marker)
-        .map(|(position, _)| position)
-        .collect::<Vec<_>>();
-    if positions.len() != 1 {
-        return Err(invalid("SDK model has absent or ambiguous semantic data"));
-    }
-    let tail = &text[positions[0] + marker.len()..];
-    let (body, _) = tail
-        .split_once("\\end{semanticmodule}")
-        .ok_or_else(|| invalid("SDK semantic module is unterminated"))?;
-    let body = body
-        .trim_end()
-        .strip_suffix('}')
-        .ok_or_else(|| invalid("SDK semantic data is unterminated"))?;
-    // LexLean source permits JSON layout inside the macro. The captured source
-    // hash binds those bytes; the independently compared typed AST binds meaning.
-    let semantic =
-        serde_json::from_str::<SnapshotSemanticModule>(body).map_err(|e| invalid(e.to_string()))?;
+    // The SDK sources are language-1.2 notation. LexLean reads the module as
+    // the compiler reads it (a module written as data reads the same way); the
+    // captured source hash binds the exact bytes and the independently compared
+    // typed AST binds meaning.
+    let module = lexlean::sdk::read_module(text).map_err(|e| invalid(e.message))?;
+    let semantic = serde_json::from_value::<SnapshotSemanticModule>(module)
+        .map_err(|e| invalid(e.to_string()))?;
     Ok(Source {
-        digest: content_id(bytes),
+        digest: lexlean::Kappa::of(bytes).label(),
         imports,
         semantic,
     })
@@ -266,7 +253,7 @@ fn captured_modules(
             .map_err(|e| invalid(e.to_string()))?;
         let expected_semantic =
             serde_json::to_value(&source.semantic).map_err(|e| invalid(e.to_string()))?;
-        if module.source().sha256().to_string() != source.digest
+        if module.source().kappa().label() != source.digest
             || actual_semantic.as_ref() != Some(&expected_semantic)
             || actual_imports != expected_imports
             || actual_imports.len() != module.imports().len()
@@ -317,6 +304,14 @@ mod tests {
         assert!(rows.contains_key("stdlib/Production/PublicationAdmission/LinkageV1.lex.tex"));
         assert!(!rows.contains_key("stdlib/src/Production/PublicationAdmission/LinkageV1.lex.tex"));
         for (path, bytes) in rows {
+            // The lexicons ride beside the modules: the stdlib titles itself
+            // from `prism.arch`, which the project declares at `language/`.
+            if path.starts_with("language/") {
+                let destination = root.path().join(&path);
+                std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+                std::fs::write(destination, bytes).unwrap();
+                continue;
+            }
             let Some(path) = path.strip_prefix("stdlib/") else {
                 continue;
             };
@@ -343,7 +338,7 @@ mod tests {
                 ),
                 (
                     "Calculator",
-                    include_bytes!("../../../../../examples/Calculator/src/Calculator.lex.tex")
+                    include_bytes!("../../../../../tests/browser-system/Calculator.lex.tex")
                         .as_slice(),
                 ),
             ] {
@@ -353,18 +348,16 @@ mod tests {
         } else {
             "entrypoints = [\"src/Production/BrowserSystem.lex.tex\", \"src/Production/PublicationAdmission/LinkageV1.lex.tex\"]"
         };
-        let config = include_str!(
-            "../../../../../tests/fixtures/library/native-library/project/lexlean.toml"
-        )
-        .replace(
-            "name = \"library-probe\"",
-            "name = \"publication-linkage-source-pin\"",
-        )
-        .replace(
-            "module_prefix = \"LibraryProbe\"",
-            "module_prefix = \"PrismPM\"",
-        )
-        .replace("entrypoints = [\"src/Probe.lex.tex\"]", entrypoints);
+        let config = include_str!("../../../../../tests/browser-system/lexlean.toml")
+            .replace(
+                "name = \"prism-calculator\"",
+                "name = \"publication-linkage-source-pin\"",
+            )
+            .replace(
+                "module_prefix = \"PrismCalculator\"",
+                "module_prefix = \"PrismPM\"",
+            )
+            .replace("entrypoints = [\"src/Release.lex.tex\"]", entrypoints);
         std::fs::write(root.path().join("lexlean.toml"), config).unwrap();
         std::fs::write(
             root.path().join("lakefile.toml"),
@@ -450,7 +443,8 @@ mod tests {
         );
         assert!(binding.modules(&snapshot, "Production.System").is_err());
         let mut changed = serde_json::to_value(&snapshot).unwrap();
-        changed["modules"][0]["source"]["sha256"] = json!("b".repeat(64));
+        changed["modules"][0]["source"]["kappa"] =
+            json!(lexlean::Kappa::of(b"substituted").label());
         assert!(binding
             .modules(
                 &serde_json::from_value(changed).unwrap(),
@@ -481,7 +475,9 @@ mod tests {
                 .unwrap();
             let original_module = module.clone();
             match defect {
-                "source" => module["source"]["sha256"] = json!("0".repeat(64)),
+                "source" => {
+                    module["source"]["kappa"] = json!(lexlean::Kappa::of(b"substituted").label())
+                }
                 "semantic" => {
                     module["semantic"]["declarations"][0]["name"] = json!("ChangedMember")
                 }

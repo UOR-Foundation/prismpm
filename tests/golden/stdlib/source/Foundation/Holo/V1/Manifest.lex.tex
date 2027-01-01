@@ -1,8 +1,98 @@
 \begin{lexlean}{Foundation.Holo.V1.Manifest}
-\useglossary{lexlean.std.bool@1.1.0}
-\useglossary{lexlean.std.nat@1.1.0}
-\title{Boolean}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\useglossary{prism.arch@1.0.0}
+\title{Hologram application manifest}
 \begin{semanticmodule}
-\semanticdata{{"declarations":[{"constructors":[{"fields":[],"name":"WasmCodemodule"},{"fields":[],"name":"TensorPlan"},{"fields":[],"name":"RootfsImage"},{"fields":[],"name":"View"},{"fields":[],"name":"InferenceModel"}],"kind":"inductive","name":"LayerKind","parameters":[],"type_parameters":[]},{"fields":[{"name":"kind","type":{"arguments":[],"kind":"named","member":{"name":"LayerKind"}}},{"name":"contentKappa","type":{"kind":"bytes"}},{"name":"entry","type":{"kind":"string"}},{"name":"auxiliary","type":{"kind":"string"}}],"kind":"structure","name":"Layer","parameters":[],"type_parameters":[]},{"fields":[{"name":"applicationKappa","type":{"kind":"bytes"}},{"name":"capabilitiesKappa","type":{"kind":"bytes"}}],"kind":"structure","name":"Child","parameters":[],"type_parameters":[]},{"fields":[{"name":"primary","type":{"kind":"option","value":{"kind":"uint32"}}},{"name":"requires","type":{"kind":"bytes"}},{"name":"layers","type":{"element":{"arguments":[],"kind":"named","member":{"name":"Layer"}},"kind":"list"}},{"name":"children","type":{"element":{"arguments":[],"kind":"named","member":{"name":"Child"}},"kind":"list"}}],"kind":"structure","name":"AppManifest","parameters":[],"type_parameters":[]}],"spec":"lexlean/semantic-module/1"}}
+inductive{
+  name: LayerKind,
+  type_parameters: [],
+  parameters: [],
+  constructors: [
+    {name: WasmCodemodule, fields: []},
+    {name: TensorPlan, fields: []},
+    {name: RootfsImage, fields: []},
+    {name: View, fields: []},
+    {name: InferenceModel, fields: []}
+  ]
+}
+
+definition{
+  name: layerKindCode,
+  parameters: [kind : LayerKind],
+  result: Nat,
+  body: (match kind
+    | LayerKind.WasmCodemodule => 0
+    | LayerKind.TensorPlan => 1
+    | LayerKind.RootfsImage => 2
+    | LayerKind.View => 3
+    | LayerKind.InferenceModel => 4),
+  axioms: []
+}
+
+definition{
+  name: layerKindOfCode,
+  parameters: [code : Nat],
+  result: (Option LayerKind),
+  body: (if (code =? 0) then (ctor Option.some [LayerKind] (ctor LayerKind.WasmCodemodule)) else (if (code =? 1) then (ctor Option.some [LayerKind] (ctor LayerKind.TensorPlan)) else (if (code =? 2) then (ctor Option.some [LayerKind] (ctor LayerKind.RootfsImage)) else (if (code =? 3) then (ctor Option.some [LayerKind] (ctor LayerKind.View)) else (if (code =? 4) then (ctor Option.some [LayerKind] (ctor LayerKind.InferenceModel)) else (ctor Option.none [LayerKind])))))),
+  axioms: []
+}
+
+definition{
+  name: layerKindRoundTrip,
+  parameters: [code : Nat],
+  result: Bool,
+  body: (match (layerKindOfCode code)
+    | Option.none => false
+    | Option.some kind => ((layerKindCode kind) =? code)),
+  axioms: []
+}
+
+definition{
+  name: layerKindCodesClosed,
+  parameters: [],
+  result: Bool,
+  body: ((layerKindRoundTrip 0) && ((layerKindRoundTrip 1) && ((layerKindRoundTrip 2) && ((layerKindRoundTrip 3) && ((layerKindRoundTrip 4) && ((not (layerKindRoundTrip 5)) && true)))))),
+  axioms: []
+}
+
+theorem{
+  name: layerKindCodesBijective,
+  parameters: [],
+  statement: ((layerKindCodesClosed) = true),
+  proof: reflexivity{},
+  axioms: []
+}
+
+structure{
+  name: Layer,
+  type_parameters: [],
+  parameters: [],
+  fields: [
+    {name: kind, type: LayerKind},
+    {name: contentKappa, type: Bytes},
+    {name: entry, type: String},
+    {name: auxiliary, type: String}
+  ]
+}
+
+structure{
+  name: Child,
+  type_parameters: [],
+  parameters: [],
+  fields: [{name: applicationKappa, type: Bytes}, {name: capabilitiesKappa, type: Bytes}]
+}
+
+structure{
+  name: AppManifest,
+  type_parameters: [],
+  parameters: [],
+  fields: [
+    {name: primary, type: (Option UInt32)},
+    {name: requires, type: Bytes},
+    {name: layers, type: (List Layer)},
+    {name: children, type: (List Child)}
+  ]
+}
 \end{semanticmodule}
 \end{lexlean}

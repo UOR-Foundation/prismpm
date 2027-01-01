@@ -88,7 +88,7 @@ fn index_html(view: &TextViewV1) -> String {
     )
 }
 
-const CSS: &str = "*{box-sizing:border-box}body{margin:0;background:#f6f7fb;color:#172033;font-family:ui-sans-serif,system-ui,sans-serif}main{width:min(48rem,calc(100% - 2rem));margin:3rem auto;padding:2rem;border:1px solid #c9d1df;border-radius:.75rem;background:#fff}h1{margin-top:0}form{display:grid;gap:.75rem}label{font-weight:600}textarea,button{width:100%;min-height:2.75rem;border:1px solid #77839a;border-radius:.4rem;padding:.55rem;font:inherit}textarea{resize:vertical}button{background:#234fdb;color:#fff;font-weight:700;cursor:pointer}textarea:focus-visible,button:focus-visible{outline:3px solid #234fdb;outline-offset:3px}button:disabled{cursor:wait;opacity:.7}output{display:block;min-height:2rem;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:.5rem}#response-label{display:block;margin-top:1.5rem}\n";
+const CSS: &str = ":root{color-scheme:dark;--bg:#151312;--fg:#f6f5f4;--muted:#282624;--muted-fg:#a6a4a2;--input:#ffffff26;--ring:#757371;--primary:#e7e5e3;--primary-fg:#1e1c1b;--primary-hover:#ceccca;--bad:#ff6467}@media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#f3f3ee;--fg:#302b28;--muted:#eae9e1;--muted-fg:#6b6660;--input:#deddd4;--ring:#a8a399;--primary:#302b28;--primary-fg:#f3f3ee;--primary-hover:#474340;--bad:#e7000b}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Geist,Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}main{width:min(40rem,calc(100% - 2rem));margin:3rem auto}h1{margin:0 0 1.5rem;font:600 1.5rem/1.25 Archivo,Geist,Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:-.01em}form{display:grid;gap:.5rem}label{font-size:.875rem;font-weight:500}textarea,button{width:100%;min-height:2.5rem;border-radius:.5rem;font:inherit}textarea{resize:vertical;padding:.5rem .75rem;border:1px solid var(--input);background:transparent;color:inherit;font-family:'Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875rem}textarea[aria-invalid=true]{border-color:var(--bad)}button{margin-top:.5rem;padding:.5rem 1rem;border:0;background:var(--primary);color:var(--primary-fg);font-size:.875rem;font-weight:500;cursor:pointer;transition:background-color .15s ease-out}button:hover:not(:disabled){background:var(--primary-hover)}textarea:focus-visible,button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}button:disabled{cursor:wait;opacity:.5}output{display:block;min-height:2.5rem;margin-top:.5rem;padding:.75rem;border-radius:.5rem;background:var(--muted);font-family:'Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875rem;white-space:pre-wrap;overflow-wrap:anywhere}#response-label{display:block;margin-top:1.5rem;color:var(--muted-fg)}@media (prefers-reduced-motion:reduce){button{transition:none}}\n";
 
 fn shared_javascript(view: &TextViewV1) -> String {
     format!(
@@ -102,7 +102,6 @@ fn adapter(
     view: &TextViewV1,
     binding: &TextBrowserAdapterBinding,
     fallible: bool,
-    identity: bool,
 ) -> GeneratedPackage {
     let cargo = format!(
         "[package]\nname = \"{}\"\nversion = \"{}\"\nedition = \"2021\"\npublish = false\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\njs-sys = \"=0.3.99\"\nwasm-bindgen = \"=0.2.122\"\n{} = \"={}\"\n",
@@ -113,16 +112,10 @@ fn adapter(
     } else {
         ""
     };
-    let mut source = format!(
+    let source = format!(
         "use wasm_bindgen::prelude::*;\n\n// Transport copies allocate only after their byte limits are checked.\n// The core's own allocation bound remains an application-model obligation.\n#[wasm_bindgen]\npub fn invoke_bytes(input: JsValue) -> Result<js_sys::Uint8Array, JsValue> {{\n    let input = input.dyn_into::<js_sys::Uint8Array>().map_err(|_| JsValue::from_str(\"expected Uint8Array\"))?;\n    if input.length() > {} {{ return Err(JsValue::from_str(\"input byte limit\")); }}\n    let bytes = input.to_vec();\n    core::str::from_utf8(&bytes).map_err(|_| JsValue::from_str(\"invalid input UTF-8\"))?;\n    let output = {}::{}(bytes){result_adapter};\n    if output.len() > {} {{ return Err(JsValue::from_str(\"output byte limit\")); }}\n    core::str::from_utf8(&output).map_err(|_| JsValue::from_str(\"invalid output UTF-8\"))?;\n    Ok(js_sys::Uint8Array::from(output.as_slice()))\n}}\n",
         view.max_input_bytes, binding.core_crate_name.replace('-', "_"), binding.core_function, view.max_output_bytes,
     );
-    if identity {
-        source.push_str(&format!(
-            "\n#[wasm_bindgen]\npub fn model_id() -> String {{ String::from({}) }}\n",
-            json(&view.model_id)
-        ));
-    }
     let mut files = vec![file("Cargo.toml", cargo), file("src/lib.rs", source)];
     let records = records(&files);
     files.push(file("generation-manifest.json", format!(
@@ -157,7 +150,7 @@ pub fn generate_text_view_v1(
     view: &TextViewV1,
     binding: &TextBrowserAdapterBinding,
 ) -> Result<GeneratedViewV1, Error> {
-    generate(view, binding, false, false)
+    generate(view, binding, false)
 }
 
 /// Generate the same closed View using the exact module's byte-entry effect.
@@ -175,23 +168,6 @@ pub fn generate_text_view_v1_for_module(
         view,
         binding,
         crate::byte_entry_is_fallible(module, &binding.core_function)?,
-        false,
-    )
-}
-
-/// Generate the Text/4 adapter with its actual model identity export. This is
-/// additive; the existing Text/1 entrypoints preserve their emitted bytes.
-pub fn generate_text_view_v4_for_module(
-    module: &prod_ir::Module,
-    view: &TextViewV1,
-    binding: &TextBrowserAdapterBinding,
-) -> Result<GeneratedViewV1, Error> {
-    validate(view, binding)?;
-    generate(
-        view,
-        binding,
-        crate::byte_entry_is_fallible(module, &binding.core_function)?,
-        true,
     )
 }
 
@@ -199,7 +175,6 @@ fn generate(
     view: &TextViewV1,
     binding: &TextBrowserAdapterBinding,
     fallible: bool,
-    identity: bool,
 ) -> Result<GeneratedViewV1, Error> {
     validate(view, binding)?;
     let html = index_html(view);
@@ -221,7 +196,7 @@ fn generate(
         file("app.js", hologram_js),
         file("index.html", html),
     ];
-    let browser_adapter = adapter(view, binding, fallible, identity);
+    let browser_adapter = adapter(view, binding, fallible);
     let hologram_bundle = generate_holoview_bundle(&hologram_assets)?;
     let view_manifest = file("view-manifest.json", format!(
         "{{\"browser_adapter\":[{}],\"generated_core_sha256\":{},\"hologram_bundle\":{{\"path\":{},\"sha256\":{}}},\"max_input_bytes\":{},\"max_output_bytes\":{},\"model_id\":{},\"profile\":\"prism.text-view/1\",\"projections\":[{{\"files\":[{}],\"target\":\"browser-wasm-bindgen\"}},{{\"files\":[{}],\"target\":\"hologram-intent-v1\"}}],\"schema\":\"lean4-prod/text-view-projection/1\",\"view_model_id\":{}}}\n",

@@ -8,6 +8,7 @@ import test, {before, after} from 'node:test';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const template = read('crates/prismpm/src/workbench/runtime.js');
+const styleSource = read('crates/prismpm/src/workbench/style.css');
 const fixture = JSON.parse(read('tests/data/workbench-model-document.json')).application;
 const require = createRequire('/opt/prismpm/oracles/package.json');
 const {chromium} = require('playwright');
@@ -29,7 +30,7 @@ before(async () => {
 after(async () => {await browser?.close();});
 
 function viewData() {
-  const view = copy(fixture.view);
+  const view = copy(fixture.workbench);
   view.execution.timeout_milliseconds = 1000;
   view.execution.wasm_cache_policy = 'no-store';
   return view;
@@ -67,14 +68,17 @@ export function invoke_bytes(bytes){
  return encode.encode(JSON.stringify(answer));
 }`;
 }
-async function withPage(run, {source = template, view = viewData(), delayScript = 0, draft = 'hello', failFirstLoad = false, transport = 'browser', hologram, ...configuration} = {}) {
+async function withPage(run, {source = template, view = viewData(), delayScript = 0, draft = 'hello', failFirstLoad = false, transport = 'browser', hologram, style = null, ...configuration} = {}) {
   const requests = [], invocations = [];let loads = 0;
-  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action \'none\'"><title>SDK component</title></head>'
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="form-action \'none\'">'
+    + (style ? '<link rel="stylesheet" href="/app.css">' : '') + '<title>SDK component</title></head>'
     + '<body><details id="raw-editor"><summary>Raw input</summary><form id="application-form"><textarea id="request"></textarea><button id="submit" disabled>Wait</button></form></details><script type="module" src="/app.js"></script></body></html>';
   const server = createServer(async (request, response) => {
     requests.push(request.url);
     response.setHeader('cache-control', 'no-store');
-    if (request.url === '/app.js') {
+    if (request.url === '/app.css' && style) {
+      response.setHeader('content-type', 'text/css');response.end(style);
+    } else if (request.url === '/app.js') {
       if (delayScript) await new Promise(resolve => setTimeout(resolve, delayScript));
       response.setHeader('content-type', 'text/javascript');response.end(runtime(view, source, transport));
     } else if (request.url === '/binding.js') {
@@ -127,9 +131,24 @@ async function rawSubmit(page, value) {
   await page.locator('#raw-editor').evaluate(node => {node.open = true;});
   await page.locator('#request').fill(value);await page.locator('#submit').click();
 }
-async function expectCell(page, value) {
-  await page.waitForFunction(value => document.querySelector('#result-table td')?.textContent === value, value);
+async function expectCell(page, value, timeout = 30000) {
+  await page.waitForFunction(value => document.querySelector('#result-table td')?.textContent === value, value, {timeout});
   assert.equal(await page.locator('#result').textContent(), value);
+}
+
+// WCAG contrast helpers for the workbench page.
+function parseColor(value) {
+  const match = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/.exec(value);
+  if (!match) return null;
+  return {r: Number(match[1]), g: Number(match[2]), b: Number(match[3]), a: match[4] === undefined ? 1 : Number(match[4])};
+}
+function relativeLuminance({r, g, b}) {
+  const channel = value => {const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;};
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+function contrastRatio(first, second) {
+  const a = relativeLuminance(first), b = relativeLuminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
 // Closed-result tests execute the exported parser, rather than a copy of it.
@@ -149,7 +168,7 @@ test('text_v3_workbench strict result parser accepts exact Unicode and refuses m
   for (const value of invalid) assert.throws(() => parse(JSON.stringify(value), 'echo'));
   for (const field of Object.keys(good)) {const changed = {...good};delete changed[field];assert.throws(() => parse(JSON.stringify(changed), 'echo'));}
   const encoded = JSON.stringify(good);
-  for (const changed of [encoded.replace('{', '{"version":1,'), encoded.replace('{', '{"ver\\u0073ion":1,'), encoded + 'x', encoded.slice(0, -1) + ',}',
+  for (const changed of ['{"version":1,' + encoded.slice(1), '{"ver\\u0073ion":1,' + encoded.slice(1), encoded + 'x', encoded.slice(0, -1) + ',}',
     encoded.replace('"rows":1', '"rows":01'), encoded.replace('"rows":1', '"rows":1e0'), encoded.replace('"rows":1', '"rows":-0'),
     encoded.replace('"rows":1', '"rows":null'), encoded.replace('"message":', '"message":true,"unused":'), ' '.repeat(16385) + encoded])
     assert.throws(() => parse(changed, 'echo'));
@@ -172,7 +191,7 @@ test('text_v3_workbench strict-result negative control rejects a last-key-wins p
   const end = template.indexOf('\nasync function boundedEnvelope');assert(end > 0);
   const changed = template.slice(0, template.indexOf('export function parseResult'))
     + 'export function parseResult(text,operation){return JSON.parse(text);}\n' + template.slice(end);
-  const probe = async source => {const parse = await parser(viewData(), source);assert.throws(() => parse(JSON.stringify(reply()).replace('{', '{"version":1,'), 'echo'));};
+  const probe = async source => {const parse = await parser(viewData(), source);assert.throws(() => parse('{"version":1,' + JSON.stringify(reply()).slice(1), 'echo'));};
   await probe(template);await assert.rejects(probe(changed), assert.AssertionError);
 });
 
@@ -334,7 +353,7 @@ test('text_v3_workbench reset and example controls change drafts and evidence wi
     assert.equal(await page.locator('#result').textContent(), '');assert.equal(await page.locator('#expected-response-json').textContent(), '');
     await page.locator('#example').selectOption('world');assert.equal(await page.locator('#field-message').inputValue(), 'hello');
     await page.locator('#load-example').click();assert.equal(await page.locator('#field-message').inputValue(), 'world');
-    assert.equal(await page.locator('#expected-response-json').textContent(), fixture.view.operations[0].examples[1].expected_response);
+    assert.equal(await page.locator('#expected-response-json').textContent(), fixture.workbench.operations[0].examples[1].expected_response);
     assert.equal(await page.locator('#result').textContent(), '');await page.locator('#guided-submit').click();await expectCell(page, 'WORLD');
     assert.equal(await page.locator('#result-table td').textContent(), 'WORLD', 'source example evidence cannot be substituted for actual computation');
   });
@@ -547,4 +566,228 @@ test('text_v3_workbench normal HTTP cache cannot substitute a predecessor Wasm f
   const policy = 'cache:VIEW.execution.wasm_cache_policy,';assert.equal(template.split(policy).length, 2);
   await assert.rejects(httpCacheProbe(template.replace(policy, '')), error => error instanceof assert.AssertionError
     && error.actual === 'REVISION 1' && error.expected === 'REVISION 2');
+});
+
+// WCAG 2.1.1 Keyboard: every function reachable by keyboard alone.
+async function keyboardOnlyProbe(source) {
+  await withPage(async ({page}) => {
+    await enabled(page);
+    await page.locator('#example').focus();
+    assert.equal(await page.locator('#example').evaluate(node => node === document.activeElement), true, 'the example picker must be keyboard focusable');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowDown');
+    const selected = await page.locator('#example').inputValue();
+    const example = fixture.workbench.operations[0].examples.find(item => item.id === selected);
+    assert.ok(example, 'the keyboard selection must name a modeled example');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator('#load-example').evaluate(node => node === document.activeElement), true, 'Tab must reach the example load control');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#field-message').inputValue(), example.values[0], 'the keyboard-loaded example must fill the guided field');
+    // The message field is multiline, so a native Enter inserts a newline; Tab reaches the native submit control.
+    await page.locator('#field-message').focus();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('keyboard input');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator('#guided-submit').evaluate(node => node === document.activeElement), true, 'Tab from the multiline field must reach the compute control');
+    await page.keyboard.press('Enter');
+    await expectCell(page, 'KEYBOARD INPUT', 3000);
+    await page.locator('#raw-editor > summary').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#raw-editor').evaluate(node => node.open), true, 'Enter must open the raw disclosure');
+    // The raw editor holds the harness draft; replace it so the submitted bytes are exactly the typed text.
+    await page.locator('#request').focus();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('raw keyboard');
+    await page.keyboard.press('Control+Enter');
+    await expectCell(page, 'RAW KEYBOARD', 3000);
+    const forward = [];
+    for (let index = 0; index < 12; index++) {
+      await page.keyboard.press('Tab');
+      forward.push(await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName));
+    }
+    assert.ok(new Set(forward).size >= 5, 'Tab must reach at least five distinct controls without a trap');
+    const before = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+    await page.keyboard.press('Shift+Tab');
+    const after = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+    assert.notEqual(after, before, 'Shift+Tab must move focus backward without a trap');
+  }, {source});
+}
+test('text_v3_workbench keyboard-only operation reaches and submits every control', async () => {
+  await keyboardOnlyProbe(template);
+  const broken = template.replace("form.addEventListener('submit',event=>{event.preventDefault();invoke();});", '');
+  assert.notEqual(broken, template);
+  await assert.rejects(keyboardOnlyProbe(broken), error => error instanceof Error);
+});
+
+// WCAG 2.4.3 / 3.2.2 Focus: the report must not steal focus from the submit control.
+async function focusRetainedProbe(source) {
+  await withPage(async ({page}) => {
+    await enabled(page);
+    await page.locator('#field-message').fill('focus input');
+    await page.locator('#guided-submit').focus();
+    assert.equal(await page.locator('#guided-submit').evaluate(node => node === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    await expectCell(page, 'FOCUS INPUT', 3000);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'guided-submit', 'focus must remain on the submit control after the report renders');
+  }, {source});
+}
+// Hold the actual intent response until focus and duplicate-submit assertions
+// finish. Rendering opportunities make native-disabled blur observable without
+// relying on a fast worker response or an arbitrary sleep.
+async function busyFocusProbe(source, rawMode=false, moveFocus=false) {
+  let releaseResponse, receivedRequest;
+  const held=new Promise(resolve=>{releaseResponse=resolve;});
+  const received=new Promise(resolve=>{receivedRequest=resolve;});
+  const view=viewData();view.execution.timeout_milliseconds=10000;
+  await withPage(async ({page,invocations}) => {
+    try {
+      await enabled(page);
+      if(rawMode)await page.locator('#raw-editor').evaluate(node=>{node.open=true;});
+      await page.locator(rawMode?'#request':'#field-message').fill('focus input');
+      await page.evaluate(()=>{
+        window.__intentFetches=0;const fetch=window.fetch;
+        window.fetch=function(input,...rest){if(input==='/_hologram/intent')window.__intentFetches++;return fetch.call(this,input,...rest);};
+      });
+      const id=rawMode?'submit':'guided-submit';
+      await page.locator('#'+id).focus();await page.keyboard.press('Enter');
+      let receiptTimer;
+      try {
+        await Promise.race([received,new Promise((_,reject)=>{
+          receiptTimer=setTimeout(()=>reject(new Error('intent request did not reach the fixture')),5000);
+        })]);
+      } finally {clearTimeout(receiptTimer);}
+      await state(page,'running');
+      const render=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await render();
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),id,'busy computation must preserve submit focus');
+      for(const selector of ['#guided-submit','#submit']) {
+        assert.equal(await page.locator(selector).evaluate(node=>node.disabled),false,'busy submit remains natively focusable');
+        assert.equal(await page.locator(selector).getAttribute('aria-disabled'),'true');
+      }
+      for(const selector of ['#guided-form','#application-form','#result-table-region'])
+        assert.equal(await page.locator(selector).getAttribute('aria-busy'),'true');
+      await page.keyboard.press('Enter');await render();
+      assert.equal(await page.evaluate(()=>window.__intentFetches),1,'repeated keyboard submission must not dispatch another intent');
+      assert.equal(invocations.length,1);
+      if(moveFocus)await page.locator('#operation').focus();
+      releaseResponse();await expectCell(page,'FOCUS INPUT',3000);await state(page,'ready');
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),moveFocus?'operation':id,
+        'completion must preserve the current focus, including intentional navigation');
+      for(const selector of ['#guided-submit','#submit']) {
+        assert.equal(await page.locator(selector).evaluate(node=>node.disabled),false);
+        assert.equal(await page.locator(selector).getAttribute('aria-disabled'),null);
+      }
+      for(const selector of ['#guided-form','#application-form','#result-table-region'])
+        assert.equal(await page.locator(selector).getAttribute('aria-busy'),null);
+      assert.equal(await page.evaluate(()=>window.__intentFetches),1);
+      assert.equal(invocations.length,1);
+    } finally {releaseResponse();}
+  },{source,view,transport:'hologram',hologram:async(invocation,response)=>{
+    receivedRequest();await held;
+    response.end(JSON.stringify({version:1,outputs:[JSON.stringify(intentReply(invocation,'FOCUS INPUT'))]}));
+  }});
+}
+test('text_v3_workbench focus stays on the submit control after rendering', async () => {
+  await focusRetainedProbe(template);
+  for(const rawMode of [false,true])for(const moveFocus of [false,true])
+    await busyFocusProbe(template,rawMode,moveFocus);
+  const disabled=template.replace('compute.disabled=submit.disabled=!ready;', 'compute.disabled=submit.disabled=!ready||busy;');
+  assert.notEqual(disabled,template);
+  await assert.rejects(busyFocusProbe(disabled),error=>error instanceof assert.AssertionError);
+  const broken = template.replace("if(answer.status==='error'){", "byId('operation').focus();if(answer.status==='error'){");
+  assert.notEqual(broken, template);
+  await assert.rejects(focusRetainedProbe(broken), error => error instanceof assert.AssertionError);
+});
+
+// WCAG 1.4.3 Contrast (minimum): text and controls meet 4.5:1 in both color schemes.
+async function contrastProbe(source, style) {
+  await withPage(async ({page}) => {
+    await enabled(page);
+    await page.addStyleTag({content: style});
+    for (const scheme of ['light', 'dark']) {
+      await page.evaluate(scheme => { document.documentElement.dataset.scheme = scheme; }, scheme);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const samples = await page.evaluate(() => {
+        const alpha = value => {const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(value);return match ? (match[4] === undefined ? 1 : Number(match[4])) : null;};
+        const background = node => {let current = node;while (current) {const value = getComputedStyle(current).backgroundColor;const a = alpha(value);if (a !== null && a > 0) return value;current = current.parentElement;}return 'rgb(255, 255, 255)';};
+        const sample = selector => {const node = document.querySelector(selector);return {color: getComputedStyle(node).color, background: background(node)};};
+        return {heading: sample('h1'), muted: sample('.help'), report: sample('#result')};
+      });
+      for (const [name, value] of Object.entries(samples)) {
+        const ratio = contrastRatio(parseColor(value.color), parseColor(value.background));
+        assert.ok(ratio >= 4.5, `${scheme} ${name} contrast ${ratio.toFixed(2)}:1 must be at least 4.5:1`);
+      }
+    }
+  }, {source});
+}
+test('text_v3_workbench text and controls meet 4.5:1 contrast in light and dark', async () => {
+  await contrastProbe(template, styleSource);
+  const broken = styleSource.replace('--muted-foreground:#6b6660', '--muted-foreground:#eae9e1');
+  assert.notEqual(broken, styleSource);
+  await assert.rejects(contrastProbe(template, broken), error => error instanceof assert.AssertionError);
+});
+
+// The #208 journey runs on three engines; this workbench harness launches only the pinned
+// Chromium, so the journey proves the workbench page's forced-colors palette on that engine.
+// Three-engine coverage for the semantic presentation remains in tests/browser-semantic-presentation/browser.mjs.
+async function forcedColorsProbe(source, style) {
+  await withPage(async ({page}) => {
+    await enabled(page);
+    await page.locator('#raw-editor').evaluate(node => {node.open = true;});
+    await page.emulateMedia({forcedColors:'active'});
+    await page.waitForFunction(() => matchMedia('(forced-colors:active)').matches);
+    const observed = await page.evaluate(() => {
+      const system = name => {
+        const probe = document.createElement('span'); probe.style.color = name; probe.style.forcedColorAdjust = 'none';
+        document.body.append(probe); const value = getComputedStyle(probe).color; probe.remove(); return value;
+      };
+      const colors = {canvas:system('Canvas'), canvasText:system('CanvasText'), field:system('Field'),
+        fieldText:system('FieldText'), grayText:system('GrayText'), linkText:system('LinkText'), highlight:system('Highlight')};
+      const read = (node, disabled, ariaDisabled = false) => {
+        const copy = node.cloneNode(true); copy.removeAttribute('id');
+        if (disabled !== undefined) copy.disabled = disabled;
+        if (ariaDisabled) copy.setAttribute('aria-disabled', 'true');
+        copy.style.forcedColorAdjust = 'none';
+        node.parentNode.append(copy);
+        const computed = getComputedStyle(copy);
+        const value = {tag:node.tagName, disabled:Boolean(copy.disabled), color:computed.color,
+          backgroundColor:computed.backgroundColor, borderTopColor:computed.borderTopColor, borderBottomColor:computed.borderBottomColor};
+        copy.remove(); return value;
+      };
+      return {colors,
+        controls:[...document.querySelectorAll('button,input,textarea,select,a')].filter(node => !node.hidden).map(node => read(node)),
+        status:read(document.querySelector('#status')), disabled:read(document.querySelector('#submit'), true),
+        busy:read(document.querySelector('#submit'), false, true),
+        header:read(document.querySelector('.site-header')), panel:read(document.querySelector('.panel'))};
+    });
+    const {colors} = observed;
+    assert.deepEqual(observed.status, {tag:'P', disabled:false, color:colors.canvasText, backgroundColor:colors.canvas, borderTopColor:colors.canvasText, borderBottomColor:colors.canvasText}, 'the status region must use Canvas and CanvasText when forced');
+    for (const control of observed.controls) {
+      if (control.tag === 'A') {assert.equal(control.color, colors.linkText, 'every link must use LinkText when forced'); continue;}
+      const foreground = control.disabled ? colors.grayText : control.tag === 'BUTTON' ? colors.canvasText : colors.fieldText;
+      const background = control.tag === 'BUTTON' ? colors.canvas : colors.field;
+      const border = control.disabled ? colors.grayText : control.tag === 'BUTTON' ? colors.canvasText : colors.fieldText;
+      assert.equal(control.color, foreground, 'every control foreground must use its system color when forced');
+      assert.equal(control.backgroundColor, background, 'every control background must use its system color when forced');
+      assert.equal(control.borderTopColor, border, 'every control border must use its system color when forced');
+    }
+    assert.deepEqual(observed.disabled, {tag:'BUTTON', disabled:true, color:colors.grayText, backgroundColor:colors.canvas, borderTopColor:colors.grayText, borderBottomColor:colors.grayText}, 'the disabled submit must use GrayText when forced');
+    assert.deepEqual(observed.busy, {tag:'BUTTON', disabled:false, color:colors.grayText, backgroundColor:colors.canvas, borderTopColor:colors.grayText, borderBottomColor:colors.grayText}, 'the focusable busy submit must retain inactive system colors');
+    assert.equal(observed.header.borderBottomColor, colors.canvasText, 'the header border must use CanvasText when forced');
+    assert.equal(observed.panel.backgroundColor, colors.canvas, 'the panel background must use Canvas when forced');
+    assert.equal(observed.panel.borderTopColor, colors.canvasText, 'the panel border must use CanvasText when forced');
+    await page.locator('#request').focus();
+    const focus = await page.locator('#request').evaluate(node => {const computed=getComputedStyle(node); return {style:computed.outlineStyle, color:computed.outlineColor};});
+    assert.equal(focus.style, 'solid', 'the focus ring must remain a solid outline');
+    assert.equal(focus.color, colors.highlight, 'the focus ring must use the Highlight system color');
+  }, {source, style});
+}
+test('text_v3_workbench forced-colors palette colors controls and the focus ring', async () => {
+  await forcedColorsProbe(template, styleSource);
+  const busy = styleSource.replace('button:disabled,button[aria-disabled="true"]{background:Canvas', 'button:disabled{background:Canvas');
+  assert.notEqual(busy, styleSource);
+  await assert.rejects(forcedColorsProbe(template, busy), error => error instanceof assert.AssertionError);
+  const broken = styleSource.replace(/\/\* forced-colors[\s\S]*$/, '');
+  assert.notEqual(broken, styleSource);
+  await assert.rejects(forcedColorsProbe(template, broken), error => error instanceof assert.AssertionError);
 });

@@ -1,3 +1,4 @@
+import { readSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
@@ -7,11 +8,12 @@ import {verifyCompilerOwnerSubstitutions} from '../browser-view/compiler-owner-c
 import {captureVerificationProducts} from '../browser-view/verification-products.mjs';
 import {corpus, historyCorpus, maximumCorpus, partitionCorpus} from './corpus.mjs';
 import {prerequisite} from '../browser-view/prerequisites.mjs';
+import {lexiconPaths} from '../browser-view/lexicon-inputs.mjs';
 import {executeWasm, tsv} from '../browser-effects/checks.mjs';
 import {verifyBrowser, verifyHostMutations} from './browser.mjs';
 
 export function verifyInventory() {
-  const semantic = file => JSON.parse(/\\semanticdata\{(.*)\}/.exec(readFileSync(join(repository, file), 'utf8'))[1]);
+  const semantic = file => readSemantic(readFileSync(join(repository, file), 'utf8'));
   const model = semantic('stdlib/src/Foundation/Browser/Application/V1/OperationJournal.lex.tex');
   const effects = semantic('stdlib/src/Foundation/Browser/Application/V1/Effects.lex.tex');
   const cbor = semantic('stdlib/src/Foundation/Codec/Cbor/V1/Primitive.lex.tex');
@@ -65,10 +67,11 @@ export function sourceClosure() {
   const shared = ['sdk/browser/operation-journal.mjs', 'sdk/browser/effects.mjs', 'sdk/browser/credential-custody.mjs',
     'sdk/browser/effects-wire.mjs', 'sdk/browser/effects-module.mjs', 'sdk/browser/identity.mjs', 'sdk/browser/store.mjs',
     'sdk/browser/operation-journal.test.mjs', 'sdk/browser/browser-test-server.mjs',
-    'sdk/oracles/package.json', 'sdk/oracles/package-lock.json',
+    'sdk/npm/prism-code/src/blake3.mjs', 'sdk/oracles/package.json', 'sdk/oracles/package-lock.json',
     'tests/browser-view/compile.mjs', 'tests/browser-view/driver-cache.mjs', 'tests/browser-view/prerequisites.mjs',
     'tests/browser-view/compiler-artifact.mjs', 'tests/browser-view/compiler-owner-checks.mjs', 'tests/browser-view/compiler-owner.mjs',
-    'tests/browser-view/verification-products.mjs',
+    'tests/browser-view/verification-products.mjs', 'tests/browser-view/lexicon-inputs.mjs',
+    'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs',
     'tests/browser-effects/checks.mjs', 'tests/browser-effects/compile.mjs', 'tests/browser-effects/corpus.mjs',
     'tests/browser-custody/compile.mjs', 'tests/browser-custody/checks.mjs', 'tests/browser-custody/corpus.mjs',
     'tests/browser-custody/browser.mjs', 'tests/browser-custody/browser-fixture.mjs', 'LICENSE-MIT', 'LICENSE-APACHE',
@@ -76,7 +79,8 @@ export function sourceClosure() {
     'tests/fixtures/library/native-library/project/lexlean.toml',
     'model/dependencies.toml', 'model/authorities.toml', 'model/browser-operation-journal-diagnostics.json',
     'model/browser-custody-diagnostics.json', 'lean-toolchain', 'rust-toolchain.toml',
-    'vendor/lean4-prod/lean.tar', 'vendor/lean4-prod/rust/MANIFEST.sha256', 'vendor/lexlean/MANIFEST.sha256'];
+    'vendor/lean4-prod/lean.tar', 'vendor/lean4-prod/rust/MANIFEST.sha256', 'vendor/lexlean/MANIFEST.sha256',
+    ...lexiconPaths(repository)];
   for (const family of ['browser-custody', 'browser-effects']) {
     for (const file of ['driver/Cargo.toml', 'driver/Cargo.lock', 'driver/src/main.rs', 'runner.rs', 'src/Fixture.lex.tex'])
       shared.push('tests/' + family + '/' + file);

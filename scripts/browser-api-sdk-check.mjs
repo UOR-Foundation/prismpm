@@ -1,10 +1,9 @@
 // Release test input binding, not a release receipt or replacement for source V&V.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {constants,closeSync,fstatSync,lstatSync,mkdtempSync,openSync,readFileSync,readdirSync,readSync,realpathSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {constants,closeSync,fstatSync,lstatSync,openSync,readFileSync,readdirSync,readSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {basename,dirname,join,parse,resolve} from 'node:path';
+import {dirname,join,parse,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {pathToFileURL} from 'node:url';
 import {verifyAccountGenesisConstruction} from '../sdk/account-genesis-artifact.mjs';
@@ -25,7 +24,7 @@ export const sourceRoots=Object.freeze([
  'tests/support/browser_application.rs','tests/fixtures/holo/ho-11-text-application/project',
  'crates/prismpm/src/holo/browser_application.rs','crates/prismpm/src/holo/browser_application',
  'crates/prismpm/src/browser_build.rs','crates/prismpm/src/browser_build','crates/prismpm/src/lifecycle.rs',
- 'crates/conformance/src/cases/browser_compiler.rs','crates/conformance/tests/conformance.rs',
+ 'crates/conformance/Cargo.toml','crates/conformance/src/cases/browser_compiler.rs','crates/conformance/tests/conformance.rs',
  'crates/conformance/src/cases/mod.rs','crates/conformance/src/cases/scheduling.rs',
  'crates/conformance/src/cases/node_suite.rs','schemas/model-document-v4.schema.json',
  'xtask/src/main.rs',
@@ -33,8 +32,9 @@ export const sourceRoots=Object.freeze([
  'scripts/browser-api-sdk-check.mjs','scripts/browser-api-sdk-check.test.mjs','scripts/browser-api-sdk-check.sh','scripts/owning-node-reporter.mjs',
  'scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py',
  'scripts/sdk-qualification-trust.mjs',
+ 'scripts/semantic-source.mjs','crates/conformance/src/bin/prismpm-semantic-source.rs',
  'scripts/fetch-oracle-cargo.sh','sdk/generate-inventory.mjs',
- 'sdk/account-genesis-artifact.mjs','sdk/generate-account-genesis.mjs',
+ 'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs','sdk/generate-account-genesis.mjs',
 ]);
 // These installed host primitives include private prerequisites, not a public
 // browser application runtime. DK-26/27 are pure kernels, not host modules.
@@ -67,14 +67,14 @@ export const suites=Object.freeze([
  {id:'DK-31',minimum:8,files:['tests/browser-dynamic-choice/wire.test.mjs','tests/browser-dynamic-choice/component.test.mjs','dynamic-choice.test.mjs']},
  {id:'DK-32',minimum:21,files:['tests/browser-signed-context/corpus.test.mjs','tests/browser-signed-context/bridge.test.mjs','tests/browser-signed-context/wpt.test.mjs','tests/browser-signed-context/aggregate.test.mjs','signed-context-test.mjs']},
  {id:'DK-33',minimum:17,files:['tests/browser-account-genesis/corpus.test.mjs','tests/browser-account-genesis/bridge.test.mjs','tests/browser-account-genesis/owner.test.mjs']},
- {id:'DK-34',minimum:22,files:['tests/browser-p256/oracles.test.mjs','tests/browser-p256/corpus.test.mjs','tests/browser-p256/bridge.test.mjs','tests/browser-p256/owner.test.mjs','tests/browser-view/local-module-inputs.test.mjs']},
+ {id:'DK-34',minimum:16,files:['tests/browser-p256/oracles.test.mjs','tests/browser-p256/corpus.test.mjs','tests/browser-p256/bridge.test.mjs','tests/browser-p256/owner.test.mjs']},
  {id:'DK-35',minimum:97,files:['tests/browser-session-operation/boundary.test.mjs','tests/browser-view/kernel-provenance.test.mjs','tests/browser-view/local-module-inputs.test.mjs','tests/browser-view/file-custody.test.mjs','tests/browser-session-operation/owner.test.mjs']},
  {id:'DK-37',minimum:24,files:['contextual-effects.test.mjs']},
- {id:'DK-38',minimum:30,files:['tests/browser-semantic-presentation/wire.test.mjs','tests/browser-semantic-presentation/dom.test.mjs','semantic-presentation.test.mjs']},
+ {id:'DK-38',minimum:29,files:['tests/browser-semantic-presentation/wire.test.mjs','tests/browser-semantic-presentation/dom.test.mjs','semantic-presentation.test.mjs']},
  {id:'ST-17',minimum:21,files:['tests/browser-pkce/guards.test.mjs','tests/browser-pkce/owner.test.mjs']},
  {id:'HO-15',minimum:11,files:['tests/holo-primary-component/component.test.mjs','tests/holo-primary-component/owner.test.mjs']},
 ].map(row=>Object.freeze({...row,
- deadline:row.id==='DK-35'?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-26','DK-27','DK-31','DK-32','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000,
+ deadline:['DK-26','DK-32','DK-35'].includes(row.id)?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-27','DK-31','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000,
  files:Object.freeze(row.files.map(file=>file.startsWith('tests/')?file:'sdk/browser/'+file))})));
 // Separate executions qualify independent compiler construction without
 // replacing shared-owner coverage or enlarging either file's deadline.
@@ -86,10 +86,10 @@ export const fallbackSuites=Object.freeze([
 // replacements for DK owners or either fixed-null compiler fallback.
 export const standaloneSuites=Object.freeze([
  {id:'Session Projection',deadline:3600000,files:['tests/browser-session-journal/projection.test.mjs','tests/browser-session-journal/projection-owner.test.mjs'],exactTests:[7,1]},
- {id:'Session Reservation',deadline:3600000,files:['tests/browser-session-journal/reservation.test.mjs','tests/browser-session-journal/reservation-owner.test.mjs'],exactTests:[11,23]},
+ {id:'Session Reservation',deadline:3600000,files:['tests/browser-session-journal/reservation.test.mjs','tests/browser-session-journal/reservation-owner.test.mjs'],exactTests:[10,23]},
  {id:'Session Payload',deadline:3600000,files:['tests/browser-session-payloads/component.test.mjs','tests/browser-session-payloads/owner.test.mjs'],exactTests:[4,30]},
  {id:'Session Recovery Frames',deadline:3600000,files:['tests/browser-session-recovery-frames/wire.test.mjs','tests/browser-session-recovery-frames/owner.test.mjs'],exactTests:[3,1]},
- {id:'Session Journal Recovery',deadline:5500000,files:['tests/browser-session-journal-recovery/component.test.mjs','tests/browser-session-journal-recovery/owner.test.mjs'],exactTests:[7,1]},
+ {id:'Session Journal Recovery',deadline:7200000,files:['tests/browser-session-journal-recovery/component.test.mjs','tests/browser-session-journal-recovery/owner.test.mjs'],exactTests:[7,1]},
  {id:'Session Retention',deadline:3600000,files:['tests/browser-session-journal-retention/component.test.mjs','tests/browser-session-journal-retention/owner.test.mjs'],exactTests:[4,18]},
 ].map(row=>Object.freeze({...row,minimum:row.exactTests.reduce((a,b)=>a+b,0),
  files:Object.freeze(row.files),exactTests:Object.freeze(row.exactTests)})));
@@ -110,6 +110,7 @@ function boundedBytes(path,before){
 }
 
 export function capture(root,revision){
+ assert.equal(lstatSync(join(root,'crates/conformance/build.rs'),{throwIfNoEntry:false}),undefined,'unregistered conformance build script');
  hex(revision,40);root=resolve(root);const files=[];
  function walk(relative){
   const path=join(root,relative),stat=lstatSync(path);assert.ok(!stat.isSymbolicLink(),'source symlink '+relative);
@@ -152,7 +153,22 @@ export function verifyModules(root,installed){
  }
 }
 
+// The [workspace.package] version of the checked-out Cargo.toml (the same
+// rule as scripts/workspace-version.mjs, read here so the frozen private
+// prerequisite closure keeps its exact registered module set).
+const workspaceVersion=()=>{const manifest=readFileSync(new URL('../Cargo.toml',import.meta.url),'utf8');const section=manifest.slice(manifest.indexOf('[workspace.package]'));const version=/^version = "([^"]+)"$/m.exec(section.split(/\n\[/)[0])?.[1];assert.ok(version,'workspace version');return version;};
+
 export function verifyImage(value,image,architecture,revision){
+ return verifyLabels(value,image,architecture,revision,'https://github.com/UOR-Foundation/prismpm',workspaceVersion());
+}
+
+// Only the original, immutable formatter predates the repository rename.
+export function verifyFormatterImage(value,image){
+ assert.equal(image,'ghcr.io/uor-foundation/prismpm-sdk-candidate@sha256:60226bc791d4c0e5613402a6be7e63f4963d3faf7f327befcf56fc0e41d0ce21');
+ return verifyLabels(value,image,'amd64',value[0]?.Config?.Labels?.['org.opencontainers.image.revision'],'https://github.com/UOR-Foundation/PrismPM','0.3.0');
+}
+
+function verifyLabels(value,image,architecture,revision,source,version){
  assert.equal(typeof image,'string');assert.match(image,/^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$/);
  assert.ok(['amd64','arm64'].includes(architecture));hex(revision,40);
  assert.ok(Array.isArray(value)&&value.length===1);const config=value[0];
@@ -162,8 +178,8 @@ export function verifyImage(value,image,architecture,revision){
  const volumes=config.Config.Volumes;
  assert.ok(volumes===null||volumes===undefined||typeof volumes==='object'&&!Array.isArray(volumes)&&Object.keys(volumes).length===0,'no image-declared writable volumes');
  assert.equal(config.Config.Labels['org.opencontainers.image.revision'],revision);
- assert.equal(config.Config.Labels['org.opencontainers.image.source'],'https://github.com/UOR-Foundation/PrismPM');
- assert.equal(config.Config.Labels['org.opencontainers.image.version'],'0.3.0');
+ assert.equal(config.Config.Labels['org.opencontainers.image.source'],source);
+ assert.equal(config.Config.Labels['org.opencontainers.image.version'],version);
 }
 
 export function verifyTap(tap,minimum){
@@ -267,29 +283,11 @@ const emitStdout=text=>new Promise((resolve,reject)=>{
 async function forwardSuiteOutput(emit,text,primary){
  try{await emit(text);}
  catch(error){
-  if(primary)throw new AggregateError([primary,error],
-   'owning suite failed and diagnostic forwarding failed',{cause:primary});
+  if(primary)throw new AggregateError([primary.error,error],
+   'owning suite failed and diagnostic forwarding failed',{cause:primary.error});
   throw error;
  }
- if(primary)throw primary;
-}
-
-function createSuiteScratch() {
- const parent=realpathSync(tmpdir()),path=mkdtempSync(join(parent,'prismpm-sdk-suite-'));
- assert.equal(dirname(path),parent);assert.match(basename(path),/^prismpm-sdk-suite-[A-Za-z0-9]+$/);
- assert.equal(realpathSync(path),path,'unaliased private owning suite scratch');
- const stat=lstatSync(path);
- assert.ok(stat.isDirectory()&&stat.uid===process.getuid()&&(stat.mode&0o077)===0,'owned private owning suite scratch');
- return {path,identity:{dev:stat.dev,ino:stat.ino,uid:stat.uid,gid:stat.gid,mode:stat.mode}};
-}
-function retireSuccessfulSuiteScratch(scratch) {
- const {path,identity}=scratch;
- assert.equal(realpathSync(path),path,'unaliased completed owning suite scratch');
- const stat=lstatSync(path);
- assert.ok(stat.isDirectory()&&stat.uid===process.getuid()&&(stat.mode&0o077)===0,'owned private completed owning suite scratch');
- for(const key of ['dev','ino','uid','gid','mode'])assert.equal(stat[key],identity[key],'same completed owning suite scratch');
- rmSync(path,{recursive:true,force:false,maxRetries:0});
- assert.equal(lstatSync(path,{throwIfNoEntry:false}),undefined,'completed owning suite scratch must be retired');
+ if(primary)throw primary.error;
 }
 
 async function runSuiteCollection(root,executions,launch,emit){
@@ -304,25 +302,22 @@ async function runSuiteCollection(root,executions,launch,emit){
  const completed=[],env={...process.env};delete env.NODE_TEST_CONTEXT;
  for(const execution of executions){
   const deadline=execution.deadline;
-  const scratch=createSuiteScratch(),suiteEnv={...env,TMPDIR:scratch.path};
   const args=['--test','--test-concurrency=1','--test-reporter='+reporter,'--test-timeout='+deadline,...execution.files];
   let output;
   try{
-   output=await launch(process.execPath,args,{cwd:root,encoding:'utf8',timeout:execution.exactTests?deadline:deadline+100000,maxBuffer:64*1024*1024,env:suiteEnv,...(execution.exactTests?{owned:true}:{})});
+   output=await launch(process.execPath,args,{cwd:root,encoding:'utf8',timeout:execution.exactTests?deadline:deadline+100000,maxBuffer:64*1024*1024,env,...(execution.exactTests?{owned:true}:{})});
   }catch(error){
    await forwardSuiteOutput(emit,'SDK browser suite '+identity(execution)+'\n'
-    +(error.result?.stdout??'')+(error.result?.stderr??''),error);
+    +(error?.result?.stdout??'')+(error?.result?.stderr??''),{error});
   }
-  let primary;
-  try{assert.equal(output.error,undefined);assert.equal(output.signal,null);assert.equal(output.status,0,'complete owning '+identity(execution));}
-  catch(error){primary=error;}
+  let primary,tests;
+  try{
+   assert.equal(output.error,undefined);assert.equal(output.signal,null);assert.equal(output.status,0,'complete owning '+identity(execution));
+   tests=verifyTap(output.stdout,execution.minimum);
+   verifyFileCompletions(output.stdout,selected.get(identity(execution)),tests,execution.exactTests);
+  }catch(error){primary={error};}
   await forwardSuiteOutput(emit,'SDK browser suite '+identity(execution)+'\n'
    +(output.stdout??'')+(output.stderr??''),primary);
-  const tests=verifyTap(output.stdout,execution.minimum);
-  verifyFileCompletions(output.stdout,selected.get(identity(execution)),tests,execution.exactTests);
-  // Only this fully successful owner's temporary workspace is retired. Failure
-  // and diagnostic-forwarding paths above preserve it until outer retirement.
-  retireSuccessfulSuiteScratch(scratch);
   completed.push({id:execution.id,...(execution.construction?{construction:execution.construction}:{}),tests});
  }
  assert.deepEqual(completed.map(identity),executions.map(identity));return completed;

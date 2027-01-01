@@ -165,7 +165,7 @@ mod tests {
         sparse.set_len(1u64 << 40).unwrap();
         let mut file = ExecutableFile::open(&path).unwrap();
         assert!(file
-            .read_exact_bytes(141_178_250)
+            .read_exact_bytes(147_611_357)
             .unwrap_err()
             .to_string()
             .contains("size is not pinned"));

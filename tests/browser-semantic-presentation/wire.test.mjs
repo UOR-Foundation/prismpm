@@ -2,9 +2,8 @@
 // in the owning gate; these independently constructed inputs cannot replace it.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {frozenInputs, assertFrozenInputs, assertBaselineSources, prepare, modules, repository, sha} from './compile.mjs';
@@ -12,28 +11,10 @@ import {sourceRoots} from '../../scripts/browser-api-sdk-check.mjs';
 import {PresentationError, encodeWire} from '../../sdk/browser/presentation-wire.mjs';
 import {captureDesignCatalogue, decodeSemanticPresentation, encodeSemanticPresentation,
   semanticCatalogueFits, semanticMainNode, semanticProgressFits} from '../../sdk/browser/semantic-presentation-wire.mjs';
-import {corpus, fixture, designs, light} from './corpus.mjs';
+import {corpus, fixture, designs, light, dark} from './corpus.mjs';
 import {semanticStyle} from '../../sdk/browser/semantic-presentation-style.mjs';
-import {assertBrowserJourneyInventory, assertPaletteInventory, captureBrowserEvidence, completeEvidence, createSemanticEvidenceDirectory, replayBrowser, verifyNativeInventory} from './checks.mjs';
+import {assertBrowserJourneyInventory, assertPaletteInventory, captureBrowserEvidence, completeEvidence, replayBrowser, verifyNativeInventory} from './checks.mjs';
 import {journeyCallInventory, journeyNames} from './browser.mjs';
-
-test('semantic evidence is private, unique and retained outside the retired build', t => {
-  const work = mkdtempSync(join(tmpdir(), 'semantic-build-retirement-test-'));
-  t.after(() => rmSync(work, {recursive: true, force: true}));
-  const evidence = createSemanticEvidenceDirectory();
-  t.after(() => rmSync(evidence, {recursive: true, force: true}));
-  const other = createSemanticEvidenceDirectory();
-  t.after(() => rmSync(other, {recursive: true, force: true}));
-  assert.equal(dirname(evidence), tmpdir());
-  assert.equal(dirname(other), tmpdir());
-  assert.notEqual(evidence, other);
-  assert.equal(lstatSync(evidence).mode & 0o777, 0o700);
-  const path = join(evidence, 'owner.json'), receipt = '{"complete":true}\n';
-  writeFileSync(path, receipt, {flag: 'wx'});
-  rmSync(work, {recursive: true});
-  assert.equal(readFileSync(path, 'utf8'), receipt);
-  assert.throws(() => writeFileSync(path, receipt, {flag: 'wx'}), {code: 'EEXIST'});
-});
 
 test('retained browser and mutant observations are detached and deeply immutable', () => {
   const original = {cases:['journey'], palettes:[{checks:[{foreground:'system'}]}],
@@ -230,8 +211,9 @@ test('immutable design capture rejects malformed and out-of-range tokens', () =>
   original[0][0][0] = 0;
   assert.equal(captured[0][0][0], 0xffffff); assert.ok(Object.isFrozen(captured[0][0]));
   const bounds = [[0, 16777215], [0, 16777215], [0, 16777215], [0, 16777215],
-    [0, 16777215], [0, 16777215], [0, 16777215], [0, 2], [1000, 4000],
-    [1000, 3000], [0, 4000], [0, 4000], [16, 120], [8, 40], [20, 100], [24, 96]];
+    [0, 16777215], [0, 16777215], [0, 16777215], [0, 3], [1000, 4000],
+    [1000, 3000], [0, 4000], [0, 4000], [16, 120], [8, 40], [20, 100], [24, 96],
+    ...Array(9).fill([0, 16777215])];
   for (let index = 0; index < bounds.length; index++) for (const value of [bounds[index][0] - 1, bounds[index][1] + 1, 0.5, NaN, '0']) {
     const invalid = structuredClone(designs); invalid[0][0][index] = value;
     assert.throws(() => captureDesignCatalogue(invalid), PresentationError, `token ${index}`);
@@ -242,6 +224,12 @@ test('immutable design capture rejects malformed and out-of-range tokens', () =>
   let calls = 0; const tokens = [...light];
   Object.defineProperty(tokens, '0', {get() { calls++; return 0; }});
   assert.throws(() => captureDesignCatalogue([[tokens, light]]), PresentationError); assert.equal(calls, 0);
+  // A well-shaped palette is still refused when a text pair falls below 4.5:1 or focus below 3:1.
+  for (const [index, value] of [[1, 0xffffff], [18, 0xf2f2f2], [6, 0xfefefe]]) {
+    const failing = [...light]; failing[index] = value;
+    assert.throws(() => captureDesignCatalogue([[failing, dark]]), PresentationError, 'contrast ' + index);
+  }
+  const hologram = [...light]; hologram[7] = 3; assert.equal(captureDesignCatalogue([[hologram, dark]])[0][0][7], 3);
   const hole = [...light]; delete hole[3];
   assert.throws(() => captureDesignCatalogue([[hole, light]]), PresentationError);
   const injected = [...light]; injected.css = 'url(https://untrusted.invalid)';

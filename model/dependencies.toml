@@ -2,19 +2,19 @@ spec = "prismpm/dependencies/1"
 
 [[dependency]]
 id = "lean4-prod"
-lean_version = "4.32.1"
+lean_version = "4.32.2"
 revision = "991956fe427bb646498fd0912c89b71be71e7beb"
 source = "vendored"
 
 [[dependency.artifact]]
 kind = "file"
 path = "vendor/lean4-prod/lean.tar"
-sha256 = "7a1a716a57040ea2307f7a34e895a75ebdca7438cf9d5d0364007acb594366bf"
+sha256 = "b1e282a8b41d8ce6172db40d73ded55e7d9db39b9145c3f5bbc160ce6c74100d"
 
 [[dependency.artifact]]
 kind = "tree-manifest"
 path = "vendor/lean4-prod/rust/MANIFEST.sha256"
-sha256 = "9430f257a30006a822db96c10c54f0c668f51e89bc632ce380105f7bce981462"
+sha256 = "319126e60e8275beab6cecf3fe646f7b8f5a523ad2cbff535639b6fe30fb6bf5"
 tree_root = "vendor/lean4-prod/rust"
 
 [[dependency.artifact]]
@@ -25,7 +25,7 @@ sha256 = "3072374800280030ab1f03db059676f93d7f3d62df431895e32fe8c9eae8229e"
 [[dependency.artifact]]
 kind = "file"
 path = "vendor/lean4-prod/crates/prod-codegen-0.1.0.crate"
-sha256 = "c30705eac296afb6ddaf7baac1ec1b43e58cf4376f17eef095a3db86483bf0af"
+sha256 = "ad1ce1db122bc9c25b242667b379d2e2fb09e6ccd59dea8a9deb0efa0ccab5aa"
 
 [[dependency.artifact]]
 kind = "file"
@@ -34,37 +34,47 @@ sha256 = "7cffc0251ee01ce97debe304a41a4e28f6be94ba41691fac1993c811919cdc21"
 
 [[dependency]]
 id = "lexlean"
-version = "0.3.0"
-revision = "0865df4e540ca643b090a29e9df6d319d6906da6"
+version = "0.4.4"
+revision = "a94aa0be5d5a84576ea4ddacf54e762859204806"
 source = "vendored"
 
 [[dependency.artifact]]
 kind = "tree-manifest"
 path = "vendor/lexlean/MANIFEST.sha256"
-sha256 = "5126123f0275eb67b0f60934ee5d4ef025c808055c44da0ef31d3c13fbbf88f8"
+sha256 = "791be4a010905ce8694ea9126e80f4e4a55b9495e7f0f5605a11cd03d8afa506"
 tree_root = "vendor/lexlean"
 
 [[dependency.artifact]]
 kind = "file"
-path = "vendor/lexlean/lexlean-0.3.0.crate"
-sha256 = "80355ccb8cabbe1b6a517521b6cdc985053fa8b297deb397d4f5b5f79453cdc0"
+path = "vendor/lexlean/lexlean-0.4.4.crate"
+sha256 = "147aff49d7e45e80742a20bc7f2387dbd3dcf1c385cc10502fbe1bed5339f6e6"
 
 [[dependency]]
-# Source package: https://github.com/Hologram-Technologies/hologram-live/releases/tag/portable-view-source-9847e00212e4
-# Exact Git-derived library source; unrelated model-hub app and two documented aliases excluded by upstream owner/manifest.
 id = "hologram-live"
 version = "1.0.0"
-revision = "9847e00212e4c5c46767ad7ba9baa678ffa808f0"
+revision = "d8208266d8abdc2445b7bbc0cef412a566adfaf1"
 source = "vendored"
 role = "validation-oracle"
 
 [[dependency.artifact]]
 kind = "file"
 path = "vendor/hologram-live.tar"
-sha256 = "fd6dec8dadac61309efd33e44be02beef03a2391b8a5614e64a6c8e5755357e2"
+sha256 = "caf5c34ef2b21d58c1aa12acf81cb13ace1adaffb3c69a641f54f490ed61cf66"
 
 [[dependency]]
 id = "uor-hologram"
 revision = "2bda6a9a9476872dade705bd61ece4209607f6da"
 source = "git"
 role = "validation-oracle"
+
+[[dependency]]
+id = "hologram-brand"
+revision = "f14a9d8cfe6bce14fc8a6ff09ac0f99b01e300be"
+source = "vendored"
+role = "brand-assets"
+
+[[dependency.artifact]]
+kind = "tree-manifest"
+path = "vendor/hologram-brand/MANIFEST.sha256"
+tree_root = "vendor/hologram-brand"
+sha256 = "f623cb91f16d7bed0b940c59f8fd708cde6d11d0d9294b370778f54409ef4c35"

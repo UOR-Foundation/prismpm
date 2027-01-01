@@ -1,11 +1,12 @@
 //! SDK inventory validation and locked consumer-input installation.
 
-use crate::contracts::CanonicalDocument;
+use crate::contracts::{strictly_ordered, CanonicalDocument, OwnerCheck};
 use crate::error::PrismError;
 use crate::holo::canonical::encode_value;
-pub use crate::supply_chain::{
-    validate_sdk_security_disposition, GraphBinding, LauncherBinding, LockBinding,
-    PlatformInventoryBinding, RuntimeBinding, SdkAdvisoryPolicy, SdkSecurityDisposition,
+pub use advisory::{
+    validate_advisory_coverage, validate_sdk_security_disposition, AdvisoryPolicy,
+    AdvisoryScanFact, GraphBinding, LauncherBinding, LockBinding, PlatformInventoryBinding,
+    RuntimeBinding, SdkAdvisoryPolicy, SdkSecurityDisposition,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -14,8 +15,12 @@ use std::io::{Cursor, Read};
 use std::path::PathBuf;
 use std::path::{Component, Path};
 
+mod advisory;
+mod advisory_exceptions;
 mod executable_file;
 mod executable_inventory;
+pub(crate) mod process;
+pub(crate) use advisory_exceptions::{fix_state, ExceptionList};
 pub(crate) use executable_file::ExecutableFile;
 
 pub(crate) const STDLIB_SOURCES: &[u8] = include_bytes!("../sdk/stdlib-sources.tar");
@@ -408,7 +413,7 @@ pub fn fetch_project_dependencies(root: &Path) -> Result<Vec<serde_json::Value>,
     let mut records = Vec::new();
     if root.join("Cargo.toml").is_file() && root.join("Cargo.lock").is_file() {
         let cargo = executable("cargo")?;
-        let record = crate::verification::run_process(
+        let record = process::run_process::<process::NoExtension>(
             "cargo-fetch",
             &cargo,
             &["fetch".to_owned(), "--locked".to_owned()],
@@ -424,7 +429,7 @@ pub fn fetch_project_dependencies(root: &Path) -> Result<Vec<serde_json::Value>,
     }
     if root.join("package.json").is_file() && root.join("package-lock.json").is_file() {
         let npm = executable("npm")?;
-        let record = crate::verification::run_process(
+        let record = process::run_process::<process::NoExtension>(
             "npm-ci",
             &npm,
             &[
@@ -446,8 +451,21 @@ pub fn fetch_project_dependencies(root: &Path) -> Result<Vec<serde_json::Value>,
     Ok(records)
 }
 
-/// Parse either supported exact-major SDK lock; never coerce the legacy format.
+/// Parse any supported exact-major SDK lock as the SDK lock it binds; never
+/// coerce the legacy format. A `/3` input lock yields its exact `/2`
+/// projection, so every SDK reader keeps one set of platform rules.
 pub fn parse_lock(bytes: &[u8]) -> Result<CanonicalDocument, PrismError> {
+    let lock = parse_full_lock(bytes)?;
+    if lock.schema() == crate::input_lock::SDK_LOCK_V3 {
+        sdk_projection(&lock)
+    } else {
+        Ok(lock)
+    }
+}
+
+/// Parse a committed lock in full, including the `/3` pinned build inputs.
+/// A `/3` lock is admitted only when its `/2` projection is also admitted.
+pub(crate) fn parse_full_lock(bytes: &[u8]) -> Result<CanonicalDocument, PrismError> {
     if bytes.len() > SDK_CAPTURE_MAX_BYTES {
         return Err(PrismError::new(
             "PP7601",
@@ -459,9 +477,25 @@ pub fn parse_lock(bytes: &[u8]) -> Result<CanonicalDocument, PrismError> {
     let schema = match value["schema"].as_str() {
         Some("prismpm/sdk-lock/1") => "prismpm/sdk-lock/1",
         Some("prismpm/sdk-lock/2") => "prismpm/sdk-lock/2",
+        Some("prismpm/sdk-lock/3") => "prismpm/sdk-lock/3",
         _ => return Err(PrismError::new("PP5401", "unsupported SDK lock schema")),
     };
-    CanonicalDocument::parse(schema, bytes)
+    let lock = if schema == "prismpm/sdk-lock/1" {
+        CanonicalDocument::parse(schema, bytes)?
+    } else {
+        parse_contract(schema, bytes)?
+    };
+    if lock.schema() == crate::input_lock::SDK_LOCK_V3 {
+        sdk_projection(&lock)?;
+    }
+    Ok(lock)
+}
+
+fn sdk_projection(lock: &CanonicalDocument) -> Result<CanonicalDocument, PrismError> {
+    contract_from_value(
+        crate::input_lock::SDK_LOCK_V2,
+        crate::input_lock::sdk_projection(lock.value()),
+    )
 }
 
 fn oci_field_casing(value: &serde_json::Value, names: &[&str]) -> bool {
@@ -761,6 +795,68 @@ fn decode_sdk_index(bytes: &[u8]) -> Option<serde_json::Value> {
     Some(decoded)
 }
 
+/// The semantic checks of the SDK lock contracts, which this module owns.
+const CONTRACT_CHECK: OwnerCheck = OwnerCheck {
+    owner: "sdk",
+    check: check_contract,
+};
+
+fn check_contract(id: &str, value: &serde_json::Value) -> Result<(), PrismError> {
+    match id {
+        // A /3 lock carries every /2 field unchanged, so the same platform rules apply.
+        "prismpm/sdk-lock/2" | "prismpm/sdk-lock/3" => validate_platform_lock(value),
+        "prismpm/sdk-lock-migration/1" => {
+            CanonicalDocument::from_value(
+                "prismpm/sdk-lock/1",
+                value["patch"][0]["value"].clone(),
+            )?;
+            contract_from_value("prismpm/sdk-lock/2", value["patch"][1]["value"].clone())?;
+            Ok(())
+        }
+        "prismpm/sdk-lock-update/2" => {
+            validate_platform_lock(&value["proposed_lock"])?;
+            let changes = value["changes"]
+                .as_array()
+                .expect("schema-validated changes");
+            if !strictly_ordered(changes, |row| row["path"].as_str().map(str::to_owned))
+                || changes.iter().any(|row| {
+                    row["from"] == row["to"]
+                        || row["to"]
+                            != value["proposed_lock"][row["path"]
+                                .as_str()
+                                .unwrap_or_default()
+                                .trim_start_matches('/')]
+                })
+            {
+                return Err(PrismError::new(
+                    "PP5401",
+                    "SDK update changes do not exactly describe the proposed fields",
+                ));
+            }
+            Ok(())
+        }
+        _ => Err(PrismError::new(
+            "PP9001",
+            format!("sdk owns no semantic check for {id}"),
+        )),
+    }
+}
+
+/// Validate an SDK lock contract value, including the platform and update
+/// rules this module owns.
+pub fn contract_from_value(
+    id: &'static str,
+    value: serde_json::Value,
+) -> Result<CanonicalDocument, PrismError> {
+    CanonicalDocument::from_value_owned(id, value, CONTRACT_CHECK)
+}
+
+/// Validate exact canonical SDK lock contract bytes, including the rules this
+/// module owns.
+pub fn parse_contract(id: &'static str, bytes: &[u8]) -> Result<CanonicalDocument, PrismError> {
+    CanonicalDocument::parse_owned(id, bytes, CONTRACT_CHECK)
+}
+
 pub(crate) fn validate_platform_lock(value: &serde_json::Value) -> Result<(), PrismError> {
     let fail = || {
         PrismError::new(
@@ -1053,6 +1149,25 @@ pub(crate) fn execution_lock(root: &Path) -> Result<CanonicalDocument, PrismErro
     }
     let bytes = read_metadata(&root.join("prismpm.lock"), SDK_CAPTURE_MAX_BYTES, "PP7601")?;
     let lock = parse_lock(&bytes)?;
+    validate_execution_inventory(&lock)?;
+    Ok(lock)
+}
+
+/// The committed lock in full with its exact bytes, after the same execution
+/// checks as [`execution_lock`]; `None` only for a genuinely absent lock.
+pub(crate) fn committed_lock(
+    root: &Path,
+) -> Result<Option<(CanonicalDocument, Vec<u8>)>, PrismError> {
+    if !lock_is_present(root)? {
+        return Ok(None);
+    }
+    let bytes = read_metadata(&root.join("prismpm.lock"), SDK_CAPTURE_MAX_BYTES, "PP7601")?;
+    let lock = parse_full_lock(&bytes)?;
+    validate_execution_inventory(&parse_lock(&bytes)?)?;
+    Ok(Some((lock, bytes)))
+}
+
+fn validate_execution_inventory(lock: &CanonicalDocument) -> Result<(), PrismError> {
     if let Some(path) = inventory_path() {
         let architecture = match std::env::consts::ARCH {
             "x86_64" => "amd64",
@@ -1061,17 +1176,19 @@ pub(crate) fn execution_lock(root: &Path) -> Result<CanonicalDocument, PrismErro
         };
         let inventory = read_metadata(&path, SDK_INVENTORY_MAX_BYTES, "PP5401")?;
         validate_running_inventory(
-            &lock,
+            lock,
             &format!("{}/{architecture}", std::env::consts::OS),
             &inventory,
         )?;
     }
-    Ok(lock)
+    Ok(())
 }
 
-/// Verify and inspect the committed SDK lock without changing it.
+/// Verify and inspect the committed lock without changing it. A `/3` lock is
+/// printed in full, pinned build inputs included.
 pub fn inspect_lock(root: &Path) -> Result<serde_json::Value, PrismError> {
-    let lock = execution_lock(root)?;
+    let (lock, _) =
+        committed_lock(root)?.ok_or_else(|| PrismError::new("PP5401", "prismpm.lock is absent"))?;
     Ok(lock.value().clone())
 }
 
@@ -1084,7 +1201,7 @@ pub fn propose_lock_update(
     sdk_image: &str,
     standards_lock: &str,
 ) -> Result<serde_json::Value, PrismError> {
-    crate::oci::validate_reference(sdk_image, true)?;
+    crate::reference::validate_reference(sdk_image, true)?;
     let standards = standards_lock
         .strip_prefix("sha256:")
         .filter(|value| {
@@ -1094,7 +1211,9 @@ pub fn propose_lock_update(
                     .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
         })
         .ok_or_else(|| PrismError::new("PP5401", "standards-lock digest is malformed"))?;
-    let current = inspect_lock(root)?;
+    // A `/3` lock proposes against its `/2` projection; after adoption the
+    // next `prismpm build --update` pins the inputs again.
+    let current = execution_lock(root)?.value().clone();
     if current["schema"] == "prismpm/sdk-lock/2" {
         let proposed = capture_platform_update(sdk_image, standards_lock)?;
         return platform_update_proposal(&current, proposed.value());
@@ -1125,6 +1244,31 @@ pub fn propose_lock_update(
     }))
 }
 
+/// Capture the platform lock of an exact SDK image for `prismpm update`, which
+/// applies it. Same bounded metadata acquisition as [`propose_lock_update`];
+/// no image layer is pulled and no target code runs.
+pub(crate) fn capture_update_target(
+    sdk_image: &str,
+    standards_lock: &str,
+) -> Result<CanonicalDocument, PrismError> {
+    crate::reference::validate_reference(sdk_image, true)?;
+    if !standards_lock
+        .strip_prefix("sha256:")
+        .is_some_and(|digest| {
+            digest.len() == 64
+                && digest
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
+    {
+        return Err(PrismError::new(
+            "PP5401",
+            "standards-lock digest is malformed",
+        ));
+    }
+    capture_platform_update(sdk_image, standards_lock)
+}
+
 /// Capture an explicit legacy-to-platform migration without modifying a project.
 /// The old lock is historical evidence only; it does not admit project execution.
 pub fn propose_lock_migration(
@@ -1133,7 +1277,7 @@ pub fn propose_lock_migration(
     standards_lock: &str,
 ) -> Result<serde_json::Value, PrismError> {
     verify_environment()?;
-    crate::oci::validate_reference(sdk_image, true)?;
+    crate::reference::validate_reference(sdk_image, true)?;
     if !standards_lock
         .strip_prefix("sha256:")
         .is_some_and(|digest| {
@@ -1182,7 +1326,7 @@ fn migration_proposal(
     current: &serde_json::Value,
     proposed: &serde_json::Value,
 ) -> Result<serde_json::Value, PrismError> {
-    let proposal = CanonicalDocument::from_value(
+    let proposal = contract_from_value(
         "prismpm/sdk-lock-migration/1",
         json!({
             "schema":"prismpm/sdk-lock-migration/1",
@@ -1261,7 +1405,7 @@ fn capture_platform_update(
             environment.insert(name.to_owned(), value.to_string_lossy().into_owned());
         }
     }
-    let result = crate::verification::run_process_limited(
+    let result = process::run_process_limited::<process::NoExtension>(
         "sdk-platform-update",
         &node,
         &[
@@ -1294,14 +1438,14 @@ fn platform_update_proposal(
     current: &serde_json::Value,
     proposed: &serde_json::Value,
 ) -> Result<serde_json::Value, PrismError> {
-    CanonicalDocument::from_value("prismpm/sdk-lock/2", current.clone())?;
-    CanonicalDocument::from_value("prismpm/sdk-lock/2", proposed.clone())?;
+    contract_from_value("prismpm/sdk-lock/2", current.clone())?;
+    contract_from_value("prismpm/sdk-lock/2", proposed.clone())?;
     let changes = ["platforms", "sdk_image", "sdk_index", "standards_lock"]
         .into_iter()
         .filter(|field| current[*field] != proposed[*field])
         .map(|field| json!({"from":current[field], "op":"replace", "path":format!("/{field}"), "to":proposed[field]}))
         .collect::<Vec<_>>();
-    let proposal = CanonicalDocument::from_value(
+    let proposal = contract_from_value(
         "prismpm/sdk-lock-update/2",
         json!({
             "changes":changes, "compatibility_review":"required", "generated_output_diff":"required",
@@ -1390,7 +1534,12 @@ pub(crate) fn execution_binding_regression(
                     }
                 }
             }
-            let document = CanonicalDocument::from_value(schema, lock.clone()).unwrap();
+            let document = if schema.ends_with("/1") {
+                CanonicalDocument::from_value(schema, lock.clone())
+            } else {
+                contract_from_value(schema, lock.clone())
+            }
+            .unwrap();
             std::fs::write(root.path().join("prismpm.lock"), document.bytes()).unwrap();
             let result = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", test_name, "--nocapture"])
@@ -1709,8 +1858,7 @@ mod tests {
                 Sha256::digest(raw.as_bytes())
             ));
             lock["sdk_index"] = json!(raw);
-            let constructed =
-                super::CanonicalDocument::from_value("prismpm/sdk-lock/2", lock.clone());
+            let constructed = super::contract_from_value("prismpm/sdk-lock/2", lock.clone());
             let parsed = super::parse_lock(&super::encode_value(&lock)?);
             assert_eq!(
                 constructed.is_ok(),
@@ -1913,11 +2061,9 @@ mod tests {
         assert_eq!(patch[0], json!({"op":"test","path":"","value":source}));
         assert_eq!(patch[1], json!({"op":"replace","path":"","value":target}));
         for row in target["platforms"].as_array().unwrap() {
-            let admitted = super::CanonicalDocument::from_value(
-                "prismpm/sdk-lock/2",
-                patch[1]["value"].clone(),
-            )
-            .unwrap();
+            let admitted =
+                super::contract_from_value("prismpm/sdk-lock/2", patch[1]["value"].clone())
+                    .unwrap();
             super::validate_running_inventory(
                 &admitted,
                 row["platform"].as_str().unwrap(),
@@ -1960,7 +2106,7 @@ mod tests {
                 if mutate {
                     std::fs::write(&path, changed.bytes()).unwrap();
                 }
-                super::CanonicalDocument::from_value("prismpm/sdk-lock/2", target.clone())
+                super::contract_from_value("prismpm/sdk-lock/2", target.clone())
             });
             if mutate {
                 let error = result.unwrap_err();
@@ -2009,8 +2155,7 @@ mod tests {
                 _ => invalid["patch"][1]["value"]["inventory"] = json!([]),
             }
             assert!(
-                super::CanonicalDocument::from_value("prismpm/sdk-lock-migration/1", invalid)
-                    .is_err(),
+                super::contract_from_value("prismpm/sdk-lock-migration/1", invalid).is_err(),
                 "mutation {mutation}"
             );
         }
@@ -2047,7 +2192,7 @@ mod tests {
         assert!(super::historical_migration_lock(root.path()).is_err());
         std::fs::write(
             &path,
-            super::CanonicalDocument::from_value("prismpm/sdk-lock/2", target)
+            super::contract_from_value("prismpm/sdk-lock/2", target)
                 .unwrap()
                 .bytes(),
         )
@@ -2105,7 +2250,7 @@ mod tests {
                 _ => invalid["proposed_lock"]["sdk_index"] = json!("tampered index"),
             }
             assert!(
-                super::CanonicalDocument::from_value("prismpm/sdk-lock-update/2", invalid).is_err(),
+                super::contract_from_value("prismpm/sdk-lock-update/2", invalid).is_err(),
                 "mutation {mutation}"
             );
         }

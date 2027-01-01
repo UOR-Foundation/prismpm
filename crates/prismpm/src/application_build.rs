@@ -1,7 +1,7 @@
 //! Generic production pipeline for a closed Prism application value.
 
 use crate::error::PrismError;
-use crate::holo::archive::{compose_application, ApplicationArchiveInput, ArchiveProvenance};
+use crate::holo::archive::{compose_application_as, ApplicationArchiveInput, ArchiveProvenance};
 use crate::holo::browser_application::BrowserApplication;
 use crate::holo::canonical::{content_id, encode_value};
 use crate::holo::model_document::{Application, ApplicationModel, ModelDocument};
@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Component, Path, PathBuf};
 
+const HOLOGRAM_LIVE_COMMIT: &str = "d8208266d8abdc2445b7bbc0cef412a566adfaf1";
 const UOR_HOLOGRAM_COMMIT: &str = "2bda6a9a9476872dade705bd61ece4209607f6da";
 const DEPENDENCY_REGISTER: &str = include_str!("../model/dependencies.toml");
 const STDLIB_RELEASE_SOURCE: &str = include_str!("../stdlib/release.json");
@@ -35,6 +36,18 @@ struct StdlibRelease {
     semantic_id: String,
     crate_path: String,
     crate_sha256: String,
+}
+
+/// The standard library's semantic identity is LexLean's: bare SHA-256 hex as
+/// LexLean 0.4.3 and earlier wrote it, or the `blake3:` κ-label LexLean 0.4.4
+/// writes. The archive holds it to the representation of the application's
+/// own LexLean identities, so a record never mixes the two.
+fn lexlean_identity_is_valid(value: &str) -> bool {
+    lexlean::Kappa::parse(value).is_ok()
+        || (value.len() == 64
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()))
 }
 
 #[derive(Debug, Deserialize)]
@@ -105,7 +118,7 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), PrismError> {
         .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", path.display())))
 }
 
-fn publish_package(root: &Path, package: &GeneratedPackage) -> Result<(), PrismError> {
+pub(crate) fn publish_package(root: &Path, package: &GeneratedPackage) -> Result<(), PrismError> {
     std::fs::create_dir(root)
         .map_err(|error| PrismError::new("PP4002", format!("{}: {error}", root.display())))?;
     for file in &package.files {
@@ -314,10 +327,17 @@ fn generate_browser_view_v1(
         files: adapter_files,
     };
 
-    let css = "*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;color:#172033;background:#f6f7fb}main{width:min(70rem,calc(100% - 2rem));margin:2rem auto;padding:1.5rem;background:white}\n";
+    // The Text page uses the Hologram tokens and brand fonts carried by closure v2.
+    let css = format!(
+        "{}{}",
+        crate::brand::FONT_FACES,
+        ":root{color-scheme:light dark;--background:#f3f3ee;--foreground:#302b28;--card:#ffffff;--border:#deddd4}@media(prefers-color-scheme:dark){:root{--background:#151312;--foreground:#f6f5f4;--card:#1e1c1b;--border:#2d2b2a}}*{box-sizing:border-box}body{font-family:Geist,\"Geist Variable\",Inter,system-ui,sans-serif;margin:0;color:var(--foreground);background:var(--background);-webkit-font-smoothing:antialiased}main{width:min(70rem,calc(100% - 2rem));margin:2rem auto;padding:1.5rem;background:var(--card);border:1px solid var(--border);border-radius:.875rem}h1{font-family:Archivo,Geist,system-ui,sans-serif;font-weight:600;letter-spacing:-.03em}\n"
+    );
     let html = format!(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n<link rel=\"stylesheet\" href=\"app.css\">\n</head>\n<body>\n<main>\n<h1>{}</h1>\n<div id=\"app\"></div>\n</main>\n<script type=\"module\" src=\"app.js\"></script>\n</body>\n</html>\n",
-        application.view.title, application.view.heading
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n<link rel=\"stylesheet\" href=\"app.css\">\n{}\n</head>\n<body>\n<main>\n<h1>{}</h1>\n<div id=\"app\"></div>\n</main>\n<script type=\"module\" src=\"app.js\"></script>\n</body>\n</html>\n",
+        application.view.title,
+        crate::brand::HEAD_LINKS,
+        application.view.heading
     );
     let browser_js = format!(
         "const loadBinding=()=>import('./{core_crate_snake}.js');\nexport async function mount(root){{\n  const {{invoke_bytes}}=await loadBinding();\n  root.innerHTML='<h1>{}</h1>';\n}}\n",
@@ -328,7 +348,7 @@ fn generate_browser_view_v1(
         application.view.heading
     );
 
-    let browser_assets = vec![
+    let mut browser_assets = vec![
         PackageFile {
             path: "app.css".into(),
             bytes: css.as_bytes().to_vec(),
@@ -342,7 +362,7 @@ fn generate_browser_view_v1(
             bytes: html.as_bytes().to_vec(),
         },
     ];
-    let hologram_assets = vec![
+    let mut hologram_assets = vec![
         PackageFile {
             path: "app.css".into(),
             bytes: css.as_bytes().to_vec(),
@@ -356,6 +376,11 @@ fn generate_browser_view_v1(
             bytes: html.into_bytes(),
         },
     ];
+    // Closure v2: brand fonts, icons and the web app manifest, flat and sorted.
+    for assets in [&mut browser_assets, &mut hologram_assets] {
+        assets.extend(crate::brand::assets(&application.view.title));
+        assets.sort_by(|left, right| left.path.cmp(&right.path));
+    }
 
     let hologram_bundle = generate_holoview_bundle(&hologram_assets)
         .map_err(|error| PrismError::new("PP5203", error.to_string()))?;
@@ -411,29 +436,10 @@ fn application_view(
 ) -> Result<(GeneratedViewV1, String, String), PrismError> {
     let (generated, model_id, view_model_id) =
         match application {
-            Application::Research(application) => {
-                let model_id = content_id(&encode_value(
-                    &serde_json::to_value(model)
-                        .map_err(|error| PrismError::new("PP9001", error.to_string()))?,
-                )?);
-                let view_model_id = content_id(&encode_value(
-                    &serde_json::to_value(&application.view)
-                        .map_err(|error| PrismError::new("PP9001", error.to_string()))?,
-                )?);
-                let entry = application.entry_root.rsplit('.').next().ok_or_else(|| {
-                    PrismError::new("PP2001", "application entry root is malformed")
-                })?;
-                let generated = crate::research_workbench::generate(
-                    module,
-                    application,
-                    &model_id,
-                    &view_model_id,
-                    core_sha,
-                    entry,
-                )?;
-                return Ok((generated, model_id, view_model_id));
-            }
-            Application::Workbench(application) => {
+            Application::Text(text) if text.workbench.is_some() => {
+                let application = &text
+                    .workbench_application()
+                    .ok_or_else(|| PrismError::new("PP2009", "text/3 workbench is incomplete"))?;
                 let model_id = content_id(&encode_value(
                     &serde_json::to_value(model)
                         .map_err(|error| PrismError::new("PP9001", error.to_string()))?,
@@ -477,6 +483,18 @@ fn application_view(
                 );
                 return Ok((generated?, model_id, view_model_id));
             }
+            Application::Server(_) => {
+                return Err(PrismError::new(
+                    "PP9001",
+                    "server applications have no view",
+                ));
+            }
+            Application::Binary(_) => {
+                return Err(PrismError::new(
+                    "PP9001",
+                    "this generator composes no view for a binary application (#630)",
+                ));
+            }
             Application::Legacy(application) => {
                 let evaluated = view_value(model, application, core_sha);
                 let generated = generate_view_v1(
@@ -490,7 +508,9 @@ fn application_view(
                         core_error_type: application.error_type.clone(),
                         core_function: application.function_name.clone(),
                     },
-                );
+                )
+                .map_err(|error| PrismError::new("PP5203", error.to_string()))
+                .and_then(|generated| with_brand_closure(generated, &evaluated.title));
                 (generated, evaluated.model_id, evaluated.view_model_id)
             }
             Application::Text(application) => {
@@ -529,15 +549,49 @@ fn application_view(
                         core_crate_version: application.cargo_version.clone(),
                         core_function: entry.to_owned(),
                     },
-                );
-                (generated, model_id, view_model_id)
+                )
+                .map_err(|error| PrismError::new("PP5203", error.to_string()))
+                .and_then(|generated| with_brand_closure(generated, &application.view.title));
+                return Ok((generated?, model_id, view_model_id));
             }
         };
-    Ok((
-        generated.map_err(|error| PrismError::new("PP5203", error.to_string()))?,
-        model_id,
-        view_model_id,
-    ))
+    Ok((generated?, model_id, view_model_id))
+}
+
+/// Closure v2 for the Application/1 and Text/1 pages (#612): the vendored
+/// view generators write the six-file closure v1, and `verify` expects closure v2 for every
+/// browser page. The brand files join the browser assets only, so the
+/// Hologram View attachment keeps its canonical three files, and the
+/// browser projection in the view manifest names the closure it ships.
+fn with_brand_closure(
+    mut generated: GeneratedViewV1,
+    title: &str,
+) -> Result<GeneratedViewV1, PrismError> {
+    generated.browser_assets.extend(crate::brand::assets(title));
+    generated
+        .browser_assets
+        .sort_by(|left, right| left.path.cmp(&right.path));
+    let mut manifest: serde_json::Value = serde_json::from_slice(&generated.view_manifest.bytes)
+        .map_err(|error| PrismError::new("PP5203", error.to_string()))?;
+    let projection = manifest["projections"]
+        .as_array_mut()
+        .and_then(|projections| {
+            projections
+                .iter_mut()
+                .find(|projection| projection["target"] == "browser-wasm-bindgen")
+        })
+        .ok_or_else(|| PrismError::new("PP5203", "view manifest has no browser projection"))?;
+    projection["files"] = serde_json::Value::Array(
+        generated
+            .browser_assets
+            .iter()
+            .map(|file| json!({"path": file.path, "sha256": sha256(&file.bytes)}))
+            .collect(),
+    );
+    let mut bytes = encode_value(&manifest)?;
+    bytes.push(b'\n');
+    generated.view_manifest.bytes = bytes;
+    Ok(generated)
 }
 
 fn source_manifest(
@@ -563,8 +617,8 @@ fn package_readme(
     module: &prod_ir::Module,
     application: &Application,
 ) -> Result<String, PrismError> {
-    let entry = application
-        .entry_root()
+    let entry_root = application.entry_root();
+    let entry = entry_root
         .rsplit('.')
         .next()
         .expect("validated application entry root");
@@ -750,9 +804,9 @@ pub(crate) fn application_export_arguments(
             // Display labels are not IR identifiers. Use the already validated
             // Cargo identity, preserving the legacy Calculator's exact output.
             Application::Text(application) => application.cargo_name.replace('-', "_"),
-            Application::Workbench(application) => application.cargo_name.replace('-', "_"),
-            Application::Research(application) => application.cargo_name.replace('-', "_"),
             Application::Browser(application) => application.cargo_name.replace('-', "_"),
+            Application::Server(application) => application.cargo_name.replace('-', "_"),
+            Application::Binary(application) => application.cargo_name.replace('-', "_"),
         },
         "--out".to_owned(),
         export.to_string_lossy().into_owned(),
@@ -842,10 +896,22 @@ fn generate_in(
     if matches!(application, Application::Browser(_)) {
         crate::holo::browser_application::require_runtime(application)?;
     }
+    if matches!(application, Application::Server(_)) {
+        return Err(PrismError::new(
+            "PP9001",
+            "a server application is built through the production API, not the application generator",
+        ));
+    }
+    if matches!(application, Application::Binary(_)) {
+        return Err(PrismError::new(
+            "PP9001",
+            "this generator composes legacy, text and browser applications; a binary application (#630) is not composed by it",
+        ));
+    }
     let stdlib: StdlibRelease = serde_json::from_str(STDLIB_RELEASE_SOURCE)
         .map_err(|error| PrismError::new("PP4101", format!("stdlib release: {error}")))?;
     if stdlib.schema != "prismpm/stdlib-release/1"
-        || stdlib.semantic_id.len() != 64
+        || !lexlean_identity_is_valid(&stdlib.semantic_id)
         || stdlib.crate_sha256.len() != 64
     {
         return Err(PrismError::new(
@@ -866,7 +932,6 @@ fn generate_in(
         .map_err(|error| PrismError::new("PP9001", format!("dependencies: {error}")))?;
     let lexlean = dependency(&dependency_register, "lexlean")?;
     let lean4_prod = dependency(&dependency_register, "lean4-prod")?;
-    let hologram_live = dependency(&dependency_register, "hologram-live")?;
 
     let mut work = crate::exporter::directory::Directory::temporary(
         "prismpm-application-",
@@ -896,6 +961,7 @@ fn generate_in(
         .and_then(Value::as_array)
         .ok_or_else(|| PrismError::new("PP4004", "LexLean output list is absent"))?;
     let mut modules = BTreeSet::new();
+    let mut generated = Vec::new();
     for row in outputs {
         if row.get("kind").and_then(Value::as_str) != Some("lean") {
             continue;
@@ -910,13 +976,16 @@ fn generate_in(
             .map_err(|_| PrismError::new("PP4004", "LexLean Lean path is outside modules"))?;
         let bytes = std::fs::read(lex_root.join(path))
             .map_err(|error| PrismError::new("PP4002", format!("{path}: {error}")))?;
-        if row.get("sha256").and_then(Value::as_str) != Some(sha256(&bytes).as_str()) {
+        if row["kappa"] != lexlean::Kappa::of(&bytes).label()
+            || row["byte_length"].as_u64() != Some(bytes.len() as u64)
+        {
             return Err(PrismError::new(
                 "PP4001",
                 format!("generated Lean changed: {path}"),
             ));
         }
         write(&workspace.join(relative), &bytes)?;
+        generated.push(bytes);
         modules.insert(
             relative
                 .with_extension("")
@@ -930,14 +999,16 @@ fn generate_in(
             "application has no generated Lean module",
         ));
     }
+    let runtime =
+        crate::lean_project::stage_runtime(workspace, generated.iter().map(Vec::as_slice))?;
     let lakefile = crate::lean_project::configuration(
         "prismpm_application",
-        &modules.iter().cloned().collect::<Vec<_>>(),
+        &crate::lean_project::roots(&runtime, &modules.iter().cloned().collect::<Vec<_>>()),
     );
     write(&workspace.join("lakefile.toml"), lakefile.as_bytes())?;
     write(
         &workspace.join("lean-toolchain"),
-        b"leanprover/lean4:v4.32.1\n",
+        b"leanprover/lean4:v4.32.2\n",
     )?;
 
     let lake = executable("lake")?;
@@ -1126,8 +1197,8 @@ fn generate_in(
         ),
     );
 
-    let entry = application
-        .entry_root()
+    let entry_root = application.entry_root();
+    let entry = entry_root
         .rsplit('.')
         .next()
         .ok_or_else(|| PrismError::new("PP2001", "application entry root is malformed"))?;
@@ -1246,17 +1317,36 @@ fn generate_in(
         .map_err(|error| PrismError::new("PP5203", format!("browser Wasm: {error}")))?;
     let browser_lock = std::fs::read(browser_root.join("Cargo.lock"))
         .map_err(|error| PrismError::new("PP5203", format!("browser lock: {error}")))?;
+    // Closure v2 provenance names the digest of every other closure file.
+    let browser_files = generated_view
+        .browser_assets
+        .iter()
+        .map(|file| (file.path.clone(), json!(sha256(&file.bytes))))
+        .chain([
+            (browser_js_name.clone(), json!(sha256(&browser_js))),
+            (browser_wasm_name.clone(), json!(sha256(&browser_wasm))),
+        ])
+        .collect::<serde_json::Map<_, _>>();
     let browser_provenance = encode_value(&json!({
         "adapter_lock_sha256": sha256(&browser_lock),
         "adapter_wasm_sha256": sha256(&browser_wasm),
         "binding_javascript_sha256": sha256(&browser_js),
         "generated_core_sha256": generated_core_sha,
         "model_id": view_document_id,
-        "schema": "prismpm/browser-provenance/1",
+        "files": browser_files,
+        "schema": "prismpm/browser-provenance/2",
         "view_manifest_sha256": sha256(&generated_view.view_manifest.bytes),
         "view_model_id": view_model_id
     }))?;
     let browser_projection_sha = sha256(&browser_provenance);
+    // Text/3 applications also ship the modeled command line as static programs.
+    let command_line = match application {
+        Application::Text(text) if text.cli.is_some() => Some((
+            text.as_ref(),
+            crate::text_cli::build(text, workspace, &cargo_env, &replacements)?,
+        )),
+        _ => None,
+    };
     let source_manifest =
         source_manifest(model, lex_manifest_bytes, &kernel_bytes, &coverage_bytes)?;
     let target_profile = encode_value(&application_target_profile(application))?;
@@ -1266,35 +1356,40 @@ fn generate_in(
         "roots_sha256": sha256(&roots_bytes),
         "schema": "prismpm/lcnf-manifest/1"
     }))?;
-    let holo = compose_application(&ApplicationArchiveInput {
-        application_name: application.name().clone(),
-        guest_wasm: wasm.clone(),
-        view_bundle: generated_view.hologram_bundle.bytes.clone(),
-        model_document: model_bytes.to_vec(),
-        source_manifest: source_manifest.clone(),
-        provenance: ArchiveProvenance {
-            source_id: model.provenance.source_id.clone(),
-            semantic_id: model.provenance.semantic_id.clone(),
-            compiler_semantics_id: model.provenance.compiler_semantics_id.clone(),
-            snapshot_id: model.provenance.snapshot_id.clone(),
-            stdlib_semantics_id: stdlib.semantic_id,
-            prism_stdlib_crate_sha256: stdlib.crate_sha256,
-            lexlean_commit: lexlean.revision.clone(),
-            lexlean_package_sha256: artifact_sha(lexlean, ".crate")?,
-            lean4_prod_commit: lean4_prod.revision.clone(),
-            hologram_live_commit: hologram_live.revision.clone(),
-            uor_hologram_commit: UOR_HOLOGRAM_COMMIT.to_owned(),
-            target_profile_id: sha256(&target_profile),
-            lean_manifest_sha256: sha256(lex_manifest_bytes),
-            lcnf_manifest_sha256: sha256(&lcnf_manifest),
-            generated_core_sha256: generated_core_sha,
-            cargo_name: application.cargo_name().clone(),
-            cargo_version: application.cargo_version().clone(),
-            cargo_crate_sha256: sha256(&crate_bytes),
-            view_model_id,
-            browser_projection_sha256: browser_projection_sha,
+    // A built application is a holo v6 (ADR-018): sealed by BLAKE3 and named by `blake3:` κ-labels.
+    let holo = compose_application_as(
+        crate::holo::v5::Format::V6,
+        &ApplicationArchiveInput {
+            application_name: application.name().clone(),
+            guest_wasm: wasm.clone(),
+            view_bundle: generated_view.hologram_bundle.bytes.clone(),
+            model_document: model_bytes.to_vec(),
+            source_manifest: source_manifest.clone(),
+            provenance: ArchiveProvenance {
+                source_id: model.provenance.source_id.clone(),
+                semantic_id: model.provenance.semantic_id.clone(),
+                compiler_semantics_id: model.provenance.compiler_semantics_id.clone(),
+                snapshot_id: model.provenance.snapshot_id.clone(),
+                stdlib_semantics_id: stdlib.semantic_id,
+                prism_stdlib_crate_sha256: stdlib.crate_sha256,
+                lexlean_commit: lexlean.revision.clone(),
+                lexlean_package_sha256: artifact_sha(lexlean, ".crate")?,
+                lean4_prod_commit: lean4_prod.revision.clone(),
+                hologram_live_commit: HOLOGRAM_LIVE_COMMIT.to_owned(),
+                uor_hologram_commit: UOR_HOLOGRAM_COMMIT.to_owned(),
+                target_profile_id: sha256(&target_profile),
+                lean_manifest_sha256: sha256(lex_manifest_bytes),
+                lcnf_manifest_sha256: sha256(&lcnf_manifest),
+                generated_core_sha256: generated_core_sha,
+                cargo_name: application.cargo_name().clone(),
+                cargo_version: application.cargo_version().clone(),
+                cargo_crate_sha256: sha256(&crate_bytes),
+                view_model_id,
+                browser_projection_sha256: browser_projection_sha,
+            },
+            basis: sdk_basis(repository_root),
         },
-    })?;
+    )?;
 
     let mut artifacts = vec![
         (
@@ -1312,14 +1407,13 @@ fn generate_in(
         ),
         (format!("{}.holo", application.name()), holo.bytes),
         (
-            "application/application-manifest.bin".to_owned(),
+            "application/holo-manifest.json".to_owned(),
             holo.application_manifest,
         ),
         (
             "application/capability-request.bin".to_owned(),
             holo.capability_request,
         ),
-        ("application/directory.json".to_owned(), holo.directory),
         (
             "application/holo-identities.json".to_owned(),
             encode_value(
@@ -1396,6 +1490,9 @@ fn generate_in(
         "view/view-manifest.json".to_owned(),
         generated_view.view_manifest.bytes,
     ));
+    if let Some((text, built)) = command_line {
+        artifacts.extend(crate::text_cli::artifacts(text, built)?);
+    }
     artifacts.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
     if artifacts.windows(2).any(|pair| pair[0].0 == pair[1].0) {
         return Err(PrismError::new(
@@ -1416,6 +1513,27 @@ fn generate_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stdlib_semantic_identity_is_a_lexlean_identity_in_one_representation() {
+        let digits = "0123456789abcdef".repeat(4);
+        assert!(lexlean_identity_is_valid(&digits));
+        assert!(lexlean_identity_is_valid(&format!("blake3:{digits}")));
+        for refused in [
+            digits.to_uppercase(),
+            format!("blake3:{}", digits.to_uppercase()),
+            format!("sha256:{digits}"),
+            format!("blake3:{}", &digits[1..]),
+            "z".repeat(64),
+            "0".repeat(71),
+            String::new(),
+        ] {
+            assert!(!lexlean_identity_is_valid(&refused), "{refused}");
+        }
+        // The release this binary embeds names its semantics in one of the two.
+        let stdlib: StdlibRelease = serde_json::from_str(STDLIB_RELEASE_SOURCE).unwrap();
+        assert!(lexlean_identity_is_valid(&stdlib.semantic_id));
+    }
 
     fn text_entry_module() -> prod_ir::Module {
         prod_ir::parser::parse_module(
@@ -1576,6 +1694,17 @@ mod tests {
 
 /// The model-owned target metadata, shared by generation and source-free
 /// verification. V1 retains its original closed target/1 representation.
+/// κ of the Prism SDK release the project pins: the digest `prismpm.lock`
+/// names its SDK image by, which is the SHA-256 of that image's index, so it is
+/// already a κ-label once spelled `sha256:<hex>` (ADR-017). A project without a
+/// lock names no basis.
+fn sdk_basis(repository_root: &Path) -> Option<String> {
+    let lock: Value =
+        serde_json::from_slice(&std::fs::read(repository_root.join("prismpm.lock")).ok()?).ok()?;
+    let digest = lock["sdk_image"].as_str()?.rsplit_once('@')?.1;
+    crate::holo::v5::is_kappa(digest).then(|| digest.to_owned())
+}
+
 pub(crate) fn application_target_profile(application: &Application) -> Value {
     let mut target = json!({
         "contract": application.core_contract(),

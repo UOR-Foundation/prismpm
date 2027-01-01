@@ -12,15 +12,12 @@ fn rust(root: &Path, target: Option<&str>, expected: usize) {
     }
     command
         .args(["workbench_", "--", "--nocapture"])
-        .env(
-            "CARGO_TARGET_DIR",
-            root.join("target/conformance-text-workbench"),
-        )
+        .env("CARGO_TARGET_DIR", root.join("target/conformance-nested"))
         .current_dir(root);
-    let output = command.output().expect("HO-17 executes real Rust owners");
+    let output = command.output().expect("HO-19 executes real Rust owners");
     assert!(
         output.status.success(),
-        "HO-17 Rust owner {:?}: {}\n{}",
+        "HO-19 Rust owner {:?}: {}\n{}",
         target,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
@@ -30,24 +27,24 @@ fn rust(root: &Path, target: Option<&str>, expected: usize) {
         String::from_utf8_lossy(&output.stdout)
             .lines()
             .any(|line| line.starts_with(&summary)),
-        "HO-17 requires its exact nonempty Rust test count"
+        "HO-19 requires its exact nonempty Rust test count"
     );
 }
 
 pub(super) fn verify(root: &Path) {
-    rust(root, Some("workbench_application"), 4);
+    rust(root, Some("workbench_application"), 6);
     rust(root, None, 3);
     super::node_suite::verify_exact(
         root,
-        "HO-17",
+        "HO-19",
         &[
-            ("scripts/portable-oracle-matrix.test.mjs", 60),
-            ("scripts/text-workbench.test.mjs", 23),
+            ("scripts/portable-oracle-matrix.test.mjs", 59),
+            ("scripts/text-workbench.test.mjs", 27),
         ],
         "240000",
     );
     let work = tempfile::tempdir().expect("private workbench source root");
-    let fixture = root.join("tests/fixtures/holo/ho-17-workbench/project");
+    let fixture = root.join("tests/fixtures/holo/ho-19-workbench/project");
     for entry in walkdir::WalkDir::new(&fixture)
         .into_iter()
         .filter_entry(|entry| {
@@ -60,7 +57,7 @@ pub(super) fn verify(root: &Path) {
         let entry = entry.expect("regular source fixture entry");
         assert!(
             !entry.file_type().is_symlink(),
-            "HO-17 fixture has no symlinks"
+            "HO-19 fixture has no symlinks"
         );
         let destination = work
             .path()
@@ -75,16 +72,16 @@ pub(super) fn verify(root: &Path) {
         prismpm::Controller::load(work.path()).expect("load the complete source workbench fixture");
     let build = controller
         .build(prismpm::controller::BuildRequest { config_path: None })
-        .expect("HO-17 actual native and Wasm source build");
+        .expect("HO-19 actual native and Wasm source build");
     let verified = controller
         .verify(prismpm::controller::VerifyRequest { config_path: None })
-        .expect("HO-17 actual source/guest/portable Hologram verification");
+        .expect("HO-19 actual source/guest/portable Hologram verification");
     assert_eq!(
         build.build_id, verified.build_id,
         "portable acceptance is for the actual current source build"
     );
     eprintln!(
-        "HO-17 actual workbench build {} attestation {}",
+        "HO-19 actual workbench build {} attestation {}",
         build.build_id, verified.attestation_id
     );
 }

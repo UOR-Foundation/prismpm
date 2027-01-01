@@ -1,0 +1,162 @@
+\begin{lexlean}{Core}
+\useglossary{lexlean.std.nat@1.2.0}
+\title{Natural number}
+\begin{semanticmodule}
+definition{
+  name: reverse,
+  parameters: [xs : (List Int)],
+  result: (List Int),
+  body: (prim list_fold (fun (acc : (List Int)) (x : Int) => (cons x acc)) (nil Int) xs : (List Int)),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: reverseRows,
+  parameters: [xs : (List (List Int))],
+  result: (List (List Int)),
+  body: (prim list_fold (fun (acc : (List (List Int))) (x : (List Int)) => (cons x acc)) (nil (List Int)) xs : (List (List Int))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: reversePlanes,
+  parameters: [fm : (List (List (List Int)))],
+  result: (List (List (List Int))),
+  body: (prim list_fold (fun (acc : (List (List (List Int)))) (pl : (List (List Int))) => (cons pl acc)) (nil (List (List Int))) fm : (List (List (List Int)))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: orient,
+  parameters: [rows : (List (List Int))],
+  result: (List (List Int)),
+  body: (prim list_fold (fun (acc : (List (List Int))) (r : (List Int)) => (cons (reverse r) acc)) (nil (List Int)) rows : (List (List Int))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: padRow,
+  parameters: [r : (List Int)],
+  result: (List Int),
+  body: (prim append (cons (0 : Int) (cons (0 : Int) r)) (cons (0 : Int) (cons (0 : Int) (nil Int))) : (List Int)),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: zeroRow28,
+  parameters: [],
+  result: (List Int),
+  body: (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int))))))))))))))))))))))))))))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: zeroRow14,
+  parameters: [],
+  result: (List Int),
+  body: (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (cons (0 : Int) (nil Int))))))))))))))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: zeroPlane28,
+  parameters: [],
+  result: (List (List Int)),
+  body: (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (cons (zeroRow28) (nil (List Int)))))))))))))))))))))))))))))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: zeroPlane14,
+  parameters: [],
+  result: (List (List Int)),
+  body: (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (cons (zeroRow14) (nil (List Int)))))))))))))))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: padPlane,
+  parameters: [rows : (List (List Int)), zero : (List Int)],
+  result: (List (List Int)),
+  body: (prim append (cons zero (cons zero (reverseRows (prim list_fold (fun (acc : (List (List Int))) (r : (List Int)) => (cons (padRow r) acc)) (nil (List Int)) rows : (List (List Int)))))) (cons zero (cons zero (nil (List Int)))) : (List (List Int))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: requant,
+  parameters: [m : Int, z : Int, bias : Int, x : Int],
+  result: Int,
+  body: (let t : Int := (prim subtract (prim subtract (prim multiply (prim subtract x (prim negate bias : Int) : Int) m : Int) (prim negate (2147483648 : Int) : Int) : Int) (prim negate (prim multiply z (4294967296 : Int) : Int) : Int) : Int); (let q : Int := (prim quotient t (4294967296 : Int) (0 : Int) : Int); (let lo : Int := (if (prim less_than q (0 : Int) : Bool) then (0 : Int) else q); (let hi : Int := (if (prim less_than (255 : Int) lo : Bool) then (255 : Int) else lo); hi)))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: requantRowRev,
+  parameters: [m : Int, z : Int, bias : Int, row : (List Int)],
+  result: (List Int),
+  body: (prim list_fold (fun [bias, m, z] (acc : (List Int)) (x : Int) => (cons (requant m z bias x) acc)) (nil Int) row : (List Int)),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: requantPlaneRev,
+  parameters: [m : Int, z : Int, bias : Int, rows : (List (List Int))],
+  result: (List (List Int)),
+  body: (prim list_fold (fun [bias, m, z] (acc : (List (List Int))) (r : (List Int)) => (cons (requantRowRev m z bias r) acc)) (nil (List Int)) rows : (List (List Int))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: zipMax,
+  parameters: [xs : (List Int), ys : (List Int)],
+  result: (List Int),
+  body: (reverse (second (prim list_fold (fun (s : ((List Int) * (List Int))) (x : Int) => (match (first s)
+    | List.nil => ((nil Int), (cons x (second s)))
+    | List.cons y rest => (rest, (cons (if (prim less_than x y : Bool) then y else x) (second s))))) (ys, (nil Int)) xs : ((List Int) * (List Int))))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: dot,
+  parameters: [xs : (List Int), ws : (List Int)],
+  result: Int,
+  body: (second (prim list_fold (fun (s : ((List Int) * Int)) (x : Int) => (match (first s)
+    | List.nil => ((nil Int), (second s))
+    | List.cons w rest => (rest, (prim subtract (second s) (prim negate (prim multiply x w : Int) : Int) : Int)))) (ws, (0 : Int)) xs : ((List Int) * Int))),
+  axioms: [],
+  executable: true
+}
+
+definition{
+  name: argmax,
+  parameters: [xs : (List Int)],
+  result: Nat,
+  body: (second (first (prim list_fold (fun (s : ((Int * Nat) * Nat)) (x : Int) => (let best : Int := (first (first s)); (let bi : Nat := (second (first s)); (let i : Nat := (second s); (let better : Bool := (prim less_than best x : Bool); (((if better then x else best), (if better then i else bi)), (i + 1))))))) (((-1 : Int), 0), 0) xs : ((Int * Nat) * Nat)))),
+  axioms: [propext],
+  executable: true
+}
+
+definition{
+  name: flattenPlane,
+  parameters: [acc : (List Int), pl : (List (List Int))],
+  result: (List Int),
+  body: (prim list_fold (fun (a : (List Int)) (r : (List Int)) => (prim append a r : (List Int))) acc pl : (List Int)),
+  axioms: [],
+  executable: true
+}
+\end{semanticmodule}
+\end{lexlean}

@@ -1,15 +1,18 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
+import { readSemantic, writeSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 // Reuse the existing pinned-toolchain, override-refusing process boundary.
-import {run, sha} from '../browser-view/compile.mjs';
-import {captureCompilerInputs, createCompilerOwner, requireCompilerOwner} from '../browser-view/compiler-owner.mjs';
+import {run, sha, stageLeanRuntime, ownedAttestations} from '../browser-view/compile.mjs';
+import {compilerInputPaths, captureCompilerInputs, createCompilerOwner, requireCompilerOwner} from '../browser-view/compiler-owner.mjs';
 import {captureGeneratedPackage} from '../browser-view/generated-package.mjs';
 import {captureGeneratedWasm} from '../browser-view/generated-wasm.mjs';
 import {captureFile, capturedFile} from '../browser-view/file-custody.mjs';
 import {capturePresentationProvenance, presentationOutputRows} from './provenance.mjs';
+import {lexiconPaths} from '../browser-view/lexicon-inputs.mjs';
 export {run, sha};
 export const draft = dirname(fileURLToPath(import.meta.url));
 export const repository = resolve(draft, '../..');
@@ -38,12 +41,12 @@ export function frozenInputs() {
       'generated-package.mjs', 'generated-package.test.mjs', 'generated-wasm.mjs',
       'generated-wasm.test.mjs', 'driver-cache.mjs', 'verification-products.mjs'].map(path => 'tests/browser-view/' + path),
     'tests/browser-view/file-custody.mjs', 'tests/browser-view/file-custody.test.mjs',
-    'tests/fixtures/library/native-library/project/lexlean.toml', 'model/authorities.toml',
+    ...lexiconPaths(repository), 'tests/fixtures/library/native-library/project/lexlean.toml', 'model/authorities.toml',
     'model/dependencies.toml', 'rust-toolchain.toml', 'lean-toolchain', 'LICENSE-MIT', 'LICENSE-APACHE',
     'sdk/oracles/package.json', 'sdk/oracles/package-lock.json', 'model/browser-presentation-diagnostics.json',
-    'scripts/browser-api-sdk-check.mjs', 'scripts/browser-api-sdk-check.test.mjs', 'scripts/owning-node-reporter.mjs',
+    'scripts/browser-api-sdk-check.mjs', 'scripts/browser-api-sdk-check.test.mjs', 'scripts/owning-node-reporter.mjs', 'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs',
     'scripts/sdk-command-owner.mjs', 'scripts/sdk-command-owner.py',
-    'sdk/account-genesis-artifact.mjs',
+    'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs',
     'crates/conformance/src/cases/mod.rs', 'crates/conformance/tests/conformance.rs',
     'vendor/lean4-prod/lean.tar', 'vendor/lean4-prod/rust/MANIFEST.sha256', 'vendor/lexlean/MANIFEST.sha256',
   ]);
@@ -52,6 +55,7 @@ export function frozenInputs() {
       const row = /^([0-9a-f]{64})  ([A-Za-z0-9_./-]+)$/.exec(line); assert.ok(row);
       files.add(tree + '/' + row[2]);
     }
+  for (const path of compilerInputPaths('presentation')) files.add(path);
   return Object.freeze(Object.fromEntries([...files].sort().map(path => [path, captureFile(join(repository, path)).evidence])));
 }
 
@@ -137,7 +141,7 @@ function prepareStage(mutation, sourceOnly, baseline, inputs, compilerOwner) {
   try {
     if (mutation) {
       const name = mutation === 'trailing' ? 'Foundation.View.Browser.V1.Wire' : 'Foundation.View.Browser.V1.Model';
-      const text = sources.get(name).toString('utf8'), matched = /\\semanticdata\{(.*)\}/.exec(text);
+      const text = sources.get(name).toString('utf8'), matched = [text, JSON.stringify(readSemantic(text))];
       const model = JSON.parse(matched[1]);
       if (mutation === 'binding') {
         const target = model.declarations.find(row => row.name === 'bindingValid');
@@ -174,9 +178,10 @@ function prepareStage(mutation, sourceOnly, baseline, inputs, compilerOwner) {
       }
       const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
         ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
-      sources.set(name, Buffer.from(text.replace(matched[0], '\\semanticdata{' + JSON.stringify(canonical(model)) + '}')));
+      sources.set(name, Buffer.from(writeSemantic(text, canonical(model))));
     }
     const project = join(work, 'project');
+    for (const path of lexiconPaths(repository)) stage('project/' + path, capturedInput(path, inputs));
     for (const [module, bytes] of sources) {
       stage('project/src/' + module.replaceAll('.', '/') + '.lex.tex', bytes);
     }
@@ -206,15 +211,15 @@ function prepareStage(mutation, sourceOnly, baseline, inputs, compilerOwner) {
         [path, captureFile(join(verified.root, path)).bytes]));
     }
     assert.equal(attestation.status, 'verified');
-    assert.equal(attestation.build_manifest.sha256, sha(manifestBytes));
+    assert.equal(attestation.build_manifest.kappa, kappa(manifestBytes));
     assert.equal(attestation.attestation_id, verified.attestation_id);
     const expected = new Map([...sources].flatMap(([module, bytes]) => {
-      const semantic = JSON.parse(/\\semanticdata\{(.*)\}/.exec(bytes.toString('utf8'))[1]);
+      const semantic = readSemantic(bytes.toString('utf8'));
       return semantic.declarations.map(declaration => ['PrismPM.' + module + '.' + declaration.name,
         {kind: declaration.axioms?.length ? 'exact' : 'none', axioms: declaration.axioms ?? []}]);
     }));
-    assert.equal(attestation.declarations.length, expected.size);
-    for (const audit of attestation.declarations) {
+    assert.equal(ownedAttestations(attestation).length, expected.size);
+    for (const audit of ownedAttestations(attestation)) {
       assert.equal(audit.result, 'ok'); assert.ok(expected.has(audit.name));
       const policy = expected.get(audit.name); assert.deepEqual(audit.policy, policy);
       assert.deepEqual(audit.observed, policy.axioms); expected.delete(audit.name);
@@ -236,7 +241,7 @@ function prepareStage(mutation, sourceOnly, baseline, inputs, compilerOwner) {
       stage('lean/' + generatedPath(module), provenance.generatedBytes(module));
     }
     stage('lean/lean-toolchain', capturedInput('lean-toolchain', inputs));
-    stage('lean/lakefile.toml', 'name = "presentation_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = [' + modules.map(name => '"PrismPM.' + name + '"').join(',') + ']\n');
+    stage('lean/lakefile.toml', 'name = "presentation_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = [' + stageLeanRuntime(verified, lean) + modules.map(name => '"PrismPM.' + name + '"').join(',') + ']\n');
     run('lake', ['build', 'PrismGenerated'], lean);
     const exported = join(work, 'export');
     const roots = ['PrismPM.Foundation.View.Browser.V1.Wire.viewWireBytes', ...[

@@ -91,7 +91,7 @@ fn source_project(root: &Path) -> Result<(), PrismError> {
         root,
         "src/Main.lex.tex",
         br"\begin{lexlean}{Main}
-\useglossary{lexlean.std.bool@1.1.0}
+\useglossary{lexlean.std.bool@1.2.0}
 \useglossary{prism.arch@1.0.0}
 \useglossary{prism.qual@1.0.0}
 \useglossary{prism.sec@1.0.0}
@@ -109,7 +109,7 @@ Close the goal by reflexivity.
 \end{lexlean}
 ",
     )?;
-    write(root, "lean-toolchain", b"leanprover/lean4:v4.32.1\n")?;
+    write(root, "lean-toolchain", b"leanprover/lean4:v4.32.2\n")?;
     write(
         root,
         "lakefile.toml",
@@ -119,16 +119,16 @@ Close the goal by reflexivity.
     write(
         root,
         "lexlean.toml",
-        br#"spec = "lexlean/project/1"
+        br#"spec = "lexlean/project/2"
 name = "diagnostic-artifact"
-language = "1.1"
+language = "1.2"
 module_prefix = "Diagnostic"
 source_roots = ["src", "stdlib"]
 entrypoints = ["src/Main.lex.tex"]
 build_root = ".lexlean"
 lockfile = "lexlean.lock"
 lean_workspace = "."
-lean_toolchain = "leanprover/lean4:v4.32.1"
+lean_toolchain = "leanprover/lean4:v4.32.2"
 [[lexicon_source]]
 package = "lexlean.std.bool"
 kind = "builtin"

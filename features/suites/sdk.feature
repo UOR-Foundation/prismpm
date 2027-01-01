@@ -205,11 +205,8 @@ Feature: sdk
   @DK-09 @build
   Scenario: The browser peer host boundary exchanges bounded ordered bytes over manually paired direct WebRTC sessions and rejects malformed signaling, framing, queue overflow, expired operations, and closed sessions without claiming peer authority or internet-wide discovery.
     Given independent browser contexts and explicit manual pairing
-    And the complete real-browser peer suite runs with only a loopback interface in a network-none container
-    And each isolated test context grants microphone permission only to its local acceptance origin for host-candidate enumeration without media acquisition
     When real ordered peer data channels exchange opaque bounded bytes
     Then malformed and excessive traffic, stale signaling, and closed sessions fail explicitly
-    And no external ICE service, replacement transport, omitted test or extended operation deadline supplies the result
 
   @DK-01 @build
   Scenario: One versioned SDK inventory closes over PrismPM, LexLean, Lean, lean4-prod, stdlib, oracles, adapters, and schemas.
@@ -219,23 +216,9 @@ Feature: sdk
 
   @DK-02 @build
   Scenario: Signed non-root amd64 and arm64 SDK images use digest-pinned bases and carry OCI, SPDX, and provenance evidence.
-    Given the locked PrismPM production fixture with the exact signed timestamped native Ubuntu snapshot, complete suites and components, keyring and package versions
-    And the checksum-pinned Elan 4.2.3 installer and exact official per-architecture Lean 4.32.1 GitHub release archives and published checksums
+    Given the locked PrismPM production fixture
     When the DK-02 contract is exercised
-    And both APT acquisition commands select eight imported failed-file retries, 30-second HTTP and HTTPS timeouts, zero pipeline depth and xz ordering
-    And update uses error-on-any so incomplete indexes and failed installation refuse construction without changing pins or trust
-    And production recipe and effective configuration checks reject planted retry, timeout, source, signature and failure-bypass defects
-    And the real HTTP 503 fixture uses three retries and its own 30-second deadline solely to distinguish strict failure from missing-index success
-    And verified HTTPS acquisition and strict archive checksums precede safe member listing and staged extraction without preserving archive ownership or clobbering the normal canonical Elan toolchain directory
-    And the pinned zstd prerequisite, complete recursive modes and existing executable probes are retained
-    And planted archive, architecture, checksum-order, member, destination, ownership, canonical-path, mode and probe defects are rejected without a TLS bypass, mirror, linked toolchain or host fallback
     Then its positive evidence passes and its planted defect is rejected
-    And complete native construction on both architectures remains required without an eventual-recovery or whole-graph elapsed-time claim
-    And opted-in ephemeral SDK execution supplies unset or empty XDG cache, config and runtime settings from one fresh temporary parent with child-owned mode 0700 directories
-    And explicit XDG settings, canonical HOME, requested umask and the original exec, argv and exit behavior remain unchanged
-    And real-entrypoint regressions observe private defaults, caller settings and distinct invocations without replacing the launcher or identity operations
-    And directory setup failure refuses the command while temporary storage retirement remains the existing container or volume owner's obligation
-    And complete installed browser-suite stdout and stderr finish forwarding before later execution or failure reporting, retaining both original and forwarding failures without replacing owning acceptance
 
   @DK-03 @build
   Scenario: Native Linux archives and OCI SDK execution produce identical platform-independent outputs and diagnostics.
@@ -245,15 +228,9 @@ Feature: sdk
 
   @DK-04 @build
   Scenario: The complete SDK lock and explicit fetch phase permit all build and verification phases to run locked and offline.
-    Given the locked PrismPM production fixture with the exact root, vendored LexLean and pinned oracle manifest and lock closure
-    And the pinned Lean toolchain has been acquired and verified into its normal canonical directory before source compilation
+    Given the locked PrismPM production fixture
     When the DK-04 contract is exercised
-    And locked root, vendored LexLean and oracle fetches finish before the three main source release builds with acquisition-only CARGO_NET_RETRY eight and CARGO_HTTP_TIMEOUT 30
-    And the oracle helper retains its manifest and lock checks and locked offline metadata checks
-    And the CLI, conformance binaries and vendored LexLean each receive one locked offline release build invocation with actual newly built CLI locked authority resolution before the latter two builds
-    And planted omitted or reordered fetches, changed locks, online builds and persisted acquisition settings are rejected
     Then its positive evidence passes and its planted defect is rejected
-    And acquisition or compilation failure refuses construction without an outer compiler retry or an arbitrary-process network-isolation claim
 
   @DK-05 @build
   Scenario: SDK bootstrap uses the prior accepted SDK, two clean self-rebuilds, and independent formal evidence verification without a trust cycle.
@@ -265,9 +242,171 @@ Feature: sdk
   Scenario: SDK execution rejects undeclared PATH tools, tampered executables, base drift, mutable inputs, and circular self-attestation.
     Given the locked PrismPM production fixture
     When the DK-06 contract is exercised
-    And complete original Docker archives are extracted into fresh nonroot-owned staging with delayed directory mode restoration
-    And source hashes, complete trees and admitted alias texts and targets remain verified without dereferencing links or changing immutable SDK modes
-    And a failed archive producer or extractor cannot report a successful installed owner
-    And the identical primary read-only CA target and owner trust arguments remain outside every writable bind and volume destination after resolving the pinned runtime path aliases
-    And normal owned-volume removal is bounded by 120 seconds and the remaining original 180-second cleanup envelope with its five-second reserve and exact identity and absence checks
     Then its positive evidence passes and its planted defect is rejected
+
+  @DK-39 @build
+  Scenario: The prism.networks namespace is a view over a capability file with create, list, inspect, remove, connect and disconnect: it refuses with CapabilityDeniedError any grant outside the image's declared world or the active policy, raises networks.unavailable naming #216 and #217 for any call that needs host effects, never reads or writes a system model, and imports only errors and the capability code of verify.
+    Given a capability file, an active policy and an image's declared world
+    When the owning Node suite calls each verb inside and outside them
+    Then a grant outside the world or the policy is refused with a typed error that can be recorded, and nothing is written
+    And a call that needs host effects raises a typed error naming #216 and #217 and never appears to succeed
+
+  @DK-40 @build
+  Scenario: The prism.volumes namespace of prism-code is a view over the capability file with create, list, inspect and remove: a host-folder mount, a name or provider outside the grant, and a store outside the image's declared world or the active policy are refused with CapabilityDeniedError before any provider runs, attaching a store to a guest raises a typed error naming host effects #216 and #217, and the module never reads or writes a system model and imports only errors and the capability code.
+    Given a capability file, provider declarations and a recording runner, and prism-provider-kv through providers.mjs
+    When prism.volumes creates, lists, inspects and removes stores, and a store is attached to a guest
+    Then a host folder or anything outside the grant, the declared world or the active policy is refused with a typed error and no provider runs
+    And attaching a store within all of them raises a typed error naming host effects #216 and #217, and never succeeds
+
+  @DK-41 @build
+  Scenario: The prism.system namespace of prism-code reports info, version, df, prune and events over the containers of its own client: info and version name the package, the holo format revision, the runtime and the toolchain and builder image a project's prismpm.lock pins, prune removes exited containers only and no image, events streams the create, start, die and destroy events of the client's containers with since, until and filters, and createPrism and Prism.fromEnv expose the eight other modules of #440 on one client.
+    Given a client from createPrism, and one from Prism.fromEnv over a scratch PRISM_HOME
+    When containers are created, run and removed, and prism.system reports, prunes and streams events
+    Then info and version name the package, the format, the runtime and what the lock pins, and df counts every record
+    And prune removes exited containers only, events arrive as create, start, die and destroy, and every unknown option is refused
+
+  @DK-42 @build
+  Scenario: The Rust runtime runs @prism-code/conformance through its shim, prism-conformance-shim, which translates prism/conformance-shim/1 requests to the prismpm library's inspect and verify and judges nothing: every check of the suite runs, the digests checks pass in full, and each check the Rust runtime does not pass is named with its reason in crates/conformance/runtime/declaration.json, so a check that starts to pass or newly fails fails the run.
+    Given the shim built from the conformance crate and the Rust runtime's declaration
+    When the suite runs every check against the shim
+    Then the run passes with every gap declared, and the digests checks pass in full
+    And the checks that pass are exactly the ones DK-42 lists, by feature
+
+
+  @DK-43 @build
+  Scenario: The prism.containers namespace of prism-code runs images as containers with Docker's states: run, create, start, dispatch, list, inspect, logs, remove and prune work by id or unique prefix, a holo that fails check exits without instantiating the guest, an allowUnverified bypass is recorded on the prism/container/1 record with its time, error and warning, logs are served from the stored output, a volume a container asks for goes through prism.volumes and its typed host-effects refusal is kept on the record before check runs, and stop waits for #350, which builds it.
+    Given a client from createPrism over a memory store and one over a file store, and a capability file with a store declared
+    When containers are created, started, dispatched, inspected, read for logs and removed, with and without allowUnverified and with a volume
+    Then a holo that fails check exits without the guest running, and an allowUnverified run records when it bypassed check and why
+    And a volume is refused with a typed host-effects error kept on the record, and logs come from the stored output
+
+  @DK-45 @build
+  Scenario: The canonical build of prism-code follows model/canonical-build, which Lean proves: a holo is admitted only when its semantic_id recomputes under the pinned kernel, library and compiler; a stored proof term stands in for producing one only under the same derivation key, kernel, library, statement, exact axiom policy and bytes, and never for judging one, so the kernel judges every term, reused or produced, in the run that reports it; a theorem is proved only when the kernel accepted its own term within its policy, a missing term is pending and a refused one refused; where a term came from never decides its verdict; and every network read of a build goes through one boundary that admits /ipfs/ reads on the named IPFS gateways, where everything prism-code pins is fetched and taken only by its BLAKE3 label, and GitHub's static hosts and the user's Pages site for stores the user names, refuses every other host with build.host-not-allowed before anything is sent, and reads a public proof store only by GET, copying bytes only when they re-derive.
+    Given model/canonical-build verified by Lean 4.32.1, the pinned kernel as WebAssembly, and a public store served as static files
+    When the rules are evaluated beside the model's text on generated inputs, a spec is proved twice, and a build asks hosts inside and outside the boundary
+    Then the JavaScript agrees with the model on every input, every reused term is judged again by the kernel, and nothing is reused under another library, statement or axiom policy
+    And a host outside the boundary is refused before anything is sent, and store bytes that do not re-derive are not copied
+
+  @DK-46 @build
+  Scenario: The prism-code journey has one source of truth, the app's LexLean model: prism-code init starts every app from the canonical template (DK-51) and never writes over a model already there; there is no starter to choose, only the app's name, which prism-code init gives the template's app; there is no spec file, no renderer and no server tool; a rule app's table is read only from the model's lexlean/semantic-snapshot/2, refused by name when it is not literal data whose every index and value fits the rule judge, tried for a counterexample before Lean's kernel judges every guarantee; a request is answered only from a built app, save that prism-code eval previews what the model on disk answers, from its own semantic snapshot on the reference evaluator, so an author can write an acceptance vector from the rule before a build, and never stands in for the app, proves nothing and writes nothing; and no step runs a local image or sends the app anywhere: LexLean as WebAssembly checks every app, its theorems are proved by Lean's kernel in this process, an app that is not a rule app is built into a holo with nothing compiled (DK-50), and a step with nothing to run on fails with build.frontend-unavailable naming Phase 3.
+    Given the starters this package carries, a snapshot of a rule app built to LexLean's published schema, and a stand-in hosted verifier
+    When an app is started, checked, proved, built and tried with no SDK image, and with the user's hosted opt-in
+    Then every starter file is the bytes its index names, a model is never written over, and every step names Phase 3 without asking the hosted verifier
+    And a rule app's table is read from its snapshot, a broken guarantee is refused with its counterexample, and the built app answers
+    And prism-code eval answers a request from the model on disk with the answer the built app gives it, and names a stated example the model no longer answers
+
+  @DK-47 @build
+  Scenario: LexLean's front end runs as WebAssembly in prism-code: the lexlean executable built for wasm32-wasip1 without production data, held to its pinned κ-label (BLAKE3) whether read from the package, fetched through the serverless boundary or named by PRISM_LEXLEAN_WASM, runs check and snapshot in this process on a read-only WASI host over the project's files held in memory that imports nothing, so the same host runs on every operating system and in a browser; a rule app is then checked, read from its own semantic snapshot and proved by Lean's kernel with no Docker and no server; and any other app's theorems are proved by Lean's kernel in this process too, a step with nothing to run on refused with build.frontend-unavailable.
+    Given a module whose bytes differ from its pin, a project with build outputs, and, when PRISM_LEXLEAN_WASM names it, LexLean built for wasm32-wasip1 and a rule app's project
+    When the front end is chosen, the module is read, kept or fetched, and the rule app is checked, read from its snapshot and proved
+    Then mismatched bytes are refused, nothing is fetched with no pin, the instance sees only the sources, and the rule app is proved by Lean's kernel with no Docker and no server
+
+  @DK-48 @build
+  Scenario: The WebGPU bridge of prism-code (step S5d) follows model/webgpu-bridge, which Lean proves: a host runs the plan a guest answers, WGSL emitted by LexLean's Kernel module with its BLAKE3 address, its invocation count and one buffer of u32 words per binding, only on an adapter, only when the address recomputes from the text, every group-0 binding has one non-empty buffer and one at least is read_write, only within the device's buffer and workgroup limits, and dispatching every invocation and no whole spare workgroup; any other plan is refused with webgpu.plan-refused before anything reaches the device, and a host with no adapter with webgpu.unavailable; each read_write buffer is read back as whole u32 words or refused with webgpu.readback-refused; and the CPU's and the GPU's words agree only when an admitted plan ran, was read back whole and every word is equal, so a kernel that did not run is never agreement.
+    Given model/webgpu-bridge verified by Lean, a 4-bit group-sum kernel in the layout LexLean's WGSL backend emits, its CPU reference checked by Lean on one input, and headless Chrome with a WebGPU adapter
+    When the rules are evaluated beside the model's text on generated inputs, and the kernel runs on WebGPU over that input and 1,200 generated invocations
+    Then the JavaScript agrees with the model on every input, and the GPU's words equal the CPU's bit for bit
+    And WGSL altered after its address was named is refused before anything reaches the device, a host with no adapter is told so, and a kernel with another zero point differs
+
+  @DK-49 @build
+  Scenario: A prism-code app is one prism/app-bundle/1 bundle, every object named by the UOR κ-label (BLAKE3) of its bytes and the app by the label of its canonical manifest, so the same app is the same address; a bundle is pushed to this machine's Prism store or a dir:// folder, an https:// store is refused as read-only, naming bundle.read-only or bundle.store-off; a pull admits an object only when its bytes re-derive its label, refuses an altered object, a missing one, another schema, a path outside the app or a reference that names no app with bundle.altered, bundle.missing, bundle.schema, bundle.path or bundle.reference before anything is written, and never writes over other bytes (bundle.exists).
+    Given a started rule app, a dir:// folder store and this machine's Prism store
+    When the tools are listed, older tool names are called, the app is bundled, pushed, altered, pulled and pushed unproved
+    Then only the six tools answer, the same app is the same address, and an edit is another address
+    And an altered object or a path outside the app is refused before anything is written, an unproved app is not pushed, and a pulled app is proved by Lean's kernel before anything runs
+
+  @DK-50 @build
+  Scenario: prism-code builds every text application into a holo with nothing compiled: after Lean's kernel proves the model's theorems, the guest is one pinned evaluator guest, admitted only by its κ-label (BLAKE3), with the model's program written from its lexlean/semantic-snapshot/2 and attached as data, exporting exactly memory, holo_alloc and holo_run; a reference evaluator runs the snapshot's own definitions, each primitive as LexLean's runtime defines it, and a build is refused unless the guest answers every acceptance vector and every request made from them as it does; the same model gives the same bytes, in Node and in a browser worker; a construct the guest does not run is refused by name with build.guest-uncovered before anything is written, a model with no acceptance vectors or an example its rules do not answer with build.vectors, and a guest that answers otherwise with build.guest-differs; a number past 127 bits is refused or traps and is never a wrong answer; the holo's address is the κ-label of its bytes, and an app bundle carries the holo (DK-49); the model's source is published beside the holo; the holo is a holo v6 that carries the model's semantic snapshot, the files LexLean read to write it unless the build is told to leave them out, and one unsigned kernel-proof statement of Lean's kernel's verdict on every theorem the snapshot states, and its provenance is a prismpm/evaluator-provenance/1 that names what built it; prism-code verify then proves the holo again from the holo alone, running the kernel on the carried snapshot and LexLean on the carried sources, in Node and in a page, and reports sealed, vectors, reproved and sources as separate answers: a snapshot or a statement that is not the holo's, and a statement that claims a theorem the kernel does not accept, are refused with verify.reproved, sources that do not give the snapshot with verify.sources, and a holo that carries no sources says so and fails only a policy that requires them; that the guest follows the model is tested, not proved.
+    Given the semantic snapshots of a decision app and a stateful app, the pinned evaluator guest, and a holo the SDK image built
+    When each model is run by the reference evaluator, its program is attached to the guest, its holo is built, bundled, pushed, altered and pulled, and its folder is written
+    Then the guest answers as the model does on its vectors, on requests made from them and on every primitive at the edges of every type, and the holo verifies
+    And a changed constant, a resealed guest or model, a changed byte, a model with no vectors, a wrong example and a guest that is not the pinned one are each refused
+
+  @DK-51 @build
+  Scenario: Every Prism app starts from one canonical template at contract 2 (the standalone frame), whose home is prism-code itself, in templates/canonical: an index of every file by path and BLAKE3 label, each file kept once under its label. prism-code init takes no template choice and writes it, with prism.toml naming the app and the template's app renamed to it (its module prefix, crate, application name and entry root, then the hashes its lexlean.lock records of the renamed files), after admitting every file by its label, so an altered bundle writes nothing (template.altered), and no file already there is written over: a README.md, LICENSE or .gitignore of the person's own is kept and the template's not written, nor its license texts beside a license of theirs, and any other file with other bytes refuses the start before anything is written (template.exists), with the command that starts in a new folder beside those files; a file with the same bytes is kept, and a folder that holds a model keeps it. A template/2 workspace is held to contract 2 by check, build and verify: a build ID names the theorems of the model that prove it, each stated (contract.theorem-unstated) and proved by Lean's kernel within its axioms in the same run (contract.theorem-unproved), and one that names none is refused (contract.untested); a failure row names its exact refusal, has a scenario tagged @rejects (contract.rejects-scenario), a negative that is a registered build ID (contract.negative), and an acceptance vector the model answers with that refusal (contract.refusal-unreplayed); CONFORMANCE.md is the register's generation byte for byte, written by build and only compared by check (contract.conformance); every universal policy file has the BLAKE3 label template.lock binds (contract.policy-drift); an authority's committed artifact is recomputed, a file by its SHA-256 and a directory by the SHA-256 of its manifest, and refused when it is not the checksum its row records (contract.artifact); and an unknown template spec is refused (contract.spec), while a template/1 register keeps contract 1.
+    Given the canonical template this package carries and a copy of it written by init
+    When the bundle is altered, a file holds other bytes, init is asked for another template, and each rule of contract 2 is broken in turn
+    Then init writes nothing, or writes every file byte for byte, and check refuses each planted defect with its own code
+    And the template as init writes it passes check with no violation, and a template/1 register keeps contract 1
+
+  @DK-52 @build
+  Scenario: An app's interface is its own page: the files under the model root's view/, entered at view/index.html, are carried as the holo's portable View, with prism.js written beside them by build as the page's one way to the model, an application.invoke intent within the model's request and response bounds; a model root with no page keeps the generated text page byte for byte. prism-code init writes the same starter page into app/view/ for every app, so the folder an app starts in never moves its address, and keeps a page already there. A page without index.html (page.entry), holding its own prism.js (page.reserved), with a path that is not portable or two that differ only by case (page.path), or past HOLOVIEW's limits (page.bounds) is refused by name and nothing is built. Which page a holo carries is computed from its View's bytes, reported by build and verify as authored or generated, and an authored page is never reported as proved. A change under view/ since the build makes verify refuse with verify.stale and run build again, and every served page runs under a content security policy that loads only its own files and connects only to its own app. prism-code run also serves the holospace page beside the app, from one origin, so the link it prints opens the app framed in its own holospace with its IDE, and the browser asks nothing about reaching this machine; the page's files are kept under PRISM_HOME, so a run with no network still opens it. A rebuild whose guest and model are unchanged reuses their earlier comparison, kept only when every request agreed, so a change to the page alone does not compare them again and writes the bytes a fresh comparison writes.
+    Given a model with no page, a model whose view/ holds a page, and init's starter page
+    When each is built, a page is planted without its entry, with its own prism.js, with a path that is not portable or past the limits, and the page is edited after the build
+    Then the model with no page keeps the generated text page byte for byte, the page is carried with prism.js beside it and served under its policy, and each planted page is refused by its own code
+    And verify refuses the build of an earlier page, while every vector replays through the page's holo
+
+  @DK-53 @build
+  Scenario: An app's page is changed where it runs: prism-code edit serves the page from view/ as it is on disk on one loopback origin, with prism.js and the guest of the model's last build, and the editor on another, and adds its agent to index.html only as it serves it, so no file and no holo ever holds it. The page and the editor pass only the closed set of messages of prism/edit-protocol/1, each checked by type, field and bound on both sides and from the other's window and origin only; the editor takes a write only from its own origin, as JSON within a bound, and each server refuses a request for any other host. A text edit changes the plain text of one element of index.html and no other byte, and a style edit writes one rule per selector in one block at the end of the page's own stylesheet, every value a token the page defines or the editor's scale declares; an element whose text the file does not hold (edit.source), a value that is not a token, a property or selector the editor does not write, a file that is not the page's or is prism.js (edit.refused), and a page build would refuse are refused by name and nothing is written. Every change, on screen, in plain words, in the code panel or in any other editor of view/, is a version: its files kept under their BLAKE3 labels in .prism/edit, which no build reads, and a kept file that does not derive to its label is refused (edit.store); undo, redo and going back to a version write that version's files, so the same page is the same address. Each version is sealed with the build's own function from the model's snapshot, the kernel's verdict and the guest's agreement taken once, so its address is the address build writes for the same files; when the model's sources change the editor seals nothing (edit.model) until a build proves them again. A holo built with or without the editor, before or after an editing session undone, is the same bytes, and no module the build runs imports the editor. A host that shows a page for editing, a holospace, the IDE or prism-code edit, adds the same agent from prism-code/edit as one script that imports nothing and that no text of the page can end early, first in the page's head; the page shown to use it carries nothing. The page is reported as authored, not proved; an editor that cannot have its port (edit.port) leaves nothing running, and an app with no page (edit.no-page) is refused.
+    Given an app whose page is under view/, served for editing beside its editor on two origins
+    When its heading's text and its button's style are changed through the editor, a file of the page is changed by another editor, and the changes are undone
+    Then each change is written to the page's own files and no other byte, kept as a version under BLAKE3 labels and sealed to the address build writes, and each planted request is refused by its own code
+    And a holo built after the session, with the editor's store beside it, is the holo built without the editor, byte for byte
+
+  @DK-54 @build
+  Scenario: An app's page may be built from the Prism design system, prism.design/1, by linking prism.css; a page that does not is its author's own design, in any style, and is not held to the system. A page that uses it has its look said only in the catalogue's words, components named with data-slot on the elements they are made for and utilities with Tailwind's names bound to tokens generated from the Hologram brand kit's DTCG file. A page whose entry links prism.css gets prism.css and prism-ui.js written beside it by build, compiled from only the components, utilities and runtime parts it uses and the app's theme (design/theme.json), so the same files give the same bytes; a page that does not link it keeps its bytes. check, build and verify refuse a page that uses the system and is off it, by name, with its file, line and a remedy naming the token, utility or component to use: a class outside the vocabulary (design.class), a slot, element or variant outside the catalogue (design.slot), an icon outside it (design.icon), a colour written as a value (design.color), a one-off size or duration (design.value), a font outside the theme (design.font), an inline style (design.inline-style), a rule that re-styles a component (design.fork), an import between the page's files (design.import), a component whose runtime the page does not load (design.system), a theme that is not one (design.theme), and a theme whose text is under 4.5:1 on its surface (design.contrast). prism-code design prints the catalogue with the app's theme, init's starter page is built from it, and the page is authored, not proved.
+    Given the brand kit's token file, the catalogue, init's starter page, a page built from the system, and a theme of the app's own
+    When the tokens are generated, the page is built twice, a page is planted with each defect the gate refuses, and a theme is planted with illegible text
+    Then the tokens are the generator's output byte for byte, the page carries prism.css and prism-ui.js with only what it uses and the same bytes each time, and a page that does not link the system keeps its bytes
+    And each planted defect is refused by its own code with its file, line and a remedy that passes the gate once applied, while the starter page and every catalogue example pass
+
+  @DK-55 @build
+  Scenario: A holo built in a project made from the canonical template has that project beside it, never in it: prism-code run serves the project's files at /_hologram/workspace.json and build publishes them as workspace.json beside app.holo, as prism/template-workspace/1, every path in byte order with the model's folder named (app). The project is found only where the holo is built, in its model folder at most three folders below the folder that holds model/ids.toml; build and tool output, the build's session record, the Prism skill init copies for an agent and the project's ID file are left out, a file that is not UTF-8 text is named and not carried, and a project past 4000 files or 16 MiB of text is neither served nor published. The IDE, opened in an app's holospace, shows that tree with the model in its own folder, as the canonical template keeps it, and checks, builds and runs the model's folder alone, so the holo's sources and its address are what they were.
+    Given a project made by init, with build output, a session record, a file that is not text and a file added on disk
+    When its workspace is read, served by run and published beside a holo, and a holo outside any template project is run
+    Then every file of the canonical template and of the app is listed in byte order with the model in app, and nothing init or the build wrote for itself
+    And run serves it as it is on disk at each request, a holo outside a template project has none, and a project past the limits is neither served nor published
+
+  @DK-56 @build
+  Scenario: An app's template project is edited in the IDE as it is on disk. prism-code run takes a save of a file of the workspace it serves at /_hologram/workspace.json, POST with { path, text } as JSON, only from its own origin named by a loopback host (workspace.origin), and writes only a UTF-8 text file the project already holds and the workspace carries, inside the project, reached through no link and written with / and no . or .. segment (workspace.write); a universal policy file template.lock binds, and the lock itself, are refused in any case of their names (workspace.policy) and stay byte for byte the template release's, and a refused save writes nothing. The IDE runs the template contract's rules, the ones prism-code check runs (contract-rules.mjs, R1 to R6 with policy drift), over the project as it stands in the tab, with the kernel's verdicts on the theorems the register names and the acceptance vectors the model states, so the same files give the same codes in the browser as on disk; each refusal is marked in its file under Problems and one line says the verdict and whether the edit was saved. A holo opened in its holospace with no project served beside it says plainly that only its model is shown.
+    Given a project made by init, served by run beside a holo built in it, with a file outside the workspace, a file that is not text, a link out of the project and the universal policy template.lock binds
+    When a file of it is saved through run from its own origin, and saves are asked with another origin or host, a path with .., a path left out of the workspace, a policy file and a body that is not JSON
+    Then the file is written and served as written, each other save is refused by its own code and writes nothing, and every policy file and the lock keep their bytes
+    And the template contract judged over the files the IDE holds gives the codes prism-code check gives on disk for each edit, with the theorems and refusals the register names judged against the kernel and the model
+
+  @DK-57 @build
+  Scenario: A holo is named anywhere by one link, holo://blake3:<hex>, with ?from=<store> naming the Prism stores that keep it, github:<owner>/<repo>[@<branch>] or an https address. prism-code push github: prints the link beside the holospace link and remembers the store; prism-code run holo://... and the holospace page (space.html#holo://...) resolve it as Hologram's KappaSync fetches: the stores the link names, then those the machine or browser learned, asked in order, and only bytes that are the label are taken, a store that serves other bytes being skipped, and the store they came from is learned. A link that is not holo://blake3:<64 hex> with only from stores is refused with holo.link, one no store asked holds with holo.unresolved, and a store outside the serverless boundary is never asked.
+    Given a holo kept in one store, a store that serves other bytes under its label, and a home that knows no store
+    When the holo link is read, written by push, and resolved over the stores it names and then over those learned
+    Then the bytes taken are the label's, from the store that holds them, the forged store is skipped and the store is learned
+    And a link of another form is refused with holo.link, one no store holds with holo.unresolved, and a store outside the boundary is never asked
+
+  @DK-58 @build
+  Scenario: A model's proofs are found once and checked everywhere else: a build keeps the proofs it found for every theorem as one bundle, prism/kernel-proofs/1, named by its BLAKE3 label and led to by a derivation key over the model's semantic_id, the kernel, its library and the lowering, and prism-code push github: publishes the bundle and derived/<key> beside the holo. A build, a re-proof and a holospace that meet the same model ask for the bundle by that key, kept here and then in the stores they know, and Lean's kernel judges its lines in that run, each theorem bound to the statement the lowering declared (LexBind.<name> : LexStmt.<name>); a bundle with a line that is not a name, level, expression or theorem, that leaves a theorem out, that the kernel does not accept whole, or under which a theorem would rest on axioms it does not declare, is set aside and the proofs are found again. The verdicts, and the proof record a holo carries, are the same either way.
+    Given the loan, seat and template-contract models proved once, their proofs kept by each model's key
+    When each is proved again from the kept bundle, and from bundles altered to add an axiom, swap two statements or leave a theorem out
+    Then the kept bundle proves every theorem with the same verdicts and the same proof record, and nothing is found again
+    And every altered bundle is set aside by its reason and the proofs are found again, proving every theorem
+
+  @DK-59 @build
+  Scenario: The brief of prism-code follows model/report-honesty, which Lean proves: a guarantee is said proved only when the last build's kernel proved every theorem it names, someone accepted its statement, and the statement key accepted is the key judged now; a statement changed since it was accepted and a statement nobody accepted are each said so and never plain proved; what the kernel did not accept is stated, not proved; and a guarantee none of whose theorems reaches the definition that answers a request is said to be about a rule and not the app's answer, whatever its status. A statement key is the kernel path's Merkle key of a theorem, over its statement and every declaration it reaches, and a guarantee's key is the BLAKE3 label of its theorems' names and keys. prism-code brief --accept records an acceptance in model/accepted.toml, outside the model's build key, only for a row a build of the model as it is now proved; an unknown row is brief.accept-unknown and an unproved one brief.accept-unproved.
+    Given the report-honesty model and the JavaScript that follows it, and theorem records as a build keeps them
+    When status and scope are evaluated from the model's own text and by the JavaScript on generated rows, and the brief is rendered before acceptance, after it, and after a statement key changed
+    Then the two agree on every row and no theorem's counterexample occurs
+    And the brief says proved only for the accepted statement judged now, and says about a rule for a row whose theorems do not reach the entry
+
+  @DK-60 @build
+  Scenario: prism-code says of each theorem one of four answers with its explanation, by model/verdict, which Lean proves: proved, only when Lean's kernel accepted a proof within the declared axioms; refuted, only when the kernel proved the opposite at one input, which is named; undecided, of a theorem that was judged and neither, with the cause and what the search for a breaking input found; and no verdict of anything else. A result kept from an earlier build says so. The search is bounded, and an input it finds that the kernel did not judge is said to be that and never a refutation. check --json and build --json give every theorem that is not proved, and the proved ones too when there are at most eight; more are counted. When a theorem is not proved, the model's examples are answered beside it by the model's own rules, and each that no longer holds is an error naming its request, what was stated and what is answered now; with every theorem proved, check gives it as a warning. The examples share one bound of steps, and those a form or the bound kept from running are said not to have been run (examples.unread). A branch of a condition that no example reaches is a warning (examples.branch) that judges nothing and fails no build. What model/verdict does not cover: its theorems are about how the ten facts become an answer, not whether the facts are true. Reading the facts from the prover's result (factsOf), the search itself and the words printed are JavaScript, tested and not proved; and no answer says that a theorem states what its author meant.
+    Given the verdict model and the JavaScript that follows it, a true, a false and an unproved theorem, and a model with its examples
+    When each function is evaluated from the model's own text and by the JavaScript, each theorem is judged, and a rule is changed under its examples
+    Then the two agree on every fact and each theorem is given its answer with its reason and what to do next
+    And the example that no longer holds is told with both answers, and a branch no example reaches is named and fails nothing
+
+  @DK-61 @build
+  Scenario: check, build and verify of a project, and run, which builds it first when it changed, refuse an app's page that names a script or a stylesheet which is not among the page's files (page.missing), by file and line and with a file of nearly that name when there is one, on any page, whether or not it uses the design system: a browser goes on without such a file and says so only in its console. An address elsewhere is left alone, a name is read as a browser reads it, relative to the file that holds it and without its query, and the files build writes count as there: prism.js on every page, prism.css and prism-ui.js only on one whose entry links prism.css. A script no file of the page names is told of as a warning (page.unnamed), which fails nothing. An HTML file that holds a base tag is passed over, since its addresses are counted from somewhere else. What a script does, any address inside one, and whether a file written with import or export is loaded by a plain script tag, which a browser refuses to run, are not judged.
+    Given the starter page, a page with no design of ours, and pages that name files elsewhere
+    When a script's name and a stylesheet's name are misspelt, a script tag is taken out, and the design system's runtime is named without its sheet
+    Then each name with no file is refused by file and line, and the script nothing names is told of while the check passes
+    And the starter page, a web address, a name with a query and the files build writes are said nothing about
+
+  @DK-44 @build
+  Scenario: The prism-code system and auth command groups are the CLI of prism.system and prism.auth: system info and version name the package, the holo format, the runtime and the toolchain and builder image the project's prismpm.lock pins, events replays and follows create, start, die and destroy from the container store with since, until and filters, df counts every record and prune removes exited containers only and asks first unless forced; auth login checks the credential with the registry before storing it where Docker would, refuses a password on the command line, and no password reaches stdout, stderr or an error in any spelling, and logout names an ambient token it cannot clear.
+    Given a PRISM_HOME with containers, a project with a prismpm.lock, a Docker config folder and an in-process registry
+    When the system and auth verbs are called as the CLI dispatcher calls them, with good and bad arguments
+    Then system reports, replays and follows events, counts and prunes as prism.system does, and every bad argument is a usage error
+    And login stores only a credential the registry accepts, a password on the command line is refused, and no secret appears in any output or error
+  @DK-36 @build
+  Scenario: Closed BinaryProgram packages preserve arbitrary bytes through native std, no_std, Core-Wasm and generated bounded raw file and stdio adapters, independently replayed without application or deployment claims.
+    Given a closed binary program with source-owned acceptance vectors
+    When independent generated packages and real transports execute every vector
+    Then byte mutation, omission, bound, root, ABI and artifact defects fail

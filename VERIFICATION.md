@@ -1,5 +1,100 @@
 # PrismPM falsifiability and verification record
 
+## Format revision 2026-11-18 and the binary application profile (HO-49, HO-50), 2026-11-18
+
+Tested, in WSL Ubuntu 26.04 with Rust 1.97.1 and Node 22.22.2, on the branch
+`guest/binary-profile` (stacked on `guest/session-world-wiring`):
+
+- HO-49, `node --test test/revision-2026-11-18.test.mjs` (prism-code): 6 passed,
+  the exact count the case requires.
+- HO-50, `cargo test -p prismpm --test binary_application`: 6 passed. Each test
+  projects a source-owned declaration through the pinned lexlean compiler in
+  process. Before PP2027 was registered, five failed with PP9001 and one with
+  PP2001 (an entry root named from the wrong snapshot fields).
+- `cargo test -p repo-conformance --test conformance` for HO-44, -45, -47, -48,
+  -49 and -50: each passed. One concurrent run failed HO-49 while the planted
+  defects below were rewriting its source; run alone it passed.
+- `cargo test -p prismpm --lib` filtered to `inspect::`, `holo::`, `contracts`,
+  `model_contract`, `session_guest` and `input_lock`: 168 passed, 0 failed
+  (159 on `main`, 0 failed); `repo-model`: passed; Clippy clean.
+- `node --test` in `sdk/npm/spec` (142), `sdk/npm/verify` (264) and
+  `sdk/npm/conformance` (86, after `matrix --write`) passed. The full prism-code
+  suite fails the same tests as a clean `main` in this environment and no
+  other.
+- The compliance matrix: both runtimes pass `verify.checkpoint-world-v5.*` and
+  `world.checkpoint-v5.inspected`; the Rust runtime declares
+  `world.checkpoint-v5.loaded` an expected failure, as for every load (#298).
+- `prism-conformance gate`: every format rule covered.
+- Not run here: `check-golden` and `golden-write` select Debian 12 or Ubuntu
+  24.04 only. The new stdlib module and the emitter digest
+  (`a09fd1e7181bd947894bb6d12ecfff5933e310354929a8a31ca5284d853ab281`) change
+  `tests/golden/stdlib`; `golden-refresh.yml` regenerates it.
+
+Planted defects, each applied to the working tree, tested and restored:
+
+| Defect | Command | Result |
+| --- | --- | --- |
+| A. prism-code admits a session guest whose wasm layer is entered at `holo_run` | `node --test test/revision-2026-11-18.test.mjs` | rejected, test 5 |
+| B. verify v5 names the last matching revision, not the first | same | rejected, test 4 |
+| C. revision 2026-11-18 is also carried by holo v4 | same | not rejected: equivalent, because the v4 directory and provenance-v1 schemas pin `@1`; test 6 now asserts those schemas refuse it |
+| D. `validate` no longer holds the session member to the contract | `cargo test -p prismpm --test binary_application` | rejected, `a_session_member_that_disagrees_with_the_contract_is_pp2027` |
+| E. an input the acceptance names need not be carried | same | rejected, `an_input_the_acceptance_does_not_carry_is_pp2027` |
+| F. the Rust inspector names a v5 holo of the session worlds 2026-10-23 | `prism-conformance run --runtime rust --only world.checkpoint-v5.inspected` | rejected |
+
+D and F first reported "not rejected": both plants had silently failed to apply
+after `cargo fmt` rewrapped their targets. A first strengthened D test still
+passed because a second rule refused the same declaration; the test now uses a
+declaration only the session-member rule refuses, and F gained the inspect
+scenario that names the revision. The runs above apply each plant or stop.
+
+This accepts the format revision, the declaration, its projection and its
+checks. It does not accept the build of a binary application (the session
+guest from the declared bounds, the static View, the holo v5 of 2026-11-18),
+the runtime resolution of input names, or any SDK release.
+
+## Checkpoint world (HO-47, HO-48), 2026-11-18
+
+Tested, in WSL Ubuntu with Rust 1.97.1 and Node 22.22.2, on the branch
+`guest/session-world-wiring`:
+
+- `cargo test -p prismpm --lib session_guest`: 15 passed, including the four
+  HO-47 owning tests. Before the checkpoint probe fixture existed,
+  `the_checkpoint_probe_is_the_generated_shim_around_the_same_entry` failed and
+  the other 14 passed, the @2 probe among them.
+- `cargo test -p repo-conformance --test conformance` for `conformance_ho_44`,
+  `_45`, `_47` and `_48`: 4 passed.
+- `node --test test/checkpoint.test.mjs` (prism-code): 8 passed, the exact count
+  HO-48 requires.
+- `node --test` in `sdk/npm/spec` (141 passed) and `sdk/npm/verify` (264 passed),
+  and in `sdk/npm/conformance` (86 passed) after `matrix --write`. The full
+  prism-code suite fails the same 43 tests as a clean `main` in this environment
+  (the optional sigstore packages and `npm test` are unavailable there) and no
+  other.
+- `prism-conformance gate --base origin/main`: both format rules covered, by
+  `world.checkpoint.loaded` and `verify.checkpoint-world.documents`.
+- The session probe rebuilt from its directory with Rust 1.97.1 is byte for byte
+  its committed `probe.wasm`; the checkpoint probe is built the same way.
+
+Planted defects, each on a clean worktree of the commit, each rejected:
+
+| Defect | Command | Rejected by |
+| --- | --- | --- |
+| The host stops comparing state bytes with the label | `node --test test/checkpoint.test.mjs` | test 5, flipped byte not refused |
+| `openAt` opens an empty session instead of restoring | `node --test test/checkpoint.test.mjs` | tests 4 and 7 |
+| `holo_restore` without its fresh-instance guard, in the template and a rebuilt probe | `cargo test -p prismpm --lib session_guest`; `node --test test/checkpoint.test.mjs` | `the_checkpoint_package_is_the_session_package_with_two_more_exports`; test 2, restore after a step does not trap |
+| `holo_state` reports one byte too few, in a rebuilt probe | `node --test test/checkpoint.test.mjs` | tests 1, 3 and 4 |
+
+Measured, 2026-11-18, AMD Ryzen AI MAX 390, Windows 11, Node 22.21.0, the
+checkpoint probe with a 104-byte state: a warm step 1.1 µs median (p90 1.7);
+instantiation 18.4 µs; restoring the state 0.8 µs; checkpoint (read and BLAKE3
+label) 4.5 µs; the `openAt` check 4.8 µs. The stateless call of the same day,
+Hologram AI's kernel under prism-code 0.2.0, was 18.1 µs median, 14.5 µs of it
+instantiation.
+
+This accepts the @3 world, its shim and the runtime's checkpoint and restore.
+It does not accept a profile that declares @3 in a holo (#630), a history that
+starts at a checkpoint, or any SDK release.
+
 ## Unaccepted integration checkpoint (2026-10-14)
 
 The production-component/compiler reconciliation is preparation only. Current
@@ -1830,16 +1925,10 @@ executes cleanly offline without external resolution or draft dependencies,
 reproducing package archives and passing downstream compilation. Full gate
 receipt `target/vv-evidence.json` binds all 15 gates as passed.
 
-## Historical independent Hologram Calculator/Text interoperability acceptance
+## Independent Hologram Calculator/Text interoperability acceptance
 
-These Calculator/Text results record the earlier Hologram-live revision
-`d8208266d8abdc2445b7bbc0cef412a566adfaf1` and the original archive digest
-listed below. They preserve the original release subjects and counts. Current
-acceptance requires fresh verification of the selected registered oracle
-archive and harness.
-
-The historical interoperability results are digest-bound to release-closure
-records:
+Independent Hologram oracle interoperability acceptance for Calculator and
+Text applications is executed and digest-bound to release-closure records:
 
 1. **Pinned oracle source and harness inputs**:
    - Upstream live source archive `crates/prismpm/vendor/hologram-live.tar` matches SHA-256 `caf5c34ef2b21d58c1aa12acf81cb13ace1adaffb3c69a641f54f490ed61cf66`.
@@ -1888,6 +1977,45 @@ Restoring the source reproduced the entire current capture byte-identically.
 Probe log `target/bootstrap-semantic-probe.log` has SHA-256
 `ef8c80aefb54469c47b76218d1353d1b25a55dd4b49338a0153fafdf613ebd1e`.
 These are component checks, not a full VV or public SDK release receipt.
+
+## Cross-representation bootstrap compatibility
+
+LexLean 0.4.4 writes its identities as kappa labels (`blake3:` and 64
+hexadecimal digits) where 0.4.3 and earlier wrote SHA-256, renames the digest
+members and changes the tree and identity recipes with the hash. The accepted
+0.2.0 bootstrap SDK still writes SHA-256. Closed evidence `/3` preserves the
+`/2` and `/1` contracts and compares the two records without excusing any
+identity: each SHA-256 identity of the prior record and kappa of the current
+record is accepted only where one preimage, read once, has both. The retarget
+of the projection envelope also moves its LexLean project schema name to the
+root's, because LexLean 0.4.4 refuses `lexlean/project/1` with LLC0103.
+
+Component checks on a Windows development host, with no cargo and no container:
+the retained prior capture of the accepted 0.2.0 SDK and the lock and snapshot
+that vendored LexLean 0.4.4 wrote for the same reconstructed 26-module
+projection agreed through 83 exhibited preimages (26 module sources, 2
+workspace files, 6 package manifests, 6 package trees, 43 entry signatures),
+and after those identities the two snapshots were byte-identical. The current
+check, build, manifest and model of that comparison were synthesised from the
+prior model, because the current PrismPM could not be executed there. Changed
+source bytes, a changed embedded package, resealed tampered kappa labels, a
+tampered lock and withheld preimages were each refused.
+
+The Node bootstrap test group ran on that host only through a development shim
+that supplies `base32` and `bash` at the Linux paths the tests name: 17 of its
+24 tests passed, and the other 7 need Linux (`mkfifo`, the pinned Linux SDK and
+a script run as `cargo`). Built there directly with rustc 1.97.1, the `prismpm`
+contract unit tests, DK-05, the reproducible-SDK bootstrap contract test,
+`xtask check-modules` and `xtask validate-contract` on a `/3` record made from
+that comparison passed, and Clippy with warnings denied was clean for
+`prismpm`, `repo-conformance` and `xtask`.
+
+The complete bootstrap gate has not run with this contract, and no current
+PrismPM `check` or `build` of the projection has run under LexLean 0.4.4.
+`xtask validate-model` stops on that host before it compares the generated
+documents, and the `repo-model` tests could not be executed there. These are
+component checks, not a bootstrap receipt, a full VV or a public SDK release
+receipt.
 
 ## Verified semantic compiler integration
 
@@ -2294,7 +2422,9 @@ environments:
 5. Bootstrap verification: `scripts/bootstrap-verify.sh` executes the two-generation
    bootstrap protocol using prior binary `prismpm-0.2.0-x86_64-unknown-linux-gnu.tar.gz`
    (SHA-256 `f3dd999f5618db154fa06222a06f9de95d86e1dbf683954426ea91c974cbe24c`)
-   and verifies `prismpm/bootstrap-evidence/2` attestation.
+   and verifies its bootstrap evidence attestation: `prismpm/bootstrap-evidence/2`
+   when this was recorded, `prismpm/bootstrap-evidence/3` since the LexLean 0.4.4
+   migration (see "Cross-representation bootstrap compatibility").
 
 ## Controller and CLI lifecycle (Task 7 / Issue #9)
 
@@ -2336,6 +2466,7 @@ asserts full coverage of Task 9 evidence mechanisms:
 - In-toto v1.0 Statement and SLSA Provenance v1 generation (`provenance_statement`) and strict promotion policy verification (`validate_provenance_policy`). Unsigned development evidence, subject mismatches, or builder/commit discrepancies fail closed with `PP7401`.
 - Sigstore short-lived CI identity bundle verification with strict Fulcio certificate claims (issuer, repository, workflow, ref, environment) and transparency log verification.
 - OSV advisory scan coverage and freshness policy (`validate_advisory_coverage`). Enforces complete scan facts across all required subjects, database digest pinning, age bounds, and zero rejected findings; violations fail closed with `PP7801`.
+- Named image advisory exceptions (`sdk::advisory_exceptions`, `judged_findings`, `verify_image_scan`). Unit tests beside the image-scan tests in `crates/prismpm/src/supply_chain.rs` and in `crates/prismpm/src/sdk/advisory_exceptions.rs` assert that an entry clears exactly the finding it names; that `no-fixed-version` is void once a record states a fix or cannot be read; that `no-fix-in-archive` holds only while Ubuntu Pro alone states the fix; that `no-upstream-release` is confined to linked Go and crates.io modules with a stated fix; that `version-not-stated` is confined to linked Go modules of version `(devel)` with a stated fix; that malformed, duplicated, unordered, future-dated, expired, over-long, unused, ambiguous and non-rejected entries each fail with `PP7801`; that only the SDK image of `prismpm.lock` is excepted; that the empty list changes no judgement; and that a cached record of schema `/1`, of another list digest, or relabelled with this list's digest is refused. `scripts/image-advisory-exceptions.test.mjs` holds the proposal script to the same checked-in record (`tests/data/image-advisory-scan.json`) that the gate's test reads, and `scripts/product-sdk-check.test.mjs` covers the installed-product check of excepted findings.
 - OpenTelemetry signal and runtime observation redaction (`operations::redact`) replacing sensitive fields (`authorization`, `token`, `password`, `secret`) with `"[REDACTED]"`.
 - Production SLO model evidence evaluation (`operations::model_evidence`) binding exact deployed release digest across alerts, SLIs, and SLOs.
 - Disaster recovery lifecycle validation across backup and restore paths, ensuring distinct clean targets and fail-closed validation on malformed targets (`PP7101`), unverified references (`PP6101`), and missing dump files (`PP7601`).
@@ -2493,7 +2624,7 @@ all-target/all-feature Clippy for conformance/xtask, model/spec/source audits,
 subtest failure plus guard-omission mutant distinguishes failed prerequisite
 handling from merely observing a nonzero test exit. Focused-check log SHA-256:
 `f69b1920969d31649522d09704c3b3e1811f46a9f771cabec31c009c9059f06d`.
-Full V&V, both consecutive hosted invocations and installed SDK acceptance
+Full V&V (one hosted invocation on main) and installed SDK acceptance
 remain required; these targeted results do not establish their completion.
 
 ## Bounded native-library root projection
@@ -3498,6 +3629,18 @@ refusal, the real xtask dispatcher binding, nonzero child propagation and the
 workflow's immutable source/read-only publication boundary. These are narrowly
 scoped preparation regressions, not evidence for any unexecuted SDK gate.
 
+BinaryProgram DK-36 verification is a distinct binary-package gate. Its source
+fixtures and generated adapters exercise arbitrary octets (including malformed
+UTF-8), native std/no_std, Core-Wasm and standard/file/mixed streams, exact
+maxima and first-over input bounds, and real argument/open/type/read/write,
+no-clobber, computation and output-limit failures. AdapterAllocation executes the generated adapter's real reservation helper
+with usize::MAX, exercising the standard library's deterministic capacity-overflow
+error without exhausting host memory. Physical allocator exhaustion remains
+unmeasured. Core OOM,
+abort or signals are failed processes, not typed recovery guarantees. Source
+checks and parser tests are not evidence that installed amd64/arm64 SDK lanes
+have passed.
+
 ### Selected LexLean adapter source boundary
 
 The actual preparation run
@@ -3538,3 +3681,329 @@ regeneration; complete V&V still executes the complete workspace suite. Local
 Rust execution is unavailable, so these new tests and the corrected hosted
 preparation remain unverified until their actual runs complete. The unchanged
 Node preparation suite passes 10/10 locally; it is not Rust-gate evidence.
+
+## Host-effect service systems (SY-09)
+
+`prismpm/system-model/3` (`Production.HostEffectSystem`) puts each `api`
+component on the host network. A served application listens on `127.0.0.1`
+only, and Docker forwards a port published from a bridge network to the
+container's interface, so the first projection, with `ports` bound to
+`127.0.0.1`, could not reach the listener it published. Measured on Docker
+29.1.3 (Linux) with a process listening on `127.0.0.1:P` in its container:
+
+| Network | From the host's `127.0.0.1` | From the host's LAN address |
+| --- | --- | --- |
+| bridge, published `127.0.0.1:P:P` | no answer | not published |
+| host | answers | no answer |
+
+Run on the branch head in WSL:
+
+- The seven owning tests pass, the locked Compose and SPDX oracles included,
+  with `PRISMPM_TEST_SDK_IMAGE` set to the SDK candidate
+  `sha256:0519fe6e2f1d731fc0d475c70ad21d00396d9089051f0c703d477e1ffe39a11c`.
+- `lexlean verify` (LexLean 0.4.0 from that image) with the module added as an
+  entrypoint verifies 61 modules. The module states the soundness theorem and
+  26 decided theorems, each with an empty axiom set.
+- `cargo xtask validate-model` reports the documents current.
+
+Review of the first draft found two gaps, closed in the same change:
+
+- **The audit did not know the roles.** It refused a network mode other than
+  `host` and the host network beside another, but accepted a worker moved
+  whole onto the host network (`networks` removed, `network_mode: host`
+  added). `audit_compose` now takes the model: the services are exactly the
+  components, an `api` service is on the host network alone with one replica,
+  and every other service names no network mode and is on exactly its
+  declared networks.
+- **Replicas of an `api` component.** The schema admits up to 1024, and the
+  projection copies `replicas_min` into `deploy.replicas`; on the host network
+  every replica would bind the same loopback port. An `api` component now runs
+  exactly one replica (`apiRunsOnce` in Lean, mirrored in `host_effect.rs`);
+  workers may run several.
+
+Run on that head in WSL, with the same SDK candidate: the seven owning tests
+pass, the locked Compose oracle and the named release included;
+`authority resolve --locked`, `shipped_standards_lock` and
+`validate-model` pass after `standards.lock` and `sdk/stdlib-sources.tar` were
+regenerated (the lock hashes `authority.rs`, whose test changed); and
+`lexlean check` and `lexlean verify` pass on a project of the module, its
+`Production.Core`, the fixture release and its Calculator (4 modules), with the
+module as an entrypoint. The module now states 28 decided theorems.
+
+Planted defects, each applied alone and reverted afterwards:
+
+| Defect | Rejected by |
+| --- | --- |
+| Lean network rule admits every component | `lexlean verify`: `LLV7002`, `decide` refutes two refusal theorems |
+| Lean network rule lets an `api` component declare a network | `lexlean verify`: `LLV7002`, `apiComponentOnANetworkIsRefused` |
+| Lean listener rule ignores the `api` owner | `lexlean verify`: `LLV7002`, the worker and unknown-component theorems |
+| Rust validator ignores the network rule | `host_effect_system_refuses_open_or_inconsistent_declarations` |
+| Rust validator ignores the `api` owner | `host_effect_system_refuses_open_or_inconsistent_declarations` |
+| Projection leaves the `api` on its declared networks | four owning tests, the oracle test and the named release among them |
+| Projection keeps the `api`'s networks beside the host network | `host_effect_system_compose_puts_each_api_on_the_host_network`, the oracle test, the named release |
+| Projection also publishes the listener's port | the same three tests |
+| Projection no longer refuses a non-loopback listener | `host_effect_system_refuses_every_non_loopback_port_binding` |
+| Audit admits any network mode | `host_effect_system_refuses_every_non_loopback_port_binding` |
+| Audit admits a published port | `host_effect_system_refuses_every_non_loopback_port_binding` |
+| Audit admits the host network beside another | `host_effect_system_refuses_every_non_loopback_port_binding` |
+| Schema requires a network of every component again | every owning test but the manifest one |
+| Audit ignores where a non-`api` service is placed | `host_effect_system_refuses_every_non_loopback_port_binding` |
+| Audit ignores the replicas of an `api` service | `host_effect_system_refuses_every_non_loopback_port_binding` |
+| Rust validator ignores the one-replica rule | `host_effect_system_refuses_open_or_inconsistent_declarations` |
+| Lean `apiRunsOnce` admits every component | `lexlean verify`: `LLV7002`, `decide` refutes `apiComponentWithASecondReplicaIsRefused` |
+| Lean `apiRunsOnce` ignores the kind | `lexlean verify`: `LLV7002`, `decide` refutes `workerWithSeveralReplicasIsAdmitted` |
+
+The named release does not check the module's theorems: with the listener
+rule's `api` owner removed it still passed. The Lean planted defects are
+therefore held by `lexlean verify` alone.
+
+Not established here: the server application binding that issue 216 will
+supply, which would tie a listener to the address the application declares;
+that the listener is reached on a Docker Desktop engine, where host networking
+means something else; and any OCI release, replay or deployment of
+`system-model/3`.
+
+## crates.io readiness (#214)
+
+`just package-release-crates-check` (`scripts/package-release-crates.sh --check`)
+also requires the packaged `prism-stdlib` to be the crate `prismpm build` embeds,
+and packages `prismpm` against the vendored dependencies; `--dry-run` runs
+`cargo publish --dry-run` for the four crates of this repository (network, no
+credential); `crate-metadata-check.sh` reads each archive for what crates.io
+needs. Run on 2026-10-23 on `main` `7afacadf` with this change, in WSL (Ubuntu,
+Rust 1.97.1): `--check` exits 0 in 26 s, and `--dry-run` exits 0 with cargo's
+"aborting upload due to dry run" for `prod-ir`, `prod-codegen`, `prism-stdlib`
+and `prismpm`. The digests are the reviewed ones:
+
+```text
+7cffc0251ee01ce97debe304a41a4e28f6be94ba41691fac1993c811919cdc21  prod-ir-0.1.0.crate
+29270825b581f950b3914509b7a0613f34964f003eb3c61772636d0805b09148  prod-codegen-0.1.0.crate
+58f398f5453e170e19842360ac1bb3ceda2ea032306527bbeb3adf6650b52bca  prism-stdlib-0.2.0.crate
+```
+
+`prismpm-0.3.0.crate` is 545 files and 5.1 MiB compressed, under the 10 MiB limit.
+Its digest depends on the patched dependency lock and is not a pin.
+
+Each defect was planted in the committed tree, run with the real script, and
+restored with `git checkout`; `scripts/crate-readiness.test.mjs` plants the same
+defects on a scratch copy and `scripts/release-phases.test.mjs` plants eleven changes
+to the `crates` job, each of which must fail `validateWorkflow`.
+
+| Planted defect | Command | Observed | Restored |
+| --- | --- | --- | --- |
+| a package one byte from the embedded crate (byte 1000 overwritten) | `package-release-crates.sh --identity <package>` | exit 1: the packaged digest is not the `crate_sha256` of `stdlib/release.json` | file removed |
+| `stdlib/release.json` names another hash (`58f3…` as `68f3…`) | `--identity stdlib/generated/prism-stdlib-0.2.0.crate` | exit 1 | `git checkout` |
+| the SDK includes `prism-stdlib-0.1.0.crate` instead of 0.2.0 in `application_build.rs` | same | exit 1: no include of the reviewed archive | `git checkout` |
+| no `CARGO_REGISTRY_TOKEN` | `--publish` | exit 64, "set CARGO_REGISTRY_TOKEN for this command; this script never stores it"; no cargo or curl call | none needed |
+| a token and uncommitted changes | `--publish` | exit 1, "the working tree must be clean: the upload is of committed bytes"; no cargo or curl call | none needed |
+| an archive without a description, a license, a repository, or the readme it names; or over 10 MiB | `crate-metadata-check.sh` | exit 1, each named | scratch archives |
+| the `crates` job without the dry run, without the unchanged-bytes check after it, without the metadata check, without the skip when no credential exists, with the `lexlean` wait unconditional, without the `lexlean` patch, with the token not from the secret, or with the trusted-publishing step unguarded | `node --test scripts/release-phases.test.mjs` | `validateWorkflow` throws for each | scratch YAML |
+| an apostrophe in a comment of the job script, which sits inside one single-quoted `bash -c` argument (found while writing this change) | same | `bash: line 110: unexpected EOF while looking for matching` a quote, from the new `bash -n` check of the script | `cp` of the saved workflow |
+
+What this does not show: `release.yml` has never run, and the `crates` job is
+read, not executed. In `scripts/release-phases.test.mjs`, 17 of 18 tests pass
+here; the Buildx test ("pinned Buildx pushes a genuine two-platform OCI index")
+needs `docker buildx`, which this environment lacks, and does not touch the
+`crates` job. The layout-custody test failed once when the file ran beside
+`crate-readiness.test.mjs` and passed alone and in the next full run.
+
+## Definitions that share a last name component (HO-46, #644)
+
+`prod-export` named every definition by the last component of its Lean name, so
+two modules of one application that each define `answer` gave a crate with two
+`pub fn answer` (E0428). The fixture `tests/fixtures/holo/ho-46-qualified-definitions`
+is that application: the entry calls `Kernel.Admission::answer` and
+`Kernel.Range::answer`, and the request `hé` must answer `admit:hé range:hé`.
+
+Run on 2026-11-12 with `cargo test --locked -p repo-conformance --test conformance
+conformance_ho_46`, inside the SDK image
+`ghcr.io/uor-foundation/prismpm-sdk-candidate@sha256:cd3b47d7a370c4a26b8285f5e9c3bb15e639973c55505c3809ddbe55352fea58`,
+on a copy of the checkout at each commit:
+
+| Tree | Exporter archive | Observed |
+| --- | --- | --- |
+| the fixture and HO-46 without the fix (`a449e567`) | `7a1a716a…66bf` | FAILED in 80 s: `PP4102 application-cargo-check exited 101`, `error[E0428]: the name answer is defined multiple times` |
+| the fix (`9fd2de55`) | `50e08562…47db` | ok in 634 s, including the two-roots case refused with `PP5004` naming both definitions |
+| the fix with the defect planted again: `vendor/lean4-prod/lean.tar`, `model/dependencies.toml` and `lean4_prod_dependency.rs` restored from `a449e567` | `7a1a716a…66bf` | FAILED in 101 s, the same `PP4102` and E0428 |
+
+The planted tree was a scratch clone, discarded after the run. The failure is
+reported as `PP4102`, the stage's own code, because #643 is fixed; before that
+fix the same failure was `PP5008` about exporter retirement.
+
+The exporter alone, built from each archive with Lean 4.32.1 and run on one
+three-module package, wrote byte-identical `kernel.ir`, `roots.json` and
+`coverage.json` when no two definitions share a last component, and distinct
+qualified names when they do.
+
+The unchanged Text Request application (`tests/fixtures/holo/ho-11-text-application`)
+was built in the same image with `prismpm build --no-provenance`, by `prismpm`
+from `0e9d75de` (old archive) and from `4f4ba8bd` (new archive). Its
+`Text Request.holo` is the same bytes from both,
+`1d9608c0d4bf22e0b55d885d63c3eb5649def6c85e7c0f7eaf5ca5b90767863e`, and so are
+`cargo/kernel.ir`, `cargo/roots.json`, `cargo/coverage.json`, the generated crate,
+the Core-Wasm guest and the browser Wasm. Only `application/exporter-identity.json`,
+which records the exporter archive and executable, differs, and with it the
+build identity. `--no-provenance` was needed because the fixture has no
+`prismpm.lock`; it omits the provenance statement. A build with a statement was
+not compared.
+
+What this does not show: the native library profile, which still requires a
+distinct last component for every definition of its closure, and two types that
+share a last component, which `prod-codegen` refuses with `DuplicateTypeName`.
+## BinaryProgram current-main source integration — 4 November 2026
+
+This candidate preserves the complete #186 history at
+`017a78f478d0fc938031f87ee24421a9466e3337` and integrates it with main
+`33953384ea84a6196a907982dc30f6a3c0d1a955`. It addresses #516's source
+integration scope. Historical executions recorded above retain their original
+source identities; none qualifies this candidate.
+
+BinaryProgram now uses closed `prismpm/model-document/10`, preserving the
+existing text `/5` and `/6` contracts. The generated raw CLI reuses the current
+shared input adapter, including the architecture-specific Linux no-follow flag;
+its complete source is charged to the binary generator identity. The original
+root allocation test name and all original adapter diagnostics are preserved.
+The raw-file-cli/1 protocol, 16 MiB request/response maxima, and explicit
+`OutputWrite:Unknown` behavior remain unchanged. No source-level Result grammar,
+stream executor, atomic output publication, or compression-specific dispatch is
+introduced.
+
+Local component checks use the repository-pinned Rust 1.97.1 and Node 22.23.2:
+workspace/all-target offline check, all-feature strict Clippy, workspace format,
+17 model tests, nine Binary contract/source tests, five raw CLI tests (including actual
+generated native/Core-Wasm failure execution), and two Binary exporter-owner
+reader controls passed. The complete Binary Node wrapper passed its 20
+parser/transport cases and 19 additional ownership cases, with no skips.
+Current shared library/metadata/candidate owners also passed all 37 cases,
+including the real pinned ORAS and Sigstore negatives. These are component
+results on the integration source, not installed-SDK or release acceptance.
+
+The genuine selected LexLean writer refreshed the Binary fixture lock; lock
+check/repeat and linked source check passed. The owning `validate-model --write`
+regenerated the documentation and deterministic SDK source archive, and the
+ordinary subsequent check passed. The production emitter computation matches
+the authored input register. Generated shared/native proof records remain the
+reviewed main records and require fresh owning generation and independent
+review; no process or proof expectation was hand-edited.
+
+The complete DK-36 runtime owner initially stopped during setup. After the
+exact pinned toolchain was acquired, its genuine existing local owner passed in
+164.67 seconds, exercising native std/no_std, Core-Wasm, raw CLI transports,
+independent regeneration and its original negative cases. This is local
+component evidence, not source-free installed-SDK acceptance.
+
+Three additional front-end tests check real locked language-1.1 and language-1.2
+snapshots, exact model/snapshot identity and read-only behavior. Eight negative
+cases first obtain valid typed LexLean snapshots, then require their intended
+Prism diagnostics; parser/type-check failures cannot satisfy those controls. A
+mixed Binary/NativeLibrary case independently projects both real descriptors
+before requiring rejection. Independent source review found no blocking issue.
+
+The unchanged fixture owner exposed stale authored application bindings in CT-02
+and TM-01. Exactly four bindings were corrected to the genuinely observed
+current digest; expected successful exits and all controls remain unchanged.
+The normal writer and subsequent independent check completed all 35 fixtures
+and reproduced the committed expectation bytes without a generated-file change. The golden owner retains its
+registered Debian 12 development environment requirement; no alternate platform
+identity or expected native/proof record was supplied.
+
+Fresh current-source source/security/reproducibility gates, complete shared and both
+native writer closures, source-free installed Binary qualification on AMD64 and
+ARM64, both complete consecutive V&V passes, immutable SDK acquisition and
+applicable downstream acceptance remain required. Issues #62 and #194, the
+original #186 qualification obligations, main integration and release approval
+remain open. The existing unpublished-SDK TLS bridge is retained without
+absorbing #193 or transferring its historical diagnostic results.
+
+### Reviewed public-source union
+
+The integration lineage now also preserves the already-public workbench source
+head `062d806e645f17636d803b0279b715f7696ca94e`, without changing that branch or
+the release branch. The only authored merge conflict was the emitter register:
+all 33 required inputs remain, and their union digest is
+`4176ad4e1488872ec0207d8f8f53df6b2e6d6fe7235a3d5410aa3fa57d31f9a4`.
+Genuine controller and threat-model owners independently observed application
+identity `3f579f239312ed1e2c15e1e4eace4869d8acd9c333218943d131815c10c3c0ce`;
+only their four authored bindings and the controller fixture comment changed.
+Expected outcomes and artifact declarations remain unchanged.
+
+Independent source review verified both feature deltas, `/1` preservation and
+the exact published workbench bytes. Nine source/contract tests, strict Clippy
+and formatting passed during union preparation. The five inherited shared
+golden files retain the public source head's original bytes and qualification
+scope; no native golden path changed. They do not qualify the combined emitter.
+Fresh union fixture, browser and DK-36 owner execution, the eventual authorized
+source correction, a single coordinated shared producer, independent generated
+review and all original native/installed/full-V&V/downstream obligations remain
+required. No producer, release rehearsal or new streaming profile is authorized
+by this source merge alone.
+
+
+### Current-main Binary and focus reconciliation
+
+The reviewed module repair follows the existing BinaryProgram lineage without
+adding a pending dependency or legacy cycle member. Pure package DTOs and
+metadata validation are an `errors`-owned leaf, preserving their original public
+paths and mandatory canonical-document checks. NativeLibrary and Binary share
+one attested Lean/export/Cargo-core authority; Binary verification remains a
+separate profile under the existing library verification owner. Native Boolean
+acceptance and Binary byte/vector/transport evidence remain distinct. The strict
+module gate reports nine modules, fifteen pending edges and nineteen existing
+cycle members, with no violations.
+
+The subsequent source union preserves actual main
+`ecb594bd5640f3cb4bdc567c096c20f03209bd0d` and the public workbench focus source
+`062d806e645f17636d803b0279b715f7696ca94e`. No authored implementation conflict
+occurred. The SDK source archive conflict was resolved by the normal metadata
+writer over all 325 authored stdlib/language files. The other three conflicts
+were shared generated records; the complete five-record shared manifest/model/
+attestation set and both native record sets retain actual main's authentic bytes
+and historical scope. They do not qualify this combined source. The previous
+public focus records remain preserved in ancestry. No pending #514 native record
+was imported.
+
+The emitter closure now includes the pure package leaf. Binary generator
+identity retains every original input and charges the actual shared native-core
+owner, runtime staging and emitted acceptance assets. Genuine controller and
+threat-model owners independently observed application digest
+`2c49ea741eff63bf4206bbf16e7099f4e3aa6a44dd4b327f46169b0e4fae77a7`.
+Only their four authored bindings and the controller fixture comment changed;
+all expected outcomes, diagnostics and artifact declarations remain unchanged.
+The ordinary read-only fixture owner passed all 35 cases. Twenty-nine existing
+Binary/native/text contract cases, both generator-identity controls, five
+host-only HostEffect controls and the 34 bounded disk/workflow checks passed.
+The locked HostEffect oracle remains separate from those host-only checks.
+
+Fresh owning NativeLibrary/Binary execution, the actual pinned-browser focus
+owner, one combined shared-golden proposal and independent review, both current
+native records, installed source-free acceptance, full V&V and downstream
+qualification remain required. Issue #500 is delivered only when equivalent
+accepted focus behavior is established; #514 is not superseded by historical
+records alone. The separate #519 private ownership component remains outside
+this source union and does not establish a production streaming SDK.
+
+
+### Native runtime declaration reader repair
+
+The first genuine NativeLibrary owner on the reconciled source completed
+compiler verification but its independent Node replay rejected the declaration
+audit. The language-1.2 compiler published the four fixture declarations and
+160 imported Portable runtime declarations; the reader still required only the
+four fixture rows. This was retained as a failed owner, not accepted evidence.
+
+The #520 repair derives runtime expectations through the pinned LexLean runtime
+API from the exact generated Lean buffers whose lengths and SHA256 values match
+the already-bound artifact rows. It preserves the four project declarations and
+their empty axiom policies, requires exact imported-runtime rows and policies,
+and rejects globally valid runtime declarations that were not imported. Both
+source captures bind the helper package manifest and refuse an unregistered
+Cargo build script. This is the scoped reader/build-input correction, not a
+claim of a new hermetic helper-executable attestation.
+
+All seven original authentic-output controls remain; eight runtime audit
+controls bring the replay to fifteen refusals followed by a restored genuine
+baseline. The focused library/Binary/recording-shell tests passed 36 cases and
+the browser capture checks passed three. No compiler/writer audit or generated
+expectation was altered. Fresh complete NativeLibrary and Binary owner reruns
+remain necessary after this repair; broader SDK/profile/release qualification
+is unchanged.

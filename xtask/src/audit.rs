@@ -122,22 +122,16 @@ pub fn audit_retained_native_profiles(root: &Path) -> Result<(), Fail> {
     }
     Ok(())
 }
-const LEXLEAN_AUTHORITY_REVISION: &str = "0865df4e540ca643b090a29e9df6d319d6906da6";
-const LEXLEAN_AUTHORITY_SOURCES: [&str; 18] = [
-    "language/lcnf-1.2/extract.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/Compose.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/Core.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/Fixed.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/Keys.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/Primitives.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/RustBase.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/RustCorr.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/RustLemmas.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/RustMatches.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/RustSound.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/Templates.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/Validate.lean",
-    "language/preservation-1.2/library/LexLeanPreservation/Values.lean",
+
+/// The LexLean commit the vendored package is built from: the commit the
+/// annotated `v0.4.4` tag names, from which the LexLean v0.4.4 release was cut.
+const LEXLEAN_AUTHORITY_REVISION: &str = "a94aa0be5d5a84576ea4ddacf54e762859204806";
+/// Handwritten Lean admitted from the vendored LexLean package. The v0.4
+/// package carries its extraction adapter (`language/lcnf-1.2/tooling/src`)
+/// and the preservation library (`language/preservation-1.2/library/src`) as
+/// `.lex.tex` notation that LexLean itself compiles, so only the four target
+/// semantics modules remain as upstream-owned Lean.
+const LEXLEAN_AUTHORITY_SOURCES: [&str; 4] = [
     "language/preservation-1.2/modules/LexLeanTarget/RustSemantics.lean",
     "language/preservation-1.2/modules/LexLeanTarget/RustSyntax.lean",
     "language/preservation-1.2/modules/LexLeanTarget/TargetSemantics.lean",
@@ -163,7 +157,16 @@ pub fn audit_no_handwritten_lean(root: &Path) -> Result<(), Fail> {
             .get("compiler_semantics_id")
             .and_then(serde_json::Value::as_str)
             .ok_or("golden manifest lacks compiler_semantics_id")?;
-        if compiler.len() != 64 || !compiler.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        // LexLean 0.4.4 names its semantics by a complete κ-label. The bare
+        // lowercase SHA-256 of LexLean 0.4.3 is still read here, and only
+        // here: this audit runs over the committed manifest before the
+        // reconciliation regenerates it. It admits Lean paths; the golden
+        // reader, not this audit, holds a record to the vendored compiler.
+        let earlier = compiler.len() == 64
+            && compiler
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+        if lexlean::Kappa::parse(compiler).is_err() && !earlier {
             return Err("golden manifest has an invalid compiler_semantics_id".into());
         }
         let generated = value
@@ -432,7 +435,7 @@ fn audit_lexlean_adapter_provenance(root: &Path) -> Result<(), Fail> {
         != dependency.get("revision").and_then(toml::Value::as_str)
         || dependency.get("revision").and_then(toml::Value::as_str)
             != Some(LEXLEAN_AUTHORITY_REVISION)
-        || version != "0.3.0"
+        || version != "0.4.4"
         || provenance["path_in_vcs"] != "crates/lexlean"
         || provenance["git"]
             .get("dirty")
@@ -664,7 +667,7 @@ fn audit_lexlean_authority_archive(
         return Err("LexLean archive membership differs from its complete extracted tree".into());
     }
     if !vcs_seen || sources != expected.into_iter().map(str::to_owned).collect() {
-        return Err("LexLean authority archive does not contain the exact selected 18-source closure and VCS identity".into());
+        return Err("LexLean authority archive does not contain the exact selected 4-source closure and VCS identity".into());
     }
     Ok(())
 }
@@ -680,16 +683,9 @@ pub fn audit_formal_contract(root: &Path) -> Result<(), Fail> {
     {
         return Err("embedded allocation counter differs from the pinned upstream source".into());
     }
-    let path = root.join("stdlib/src/Foundation/Holo.lex.tex");
-    let source = std::fs::read_to_string(&path)?;
-    let payload = source
-        .lines()
-        .find_map(|line| {
-            line.strip_prefix("\\semanticdata{")
-                .and_then(|value| value.strip_suffix('}'))
-        })
-        .ok_or("Foundation.Holo has no semantic module payload")?;
-    let value: serde_json::Value = serde_json::from_str(payload)?;
+    let value = repo_conformance::semantic_source::module_payload(
+        &root.join("stdlib/src/Foundation/Holo.lex.tex"),
+    )?;
     let declarations = value
         .get("declarations")
         .and_then(serde_json::Value::as_array)
@@ -795,16 +791,9 @@ pub fn audit_formal_contract(root: &Path) -> Result<(), Fail> {
         return Err("canonical index uniqueness theorem is not the exact characterization".into());
     }
 
-    let corpus_source =
-        std::fs::read_to_string(root.join("stdlib/src/Production/SystemValidationCorpus.lex.tex"))?;
-    let corpus_payload = corpus_source
-        .lines()
-        .find_map(|line| {
-            line.strip_prefix("\\semanticdata{")
-                .and_then(|value| value.strip_suffix('}'))
-        })
-        .ok_or("Production.SystemValidationCorpus has no semantic module payload")?;
-    let corpus: serde_json::Value = serde_json::from_str(corpus_payload)?;
+    let corpus = repo_conformance::semantic_source::module_payload(
+        &root.join("stdlib/src/Production/SystemValidationCorpus.lex.tex"),
+    )?;
     let corpus_declarations = corpus["declarations"]
         .as_array()
         .ok_or("Production.SystemValidationCorpus has no semantic declarations")?;
@@ -1031,7 +1020,15 @@ pub fn audit_dependencies(root: &Path) -> Result<(), Fail> {
         .iter()
         .filter_map(|row| row.get("id").and_then(toml::Value::as_str))
         .collect::<Vec<_>>();
-    if ids != ["lean4-prod", "lexlean", "hologram-live", "uor-hologram"] {
+    if ids
+        != [
+            "lean4-prod",
+            "lexlean",
+            "hologram-live",
+            "uor-hologram",
+            "hologram-brand",
+        ]
+    {
         return Err("dependency rows are not the exact canonical set/order".into());
     }
     for row in rows {
@@ -1428,7 +1425,7 @@ pub fn audit_tools_ci(root: &Path) -> Result<(), Fail> {
     }
     for value in [
         "1.97.1",
-        "leanprover/lean4:v4.32.1",
+        "leanprover/lean4:v4.32.2",
         "4.2.3",
         "1.57.0",
         "0.20.2",
@@ -1471,7 +1468,7 @@ pub fn audit_tools_ci(root: &Path) -> Result<(), Fail> {
         .and_then(toml::Value::as_table)
         .ok_or("tools.lock has no verification-executables row")?;
     let verification_source =
-        std::fs::read_to_string(root.join("crates/prismpm/src/verification.rs"))?;
+        std::fs::read_to_string(root.join("crates/prismpm/src/sdk/process.rs"))?;
     for name in ["elan_proxy_sha256", "rustup_proxy_sha256", "timeout_sha256"] {
         let digest = verification
             .get(name)
@@ -1496,10 +1493,13 @@ pub fn audit_tools_ci(root: &Path) -> Result<(), Fail> {
         return Err("devcontainer base image is not digest-pinned".into());
     }
     for workflow in [
-        ".github/workflows/ci-parallel.yml",
-        ".github/workflows/honesty.yml",
+        ".github/actions/devcontainer-cache/action.yml",
+        ".github/workflows/binary-generated-review.yml",
+        ".github/workflows/binary-sdk-qualification.yml",
+        ".github/workflows/prism-delegation.yml",
+        ".github/workflows/bootstrap.yml",
+        ".github/workflows/native-golden.yml",
         ".github/workflows/reproducibility.yml",
-        ".github/workflows/vv.yml",
     ] {
         let source = std::fs::read_to_string(root.join(workflow))?;
         for line in source.lines().map(str::trim) {
@@ -1509,6 +1509,9 @@ pub fn audit_tools_ci(root: &Path) -> Result<(), Fail> {
             else {
                 continue;
             };
+            if value.starts_with("./") {
+                continue;
+            }
             let reference = value
                 .split('#')
                 .next()
@@ -1555,26 +1558,34 @@ pub fn audit_errors(root: &Path, model: &Model) -> Result<(), Fail> {
 
 /// Audit the exact Holo emitter input closure and its stored semantics digest.
 pub fn audit_emitter_inputs(root: &Path, model: &Model) -> Result<(), Fail> {
-    const EXPECTED: [&str; 33] = [
+    const EXPECTED: [&str; 52] = [
         "crates/prismpm/src/application_build.rs",
+        "crates/prismpm/src/brand.rs",
         "crates/prismpm/src/holo/application.rs",
-        "crates/prismpm/src/holo/application/research_workbench.rs",
         "crates/prismpm/src/holo/application/workbench.rs",
+        "crates/prismpm/src/holo/binary_program.rs",
         "crates/prismpm/src/holo/browser_application.rs",
         "crates/prismpm/src/holo/browser_application/model.rs",
         "crates/prismpm/src/holo/browser_application/source.rs",
         "crates/prismpm/src/holo/canonical.rs",
+        "crates/prismpm/src/holo/facet_validate.rs",
+        "crates/prismpm/src/holo/facets.rs",
+        "crates/prismpm/src/holo/facets/records.rs",
+        "crates/prismpm/src/holo/facets/standards.rs",
         "crates/prismpm/src/holo/library.rs",
         "crates/prismpm/src/holo/library/roots.rs",
         "crates/prismpm/src/holo/mod.rs",
         "crates/prismpm/src/holo/model_document.rs",
         "crates/prismpm/src/holo/projector.rs",
-        "crates/prismpm/src/holo/research_workbench.rs",
+        "crates/prismpm/src/holo/server_application.rs",
+        "crates/prismpm/src/holo/server_application/model.rs",
+        "crates/prismpm/src/holo/server_application/serving.rs",
+        "crates/prismpm/src/holo/server_application/source.rs",
+        "crates/prismpm/src/holo/server_application/wire.rs",
+        "crates/prismpm/src/holo/text_cli.rs",
         "crates/prismpm/src/holo/validate.rs",
         "crates/prismpm/src/holo/workbench.rs",
-        "crates/prismpm/src/research_workbench.rs",
-        "crates/prismpm/src/research_workbench/runtime.js",
-        "crates/prismpm/src/research_workbench/style.css",
+        "crates/prismpm/src/package_contracts.rs",
         "crates/prismpm/src/workbench.rs",
         "crates/prismpm/src/workbench/runtime.js",
         "crates/prismpm/src/workbench/style.css",
@@ -1586,9 +1597,20 @@ pub fn audit_emitter_inputs(root: &Path, model: &Model) -> Result<(), Fail> {
         "schemas/model-document-v5.schema.json",
         "schemas/model-document-v6.schema.json",
         "schemas/model-document-v7.schema.json",
+        "schemas/model-document-v8.schema.json",
+        "schemas/model-document-v9.schema.json",
+        "schemas/model-document-v10.schema.json",
         "schemas/model-document.schema.json",
-        "schemas/workbench-view-projection-v2.schema.json",
         "schemas/workbench-view-projection.schema.json",
+        "vendor/hologram-brand/fonts/Archivo-SemiBold.woff2",
+        "vendor/hologram-brand/fonts/Geist-Medium.woff2",
+        "vendor/hologram-brand/fonts/Geist-Regular.woff2",
+        "vendor/hologram-brand/fonts/Geist-SemiBold.woff2",
+        "vendor/hologram-brand/fonts/GeistMono-Regular.woff2",
+        "vendor/hologram-brand/fonts/OFL-Archivo.txt",
+        "vendor/hologram-brand/fonts/OFL-Geist.txt",
+        "vendor/hologram-brand/icon-512.png",
+        "vendor/hologram-brand/icon.svg",
     ];
     if model.emitter_inputs.spec != "prismpm/emitter-inputs/1"
         || model.emitter_inputs.inputs != EXPECTED
@@ -1701,21 +1723,8 @@ mod lean_source_audit_tests {
     };
     use std::path::Path;
 
-    const ADAPTER: &str = "vendor/lexlean/language/lcnf-1.2/extract.lean";
-    const PRESERVATION: [&str; 17] = [
-        "library/LexLeanPreservation/Compose.lean",
-        "library/LexLeanPreservation/Core.lean",
-        "library/LexLeanPreservation/Fixed.lean",
-        "library/LexLeanPreservation/Keys.lean",
-        "library/LexLeanPreservation/Primitives.lean",
-        "library/LexLeanPreservation/RustBase.lean",
-        "library/LexLeanPreservation/RustCorr.lean",
-        "library/LexLeanPreservation/RustLemmas.lean",
-        "library/LexLeanPreservation/RustMatches.lean",
-        "library/LexLeanPreservation/RustSound.lean",
-        "library/LexLeanPreservation/Templates.lean",
-        "library/LexLeanPreservation/Validate.lean",
-        "library/LexLeanPreservation/Values.lean",
+    const ADAPTER: &str = "vendor/lexlean/language/lcnf-1.2/tooling/src/Extract.lex.tex";
+    const PRESERVATION: [&str; 4] = [
         "modules/LexLeanTarget/RustSemantics.lean",
         "modules/LexLeanTarget/RustSyntax.lean",
         "modules/LexLeanTarget/TargetSemantics.lean",
@@ -1731,7 +1740,7 @@ mod lean_source_audit_tests {
             if !entry.file_type().is_file()
                 || matches!(
                     entry.file_name().to_str(),
-                    Some("MANIFEST.sha256" | "lexlean-0.3.0.crate")
+                    Some("MANIFEST.sha256" | "lexlean-0.4.4.crate")
                 )
             {
                 continue;
@@ -1744,13 +1753,13 @@ mod lean_source_audit_tests {
             archive
                 .append_data(
                     &mut header,
-                    Path::new("lexlean-0.3.0").join(entry.path().strip_prefix(&vendor).unwrap()),
+                    Path::new("lexlean-0.4.4").join(entry.path().strip_prefix(&vendor).unwrap()),
                     bytes.as_slice(),
                 )
                 .unwrap();
         }
         let bytes = archive.into_inner().unwrap().finish().unwrap();
-        std::fs::write(vendor.join("lexlean-0.3.0.crate"), bytes).unwrap();
+        std::fs::write(vendor.join("lexlean-0.4.4.crate"), bytes).unwrap();
         seal_tree(root);
     }
 
@@ -1774,27 +1783,33 @@ mod lean_source_audit_tests {
         std::fs::write(vendor.join("MANIFEST.sha256"), manifest).unwrap();
         let manifest_digest = hash_file(&vendor.join("MANIFEST.sha256")).unwrap();
         let other_digest = hash_file(&root.join("vendor/fixture.bin")).unwrap();
-        let archive_digest = hash_file(&vendor.join("lexlean-0.3.0.crate")).unwrap();
+        let archive_digest = hash_file(&vendor.join("lexlean-0.4.4.crate")).unwrap();
         let revision = LEXLEAN_AUTHORITY_REVISION;
         let source = format!(
             "spec = 'prismpm/dependencies/1'\n\n\
              [[dependency]]\nid = 'lean4-prod'\nrevision = '{revision}'\nsource = 'vendored'\n\
              [[dependency.artifact]]\nkind = 'file'\npath = 'vendor/fixture.bin'\nsha256 = '{other_digest}'\n\n\
-             [[dependency]]\nid = 'lexlean'\nversion = '0.3.0'\nrevision = '{revision}'\nsource = 'vendored'\n\
+             [[dependency]]\nid = 'lexlean'\nversion = '0.4.4'\nrevision = '{revision}'\nsource = 'vendored'\n\
              [[dependency.artifact]]\nkind = 'tree-manifest'\npath = 'vendor/lexlean/MANIFEST.sha256'\nsha256 = '{manifest_digest}'\ntree_root = 'vendor/lexlean'\n\
-             [[dependency.artifact]]\nkind = 'file'\npath = 'vendor/lexlean/lexlean-0.3.0.crate'\nsha256 = '{archive_digest}'\n\n\
+             [[dependency.artifact]]\nkind = 'file'\npath = 'vendor/lexlean/lexlean-0.4.4.crate'\nsha256 = '{archive_digest}'\n\n\
              [[dependency]]\nid = 'hologram-live'\nrevision = '{revision}'\nsource = 'vendored'\nrole = 'validation-oracle'\n\
              [[dependency.artifact]]\nkind = 'file'\npath = 'vendor/fixture.bin'\nsha256 = '{other_digest}'\n\n\
-             [[dependency]]\nid = 'uor-hologram'\nrevision = '{revision}'\nsource = 'git'\nrole = 'validation-oracle'\n"
+             [[dependency]]\nid = 'uor-hologram'\nrevision = '{revision}'\nsource = 'git'\nrole = 'validation-oracle'\n\n\
+             [[dependency]]\nid = 'hologram-brand'\nrevision = '{revision}'\nsource = 'vendored'\nrole = 'brand-assets'\n\
+             [[dependency.artifact]]\nkind = 'file'\npath = 'vendor/fixture.bin'\nsha256 = '{other_digest}'\n"
         );
         std::fs::write(root.join("model/dependencies.toml"), source).unwrap();
     }
 
     fn fixture() -> tempfile::TempDir {
         let root = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(root.path().join("vendor/lexlean/language/lcnf-1.2")).unwrap();
+        std::fs::create_dir_all(
+            root.path()
+                .join("vendor/lexlean/language/lcnf-1.2/tooling/src"),
+        )
+        .unwrap();
         std::fs::create_dir(root.path().join("model")).unwrap();
-        std::fs::write(root.path().join(ADAPTER), "namespace ImportedAdapter\n").unwrap();
+        std::fs::write(root.path().join(ADAPTER), "\\begin{lexlean}{Extract}\n").unwrap();
         std::fs::write(root.path().join("vendor/fixture.bin"), "fixture\n").unwrap();
         std::fs::write(
             root.path().join("vendor/lexlean/Cargo.toml"),
@@ -1802,7 +1817,7 @@ mod lean_source_audit_tests {
         )
         .unwrap();
         std::fs::write(
-            root.path().join("vendor/lexlean/lexlean-0.3.0.crate"),
+            root.path().join("vendor/lexlean/lexlean-0.4.4.crate"),
             "synthetic archive for dependency-gate testing\n",
         )
         .unwrap();
@@ -1852,6 +1867,12 @@ mod lean_source_audit_tests {
     fn exact_preservation_package_sources_are_admitted_with_archive_custody() {
         let root = preservation_fixture();
         audit_no_handwritten_lean(root.path()).unwrap();
+    }
+
+    #[test]
+    fn current_stdlib_formal_contract_is_read_from_its_notation_sources() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        super::audit_formal_contract(root).unwrap();
     }
 
     #[test]
@@ -1913,7 +1934,13 @@ mod lean_source_audit_tests {
     #[test]
     fn an_unlisted_preservation_member_is_rejected_even_in_the_sealed_archive() {
         let root = preservation_fixture();
-        std::fs::write(root.path().join("vendor/lexlean/language/preservation-1.2/library/LexLeanPreservation/Unlisted.lean"), "unlisted\n").unwrap();
+        std::fs::write(
+            root.path().join(
+                "vendor/lexlean/language/preservation-1.2/modules/LexLeanTarget/Unlisted.lean",
+            ),
+            "unlisted\n",
+        )
+        .unwrap();
         seal(root.path());
         assert!(audit_no_handwritten_lean(root.path()).is_err());
     }
@@ -1953,9 +1980,9 @@ mod lean_source_audit_tests {
             // resealed, rather than accepting a generic dependency-hash error.
             let error = audit_lexlean_authority_archive(
                 root.path(),
-                "vendor/lexlean/lexlean-0.3.0.crate",
-                &hash_file(&vendor.join("lexlean-0.3.0.crate")).unwrap(),
-                "0.3.0",
+                "vendor/lexlean/lexlean-0.4.4.crate",
+                &hash_file(&vendor.join("lexlean-0.4.4.crate")).unwrap(),
+                "0.4.4",
             )
             .unwrap_err()
             .to_string();
@@ -1986,7 +2013,7 @@ mod lean_source_audit_tests {
         ] {
             let root = preservation_fixture();
             audit_no_handwritten_lean(root.path()).unwrap();
-            let path = root.path().join("vendor/lexlean/lexlean-0.3.0.crate");
+            let path = root.path().join("vendor/lexlean/lexlean-0.4.4.crate");
             let original = std::fs::read(&path).unwrap();
             let mut tar_bytes = Vec::new();
             flate2::read::GzDecoder::new(original.as_slice())
@@ -2001,7 +2028,7 @@ mod lean_source_audit_tests {
                 }
                 "traversal" => {
                     header.as_mut_bytes()[..100].fill(0);
-                    let name = b"lexlean-0.3.0/../foreign.lean";
+                    let name = b"lexlean-0.4.4/../foreign.lean";
                     header.as_mut_bytes()[..name.len()].copy_from_slice(name);
                     header.set_cksum();
                     tar_bytes[..512].copy_from_slice(header.as_bytes());
@@ -2036,9 +2063,9 @@ mod lean_source_audit_tests {
             // into a vacuous rejection by the outer dependency checksum gate.
             let error = audit_lexlean_authority_archive(
                 root.path(),
-                "vendor/lexlean/lexlean-0.3.0.crate",
+                "vendor/lexlean/lexlean-0.4.4.crate",
                 &hash_file(&path).unwrap(),
-                "0.3.0",
+                "0.4.4",
             )
             .unwrap_err()
             .to_string();
@@ -2060,6 +2087,44 @@ mod lean_source_audit_tests {
         audit_no_handwritten_lean(root.path()).unwrap();
         std::fs::write(root.path().join(ADAPTER), "changed adapter\n").unwrap();
         assert!(audit_no_handwritten_lean(root.path()).is_err());
+    }
+
+    #[test]
+    fn golden_manifest_compiler_identity_is_one_complete_notation() {
+        let root = fixture();
+        let golden = root.path().join("tests/golden/stdlib");
+        std::fs::create_dir_all(&golden).unwrap();
+        let hex = "a".repeat(64);
+        let upper = "A".repeat(64);
+        // A complete identity is read past, to the next thing this manifest
+        // lacks: LexLean 0.4.4's label, or the bare digest of the 0.4.3
+        // record the reconciliation starts from. Nothing else is either.
+        let admitted = "golden manifest lacks generated_lean";
+        let refused = "invalid compiler_semantics_id";
+        for (compiler, expected) in [
+            (format!("blake3:{hex}"), admitted),
+            (hex.clone(), admitted),
+            (upper.clone(), refused),
+            (format!("sha256:{hex}"), refused),
+            (format!("BLAKE3:{hex}"), refused),
+            (format!("blake3:{upper}"), refused),
+            (format!("blake3:{}", &hex[1..]), refused),
+            (format!("blake3:{hex}a"), refused),
+            (hex[1..].to_owned(), refused),
+            (format!("{hex}a"), refused),
+            (format!("blake3:{hex} "), refused),
+        ] {
+            std::fs::write(
+                golden.join("golden-manifest.json"),
+                serde_json::to_vec(&serde_json::json!({ "compiler_semantics_id": compiler }))
+                    .unwrap(),
+            )
+            .unwrap();
+            let error = audit_no_handwritten_lean(root.path())
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(expected), "{compiler}: {error}");
+        }
     }
 
     #[test]

@@ -2,8 +2,8 @@
 
 use super::model_document::{
     Application, ApplicationAcceptanceVector, ApplicationModel, ApplicationView,
-    ApplicationViewOperation, ArchitectureModel, ModelDocument, ProjectionProvenance, QualityModel,
-    SecurityModel, TextApplicationModel, TextView,
+    ApplicationViewOperation, ModelDocument, ProjectionProvenance, TextApplicationModel, TextView,
+    DEFAULT_CORE_MEMORY_PAGES, DEFAULT_CORE_STACK_BYTES,
 };
 use crate::error::PrismError;
 use lexlean::SemanticSnapshot;
@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 mod tests;
 
-mod research_workbench;
 mod workbench;
 
 pub(super) type Definitions<'a> = BTreeMap<(String, String), &'a Value>;
@@ -162,7 +161,7 @@ pub(super) fn record_with_unevaluated_fields<'a>(
     Ok(result)
 }
 
-fn field<'a>(
+pub(super) fn field<'a>(
     fields: &'a BTreeMap<&str, (&str, &Value)>,
     name: &str,
 ) -> Result<(&'a str, &'a Value), PrismError> {
@@ -204,12 +203,53 @@ fn boolean(fields: &BTreeMap<&str, (&str, &Value)>, name: &str) -> Result<bool, 
         .ok_or_else(|| PrismError::new("PP2001", format!("application field {name} is malformed")))
 }
 
-fn unsigned(
+pub(super) fn unsigned(
     fields: &BTreeMap<&str, (&str, &Value)>,
     name: &str,
     representation: &str,
 ) -> Result<u64, PrismError> {
     let (_, value) = field(fields, name)?;
+    unsigned_value(value, name, representation)
+}
+
+/// A `(Option UInt32)`-style field: `Option.none` is None, `Option.some` its
+/// closed integer argument.
+pub(super) fn optional_unsigned(
+    definitions: &Definitions<'_>,
+    fields: &BTreeMap<&str, (&str, &Value)>,
+    name: &str,
+    representation: &str,
+) -> Result<Option<u64>, PrismError> {
+    let (module, value) = field(fields, name)?;
+    if value.get("kind").and_then(Value::as_str) != Some("constructor") {
+        return Err(PrismError::new(
+            "PP2001",
+            format!("application field {name} is not an Option"),
+        ));
+    }
+    let arguments = value
+        .get("arguments")
+        .and_then(Value::as_array)
+        .ok_or_else(|| {
+            PrismError::new("PP2001", format!("application field {name} is malformed"))
+        })?;
+    match (
+        value.pointer("/constructor/name").and_then(Value::as_str),
+        arguments.as_slice(),
+    ) {
+        (Some("Option.none"), []) => Ok(None),
+        (Some("Option.some"), [argument]) => {
+            let (_, argument) = evaluated(definitions, module, argument)?;
+            unsigned_value(argument, name, representation).map(Some)
+        }
+        _ => Err(PrismError::new(
+            "PP2001",
+            format!("application field {name} is not an Option"),
+        )),
+    }
+}
+
+fn unsigned_value(value: &Value, name: &str, representation: &str) -> Result<u64, PrismError> {
     if value.get("kind").and_then(Value::as_str) != Some("integer")
         || value.get("representation").and_then(Value::as_str) != Some(representation)
     {
@@ -373,7 +413,7 @@ fn operation_list(
     }
 }
 
-fn bytes(value: &Value, field: &str) -> Result<Vec<u8>, PrismError> {
+pub(super) fn bytes(value: &Value, field: &str) -> Result<Vec<u8>, PrismError> {
     if value.get("kind").and_then(Value::as_str) != Some("bytes") {
         return Err(PrismError::new(
             "PP2001",
@@ -610,6 +650,29 @@ pub(super) fn exact_fields(
     Ok(())
 }
 
+/// One Core-Wasm resource bound. text/2 states a UInt32; text/3 states an
+/// `(Option UInt32)` whose `Option.none` is the V1 implicit budget, projected
+/// explicitly so that both spellings yield the same model document.
+fn resource_bound(
+    definitions: &Definitions<'_>,
+    fields: &BTreeMap<&str, (&str, &Value)>,
+    name: &str,
+    resource_profile: bool,
+    default: Option<u32>,
+) -> Result<Option<u32>, PrismError> {
+    if !resource_profile {
+        return Ok(None);
+    }
+    let value = match default {
+        Some(default) => optional_unsigned(definitions, fields, name, "uint32")?
+            .map_or(Ok(default), u32::try_from),
+        None => u32::try_from(unsigned(fields, name, "uint32")?),
+    };
+    value
+        .map(Some)
+        .map_err(|_| PrismError::new("PP2001", format!("{name} exceeds UInt32")))
+}
+
 fn text_view(
     definitions: &Definitions<'_>,
     module: &str,
@@ -645,6 +708,21 @@ fn text_view(
 /// application-name special case.
 pub fn project_application(
     snapshot: &SemanticSnapshot,
+) -> Result<Option<ModelDocument>, PrismError> {
+    project_application_with_facets(snapshot, snapshot)
+}
+
+/// Project the application from `snapshot` and its Foundation.Arch, Sec and
+/// Qual facet records from `facet_snapshot`.
+///
+/// The facet snapshot is the whole checked snapshot of the project, so records
+/// declared in any lexlean entrypoint reach the model document, including
+/// entrypoints that sit outside the application roots (an architecture
+/// entrypoint, for example). Passing the application snapshot itself keeps the
+/// records of the application roots only.
+pub fn project_application_with_facets(
+    snapshot: &SemanticSnapshot,
+    facet_snapshot: &SemanticSnapshot,
 ) -> Result<Option<ModelDocument>, PrismError> {
     let mut definitions = Definitions::new();
     for module in snapshot.modules() {
@@ -684,7 +762,29 @@ pub fn project_application(
     if member_name(declaration) == Some("BrowserApplication") {
         let browser = super::browser_application::project(&definitions, module, declaration)?;
         super::browser_application::validate_roots(&browser, snapshot)?;
-        return projected_document(snapshot, Application::Browser(Box::new(browser)));
+        return projected_document(
+            snapshot,
+            facet_snapshot,
+            Application::Browser(Box::new(browser)),
+        );
+    }
+    if member_name(declaration) == Some("BinaryApplication") {
+        let binary = super::binary_application::project(&definitions, module, declaration)?;
+        super::binary_application::validate_roots(&binary, snapshot)?;
+        return projected_document(
+            snapshot,
+            facet_snapshot,
+            Application::Binary(Box::new(binary)),
+        );
+    }
+    if member_name(declaration) == Some("ServerApplication") {
+        let server = super::server_application::project(&definitions, module, declaration)?;
+        super::server_application::validate_roots(&server, snapshot)?;
+        return projected_document(
+            snapshot,
+            facet_snapshot,
+            Application::Server(Box::new(server)),
+        );
     }
     let fields = record_with_unevaluated_fields(
         &definitions,
@@ -703,42 +803,6 @@ pub fn project_application(
             "browser application profile requires its exact source-owned type",
         ));
     }
-    if fields
-        .get("profile")
-        .is_some_and(|(_, value)| value["value"] == super::research_workbench::PROFILE)
-        || declaration
-            .pointer("/result/member/module")
-            .and_then(Value::as_str)
-            == Some("Foundation.View.Text.V4.Model")
-    {
-        return projected_document(
-            snapshot,
-            Application::Research(Box::new(research_workbench::project(
-                &definitions,
-                module,
-                declaration,
-                &fields,
-            )?)),
-        );
-    }
-    if fields
-        .get("profile")
-        .is_some_and(|(_, value)| value["value"] == super::workbench::PROFILE)
-        || declaration
-            .pointer("/result/member/module")
-            .and_then(Value::as_str)
-            == Some("Foundation.View.Text.V3.Model")
-    {
-        return projected_document(
-            snapshot,
-            Application::Workbench(Box::new(workbench::project(
-                &definitions,
-                module,
-                declaration,
-                &fields,
-            )?)),
-        );
-    }
     let request_maximum = u32::try_from(unsigned(&fields, "requestMaximum", "uint32")?)
         .map_err(|_| PrismError::new("PP2001", "requestMaximum exceeds UInt32"))?;
     let response_maximum = u32::try_from(unsigned(&fields, "responseMaximum", "uint32")?)
@@ -752,16 +816,30 @@ pub fn project_application(
         .map_err(|_| PrismError::new("PP2001", "viewLayer exceeds UInt8"))?;
     let application = if fields.contains_key("profile") {
         let profile = string(&fields, "profile")?;
-        let resource_profile = profile == "prismpm/text-application/2";
-        let resource_type = member_name(declaration) == Some("TextApplication")
-            && declaration
-                .pointer("/result/member/module")
-                .and_then(Value::as_str)
-                == Some("Foundation.View.Text.V2.Model");
-        if resource_profile != resource_type {
+        let resource_profile = matches!(
+            profile.as_str(),
+            "prismpm/text-application/2" | "prismpm/text-application/3"
+        );
+        let command_profile = profile == "prismpm/text-application/3";
+        let expected_owner = match profile.as_str() {
+            "prismpm/text-application/2" => Some("Foundation.View.Text.V2.Model"),
+            "prismpm/text-application/3" => Some("Foundation.View.Text.V3.Model"),
+            _ => None,
+        };
+        let actual_owner = declaration
+            .pointer("/result/member/module")
+            .and_then(Value::as_str)
+            .filter(|owner| {
+                member_name(declaration) == Some("TextApplication")
+                    && matches!(
+                        *owner,
+                        "Foundation.View.Text.V2.Model" | "Foundation.View.Text.V3.Model"
+                    )
+            });
+        if expected_owner != actual_owner {
             return Err(PrismError::new(
                 "PP2009",
-                "text/2 resources require the exact source-owned Text.V2 application type and profile",
+                "text/2 and text/3 require the exact source-owned Text.V2 or Text.V3 application type and profile",
             ));
         }
         let mut expected_fields = vec![
@@ -788,6 +866,9 @@ pub fn project_application(
         if resource_profile {
             expected_fields.extend(["coreMemoryPages", "coreStackBytes"]);
         }
+        if command_profile {
+            expected_fields.extend(["cli", "workbench"]);
+        }
         exact_fields(&fields, &expected_fields)?;
         Application::Text(Box::new(TextApplicationModel {
             profile,
@@ -804,27 +885,35 @@ pub fn project_application(
             request_maximum,
             response_maximum,
             guest_allocation_maximum,
-            core_memory_pages: if resource_profile {
-                Some(
-                    u32::try_from(unsigned(&fields, "coreMemoryPages", "uint32")?)
-                        .map_err(|_| PrismError::new("PP2001", "coreMemoryPages exceeds UInt32"))?,
-                )
-            } else {
-                None
-            },
-            core_stack_bytes: if resource_profile {
-                Some(
-                    u32::try_from(unsigned(&fields, "coreStackBytes", "uint32")?)
-                        .map_err(|_| PrismError::new("PP2001", "coreStackBytes exceeds UInt32"))?,
-                )
-            } else {
-                None
-            },
+            core_memory_pages: resource_bound(
+                &definitions,
+                &fields,
+                "coreMemoryPages",
+                resource_profile,
+                command_profile.then_some(DEFAULT_CORE_MEMORY_PAGES),
+            )?,
+            core_stack_bytes: resource_bound(
+                &definitions,
+                &fields,
+                "coreStackBytes",
+                resource_profile,
+                command_profile.then_some(DEFAULT_CORE_STACK_BYTES),
+            )?,
             capabilities_empty: boolean(&fields, "capabilitiesEmpty")?,
             fat_archive: boolean(&fields, "fatArchive")?,
             primary_layer,
             view_layer,
             view: text_view(&definitions, module, &fields)?,
+            cli: if command_profile {
+                Some(super::text_cli::project(&definitions, &fields)?)
+            } else {
+                None
+            },
+            workbench: if command_profile {
+                workbench::project_view(&definitions, &fields)?
+            } else {
+                None
+            },
         }))
     } else {
         Application::Legacy(Box::new(ApplicationModel {
@@ -858,23 +947,41 @@ pub fn project_application(
             targets: constructor_list(&fields, "targets")?,
         }))
     };
-    projected_document(snapshot, application)
+    projected_document(snapshot, facet_snapshot, application)
 }
 
 fn projected_document(
     snapshot: &SemanticSnapshot,
+    facet_snapshot: &SemanticSnapshot,
     application: Application,
 ) -> Result<Option<ModelDocument>, PrismError> {
+    let (facet_packages, standards_profile, architecture, security, quality) =
+        match super::facets::application_records(facet_snapshot)? {
+            Some((packages, records)) => (
+                packages,
+                super::facets::PROFILE
+                    .iter()
+                    .map(|value| (*value).to_owned())
+                    .collect(),
+                records.architecture,
+                records.security,
+                records.quality,
+            ),
+            None => Default::default(),
+        };
     let document = ModelDocument {
         schema: match &application {
-            Application::Workbench(_) => "prismpm/model-document/6",
-            Application::Research(_) => "prismpm/model-document/7",
             Application::Legacy(_) => "prismpm/model-document/1",
+            Application::Text(value) if value.profile == "prismpm/text-application/3" => {
+                "prismpm/model-document/6"
+            }
             Application::Text(value) if value.profile == "prismpm/text-application/2" => {
                 "prismpm/model-document/5"
             }
             Application::Text(_) => "prismpm/model-document/2",
             Application::Browser(_) => "prismpm/model-document/4",
+            Application::Server(_) => "prismpm/model-document/7",
+            Application::Binary(_) => super::binary_application::SCHEMA,
         }
         .to_owned(),
         provenance: ProjectionProvenance {
@@ -883,14 +990,15 @@ fn projected_document(
             compiler_semantics_id: snapshot.compiler_semantics_id().to_string(),
             snapshot_id: snapshot.snapshot_id().to_string(),
             emitter_semantics_id: super::projector::compute_emitter_semantics_id(),
-            facet_packages: Vec::new(),
+            facet_packages,
         },
-        standards_profile: Vec::new(),
-        architecture: ArchitectureModel::default(),
-        security: SecurityModel::default(),
-        quality: QualityModel::default(),
+        standards_profile,
+        architecture,
+        security,
+        quality,
         application: Some(application),
         library: None,
+        program: None,
     };
     super::validate::validate(&document)?;
     Ok(Some(document))

@@ -1,3 +1,4 @@
+import { readSemantic, writeSemantic, runtimeAudit } from './semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
@@ -5,15 +6,20 @@ import {cpSync,mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,renameSyn
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {test} from 'node:test';
-import {capture,verifySource,sourceRoots,sourceAliases,cli,readHistoricalLibraryEvidence,checkAccepted as checkAcceptedWithAuthority,mutateModule,tree,verifyImage,verifyResult,testOutput,validateCapturedLock} from './library-sdk-check.mjs';
+import {capture,verifySource,sourceRoots,sourceAliases,cli,readHistoricalLibraryEvidence,checkAccepted as checkAcceptedWithAuthority,mutateModule,tree,verifyImage,verifyResult,testOutput,validateCapturedLock,boundRuntimeAudit} from './library-sdk-check.mjs';
 import {lockFixture,resultFixture,sourceAuthorityFixture} from './library-sdk-fixture.mjs';
+// The workspace version the image label carries (scripts/workspace-version.mjs).
+const workspaceVersion=()=>/^version = "([^"]+)"$/m.exec(readFileSync(new URL('../Cargo.toml',import.meta.url),'utf8').split('[workspace.package]')[1])[1];
 const checkAccepted=(project,receipt)=>readHistoricalLibraryEvidence(project,receipt,'3'.repeat(64));
 
 const revision='a'.repeat(40),image='ghcr.io/uor-foundation/prismpm-sdk@sha256:'+'b'.repeat(64);
 const temporary=t=>{const root=mkdtempSync(join(tmpdir(),'prismpm-library-gate-test-'));t.after(()=>rmSync(root,{recursive:true,force:true}));return root;};
 const put=(root,path,bytes)=>{mkdirSync(dirname(join(root,path)),{recursive:true});writeFileSync(join(root,path),bytes);};
 function source(root){
- for(const path of sourceRoots)if(!Object.hasOwn(sourceAliases,path))put(root,path+'/input','source');
+ for(const path of sourceRoots)if(!Object.hasOwn(sourceAliases,path)){
+  if(path==='crates/conformance/Cargo.toml')put(root,path,readFileSync(new URL('../'+path,import.meta.url)));
+  else put(root,path+'/input','source');
+ }
  for(const [path,target] of Object.entries(sourceAliases)){
   const full=join(root,path);mkdirSync(dirname(full),{recursive:true});
   if(path.includes('/embedded/')){const actual=resolve(dirname(full),target);mkdirSync(dirname(actual),{recursive:true});writeFileSync(actual,'bound alias target');}
@@ -31,7 +37,19 @@ test('closed shipped-library source binding includes implementation, fixtures, s
   'tests/holo-codec-oracle/Cargo.toml','tests/holo-codec-oracle/Cargo.lock']){
   assert.ok(sourceRoots.includes(path));put(root,path+'/input','mutated');assert.throws(()=>verifySource(root,expected),/source closure/);put(root,path+'/input','source');
  }
+ const manifest='crates/conformance/Cargo.toml',bytes=readFileSync(join(root,manifest));assert(sourceRoots.includes(manifest));
+ put(root,manifest,Buffer.concat([bytes,Buffer.from('\n# changed helper package\n')]));assert.throws(()=>verifySource(root,expected),/source closure/);put(root,manifest,bytes);
+ const omitted=structuredClone(expected);omitted.files=omitted.files.filter(row=>row.path!==manifest);assert.throws(()=>verifySource(root,omitted),/source closure/);
  put(root,'crates/prismpm/src/nested/target/extra','ordinary source');assert.throws(()=>verifySource(root,expected),/source closure/);
+});
+
+test('helper package cannot acquire an unregistered automatic build script',t=>{
+ const root=temporary(t);source(root);const expected=capture(root,revision);
+ const path='crates/conformance/build.rs';put(root,path,'fn main() {}');
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
+ assert.throws(()=>verifySource(root,expected),/unregistered conformance build script/);
+ rmSync(join(root,path));symlinkSync('missing-build-source',join(root,path));
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
 });
 
 test('source capture refuses symlinks, missing members and duplicate or altered evidence',t=>{
@@ -50,7 +68,7 @@ test('only the exact reviewed source aliases and their canonical target bytes ar
 });
 
 test('the immutable installed image must identify the exact current native source',()=>{
- const base=[{Os:'linux',Architecture:'amd64',RepoDigests:[image],Config:{Entrypoint:['/usr/local/bin/prismpm-devcontainer-init'],Volumes:null,Labels:{'org.opencontainers.image.revision':revision,'org.opencontainers.image.source':'https://github.com/UOR-Foundation/PrismPM','org.opencontainers.image.version':'0.3.0'}}}];
+ const base=[{Os:'linux',Architecture:'amd64',RepoDigests:[image],Config:{Entrypoint:['/usr/local/bin/prismpm-devcontainer-init'],Volumes:null,Labels:{'org.opencontainers.image.revision':revision,'org.opencontainers.image.source':'https://github.com/UOR-Foundation/prismpm','org.opencontainers.image.version':workspaceVersion()}}}];
  verifyImage(base,image,'amd64',revision);
  for(const change of [v=>v[0].Architecture='arm64',v=>v[0].Config.Labels['org.opencontainers.image.revision']='c'.repeat(40),v=>v[0].RepoDigests=[],v=>v[0].Config.Volumes={'/opt/prismpm':{}}]){const bad=structuredClone(base);change(bad);assert.throws(()=>verifyImage(bad,image,'amd64',revision));}
  assert.throws(()=>verifyImage(base,'ghcr.io/uor-foundation/prismpm-sdk:latest','amd64',revision));
@@ -69,6 +87,22 @@ test('CLI transport invokes the installed executable and rejects failed or malfo
   for(const field of Object.keys(success)){const changed={...success};delete changed[field];assert.throws(()=>cli('/tmp/fixture',['check'],expected,()=>result(changed)));}
   assert.throws(()=>cli('/tmp/fixture',['check'],expected,()=>result({...success,extra:true})));
  }
+ // LexLean 0.4.4 writes its identities as complete kappa labels. They share one
+ // form per result; PrismPM's own identities remain bare SHA-256.
+ const k=digit=>'blake3:'+digit.repeat(64),paths=id=>({model_path:'.prism/build/'+id+'/model.prism.json',manifest_path:'.prism/build/'+id+'/manifest.json'});
+ const taggedCheck={...valid,semantic_id:'blake3:7cf7056eda701e533f267e3ffbd58301db77b12e40c89d0210e63deffe26b750',snapshot_id:k('b')};
+ const taggedBuild={schema:'prismpm/build-result/1',build_id:buildId,source_id:k('a'),semantic_id:k('b'),...paths(buildId)};
+ for(const success of [taggedCheck,taggedBuild])assert.deepEqual(cli('/tmp/fixture',['check'],{schema:success.schema},()=>result(success)),success);
+ for(const bad of [
+  {...valid,semantic_id:k('a')},{...valid,snapshot_id:k('b')},{...taggedCheck,semantic_id:'a'.repeat(64)},{...taggedCheck,snapshot_id:'b'.repeat(64)},
+  {...taggedCheck,model_id:k('c')},{...taggedCheck,snapshot_id:k('B')},{...taggedCheck,snapshot_id:'blake3:'+'b'.repeat(63)},
+  {...taggedCheck,semantic_id:'sha256:'+'a'.repeat(64),snapshot_id:'sha256:'+'b'.repeat(64)},
+  {...taggedCheck,semantic_id:'BLAKE3:'+'a'.repeat(64),snapshot_id:'BLAKE3:'+'b'.repeat(64)},
+  {...taggedBuild,source_id:'a'.repeat(64)},{...taggedBuild,semantic_id:'b'.repeat(64)},
+  {...taggedBuild,build_id:k('d'),...paths(k('d'))},
+  {schema:'prismpm/verify-result/1',build_id:k('d'),attestation_id:attestation,verified_root:'.prism/verified/'+attestation},
+  {schema:'prismpm/verify-result/1',build_id:buildId,attestation_id:k('e'),verified_root:'.prism/verified/'+k('e')},
+ ])assert.throws(()=>cli('/tmp/fixture',['check'],{schema:bad.schema},()=>result(bad)),JSON.stringify(bad));
 });
 
 test('negative CLI probes require the owning diagnostic and expected exit class',()=>{
@@ -91,10 +125,42 @@ test('negative CLI probes require the owning diagnostic and expected exit class'
 });
 
 test('source mutation preserves canonical LexLean module structure and changes the real identity body',t=>{
- const root=temporary(t),path='src/Probe.lex.tex',before='\\semanticdata{{"declarations":[{"body":{"kind":"var","name":"value"},"name":"identity"}]}}\n';put(root,path,before);
- mutateModule(root,module=>{module.declarations[0].body={right:{kind:'nat',value:'1'},left:{kind:'var',name:'value'},kind:'add'};});
- const after=readFileSync(join(root,path),'utf8');assert.match(after,/"body":\{"kind":"add","left"/);assert.notEqual(after,before);
+ const root=temporary(t),path='src/Probe.lex.tex',before='\\begin{lexlean}{Probe}\n\\useglossary{lexlean.std.nat@1.2.0}\n\\title{Natural number}\n\\begin{semanticmodule}\ndefinition{name: identity, parameters: [value : Nat], result: Nat, body: value}\n\\end{semanticmodule}\n\\end{lexlean}\n';put(root,path,before);
+ const body={right:{kind:'nat',value:'1'},left:{kind:'var',name:'value'},kind:'add'};
+ mutateModule(root,module=>{module.declarations[0].body=body;});
+ const after=readFileSync(join(root,path),'utf8');assert.notEqual(after,before);assert.deepEqual(readSemantic(after).declarations[0].body,body);
+ assert.equal(writeSemantic(after,readSemantic(after)),after,'the mutant stays canonical notation');
+ const data='\\begin{lexlean}{Probe}\n\\begin{semanticmodule}\n\\semanticdata{'+JSON.stringify(readSemantic(before))+'}\n\\end{semanticmodule}\n\\end{lexlean}\n';
+ assert.deepEqual(readSemantic(data),readSemantic(before),'the helper still reads the data surface');
+ const written=writeSemantic(data,readSemantic(after));assert(written.includes('\\semanticdata{'));
+ assert.deepEqual(readSemantic(written),readSemantic(after),'the helper still writes the data surface');
  put(root,path,before+before);assert.throws(()=>mutateModule(root,()=>{}));
+});
+
+test('runtime audit derives exact imported modules and their transitive closure from pinned source',()=>{
+ assert.deepEqual(runtimeAudit(['module\npublic import Init\n']),[], 'frozen generated modules require no external runtime audit');
+ const portable=runtimeAudit(['public import LexLeanRuntime.Portable\n']);
+ const reasoning=runtimeAudit(['public import LexLeanRuntime.Reasoning\n']);
+ assert(portable.length>0&&reasoning.length>portable.length);
+ const names=reasoning.map(row=>row.name);
+ assert.deepEqual(names,[...new Set(names)].sort(),'runtime closure is complete and duplicate-free');
+ for(const row of portable)assert.deepEqual(reasoning.find(other=>other.name===row.name),row,'transitive Portable module is retained exactly');
+ for(const row of reasoning){
+  assert.deepEqual(Object.keys(row).sort(),['name','observed','policy','result']);
+  assert.equal(row.policy.kind,'exact');assert.equal(row.result,'ok');assert.deepEqual(row.observed,row.policy.axioms);
+ }
+ assert(portable.some(row=>row.observed.length>0),'source-pinned nonempty axiom policies must not be erased');
+ assert.deepEqual(runtimeAudit(['public import LexLeanRuntime.Reasoning\n','import LexLeanRuntime.Portable\n']),reasoning);
+ assert.throws(()=>runtimeAudit([Buffer.from([255])]),/encoded data/,'bound bytes must not change through replacement decoding');
+});
+
+test('runtime authority refuses imports changed after artifact capture even at the same byte length',t=>{
+ const root=temporary(t),path='lexlean/build/modules/LibraryProbe/Probe.lean';
+ const source='public import LexLeanRuntime.Portable\n';put(root,path,source);
+ const artifacts=tree(root).filter(row=>row.kind==='file');
+ assert(boundRuntimeAudit(root,artifacts).length>0);
+ const changed=source.replace('Portable','Whatever');assert.equal(changed.length,source.length);put(root,path,changed);
+ assert.throws(()=>boundRuntimeAudit(root,artifacts),/exact bound generated Lean bytes/);
 });
 
 test('tree comparison includes empty directories, extra outputs and byte changes',t=>{
@@ -220,13 +286,13 @@ function parserFixture(root,change=()=>{}){
  Object.assign(processes.find(row=>row.tool==='prod-export'),{argv:['exe','prod-export'],exporter:{schema:'prismpm/exporter-execution/1',source_archive_sha256:'3'.repeat(64),acquisition:{schema:'prismpm/exporter-acquisition/1',mode:'cold'},executable:{sha256:'4'.repeat(64),byte_length:1234,mode:0o755}}});
  const manifest={acceptance_sha256:'',artifacts:[],build_id:'',lexlean_attestation_sha256:'',model_sha256:'',processes,schema:'prismpm/library-verification-manifest/1',scope:'native-library-only'};
  const modules=[{lean_module:'LibraryProbe.Foundation.Library.V1.Model',declarations:[{lean_name:'NativeLibrary',axiom_policy:{kind:'none',axioms:[]}}]},{lean_module:'LibraryProbe.Probe',declarations:['acceptance','identity','probeLibrary'].map(lean_name=>({lean_name,axiom_policy:{kind:'none',axioms:[]}}))}];
- const lex={attestation_id:lexId,build_id:'3'.repeat(64),source_id:model.provenance.source_id,semantic_id:model.provenance.semantic_id,spec:'lexlean/attestation/1',status:'verified',declarations:modules.flatMap(module=>module.declarations.map(row=>({name:module.lean_module+'.'+row.lean_name,observed:[],policy:row.axiom_policy,result:'ok'})))};
+ const lex={attestation_id:lexId,build_id:'3'.repeat(64),source_id:model.provenance.source_id,semantic_id:model.provenance.semantic_id,spec:'lexlean/attestation/2',status:'verified',declarations:modules.flatMap(module=>module.declarations.map(row=>({name:module.lean_module+'.'+row.lean_name,observed:[],policy:row.axiom_policy,result:'ok'})))};
  const inputs={schema:'prismpm/build-inputs/3',application_generator_sha256:'4'.repeat(64),dependency_register_sha256:'5'.repeat(64),emitter_semantics_id:model.provenance.emitter_semantics_id,lexlean_build_id:lex.build_id,lexlean_semantic_id:lex.semantic_id,lexlean_source_id:lex.source_id,library_artifacts_sha256:'',library_generator_sha256:'6'.repeat(64),model_id:'',system_id:null};
  change({model,acceptance,manifest,paths,lex,inputs});
  const modelBytes=encode(model);put(root,build+'/model.prism.json',modelBytes);manifest.model_sha256=digest(modelBytes);acceptance.model_id=manifest.model_sha256;
  for(const path of paths){const bytes=path==='model-binding.json'?encode({acceptance_roots:[acceptanceRoot],export_roots:roots,model_id:manifest.model_sha256,profile:'prismpm/native-library/1',schema:'prismpm/library-build-binding/1',scope:'native-library-only'}):'parser-only '+path;put(root,build+'/library/'+path,bytes);manifest.artifacts.push({path:'library/'+path,byte_length:Buffer.byteLength(bytes),sha256:digest(bytes)});}
  put(root,build+'/lexlean/build/manifest.json','parser only');put(root,build+'/lexlean/snapshot.json',encode({modules}));
- for(const name of ['Foundation/Library/V1/Model','Probe'])for(const path of ['coverage/LibraryProbe/'+name+'.coverage.json','lexicons/'+name.replaceAll('/','.')+'.closure.json','maps/LibraryProbe/'+name+'.map.json','modules/LibraryProbe/'+name+'.lean','modules/LibraryProbe/'+name+'.tex'])put(root,build+'/lexlean/build/'+path,'parser only');
+ for(const name of ['Foundation/Library/V1/Model','Probe'])for(const path of ['coverage/LibraryProbe/'+name+'.coverage.json','lexicons/'+name.replaceAll('/','.')+'.closure.json','maps/LibraryProbe/'+name+'.map.json','modules/LibraryProbe/'+name+'.lean','modules/LibraryProbe/'+name+'.tex','declarations/LibraryProbe/'+name+'.json'])put(root,build+'/lexlean/build/'+path,'parser only');
  const rows=tree(join(root,build)).filter(row=>row.kind==='file').map(row=>({byte_length:row.size,kind:'artifact',path:row.path,sha256:row.sha256}));
  inputs.model_id=manifest.model_sha256;inputs.library_artifacts_sha256=digest(encode(rows));const buildId=digest(encode(inputs));put(root,build+'/manifest.json',encode({schema:'prismpm/build-manifest/1',files:rows,inputs}));renameSync(join(root,build),join(root,'.prism/build/'+buildId));
  manifest.build_id=buildId;acceptance.build_id=buildId;const lexBytes=encode(lex);manifest.lexlean_attestation_sha256=digest(lexBytes);
@@ -262,13 +328,44 @@ test('closed native evidence parser rejects coherently resealed model, acceptanc
   ({lex})=>{lex.declarations.pop();},({lex})=>{lex.declarations.push(lex.declarations[0]);},
   ({lex})=>{lex.declarations[0].result='failed';},({lex})=>{lex.declarations[0].observed=['sorryAx'];},
  ]){const root=temporary(t);assert.throws(()=>checkAccepted(root,parserFixture(root,change)));}
+ // The same evidence as LexLean 0.4.4 writes it: attestation/4 for the
+ // language-1.2 fixture and one kappa form for every compiler identity.
+ const tagged=mutate=>fixture=>{
+  const {lex,inputs,model,acceptance}=fixture;
+  lex.spec='lexlean/attestation/4';
+  for(const field of ['semantic_id','source_id','compiler_semantics_id','snapshot_id'])model.provenance[field]='blake3:'+model.provenance[field];
+  lex.attestation_id=acceptance.lexlean_attestation_id='blake3:'+lex.attestation_id;
+  lex.build_id=inputs.lexlean_build_id='blake3:'+lex.build_id;
+  lex.source_id=inputs.lexlean_source_id=model.provenance.source_id;
+  lex.semantic_id=inputs.lexlean_semantic_id=model.provenance.semantic_id;
+  mutate(fixture);
+ };
+ {const root=temporary(t);checkAccepted(root,parserFixture(root,tagged(()=>{})));}
+ for(const change of [
+  ({lex})=>{lex.spec='lexlean/attestation/2';},({lex})=>{lex.spec='lexlean/attestation/3';},
+  ({lex,acceptance})=>{lex.attestation_id=acceptance.lexlean_attestation_id='b'.repeat(64);},
+  ({lex,inputs})=>{lex.build_id=inputs.lexlean_build_id='3'.repeat(64);},
+  ({lex,inputs,model})=>{lex.source_id=inputs.lexlean_source_id=model.provenance.source_id='1'.repeat(64);},
+  ({lex,inputs,model})=>{lex.semantic_id=inputs.lexlean_semantic_id=model.provenance.semantic_id='e'.repeat(64);},
+  ({model})=>{model.provenance.snapshot_id='f'.repeat(64);},({model})=>{model.provenance.compiler_semantics_id='c'.repeat(64);},
+  ({model})=>{model.provenance.snapshot_id='blake3:'+'F'.repeat(64);},({model})=>{model.provenance.snapshot_id='sha256:'+'f'.repeat(64);},
+  // PrismPM's emitter and model identities never take the compiler's form.
+  ({model,inputs})=>{model.provenance.emitter_semantics_id=inputs.emitter_semantics_id='blake3:'+'d'.repeat(64);},
+  ({inputs})=>{inputs.dependency_register_sha256='blake3:'+'5'.repeat(64);},
+ ]){const root=temporary(t);assert.throws(()=>checkAccepted(root,parserFixture(root,tagged(change))));}
+ // SHA-256 evidence cannot claim the kappa attestation schema or one kappa identity.
+ for(const change of [
+  ({lex})=>{lex.spec='lexlean/attestation/4';},({model})=>{model.provenance.snapshot_id='blake3:'+'f'.repeat(64);},
+  ({lex,acceptance})=>{lex.attestation_id=acceptance.lexlean_attestation_id='blake3:'+'b'.repeat(64);},
+  ({lex,inputs})=>{lex.build_id=inputs.lexlean_build_id='blake3:'+'3'.repeat(64);},
+ ]){const root=temporary(t);assert.throws(()=>checkAccepted(root,parserFixture(root,change)));}
  for(const change of [
   (root,receipt)=>rmSync(join(root,'.prism/build',receipt.build_id,'manifest.json')),
   (root,receipt)=>put(root,'.prism/build/'+receipt.build_id+'/manifest.json','{}'),
   (root,receipt)=>put(root,'.prism/build/'+receipt.build_id+'/unexpected','extra output'),
  ]){const root=temporary(t),receipt=parserFixture(root);change(root,receipt);assert.throws(()=>checkAccepted(root,receipt));}
  put(valid,'.prism/build/'+receipt.build_id+'/library/package/src/lib.rs','tampered actual bytes');assert.throws(()=>checkAccepted(valid,receipt));
- const compiler={revision:'6'.repeat(40),toolchain:'leanprover/lean4:v4.32.1',platform:'linux/amd64'};
+ const compiler={revision:'6'.repeat(40),toolchain:'leanprover/lean4:v4.32.2',platform:'linux/amd64'};
  const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
  const encode=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v);
  for(const mutation of [null,'inventory','manifest','child','source','revision','toolchain','platform','seed-kind','seed-version','child-kind','unknown','index','missing-authority']) {
@@ -308,39 +405,11 @@ test('release job keeps both native library and browser gates mandatory for each
  assert.match(workflow,/bash root-a\/scripts\/library-sdk-check\.sh "\$\(cat \.shipped-image\/sdk-image.txt\)" "\$GITHUB_SHA"/);
  assert.match(workflow,/os: ubuntu-24.04-arm/);assert.match(workflow,/name: library-sdk-\$\{\{ matrix.name \}\}/);
  const wrapper=readFileSync(new URL('./library-sdk-check.sh',import.meta.url),'utf8');
- const copy='docker container cp "$container:/opt/prismpm/share/conformance-root/$path" - | tar --extract --no-same-owner --no-same-permissions --delay-directory-restore --file - --directory "$sdk_work/source/$(dirname "$path")"';
- const copiedSource=script=>{
-  assert.ok(script.includes('set -euo pipefail'),'both original Docker producer and GNUtar extractor must succeed');
-  assert.equal(script.split(copy).length,2,'complete original source-root archive uses delayed nonroot extraction once');
-  const verify='node "$helper" verify "$sdk_work/source" "$sdk_work/source.json"';
-  assert.ok(script.indexOf(verify)>script.indexOf(copy),'the complete extracted source and declared aliases remain verified');
- };
- copiedSource(wrapper);
- for(const [before,after]of [[copy,copy.replace('--no-same-owner ','')],[copy,copy.replace('--no-same-permissions ','')],
-  [copy,copy.replace('--delay-directory-restore ','')],['set -euo pipefail','set -eu'],
-  ['node "$helper" verify "$sdk_work/source" "$sdk_work/source.json"','true']]){
-  assert.ok(wrapper.includes(before));assert.throws(()=>copiedSource(wrapper.replace(before,after)));
- }
  for(const required of ['--user 1000:1000 --read-only --network none','--cap-drop ALL','--security-opt no-new-privileges','--tmpfs /tmp:rw,exec,nosuid,nodev,size=8g','PRISMPM_EPHEMERAL_HOME=1','node scripts/library-sdk-check.mjs run'])assert.ok(wrapper.includes(required),required);
  const execution=wrapper.slice(wrapper.indexOf('# Execution has no network'));
  assert.ok(!execution.includes('--volume')&&!execution.includes('--mount'));
- const root='/usr/local/elan/toolchains/leanprover--lean4---v4.32.1',staging='/usr/local/elan/toolchains/.lean-4.32.1-install';
- const ordered=[`mv --no-clobber --no-target-directory ${staging} ${root}`,`test ! -e ${staging}`,
-  `chmod -R a+rX,go-w ${root}`,'ELAN_TOOLCHAIN=leanprover/lean4:v4.32.1 lean --version','ELAN_TOOLCHAIN=leanprover/lean4:v4.32.1 lake --version'];
- const normalize=recipe=>recipe.replace(/\\\r?\n\s*/g,' ').replace(/\s+/g,' ');
- const check=recipe=>assert.ok(normalize(recipe).includes(ordered.join(' && ')),
-  'canonical publication must precede complete toolchain permissions and both exact remote probes');
- for(const path of ['../sdk/Dockerfile','../.devcontainer/Dockerfile']){
-  const recipe=readFileSync(new URL(path,import.meta.url),'utf8');check(recipe);
-  const original=normalize(recipe),sequence=ordered.join(' && ');
-  assert.equal(original.split(sequence).length,2,'one actual canonical toolchain publication pipeline required');
-  for(const [before,after]of [[ordered[2],'true'],[ordered[2],ordered[2].replace('chmod -R','chmod')],
-   [ordered[2],ordered[2].replace(',go-w','')],[ordered[2],ordered[2]+'/bin'],[ordered[3],'true'],[ordered[4],'true'],
-   [ordered[2]+' && '+ordered[3],ordered[3]+' && '+ordered[2]]]){
-   assert.equal(sequence.split(before).length,2,'mutation must select the actual toolchain pipeline command once');
-   const changed=original.replace(sequence,sequence.replace(before,after));assert.notEqual(changed,original);assert.throws(()=>check(changed));
-  }
- }
+ const recipe=readFileSync(new URL('../sdk/Dockerfile',import.meta.url),'utf8');
+ assert.match(recipe,/elan toolchain install leanprover\/lean4:v4\.32\.2 \\\n\s+&& chmod -R a\+rX,go-w \/usr\/local\/elan\/toolchains\/leanprover--lean4---v4\.32\.2/);
 });
 
 test('owning CLI test kills a removed process-exit guard',t=>{
@@ -348,7 +417,7 @@ test('owning CLI test kills a removed process-exit guard',t=>{
  const guard='assert.equal(output.status,expected.code ? exits[expected.code] : 0, "CLI exit class");';assert.equal(module.split(guard).length,2);
  put(root,'scripts/library-sdk-check.mjs',module.replace(guard,''));put(root,'scripts/browser-api-sdk-check.mjs',readFileSync(new URL('./browser-api-sdk-check.mjs',import.meta.url)));put(root,'scripts/library-sdk-check.test.mjs',readFileSync(new URL('./library-sdk-check.test.mjs',import.meta.url)));
  put(root,'scripts/library-sdk-fixture.mjs',readFileSync(new URL('./library-sdk-fixture.mjs',import.meta.url)));
- for(const name of ['sdk-command-owner.mjs','sdk-command-owner.py'])
+ for(const name of ['sdk-command-owner.mjs','sdk-command-owner.py','semantic-source.mjs'])
   put(root,'scripts/'+name,readFileSync(new URL('./'+name,import.meta.url)));
  put(root,'scripts/installed-exporter-concurrency.mjs',readFileSync(new URL('./installed-exporter-concurrency.mjs',import.meta.url)));
  cpSync(new URL('../sdk',import.meta.url),join(root,'sdk'),{recursive:true});

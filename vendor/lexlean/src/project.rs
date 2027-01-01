@@ -9,6 +9,7 @@ use crate::code;
 use crate::config::{is_module_segment, parse_project, ProjectConfig};
 use crate::diagnostic::Diagnostic;
 use crate::error::LexLeanError;
+use crate::source_package::Workspace;
 
 /// Rewrite a path the host rendered with its own separator into the
 /// canonical `/`-separated project-relative spelling.
@@ -51,6 +52,18 @@ pub struct Project {
     pub config: ProjectConfig,
     /// The raw configuration bytes as read.
     pub config_bytes: Vec<u8>,
+    /// Whether this project may hold tooling modules (SPEC.md §17.20). Only
+    /// the compiler's own embedded tooling projects and its tests set it,
+    /// through [`Project::with_tooling`]; no configuration member, command
+    /// line option, request field, or environment variable can.
+    pub tooling: bool,
+    /// Language 1.2: the workspace of a project that declares source
+    /// packages (§10.5). Read when the project loads, and absent for a
+    /// project that declares none, which reads nothing beside its own root.
+    pub workspace: Option<Workspace>,
+    /// The workspace-relative directory of this project among the workspace's
+    /// members, present exactly when [`Self::workspace`] is.
+    pub workspace_member: Option<String>,
 }
 
 /// The selection modes (SPEC.md §24.2).
@@ -66,6 +79,27 @@ pub enum Selection {
 
 fn security(message: impl Into<String>) -> Diagnostic {
     Diagnostic::new(code!("LLS8001"), message)
+}
+
+/// What makes two paths one file (§25.1), compared by equality.
+#[cfg(not(target_os = "wasi"))]
+type FileIdentity = same_file::Handle;
+
+#[cfg(not(target_os = "wasi"))]
+fn file_identity(path: &Utf8Path) -> std::io::Result<FileIdentity> {
+    same_file::Handle::from_path(path.as_std_path())
+}
+
+/// `same-file` has no WASI implementation and refuses every path there, but
+/// WASI reports a device and an inode, which is what `same-file` compares on
+/// unix; so a host that links two names to one file is still refused.
+#[cfg(target_os = "wasi")]
+type FileIdentity = (u64, u64);
+
+#[cfg(target_os = "wasi")]
+fn file_identity(path: &Utf8Path) -> std::io::Result<FileIdentity> {
+    let stat = rustix::fs::stat(path.as_std_path())?;
+    Ok((stat.st_dev, stat.st_ino))
 }
 
 /// A non-UTF-8 path is outside language 1.0 and an environment failure
@@ -129,8 +163,35 @@ enum Expect {
 }
 
 impl Project {
+    /// This project, accepting tooling modules (SPEC.md §17.20). The compiler
+    /// calls it for the tooling projects it embeds; a user project never is.
+    #[must_use]
+    pub fn with_tooling(mut self) -> Self {
+        self.tooling = true;
+        self
+    }
+
     /// Load a project from its configuration file path.
     pub fn load(config_path: &Utf8Path) -> Result<Self, LexLeanError> {
+        Self::load_in(config_path, None)
+    }
+
+    /// Load a project that stands in for a member of `workspace`: a scratch
+    /// copy of a project made to re-check its formatting, which resolves the
+    /// packages the original does and has no workspace file of its own. The
+    /// member is the directory of the project it stands in for.
+    pub fn load_as_member(
+        config_path: &Utf8Path,
+        workspace: &Workspace,
+        member: &str,
+    ) -> Result<Self, LexLeanError> {
+        Self::load_in(config_path, Some((workspace.clone(), member.to_owned())))
+    }
+
+    fn load_in(
+        config_path: &Utf8Path,
+        stand_in: Option<(Workspace, String)>,
+    ) -> Result<Self, LexLeanError> {
         // Messages name the configuration as the user gave it when that is
         // relative, and by file name otherwise (§20.6: no absolute paths).
         let shown: String = if config_path.is_absolute() {
@@ -186,6 +247,9 @@ impl Project {
             config_name,
             config,
             config_bytes,
+            tooling: false,
+            workspace: None,
+            workspace_member: None,
         };
         // The build root must resolve within the project and no component
         // of it may be a symlink (§10.1, §25.1); the same holds for the
@@ -203,6 +267,21 @@ impl Project {
             project
                 .confined(&workspace, Expect::Creatable)
                 .map_err(LexLeanError::from_diagnostic)?;
+        }
+        // §10.5: a project that declares source packages belongs to a
+        // workspace that lists it; a project that declares none reads no
+        // directory beside its own.
+        let mut project = project;
+        if !project.config.source_packages.is_empty() {
+            if let Some((workspace, member)) = stand_in {
+                project.workspace = Some(workspace);
+                project.workspace_member = Some(member);
+            } else {
+                let workspace =
+                    Workspace::of_project(&project.root).map_err(LexLeanError::from_diagnostic)?;
+                project.workspace_member = workspace.member_of(&project.root);
+                project.workspace = Some(workspace);
+            }
         }
         Ok(project)
     }
@@ -364,7 +443,7 @@ impl Project {
     pub fn all_modules(&self) -> Result<BTreeMap<String, String>, Vec<Diagnostic>> {
         let mut diagnostics = Vec::new();
         let mut modules: BTreeMap<String, String> = BTreeMap::new();
-        let mut identities: Vec<(same_file::Handle, String)> = Vec::new();
+        let mut identities: Vec<(FileIdentity, String)> = Vec::new();
         for root in &self.config.source_roots {
             let absolute_root = match self.confined(root, Expect::Creatable) {
                 Ok(absolute) => absolute,
@@ -426,7 +505,7 @@ impl Project {
                     continue;
                 }
                 let relative = self.display(&path);
-                match same_file::Handle::from_path(path.as_std_path()) {
+                match file_identity(&path) {
                     Ok(handle) => {
                         if let Some((_, existing)) = identities
                             .iter()

@@ -1,3 +1,4 @@
+import { readSemantic, writeSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
@@ -6,11 +7,42 @@ import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {retireCompletedCompilerCaches} from './driver-cache.mjs';
+import {lexiconPaths} from './lexicon-inputs.mjs';
 import {requireCompilerOwner} from './compiler-owner.mjs';
 import {isCapturedCompilerDriver} from './compiler-artifact.mjs';
 export const draft=dirname(fileURLToPath(import.meta.url));
 export const repository=resolve(draft,'../..');
 export const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+// LexLean 1.2 generated modules import the LexLeanRuntime modules instead of
+// splicing the runtime. Each family driver reports, in its verify result, the
+// runtime modules (name and Lean text) that LexLean itself selects for the
+// verified modules, closed under imports and in dependency order. This stages
+// them as lake sources of the fresh project and returns their lakefile roots
+// entries, each followed by a comma, to precede the project's own roots.
+export function stageLeanRuntime(verified,lean){
+  assert.ok(Array.isArray(verified.runtime),'driver verify result lists the LexLean runtime modules');
+  let roots='';
+  for(const {name,text} of verified.runtime){
+    assert.match(name,/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/,'runtime module name');
+    assert.equal(typeof text,'string','runtime module text');
+    const path=join(lean,...name.split('.'))+'.lean';
+    mkdirSync(dirname(path),{recursive:true});writeFileSync(path,text,{flag:'wx'});
+    roots+='"'+name+'",';
+  }
+  return roots;
+}
+// LexLean 1.2 also attests the runtime declarations the verified modules import
+// (exact policy, ok result, observed equal to the policy axioms). Check those
+// here and return the project's own declarations for the exact per-declaration
+// comparison.
+export function ownedAttestations(attestation){
+  const runtime=name=>name.startsWith('LexLeanRuntime.');
+  for(const declaration of attestation.declarations.filter(row=>runtime(row.name))){
+    assert.equal(declaration.result,'ok');assert.equal(declaration.policy.kind,'exact');
+    assert.deepEqual(declaration.observed,declaration.policy.axioms);
+  }
+  return attestation.declarations.filter(row=>!runtime(row.name));
+}
 function sourceFile(repo, name) {
   const path = resolve(repo, name);
   assert.equal(realpathSync(path), path, 'aliased compiler source refused: '+name);
@@ -300,16 +332,17 @@ export function prepare(mutation=null,compilerOwner=null){
     const sources=new Map(modules.map(name=>[name,readFileSync(sourcePath(name))]));
     const originalSources=new Map(sources);
     if(mutation){
-      const name='Foundation.View.Workspace.V1.Interaction',text=sources.get(name).toString('utf8'),match=/\\semanticdata\{(.*)\}/.exec(text);assert.ok(match);
-      const ast=JSON.parse(match[1]);
+      const name='Foundation.View.Workspace.V1.Interaction',text=sources.get(name).toString('utf8');
+      const ast=readSemantic(text);
       if(mutation==='session'){const d=ast.declarations.find(d=>d.name==='interactionComplete'),node=d.body.branches[0].body.branches[0].body.scrutinee.value;assert.equal(node.left.function.name,'workspaceBytesEqual');node.left={kind:'bool',value:true};}
       else{const d=ast.declarations.find(d=>d.name==='interactionPresentation'),node=d.body.arguments[1].branches[0].body;assert.equal(node.arguments[1].function.name,'byteWindow');node.arguments[1]={kind:'bytes',hex:''};}
       const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
-      sources.set(name,Buffer.from(text.replace(match[0],'\\semanticdata{'+JSON.stringify(canonical(ast))+'}')));
+      sources.set(name,Buffer.from(writeSemantic(text, canonical(ast))));
     }
     const project=join(work,'project');
     for(const [name,bytes]of sources){const path=join(project,'src',...name.split('.'))+'.lex.tex';mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes,{flag:'wx'});}
     for(const file of ['lexlean.toml','lakefile.toml','lean-toolchain'])copyFileSync(join(draft,file),join(project,file));
+    for(const path of lexiconPaths(repository)){const destination=join(project,path);mkdirSync(dirname(destination),{recursive:true});copyFileSync(join(repository,path),destination);}
     copyFileSync(join(repository,'rust-toolchain.toml'),join(work,'rust-toolchain.toml'));
     let invokeDriver;
     if(shared)invokeDriver=args=>shared.runDriver(args,repository);
@@ -325,7 +358,7 @@ export function prepare(mutation=null,compilerOwner=null){
     const lean=join(work,'lean');mkdirSync(lean);
     for(const name of modules){const relative=join('PrismPM',...name.split('.'))+'.lean',path=join(lean,relative);mkdirSync(dirname(path),{recursive:true});copyFileSync(join(verified.root,'modules',relative),path);}
     copyFileSync(join(repository,'lean-toolchain'),join(lean,'lean-toolchain'));
-    writeFileSync(join(lean,'lakefile.toml'),'name = "workspace_view_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = ['+modules.map(n=>'"PrismPM.'+n+'"').join(',')+']\n',{flag:'wx'});
+    writeFileSync(join(lean,'lakefile.toml'),'name = "workspace_view_probe"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = ['+stageLeanRuntime(verified,lean)+modules.map(n=>'"PrismPM.'+n+'"').join(',')+']\n',{flag:'wx'});
     run('lake',['build','PrismGenerated'],lean);
     const exporter=shared?null:ensureProdExport(repository,work);
     const invokeExporter=args=>shared?shared.runExporter(args,join(lean,'.lake/build/lib/lean'))

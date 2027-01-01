@@ -1,0 +1,123 @@
+name: npm verify
+
+# The offline verifier in sdk/npm/verify. Short, path-filtered and outside the
+# devcontainer, like npm-prism-code.yml and npm-spec.yml. It also runs when
+# the files it copies change (the spec package, prism-code's BLAKE3) or the
+# reader, inspection and fixtures its tests compare against, because its tests and the
+# vendor check fail when a copy drifts. There is no publish job.
+
+on:
+  pull_request:
+    paths:
+      - sdk/npm/verify/**
+      - sdk/npm/spec/**
+      - sdk/npm/prism-code/src/archive.mjs
+      - sdk/npm/prism-code/src/blake3.mjs
+      - sdk/npm/prism-code/src/inspect.mjs
+      - sdk/npm/prism-code/test/fixtures/Calculator.inspect.json
+      - sdk/npm/prism-code/fixtures/**
+      - sdk/npm/prism-code/test/blake3-vectors.json
+      - .github/workflows/npm-verify.yml
+  push:
+    branches: [main]
+    paths:
+      - sdk/npm/verify/**
+      - sdk/npm/spec/**
+      - sdk/npm/prism-code/src/archive.mjs
+      - sdk/npm/prism-code/src/blake3.mjs
+      - sdk/npm/prism-code/src/inspect.mjs
+      - sdk/npm/prism-code/test/fixtures/Calculator.inspect.json
+      - sdk/npm/prism-code/fixtures/**
+      - sdk/npm/prism-code/test/blake3-vectors.json
+      - .github/workflows/npm-verify.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-verify-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: sdk/npm/verify
+
+jobs:
+  test:
+    name: node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      # Pull requests test every OS on Node 24 and Node 22 on Linux only; main
+      # pushes and tags run the full OS x Node matrix.
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+        node: ${{ fromJSON(github.event_name == 'pull_request' && '["24"]' || '["22", "24"]') }}
+        include:
+          - os: ubuntu-24.04
+            node: '22'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: ${{ matrix.node }}
+      # sdk/npm/spec/index.mjs and index.d.ts are generated from the files in the
+      # package and are not committed. Build them before anything imports the package.
+      - name: Build the spec package's generated entry point
+        working-directory: sdk/npm/spec
+        run: npm run build
+      # test/rego-opa.test.mjs holds the Rego evaluator to OPA's answers. It skips with no opa on the PATH;
+      # REQUIRE_OPA makes a missing binary fail here. One job is enough: the answers do not depend on the host.
+      - name: Install a digest-pinned OPA for the differential test
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/opa" https://github.com/open-policy-agent/opa/releases/download/v1.22.0/opa_linux_amd64_static
+          echo "791790254c598a942eb140959bcec9a47f844535a632fd01d11d870ba2a47047  $RUNNER_TEMP/opa" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/opa"
+          echo "OPA_BIN=$RUNNER_TEMP/opa" >> "$GITHUB_ENV"
+          echo "REQUIRE_OPA=1" >> "$GITHUB_ENV"
+      - name: Unit tests
+        run: node --test "test/*.test.mjs"
+      - name: Vendored copies are current
+        run: node scripts/vendor.mjs --check
+      - name: browser.js is current
+        run: node scripts/build-browser.mjs --check
+      - name: Package size and contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm pack --dry-run --json > pack.json
+          node -e '
+            const pack = JSON.parse(require("fs").readFileSync("pack.json", "utf8"))[0];
+            console.log(`unpacked size: ${pack.unpackedSize} bytes, ${pack.entryCount} files`);
+            // 664 KiB: src/ and its single-file build browser.js, plus the proof statement checks and the proof schema (#270),
+            // the Rego evaluator, the shipped policies and the policy input schema (#285), the replay check, which brings the statement checks and their schemas into browser.js (#284),
+            // the admission rules of the Wire codec in the table check (#298), and the holo v5 (UORC archive) reader in src/ and browser.js (ADR-017),
+            // the checkpoint world row (HO-47) in src/vendor/spec.mjs and browser.js, 2.6 KiB over 664 measured, so 668 KiB,
+            // and the model-document/9 schema and revision 2026-11-18 (HO-49, HO-50) in src/vendor and browser.js, 698 KiB measured, so 704 KiB,
+            // and BLAKE3 written for speed, ten times the throughput, in src/vendor/blake3.mjs and again in browser.js, 705.1 KiB measured, so 712 KiB,
+            // and the holo v6 reader (ADR-018) and the model-provenance/3 schema in src/ and browser.js, 718.1 KiB measured, so 724 KiB.
+            // and v6's optional snapshot and sources, the reproved and sources claims and the policy's require, in src/ and browser.js (ADR-018), 745.0 KiB measured, so 752 KiB.
+            // Current main already packs at 790,745 bytes; issue #750 adds 9,091 bytes for the SET verifier,
+            // its generated browser copy and API documentation (799,836 bytes, same 23 paths).
+            if (pack.unpackedSize > 802816) throw new Error("package exceeds 784 KiB");
+            const paths = pack.files.map((f) => f.path);
+            const stray = paths.filter((p) => /^(test|scripts)\//.test(p));
+            if (stray.length) throw new Error(`tests or scripts in the package: ${stray}`);
+            for (const required of ["browser.js", "index.d.ts", "src/index.mjs", "README.md", "LICENSE"]) {
+              if (!paths.includes(required)) throw new Error(`missing from the package: ${required}`);
+            }
+          '
+          rm pack.json
+      - name: The entry points import cleanly
+        shell: bash
+        run: |
+          set -euo pipefail
+          for entry in ./src/index.mjs ./browser.js; do
+            node --input-type=module -e "import('$entry').then(m => { if (typeof m.verify !== 'function' || typeof m.inspect !== 'function' || m.FORMAT_REVISION !== '2026-10-23') throw new Error('$entry') })"
+          done

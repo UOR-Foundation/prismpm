@@ -1,6 +1,11 @@
-//! Owned DTOs for the closed, versioned non-Holo canonical model documents.
+//! Owned DTOs for the closed, versioned non-Holo canonical model documents
+//! and their validated canonical encoding.
 
+use super::canonical::{decode_value, encode_value};
+use crate::error::PrismError;
 use serde::{Deserialize, Serialize};
+
+pub use crate::package_contracts::{ApplicationAcceptanceVector, ModelLibrary};
 
 /// Top-level Prism model document. Its domain sections contain only canonical
 /// arrays; verification evidence is deliberately kept outside this format.
@@ -29,36 +34,25 @@ pub struct ModelDocument {
         deserialize_with = "present_library"
     )]
     pub library: Option<ModelLibrary>,
+    /// Closed arbitrary-byte package; mutually exclusive with application/library.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_program"
+    )]
+    pub program: Option<super::binary_program::BinaryProgram>,
+}
+
+fn present_program<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<super::binary_program::BinaryProgram>, D::Error> {
+    super::binary_program::BinaryProgram::deserialize(deserializer).map(Some)
 }
 
 fn present_library<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<ModelLibrary>, D::Error> {
     ModelLibrary::deserialize(deserializer).map(Some)
-}
-
-/// Closed metadata for model-owned, typed native exports and finite acceptance roots.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ModelLibrary {
-    /// Exact native-library profile identifier.
-    pub profile: String,
-    /// Display name; not a filesystem path.
-    pub name: String,
-    /// Generated Cargo package name.
-    pub cargo_name: String,
-    /// Exact stable generated package version.
-    pub cargo_version: String,
-    /// Generated package description.
-    pub cargo_description: String,
-    /// HTTPS source repository.
-    pub cargo_repository: String,
-    /// HTTPS project homepage.
-    pub cargo_homepage: String,
-    /// Sorted fully qualified executable definitions in the bound semantic graph.
-    pub export_roots: Vec<String>,
-    /// Sorted exported zero-argument Boolean definitions that must all return true.
-    pub acceptance_roots: Vec<String>,
 }
 
 /// Closed application profiles. The legacy variant retains its original JSON shape.
@@ -69,12 +63,12 @@ pub enum Application {
     Legacy(Box<ApplicationModel>),
     /// Explicit UTF-8 byte-request application declaration.
     Text(Box<TextApplicationModel>),
-    /// Closed, capability-free guided workbench.
-    Workbench(Box<super::workbench::WorkbenchApplication>),
-    /// Closed capability-free research and explicit local file workbench.
-    Research(Box<super::research_workbench::WorkbenchApplication>),
     /// Source-owned browser orchestration declaration; runtime remains unavailable.
     Browser(Box<super::browser_application::BrowserApplication>),
+    /// Native server declaration whose entry root requests a closed set of host effects.
+    Server(Box<super::server_application::ServerApplication>),
+    /// Binary request and response declaration of a stateless, session or checkpoint guest (#630).
+    Binary(Box<super::binary_application::BinaryApplication>),
 }
 
 impl Application {
@@ -83,9 +77,9 @@ impl Application {
         match self {
             Self::Legacy(value) => &value.name,
             Self::Text(value) => &value.name,
-            Self::Workbench(value) => &value.name,
-            Self::Research(value) => &value.name,
             Self::Browser(value) => &value.name,
+            Self::Server(value) => &value.name,
+            Self::Binary(value) => &value.name,
         }
     }
 
@@ -94,9 +88,9 @@ impl Application {
         match self {
             Self::Legacy(value) => &value.cargo_name,
             Self::Text(value) => &value.cargo_name,
-            Self::Workbench(value) => &value.cargo_name,
-            Self::Research(value) => &value.cargo_name,
             Self::Browser(value) => &value.cargo_name,
+            Self::Server(value) => &value.cargo_name,
+            Self::Binary(value) => &value.cargo_name,
         }
     }
 
@@ -105,9 +99,9 @@ impl Application {
         match self {
             Self::Legacy(value) => &value.cargo_version,
             Self::Text(value) => &value.cargo_version,
-            Self::Workbench(value) => &value.cargo_version,
-            Self::Research(value) => &value.cargo_version,
             Self::Browser(value) => &value.cargo_version,
+            Self::Server(value) => &value.cargo_version,
+            Self::Binary(value) => &value.cargo_version,
         }
     }
 
@@ -116,9 +110,9 @@ impl Application {
         match self {
             Self::Legacy(value) => &value.cargo_description,
             Self::Text(value) => &value.cargo_description,
-            Self::Workbench(value) => &value.cargo_description,
-            Self::Research(value) => &value.cargo_description,
             Self::Browser(value) => &value.cargo_description,
+            Self::Server(value) => &value.cargo_description,
+            Self::Binary(value) => &value.cargo_description,
         }
     }
 
@@ -127,9 +121,9 @@ impl Application {
         match self {
             Self::Legacy(value) => &value.cargo_repository,
             Self::Text(value) => &value.cargo_repository,
-            Self::Workbench(value) => &value.cargo_repository,
-            Self::Research(value) => &value.cargo_repository,
             Self::Browser(value) => &value.cargo_repository,
+            Self::Server(value) => &value.cargo_repository,
+            Self::Binary(value) => &value.cargo_repository,
         }
     }
 
@@ -138,20 +132,20 @@ impl Application {
         match self {
             Self::Legacy(value) => &value.cargo_homepage,
             Self::Text(value) => &value.cargo_homepage,
-            Self::Workbench(value) => &value.cargo_homepage,
-            Self::Research(value) => &value.cargo_homepage,
             Self::Browser(value) => &value.cargo_homepage,
+            Self::Server(value) => &value.cargo_homepage,
+            Self::Binary(value) => &value.cargo_homepage,
         }
     }
 
     /// Fully qualified generated library roots in bytewise order.
-    pub fn library_roots(&self) -> &Vec<String> {
+    pub fn library_roots(&self) -> Vec<String> {
         match self {
-            Self::Legacy(value) => &value.library_roots,
-            Self::Text(value) => &value.library_roots,
-            Self::Workbench(value) => &value.library_roots,
-            Self::Research(value) => &value.library_roots,
-            Self::Browser(value) => &value.library_roots,
+            Self::Legacy(value) => value.library_roots.clone(),
+            Self::Text(value) => value.library_roots.clone(),
+            Self::Browser(value) => value.library_roots.clone(),
+            Self::Server(value) => vec![value.core.root.clone()],
+            Self::Binary(value) => value.library_roots.clone(),
         }
     }
 
@@ -160,31 +154,35 @@ impl Application {
         match self {
             Self::Legacy(value) => &value.acceptance_vectors,
             Self::Text(value) => &value.acceptance_vectors,
-            Self::Workbench(value) => &value.acceptance_vectors,
-            Self::Research(value) => &value.acceptance_vectors,
             Self::Browser(value) => &value.acceptance_vectors,
+            Self::Server(value) => &value.acceptance_vectors,
+            // A binary application's acceptance is its own: vectors that name inputs, or sessions.
+            Self::Binary(_) => &NO_VECTORS,
         }
     }
 
     /// Fully qualified generated byte request dispatcher.
-    pub fn entry_root(&self) -> &String {
+    pub fn entry_root(&self) -> String {
         match self {
-            Self::Legacy(value) => &value.entry_root,
-            Self::Text(value) => &value.entry_root,
-            Self::Workbench(value) => &value.entry_root,
-            Self::Research(value) => &value.entry_root,
-            Self::Browser(value) => &value.entry_root,
+            Self::Legacy(value) => value.entry_root.clone(),
+            Self::Text(value) => value.entry_root.clone(),
+            Self::Browser(value) => value.entry_root.clone(),
+            Self::Server(value) => value.core.root.clone(),
+            Self::Binary(value) => value.entry_root.clone(),
         }
     }
 
     /// Hologram guest contract.
     pub fn core_contract(&self) -> &String {
+        // A server application's contract is the host effect protocol, not a field of the model.
+        static SERVER: std::sync::LazyLock<String> =
+            std::sync::LazyLock::new(|| super::server_application::PROTOCOL.to_owned());
         match self {
             Self::Legacy(value) => &value.core_contract,
             Self::Text(value) => &value.core_contract,
-            Self::Workbench(value) => &value.core_contract,
-            Self::Research(value) => &value.core_contract,
             Self::Browser(value) => &value.core_contract,
+            Self::Server(_) => &SERVER,
+            Self::Binary(value) => &value.core_contract,
         }
     }
 
@@ -193,9 +191,9 @@ impl Application {
         match self {
             Self::Legacy(value) => value.request_maximum,
             Self::Text(value) => value.request_maximum,
-            Self::Workbench(value) => value.request_maximum,
-            Self::Research(value) => value.request_maximum,
             Self::Browser(value) => value.request_maximum,
+            Self::Server(value) => value.request_maximum,
+            Self::Binary(value) => value.request_maximum,
         }
     }
 
@@ -204,9 +202,9 @@ impl Application {
         match self {
             Self::Legacy(value) => value.response_maximum,
             Self::Text(value) => value.response_maximum,
-            Self::Workbench(value) => value.response_maximum,
-            Self::Research(value) => value.response_maximum,
             Self::Browser(value) => value.response_maximum,
+            Self::Server(value) => value.response_maximum,
+            Self::Binary(value) => value.response_maximum,
         }
     }
 
@@ -215,9 +213,11 @@ impl Application {
         match self {
             Self::Legacy(value) => value.guest_allocation_maximum,
             Self::Text(value) => value.guest_allocation_maximum,
-            Self::Workbench(value) => value.guest_allocation_maximum,
-            Self::Research(value) => value.guest_allocation_maximum,
             Self::Browser(value) => value.guest_allocation_maximum,
+            Self::Server(value) => u32::try_from(value.input_maximum()).unwrap_or(u32::MAX),
+            Self::Binary(value) => {
+                u32::try_from(value.resolved_frame_maximum()).unwrap_or(u32::MAX)
+            }
         }
     }
 
@@ -226,9 +226,9 @@ impl Application {
         match self {
             Self::Legacy(value) => value.capabilities_empty,
             Self::Text(value) => value.capabilities_empty,
-            Self::Workbench(value) => value.capabilities_empty,
-            Self::Research(value) => value.capabilities_empty,
             Self::Browser(value) => value.capabilities_empty,
+            Self::Server(_) => true,
+            Self::Binary(value) => value.capabilities_empty,
         }
     }
 
@@ -237,9 +237,9 @@ impl Application {
         match self {
             Self::Legacy(value) => value.fat_archive,
             Self::Text(value) => value.fat_archive,
-            Self::Workbench(value) => value.fat_archive,
-            Self::Research(value) => value.fat_archive,
             Self::Browser(value) => value.fat_archive,
+            Self::Server(_) => false,
+            Self::Binary(value) => value.fat_archive,
         }
     }
 
@@ -248,9 +248,9 @@ impl Application {
         match self {
             Self::Legacy(value) => value.primary_layer,
             Self::Text(value) => value.primary_layer,
-            Self::Workbench(value) => value.primary_layer,
-            Self::Research(value) => value.primary_layer,
             Self::Browser(value) => value.primary_layer,
+            Self::Server(_) => 0,
+            Self::Binary(value) => value.primary_layer,
         }
     }
 
@@ -259,36 +259,61 @@ impl Application {
         match self {
             Self::Legacy(value) => value.view_layer,
             Self::Text(value) => value.view_layer,
-            Self::Workbench(value) => value.view_layer,
-            Self::Research(value) => value.view_layer,
             Self::Browser(value) => value.view_layer,
+            Self::Server(_) => 0,
+            Self::Binary(value) => value.view_layer,
         }
     }
 
-    /// Core-Wasm guest memory bound; legacy profiles retain 32 pages.
+    /// Core-Wasm guest memory bound; legacy profiles and an absent text/3 bound
+    /// take the V1 implicit budget of 32 pages.
     pub fn core_memory_pages(&self) -> u32 {
         match self {
-            Self::Text(value) if value.profile == "prismpm/text-application/2" => {
-                value.core_memory_pages.unwrap_or(32)
+            Self::Binary(value) => value.core_memory_pages,
+            Self::Text(value) if value.has_resource_bounds() => {
+                value.core_memory_pages.unwrap_or(DEFAULT_CORE_MEMORY_PAGES)
             }
-            Self::Workbench(value) => value.core_memory_pages,
-            Self::Research(value) => value.core_memory_pages,
-            _ => 32,
+            _ => DEFAULT_CORE_MEMORY_PAGES,
         }
     }
 
-    /// Explicit Core-Wasm linear-memory stack bound, present only for text/2.
+    /// Core-Wasm linear-memory stack bound, present for text/2 and text/3. An
+    /// absent text/3 bound takes the V1 implicit budget of 65536 bytes.
     pub fn core_stack_bytes(&self) -> Option<u32> {
         match self {
-            Self::Text(value) if value.profile == "prismpm/text-application/2" => {
-                value.core_stack_bytes
+            Self::Binary(value) => Some(value.core_stack_bytes),
+            Self::Text(value) if value.has_resource_bounds() => {
+                Some(value.core_stack_bytes.unwrap_or(DEFAULT_CORE_STACK_BYTES))
             }
-            Self::Workbench(value) => Some(value.core_stack_bytes),
-            Self::Research(value) => Some(value.core_stack_bytes),
+            _ => None,
+        }
+    }
+
+    /// Modeled guided workbench, present only when a text/3 application declares one.
+    pub fn workbench(&self) -> Option<super::workbench::WorkbenchApplication> {
+        match self {
+            Self::Text(value) => value.workbench_application(),
+            _ => None,
+        }
+    }
+
+    /// Modeled command-line surface, present only for text/3.
+    pub fn cli(&self) -> Option<&super::text_cli::TextCli> {
+        match self {
+            Self::Text(value) => value.cli.as_ref(),
             _ => None,
         }
     }
 }
+
+/// The acceptance vectors of a profile whose acceptance is not text vectors.
+static NO_VECTORS: Vec<ApplicationAcceptanceVector> = Vec::new();
+
+/// The V1 implicit Core-Wasm guest memory budget, in 64 KiB pages.
+pub const DEFAULT_CORE_MEMORY_PAGES: u32 = 32;
+
+/// The V1 implicit Core-Wasm linear-memory stack budget, in bytes.
+pub const DEFAULT_CORE_STACK_BYTES: u32 = 65_536;
 
 fn present_resource_bound<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
@@ -328,14 +353,14 @@ pub struct TextApplicationModel {
     pub response_maximum: u32,
     /// Guest input allocation cap.
     pub guest_allocation_maximum: u32,
-    /// Explicit Core-Wasm guest memory pages, required only by text/2.
+    /// Core-Wasm guest memory pages: required by text/2; text/3 defaults an absent bound to 32.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "present_resource_bound"
     )]
     pub core_memory_pages: Option<u32>,
-    /// Explicit Core-Wasm linear-memory stack bytes, required only by text/2.
+    /// Core-Wasm stack bytes: required by text/2; text/3 defaults an absent bound to 65536.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -352,6 +377,72 @@ pub struct TextApplicationModel {
     pub view_layer: u8,
     /// Text presentation metadata; byte bounds are owned by the application.
     pub view: TextView,
+    /// Modeled command-line surface, required only by text/3.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_cli"
+    )]
+    pub cli: Option<super::text_cli::TextCli>,
+    /// Optional modeled guided workbench, admitted only by text/3. When absent
+    /// the text/3 browser page is the unchanged Text/1 six-file page.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_workbench"
+    )]
+    pub workbench: Option<super::workbench::WorkbenchView>,
+}
+
+impl TextApplicationModel {
+    /// The guided workbench application, present only when text/3 declares one.
+    /// It is a derived view of this record, never a second application value.
+    pub fn workbench_application(&self) -> Option<super::workbench::WorkbenchApplication> {
+        let view = self.workbench.clone()?;
+        Some(super::workbench::WorkbenchApplication {
+            profile: self.profile.clone(),
+            name: self.name.clone(),
+            cargo_name: self.cargo_name.clone(),
+            cargo_version: self.cargo_version.clone(),
+            cargo_description: self.cargo_description.clone(),
+            cargo_repository: self.cargo_repository.clone(),
+            cargo_homepage: self.cargo_homepage.clone(),
+            library_roots: self.library_roots.clone(),
+            acceptance_vectors: self.acceptance_vectors.clone(),
+            entry_root: self.entry_root.clone(),
+            core_contract: self.core_contract.clone(),
+            request_maximum: self.request_maximum,
+            response_maximum: self.response_maximum,
+            guest_allocation_maximum: self.guest_allocation_maximum,
+            core_memory_pages: self.core_memory_pages?,
+            core_stack_bytes: self.core_stack_bytes?,
+            capabilities_empty: self.capabilities_empty,
+            fat_archive: self.fat_archive,
+            primary_layer: self.primary_layer,
+            view_layer: self.view_layer,
+            view,
+        })
+    }
+
+    /// Whether the profile carries explicit Core-Wasm resource bounds.
+    pub fn has_resource_bounds(&self) -> bool {
+        matches!(
+            self.profile.as_str(),
+            "prismpm/text-application/2" | "prismpm/text-application/3"
+        )
+    }
+}
+
+fn present_workbench<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<super::workbench::WorkbenchView>, D::Error> {
+    super::workbench::WorkbenchView::deserialize(deserializer).map(Some)
+}
+
+fn present_cli<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<super::text_cli::TextCli>, D::Error> {
+    super::text_cli::TextCli::deserialize(deserializer).map(Some)
 }
 
 /// Closed presentation metadata for the UTF-8 text-request View.
@@ -436,16 +527,6 @@ pub struct ApplicationModel {
     pub targets: Vec<String>,
 }
 
-/// One canonical byte-level application acceptance vector.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ApplicationAcceptanceVector {
-    /// Canonical or deliberately malformed request bytes.
-    pub request: Vec<u8>,
-    /// Exact modeled response bytes.
-    pub response: Vec<u8>,
-}
-
 /// Evaluated View fields shared by Hologram and browser projections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -508,7 +589,7 @@ pub struct ProjectionProvenance {
     pub semantic_id: String,
     /// LexLean compiler-semantics identity.
     pub compiler_semantics_id: String,
-    /// SHA-256 identity of the semantic snapshot bytes.
+    /// LexLean identity of the semantic snapshot bytes.
     pub snapshot_id: String,
     /// Prism Holo emitter-semantics identity.
     pub emitter_semantics_id: String,
@@ -543,9 +624,9 @@ pub struct ArchitectureModel {
     /// Edges.
     pub edges: Vec<EdgeRecord>,
     /// Stakeholders.
-    pub stakeholders: Vec<IndexedRecord>,
+    pub stakeholders: Vec<NamedRecord>,
     /// Concerns.
-    pub concerns: Vec<IndexedRecord>,
+    pub concerns: Vec<NamedRecord>,
     /// Viewpoints.
     pub viewpoints: Vec<ViewpointRecord>,
     /// Views.
@@ -608,6 +689,25 @@ pub struct IndexedRecord {
     pub index: u64,
 }
 
+/// An entity with a canonical index and the name and text its source declares.
+///
+/// Both strings are empty when the source record predates the Foundation.Arch
+/// name and text fields; an empty string is then omitted from the document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamedRecord {
+    /// Qualified `<module>::<component>` identifier.
+    pub id: String,
+    /// Canonical zero-based index.
+    pub index: u64,
+    /// Short human-facing name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Descriptive text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+}
+
 /// Architectural component.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -618,6 +718,12 @@ pub struct ComponentRecord {
     pub index: u64,
     /// Qualified component-kind catalog identifier.
     pub kind_id: String,
+    /// Short human-facing name; empty when the source record declares none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Descriptive text; empty when the source record declares none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
 }
 
 /// Architectural edge.
@@ -770,4 +876,28 @@ pub struct MeasureRecord {
     pub requirement_index: u64,
     /// Natural-number threshold.
     pub threshold: u64,
+}
+
+/// Encode a validated model document with sorted ASCII object keys and no final LF.
+pub fn encode_canonical(doc: &ModelDocument) -> Result<Vec<u8>, PrismError> {
+    super::validate::validate(doc)?;
+    let value =
+        serde_json::to_value(doc).map_err(|error| PrismError::new("PP9001", error.to_string()))?;
+    encode_value(&value)
+}
+
+/// Strictly decode, validate, and require the input bytes to be canonical.
+pub fn decode_canonical(bytes: &[u8]) -> Result<ModelDocument, PrismError> {
+    let value = decode_value(bytes, "model-document")?;
+    let doc: ModelDocument = serde_json::from_value(value).map_err(|error| {
+        PrismError::new("PP4004", format!("invalid model-document shape: {error}"))
+    })?;
+    super::validate::validate(&doc)?;
+    if encode_canonical(&doc)? != bytes {
+        return Err(PrismError::new(
+            "PP4004",
+            "model-document fields do not have their canonical typed shape",
+        ));
+    }
+    Ok(doc)
 }

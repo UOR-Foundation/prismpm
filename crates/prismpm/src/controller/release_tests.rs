@@ -87,6 +87,62 @@ fn browser_system_contract_is_registered_and_closed() {
     assert_eq!(error.code, "PP1101");
 }
 
+/// Bind the release at `src/Release.lex.tex` to the application model its
+/// Calculator source projects, and lock the result.
+fn bind_application_digest(root: &Path) {
+    bind_application_digest_of(root, "src/Calculator.lex.tex", 4);
+}
+
+/// Bind every `applicationModelDigest` of `src/Release.lex.tex` to the model
+/// that `application` projects, expecting exactly `bindings` occurrences.
+fn bind_application_digest_of(root: &Path, application: &str, bindings: usize) {
+    bind_application_digest_of_files(root, &[application], bindings);
+}
+
+/// As [`bind_application_digest_of`], for an application projected from
+/// several files: a server application and the module of its core root.
+fn bind_application_digest_of_files(root: &Path, files: &[&str], bindings: usize) {
+    let snapshot = Engine::load(&utf8(root.join("lexlean.toml")).unwrap())
+        .unwrap()
+        .snapshot(LexCheckRequest {
+            selection: Selection::Files(files.iter().map(Utf8PathBuf::from).collect()),
+        })
+        .unwrap();
+    let application = crate::holo::application::project_application(&snapshot)
+        .unwrap()
+        .unwrap();
+    let digest = format!(
+        "sha256:{}",
+        content_id(&encode_canonical(&application).unwrap())
+    );
+    let path = root.join("src/Release.lex.tex");
+    let source = std::fs::read_to_string(&path).unwrap();
+    let mut semantic = semantic_data(&source);
+    fn bind(value: &mut Value, digest: &str) -> usize {
+        if value["field"] == "applicationModelDigest" {
+            assert_eq!(value["value"]["kind"], "string");
+            value["value"]["value"] = json!(digest);
+            return 1;
+        }
+        match value {
+            Value::Object(fields) => fields.values_mut().map(|value| bind(value, digest)).sum(),
+            Value::Array(values) => values.iter_mut().map(|value| bind(value, digest)).sum(),
+            _ => 0,
+        }
+    }
+    assert_eq!(
+        bind(&mut semantic, &digest),
+        bindings,
+        "every source model and manifest binds the final application"
+    );
+    std::fs::write(
+        &path,
+        lexlean::sdk::write_module(&source, &semantic).unwrap(),
+    )
+    .unwrap();
+    relock(root);
+}
+
 fn browser_system_project() -> tempfile::TempDir {
     let temporary = calculator_project();
     let root = temporary.path();
@@ -98,13 +154,31 @@ fn browser_system_project() -> tempfile::TempDir {
             root.join(format!("src/Production/{name}.lex.tex")),
         );
     }
+    // The SDK stdlib is language 1.2, so the Calculator model and the release
+    // that imports it are the fixture's language-1.2 notation, not the 1.1
+    // example source.
+    copy_fixture_file(
+        fixture.join("Calculator.lex.tex"),
+        root.join("src/Calculator.lex.tex"),
+    );
     copy_fixture_file(
         fixture.join("Release.lex.tex"),
         root.join("src/Release.lex.tex"),
     );
     copy_fixture_file(fixture.join("lexlean.toml"), root.join("lexlean.toml"));
+    copy_stdlib_lexicon(root);
     relock(root);
+    bind_application_digest(root);
     temporary
+}
+
+/// The stdlib modules title themselves from `prism.arch`, so a project that
+/// vendors them carries that lexicon beside its sources, as the SDK ships it.
+fn copy_stdlib_lexicon(root: &Path) {
+    copy_tree(
+        &repository().join("language/prism.arch"),
+        &root.join("language/prism.arch"),
+    );
 }
 
 impl Controller {
@@ -133,55 +207,7 @@ impl Controller {
         )
         .unwrap();
         relock(root);
-        let snapshot = Engine::load(&utf8(root.join("lexlean.toml")).unwrap())
-            .unwrap()
-            .snapshot(LexCheckRequest {
-                selection: Selection::Files([Utf8PathBuf::from("src/Calculator.lex.tex")].into()),
-            })
-            .unwrap();
-        let application = crate::holo::application::project_application(&snapshot)
-            .unwrap()
-            .unwrap();
-        let digest = format!(
-            "sha256:{}",
-            content_id(&encode_canonical(&application).unwrap())
-        );
-        let path = root.join("src/Release.lex.tex");
-        let source = std::fs::read_to_string(&path).unwrap();
-        let mut semantic = semantic_data(&source);
-        fn bind(value: &mut Value, digest: &str) -> usize {
-            if value["field"] == "applicationModelDigest" {
-                assert_eq!(value["value"]["kind"], "string");
-                value["value"]["value"] = json!(digest);
-                return 1;
-            }
-            match value {
-                Value::Object(fields) => fields.values_mut().map(|value| bind(value, digest)).sum(),
-                Value::Array(values) => values.iter_mut().map(|value| bind(value, digest)).sum(),
-                _ => 0,
-            }
-        }
-        assert_eq!(
-            bind(&mut semantic, &digest),
-            4,
-            "both source models and manifests bind the final application"
-        );
-        let lines = source
-            .lines()
-            .filter(|line| line.starts_with("\\semanticdata{"))
-            .collect::<Vec<_>>();
-        assert_eq!(lines.len(), 1);
-        std::fs::write(
-            &path,
-            source.replace(
-                lines[0],
-                &format!(
-                    "\\semanticdata{{{}}}",
-                    serde_json::to_string(&semantic).unwrap()
-                ),
-            ),
-        )
-        .unwrap();
+        bind_application_digest(root);
         relock(root);
         temporary
     }
@@ -244,27 +270,15 @@ fn browser_system_source_selection_and_requirements_fail_closed() {
     let path = root.join("src/Release.lex.tex");
     let original = std::fs::read_to_string(&path).unwrap();
     for changed in [
-        original.replace("\"value\":\"none\"", "\"value\":\"indexeddb\""),
+        original.replace("\"none\"", "\"indexeddb\""),
+        original.replace("\"artifact-closure\"", "\"omitted-control\""),
+        original.replace("\"webassembly\"", "\"unmodeled-resource\""),
+        original.replace("\"github-pages-browser\"", "\"compose\""),
+        original.replace("\"selected-application\"", "\"caller-bundle\""),
+        original.replace("name: systemModelB,", "name: systemModelA,"),
         original.replace(
-            "\"value\":\"artifact-closure\"",
-            "\"value\":\"omitted-control\"",
-        ),
-        original.replace(
-            "\"value\":\"webassembly\"",
-            "\"value\":\"unmodeled-resource\"",
-        ),
-        original.replace(
-            "\"value\":\"github-pages-browser\"",
-            "\"value\":\"compose\"",
-        ),
-        original.replace(
-            "\"value\":\"selected-application\"",
-            "\"value\":\"caller-bundle\"",
-        ),
-        original.replace("\"name\":\"systemModelB\"", "\"name\":\"systemModelA\""),
-        original.replace(
-            "\"module\":\"Production.BrowserSystem\",\"name\":\"SystemModel\"",
-            "\"module\":\"Production.Core\",\"name\":\"Product\"",
+            "result: Production.BrowserSystem::SystemModel,",
+            "result: Production.Core::Product,",
         ),
         original.replace(
             a.system.as_ref().unwrap().value()["application_profile"]["application_model_digest"]
@@ -306,10 +320,15 @@ fn browser_system_source_selection_and_requirements_fail_closed() {
         .find(|row| row["name"] == "systemModelA")
         .unwrap()
         .clone();
-    std::fs::write(root.join("src/OtherRelease.lex.tex"), format!(
-        "\\begin{{lexlean}}{{OtherRelease}}\n\\useglossary{{lexlean.std.bool@1.1.0}}\n\\importmodule{{Production.Core}}\n\\importmodule{{Production.BrowserSystem}}\n\\title{{Boolean}}\n\\begin{{semanticmodule}}\n\\semanticdata{{{}}}\n\\end{{semanticmodule}}\n\\end{{lexlean}}\n",
-        serde_json::to_string(&json!({"spec":"lexlean/semantic-module/1","declarations":[duplicate]})).unwrap()
-    )).unwrap();
+    let other_release = format!(
+        "\\begin{{lexlean}}{{OtherRelease}}\n\\useglossary{{lexlean.std.bool@1.2.0}}\n\\importmodule{{Production.Core}}\n\\importmodule{{Production.BrowserSystem}}\n\\title{{Boolean}}\n\\begin{{semanticmodule}}\n\\semanticdata{{{}}}\n\\end{{semanticmodule}}\n\\end{{lexlean}}\n",
+        serde_json::to_string(&json!({"spec":"lexlean/semantic-module/3","declarations":[duplicate]})).unwrap()
+    );
+    std::fs::write(
+        root.join("src/OtherRelease.lex.tex"),
+        lexlean::sdk::to_notation(&other_release).unwrap(),
+    )
+    .unwrap();
     std::fs::write(
         &path,
         original.replace(
@@ -330,6 +349,528 @@ fn browser_system_source_selection_and_requirements_fail_closed() {
         .contains("duplicates a named system model root"));
     std::fs::write(&path, original).unwrap();
     relock(root);
+}
+
+/// The Echo Server example as a project of its own: the server application
+/// whose declared host effects a host-effect system release is held to.
+fn echo_server_project() -> tempfile::TempDir {
+    let temporary = tempfile::tempdir().unwrap();
+    let example = repository().join("examples/EchoServer");
+    for directory in ["src", "language"] {
+        copy_tree(&example.join(directory), &temporary.path().join(directory));
+    }
+    for path in [
+        "lexlean.toml",
+        "prismpm.toml",
+        "lakefile.toml",
+        "lake-manifest.json",
+        "lean-toolchain",
+    ] {
+        copy_fixture_file(example.join(path), temporary.path().join(path));
+    }
+    relock(temporary.path());
+    temporary
+}
+
+/// Add the Production modules and the release of `tests/host-effect-system`
+/// to `temporary`, select the release, and bind it to the application model
+/// that `application` projects.
+fn with_host_effect_release(
+    temporary: tempfile::TempDir,
+    application: &[&str],
+) -> tempfile::TempDir {
+    let root = temporary.path();
+    std::fs::create_dir_all(root.join("src/Production")).unwrap();
+    for name in ["Core", "HostEffectSystem"] {
+        copy_fixture_file(
+            repository().join(format!("stdlib/src/Production/{name}.lex.tex")),
+            root.join(format!("src/Production/{name}.lex.tex")),
+        );
+    }
+    let fixture = repository().join("tests/host-effect-system");
+    copy_fixture_file(
+        fixture.join("Release.lex.tex"),
+        root.join("src/Release.lex.tex"),
+    );
+    copy_fixture_file(fixture.join("lexlean.toml"), root.join("lexlean.toml"));
+    copy_stdlib_lexicon(root);
+    relock(root);
+    bind_application_digest_of_files(root, application, 2);
+    temporary
+}
+
+/// The mcp-loopback host-effect service of `tests/host-effect-system`, bound to
+/// the Echo Server, whose declared effects it lists.
+fn host_effect_system_project() -> tempfile::TempDir {
+    with_host_effect_release(
+        echo_server_project(),
+        &["src/Application.lex.tex", "src/Core.lex.tex"],
+    )
+}
+
+#[test]
+fn host_effect_system_named_release_selects_and_binds_its_source() {
+    let temporary = host_effect_system_project();
+    let root = temporary.path();
+    let prepared = Controller::load(root).unwrap().prepare(None).unwrap();
+    let system = prepared.system.as_ref().unwrap();
+    assert_eq!(system.schema(), "prismpm/system-model/3");
+    // The proved Lean value is the registered example, up to the digest of
+    // the application model the fixture binds and the effects that
+    // application declares.
+    let (example, _) = crate::system::host_effect::example();
+    let mut projected = system.value().clone();
+    assert_eq!(
+        projected["application_profile"]["application_model_digest"],
+        format!("sha256:{}", content_id(&prepared.model_bytes))
+    );
+    assert_eq!(
+        projected["application_profile"]["effects"],
+        json!(["tool.calls", "echo.stamp"])
+    );
+    projected["application_profile"]["application_model_digest"] =
+        example.value()["application_profile"]["application_model_digest"].clone();
+    projected["application_profile"]["effects"] =
+        example.value()["application_profile"]["effects"].clone();
+    assert_eq!(&projected, example.value());
+    let projections = crate::system::projections(system, &[]).unwrap();
+    let compose: Value = serde_json::from_slice(&projections[0].bytes).unwrap();
+    assert_eq!(projections[0].path, "projections/compose.json");
+    assert_eq!(compose["services"]["gateway"]["network_mode"], "host");
+    drop(prepared);
+
+    let path = root.join("src/Release.lex.tex");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let adapter = crate::deployment::digest("compose").unwrap();
+    // The third field marks the mutations only the application check can
+    // refuse: the system's model and manifest still agree with each other.
+    for (changed, code, application) in [
+        (
+            original.replace("\"127.0.0.1\"", "\"0.0.0.0\""),
+            "PP1101",
+            false,
+        ),
+        (original.replace("\"api\"", "\"worker\""), "PP2101", false),
+        (
+            original.replace(&adapter, &format!("sha256:{}", "0".repeat(64))),
+            "PP7101",
+            false,
+        ),
+        (
+            original.replacen("\"tool.calls\"", "\"tool.other\"", 1),
+            "PP2101",
+            false,
+        ),
+        (
+            original.replace("\"echo.stamp\"", "\"echo.other\""),
+            "PP2101",
+            true,
+        ),
+        (
+            original.replace(
+                "(cons \"tool.calls\" (cons \"echo.stamp\" (nil String)))",
+                "(cons \"tool.calls\" (nil String))",
+            ),
+            "PP2101",
+            true,
+        ),
+        (
+            original.replace(
+                "name: mcpLoopbackSystemReleaseReady,",
+                "name: mcpLoopbackReady,",
+            ),
+            "PP2101",
+            false,
+        ),
+    ] {
+        assert_ne!(
+            changed, original,
+            "mutation must change its intended source"
+        );
+        std::fs::write(&path, changed).unwrap();
+        relock(root);
+        let error = Controller::load(root)
+            .unwrap()
+            .prepare(None)
+            .err()
+            .expect("changed host-effect source was accepted");
+        assert_eq!(error.code, code, "{}", error.message);
+        assert_eq!(
+            error
+                .message
+                .contains("but its server application declares"),
+            application,
+            "{}",
+            error.message
+        );
+        assert!(!root.join(".prism/build").exists());
+    }
+    std::fs::write(&path, original).unwrap();
+    relock(root);
+}
+
+/// A host-effect system names the effects of a server application. Bound to
+/// the Calculator, a browser application with no host protocol, it is refused
+/// even though its own model and manifest agree.
+#[test]
+fn host_effect_system_refuses_an_application_that_is_not_a_server() {
+    let temporary = calculator_project();
+    let root = temporary.path();
+    let release = repository().join("tests/host-effect-system/Release.lex.tex");
+    let source = std::fs::read_to_string(release)
+        .unwrap()
+        .replace("\\importmodule{Application}", "\\importmodule{Calculator}");
+    std::fs::create_dir_all(root.join("src/Production")).unwrap();
+    for name in ["Core", "HostEffectSystem"] {
+        copy_fixture_file(
+            repository().join(format!("stdlib/src/Production/{name}.lex.tex")),
+            root.join(format!("src/Production/{name}.lex.tex")),
+        );
+    }
+    std::fs::write(root.join("src/Release.lex.tex"), source).unwrap();
+    copy_fixture_file(
+        repository().join("tests/browser-system/Calculator.lex.tex"),
+        root.join("src/Calculator.lex.tex"),
+    );
+    let configuration = std::fs::read_to_string(repository().join("tests/host-effect-system/lexlean.toml"))
+        .unwrap()
+        .replace("name = \"echo-server\"", "name = \"prism-calculator\"")
+        .replace("module_prefix = \"EchoServer\"", "module_prefix = \"PrismCalculator\"")
+        .replace(
+            "entrypoints = [\"src/Core.lex.tex\", \"src/Release.lex.tex\"]",
+            "entrypoints = [\"src/Release.lex.tex\"]",
+        )
+        .replace(
+            "[[lexicon_source]]\npackage = \"echo.server\"\nkind = \"path\"\npath = \"language/echo.server\"\n\n",
+            "",
+        );
+    std::fs::write(root.join("lexlean.toml"), configuration).unwrap();
+    copy_stdlib_lexicon(root);
+    relock(root);
+    bind_application_digest_of(root, "src/Calculator.lex.tex", 2);
+    let error = Controller::load(root)
+        .unwrap()
+        .prepare(None)
+        .err()
+        .expect("a host-effect system bound to a browser application was accepted");
+    assert_eq!(error.code, "PP2101", "{}", error.message);
+    assert!(
+        error
+            .message
+            .contains("host-effect system requires a selected server application"),
+        "{}",
+        error.message
+    );
+    assert!(!root.join(".prism/build").exists());
+}
+
+/// The text/3 command-line system fixture: the ho-11 text application raised
+/// to text/3 with a modeled command line, contained by a browser system that
+/// declares the browser component and, second, the command-line component.
+/// A browser system binds `<name>.holo` as a release path, so the fixture's
+/// spaced name `Text Request` is renamed to `Text-Request`.
+fn text_command_line_system_project() -> tempfile::TempDir {
+    text_command_line_system_project_named("Text-Request")
+}
+
+fn text_command_line_system_project_named(name: &str) -> tempfile::TempDir {
+    const V3: &str = "Foundation.View.Text.V3.Model";
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path();
+    let fixture = repository().join("tests/fixtures/holo/ho-11-text-application/project");
+    copy_tree(&fixture.join("src"), &root.join("src"));
+    copy_tree(&fixture.join("language"), &root.join("language"));
+    for name in [
+        "lexlean.toml",
+        "prismpm.toml",
+        "lakefile.toml",
+        "lake-manifest.json",
+        "lean-toolchain",
+    ] {
+        copy_fixture_file(fixture.join(name), root.join(name));
+    }
+    for module in [
+        "Foundation/View/Text/V3/Model",
+        "Production/Core",
+        "Production/BrowserSystem",
+    ] {
+        let destination = root.join(format!("src/{module}.lex.tex"));
+        std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        copy_fixture_file(
+            repository().join(format!("stdlib/src/{module}.lex.tex")),
+            destination,
+        );
+    }
+    let record = |name: &str, fields: &str| format!("(record {V3}::{name} {{{fields}}})");
+    let list = |name: &str, rows: Vec<String>| {
+        rows.into_iter()
+            .rev()
+            .fold(format!("(nil {V3}::{name})"), |tail, head| {
+                format!("(cons {head} {tail})")
+            })
+    };
+    let outcomes = list(
+        "TextCliOutcome",
+        [
+            ("accepted", "Accepted: ", 0),
+            ("rejected", "invalid", 1),
+            ("error", "Failure:", 2),
+        ]
+        .into_iter()
+        .map(|(name, prefix, code)| {
+            record(
+                "TextCliOutcome",
+                &format!(
+                    "name := \"{name}\", prefix := \"{prefix}\", exitCode := ({code} : UInt8)"
+                ),
+            )
+        })
+        .collect(),
+    );
+    let cli = record(
+        "TextCli",
+        &format!(
+            "command := \"check\", description := \"Checks one text request.\", usageCode := (64 : UInt8), ioCode := (74 : UInt8), limitCode := (ctor Option.none [UInt8]), outcomes := {outcomes}, sections := {}, examples := {}",
+            list("TextCliSection", Vec::new()),
+            list("TextCliExample", Vec::new())
+        ),
+    );
+    let application_path = root.join("src/TextRequest.lex.tex");
+    let mut application = std::fs::read_to_string(&application_path).unwrap();
+    for (from, to) in [
+        (
+            "name := \"Text Request\",".to_owned(),
+            format!("name := \"{name}\","),
+        ),
+        (
+            "result: Foundation.View.Text.V1.Model::TextApplication,".to_owned(),
+            format!("result: {V3}::TextApplication,"),
+        ),
+        (
+            "(record Foundation.View.Text.V1.Model::TextApplication {".to_owned(),
+            format!("(record {V3}::TextApplication {{"),
+        ),
+        (
+            "{profile := \"prismpm/text-application/1\",".to_owned(),
+            "{profile := \"prismpm/text-application/3\",".to_owned(),
+        ),
+        (
+            "guestAllocationMaximum := (128 : UInt32),".to_owned(),
+            "guestAllocationMaximum := (128 : UInt32), coreMemoryPages := (ctor Option.none [UInt32]), coreStackBytes := (ctor Option.none [UInt32]),".to_owned(),
+        ),
+        (
+            "responseError := \"Invalid response\"})})".to_owned(),
+            format!(
+                "responseError := \"Invalid response\"}}), cli := {cli}, workbench := (ctor Option.none [{V3}::WorkbenchView])}})"
+            ),
+        ),
+        (
+            "\\importmodule{Foundation.View.Text.V1.Model}".to_owned(),
+            format!("\\importmodule{{Foundation.View.Text.V1.Model}}\n\\importmodule{{{V3}}}"),
+        ),
+    ] {
+        assert_eq!(application.matches(&from).count(), 1, "edit anchor {from}");
+        application = application.replace(&from, &to);
+    }
+    std::fs::write(&application_path, application).unwrap();
+    let adapter = crate::deployment::digest("github-pages-browser").unwrap();
+    let digest = "0".repeat(64);
+    let controls = "(cons \"application-acceptance\" (cons \"artifact-closure\" (cons \"source-proof\" (cons \"spdx\" (nil String)))))";
+    let system_model = format!(
+        "(record Production.BrowserSystem::SystemModel {{product := (record Production.Core::Product {{id := \"text-product\", owner := \"UOR Foundation\", version := \"1\", lifecycle := \"development\", sourcePolicy := \"selected LexLean source and kernel proof\", supportedPlatforms := (cons \"browser\" (nil String))}}), applicationProfile := (record Production.BrowserSystem::ApplicationProfile {{contract := \"prismpm/browser-resident-application/1\", applicationModelDigest := \"sha256:{digest}\", execution := \"browser-session\", persistentStorage := \"none\", externalServices := \"none\", resources := (cons \"dom\" (cons \"webassembly\" (nil String))), capabilities := (cons \"portable-static-holo-application\" (nil String))}}), artifacts := (cons (record Production.BrowserSystem::GeneratedArtifact {{id := \"text-application\", role := \"selected-application\", licenseExpression := \"MIT OR Apache-2.0\"}}) (cons {} (nil Production.BrowserSystem::GeneratedArtifact))), components := (cons (record Production.BrowserSystem::Component {{id := \"text-browser\", artifact := \"text-application\", kind := \"browser\", version := \"0.1.0\"}}) (cons {} (nil Production.BrowserSystem::Component))), targets := (cons (record Production.BrowserSystem::Target {{id := \"pages\", kind := \"github-pages-browser\", adapterDigest := \"{adapter}\", apiVersion := \"github-pages-artifact@v4\", minimumReleaseStatus := \"development\"}}) (nil Production.BrowserSystem::Target)), controls := {controls}, standards := (cons \"SPDX-3.0.1\" (nil String))}})",
+        CLI_ARTIFACT, CLI_COMPONENT
+    );
+    let system_manifest = format!(
+        "(record Production.BrowserSystem::SystemManifest {{applicationModelDigest := \"sha256:{digest}\", productId := \"text-product\", productVersion := \"1\", componentId := \"text-browser\", artifactId := \"text-application\", targetId := \"pages\", controls := {controls}}})"
+    );
+    let release = format!(
+        "\\begin{{lexlean}}{{Release}}\n\\useglossary{{lexlean.std.bool@1.2.0}}\n\\importmodule{{TextRequest}}\n\\importmodule{{Production.Core}}\n\\importmodule{{Production.BrowserSystem}}\n\\title{{Boolean}}\n\\begin{{semanticmodule}}\ndefinition{{\n  name: systemModel,\n  parameters: [],\n  result: Production.BrowserSystem::SystemModel,\n  body: {system_model}\n}}\n\ndefinition{{\n  name: systemManifest,\n  parameters: [],\n  result: Production.BrowserSystem::SystemManifest,\n  body: {system_manifest}\n}}\n\ntheorem{{\n  name: textSystemReleaseReady,\n  parameters: [],\n  statement: ((Production.BrowserSystem::validateManifest (systemModel) (systemManifest)) = true),\n  proof: decide{{}},\n  axioms: []\n}}\n\\end{{semanticmodule}}\n\\end{{lexlean}}\n"
+    );
+    std::fs::write(root.join("src/Release.lex.tex"), release).unwrap();
+    let config = std::fs::read_to_string(root.join("lexlean.toml")).unwrap();
+    assert!(config.contains("entrypoints = [\"src/TextRequest.lex.tex\"]"));
+    std::fs::write(
+        root.join("lexlean.toml"),
+        config.replace(
+            "entrypoints = [\"src/TextRequest.lex.tex\"]",
+            "entrypoints = [\"src/Release.lex.tex\"]",
+        ),
+    )
+    .unwrap();
+    relock(root);
+    bind_application_digest_of(root, "src/TextRequest.lex.tex", 2);
+    temporary
+}
+
+const CLI_ARTIFACT: &str = "(record Production.BrowserSystem::GeneratedArtifact {id := \"text-program\", role := \"command-line-program\", licenseExpression := \"MIT OR Apache-2.0\"})";
+const CLI_COMPONENT: &str = "(record Production.BrowserSystem::Component {id := \"text-command-line\", artifact := \"text-program\", kind := \"cli\", version := \"0.1.0\"})";
+
+#[test]
+fn text_application_name_outside_the_release_path_rule_is_refused_at_check() {
+    // The text profile admits a spaced name, but a browser-system release
+    // binds `<name>.holo` under the browser-system-release/1 path rule, which
+    // has no space. `check` must refuse what `build` cannot bind.
+    let temporary = text_command_line_system_project_named("Text Request");
+    let root = temporary.path();
+    let error = Controller::load(root)
+        .unwrap()
+        .check(CheckRequest { config_path: None })
+        .expect_err("a browser system accepted an application name it cannot bind");
+    assert_eq!(error.code, "PP2101", "{error:?}");
+    assert!(error.message.contains("\"Text Request.holo\""), "{error:?}");
+    assert!(!root.join(".prism/build").exists());
+}
+
+#[test]
+fn browser_system_admits_one_command_line_component_of_a_text_command_line_application() {
+    let temporary = text_command_line_system_project();
+    let root = temporary.path();
+    let prepared = Controller::load(root).unwrap().prepare(None).unwrap();
+    let system = prepared
+        .system
+        .as_ref()
+        .expect("two-component browser system");
+    assert_eq!(system.schema(), "prismpm/system-model/2");
+    let value = system.value();
+    assert!(crate::system::browser::declares_command_line(value));
+    assert_eq!(value["components"][1]["kind"], "cli");
+    assert_eq!(value["artifacts"][1]["role"], "command-line-program");
+    // The manifest binds the selected application; the command-line pair is
+    // bound by the system digest. The release's SPDX names both packages.
+    assert_eq!(
+        crate::system::browser::certificate(value)["component_id"],
+        "text-browser"
+    );
+    let spdx = crate::system::spdx(value);
+    let packages = spdx["@graph"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["type"] == "software_Package")
+        .map(|row| row["name"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(packages, ["text-browser", "text-command-line"]);
+    let model: crate::holo::model_document::ModelDocument =
+        serde_json::from_slice(&prepared.model_bytes).unwrap();
+    assert_eq!(
+        model.application.as_ref().unwrap().core_memory_pages(),
+        32,
+        "an absent text/3 budget is the text/1 budget"
+    );
+    drop(prepared);
+
+    // Every other shape is refused by the registered PP2101 before any schema
+    // contract violation, naming the closed cardinality it breaks.
+    let path = root.join("src/Release.lex.tex");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let artifact_tail =
+        format!("(cons {CLI_ARTIFACT} (nil Production.BrowserSystem::GeneratedArtifact))");
+    let component_tail =
+        format!("(cons {CLI_COMPONENT} (nil Production.BrowserSystem::Component))");
+    for (changed, expected) in [
+        (
+            original.replace(
+                &artifact_tail,
+                &format!(
+                    "(cons {CLI_ARTIFACT} (cons {} (nil Production.BrowserSystem::GeneratedArtifact)))",
+                    CLI_ARTIFACT.replace("text-program", "extra-program")
+                ),
+            ),
+            "exactly one generated artifact per component",
+        ),
+        (
+            original.replace(
+                &component_tail,
+                &format!(
+                    "(cons {CLI_COMPONENT} (cons {} (nil Production.BrowserSystem::Component)))",
+                    CLI_COMPONENT.replace("text-command-line", "extra-command-line")
+                ),
+            ),
+            "one browser component and at most one command-line component",
+        ),
+        (
+            original.replace(
+                CLI_COMPONENT,
+                &CLI_COMPONENT.replace("kind := \"cli\"", "kind := \"browser\""),
+            ),
+            "second component must be the command-line program",
+        ),
+        (
+            original.replace(
+                CLI_COMPONENT,
+                &CLI_COMPONENT.replace("version := \"0.1.0\"", "version := \"0.2.0\""),
+            ),
+            "identity, reference, or manifest binding differs",
+        ),
+        (
+            original.replace(
+                CLI_COMPONENT,
+                &CLI_COMPONENT.replace(
+                    "artifact := \"text-program\"",
+                    "artifact := \"text-application\"",
+                ),
+            ),
+            "identity, reference, or manifest binding differs",
+        ),
+    ] {
+        assert_ne!(
+            changed, original,
+            "mutation must change its intended source"
+        );
+        std::fs::write(&path, changed).unwrap();
+        relock(root);
+        let error = Controller::load(root)
+            .unwrap()
+            .prepare(None)
+            .err()
+            .expect("changed browser-system source was accepted");
+        assert_eq!(error.code, "PP2101", "{expected}: {error:?}");
+        assert!(error.message.contains(expected), "{error:?}");
+        assert!(!root.join(".prism/build").exists());
+    }
+    std::fs::write(&path, original).unwrap();
+    relock(root);
+}
+
+#[test]
+fn browser_system_refuses_a_command_line_component_without_a_modeled_command_line() {
+    // The Calculator is a legacy application: it models no command line, so a
+    // `cli` component has no generated program to bind.
+    let temporary = browser_system_project();
+    let root = temporary.path();
+    let path = root.join("src/Release.lex.tex");
+    let original = std::fs::read_to_string(&path).unwrap();
+    let artifact = "(record Production.BrowserSystem::GeneratedArtifact {id := \"generated-application\", role := \"selected-application\", licenseExpression := \"MIT OR Apache-2.0\"}) (nil Production.BrowserSystem::GeneratedArtifact)";
+    let component = "(record Production.BrowserSystem::Component {id := \"browser-application\", artifact := \"generated-application\", kind := \"browser\", version := \"0.1.0\"}) (nil Production.BrowserSystem::Component)";
+    assert_eq!(original.matches(artifact).count(), 2);
+    assert_eq!(original.matches(component).count(), 2);
+    let changed = original
+        .replace(
+            artifact,
+            &artifact.replace(
+                "(nil Production.BrowserSystem::GeneratedArtifact)",
+                "(cons (record Production.BrowserSystem::GeneratedArtifact {id := \"command-line-program\", role := \"command-line-program\", licenseExpression := \"MIT OR Apache-2.0\"}) (nil Production.BrowserSystem::GeneratedArtifact))",
+            ),
+        )
+        .replace(
+            component,
+            &component.replace(
+                "(nil Production.BrowserSystem::Component)",
+                "(cons (record Production.BrowserSystem::Component {id := \"command-line\", artifact := \"command-line-program\", kind := \"cli\", version := \"0.1.0\"}) (nil Production.BrowserSystem::Component))",
+            ),
+        );
+    std::fs::write(&path, changed).unwrap();
+    relock(root);
+    let error = Controller::load(root)
+        .unwrap()
+        .prepare_release(None, Some("A"))
+        .err()
+        .expect("a legacy application cannot own a command-line component");
+    assert_eq!(error.code, "PP2101", "{error:?}");
+    assert!(
+        error.message.contains("models no command line"),
+        "{error:?}"
+    );
 }
 
 #[test]
@@ -564,12 +1105,7 @@ fn relock(root: &Path) {
 }
 
 fn semantic_data(source: &str) -> Value {
-    let (_, payload) = source.split_once("\\semanticdata{").unwrap();
-    serde_json::Deserializer::from_str(payload)
-        .into_iter::<Value>()
-        .next()
-        .unwrap()
-        .unwrap()
+    lexlean::sdk::read_module(source).unwrap()
 }
 
 // Render test data through the actual stdlib structure declarations. The
@@ -625,6 +1161,15 @@ fn named(name: &str) -> Value {
 fn named_releases() -> tempfile::TempDir {
     let temporary = calculator_project();
     let root = temporary.path();
+    // The stdlib is language 1.2, so the release builds on the language-1.2
+    // notation Calculator and the configuration that declares its glossaries.
+    let fixture_root = repository().join("tests/browser-system");
+    copy_fixture_file(
+        fixture_root.join("Calculator.lex.tex"),
+        root.join("src/Calculator.lex.tex"),
+    );
+    copy_fixture_file(fixture_root.join("lexlean.toml"), root.join("lexlean.toml"));
+    copy_stdlib_lexicon(root);
     // Calculator production scenario from calculator-example@5051dc6adb18e9ca2b6ae4ca7090e638329831ef,
     // with its complete certificate regenerated against the current stdlib.
     // B differs only in release identity; no application dependencies are removed.
@@ -674,10 +1219,15 @@ fn named_releases() -> tempfile::TempDir {
             ]},"right":{"kind":"bool","value":true}}
         }));
     }
-    std::fs::write(root.join("src/Release.lex.tex"), format!(
-        "\\begin{{lexlean}}{{Release}}\n\\useglossary{{lexlean.std.bool@1.1.0}}\n\\useglossary{{lexlean.std.nat@1.1.0}}\n\\importmodule{{Calculator}}\n\\importmodule{{Production.Core}}\n\\importmodule{{Production.Interface}}\n\\importmodule{{Production.Runtime}}\n\\importmodule{{Production.Operations}}\n\\importmodule{{Production.Validation}}\n\\importmodule{{Production.System}}\n\\importmodule{{Production.SystemValidation}}\n\\title{{Boolean}}\n\\begin{{semanticmodule}}\n\\semanticdata{{{}}}\n\\end{{semanticmodule}}\n\\end{{lexlean}}\n",
-        serde_json::to_string(&json!({"spec":"lexlean/semantic-module/1","declarations":declarations})).unwrap()
-    )).unwrap();
+    let release_source = format!(
+        "\\begin{{lexlean}}{{Release}}\n\\useglossary{{lexlean.std.bool@1.2.0}}\n\\useglossary{{lexlean.std.nat@1.2.0}}\n\\importmodule{{Calculator}}\n\\importmodule{{Production.Core}}\n\\importmodule{{Production.Interface}}\n\\importmodule{{Production.Runtime}}\n\\importmodule{{Production.Operations}}\n\\importmodule{{Production.Validation}}\n\\importmodule{{Production.System}}\n\\importmodule{{Production.SystemValidation}}\n\\title{{Boolean}}\n\\begin{{semanticmodule}}\n\\semanticdata{{{}}}\n\\end{{semanticmodule}}\n\\end{{lexlean}}\n",
+        serde_json::to_string(&json!({"spec":"lexlean/semantic-module/3","declarations":declarations})).unwrap()
+    );
+    std::fs::write(
+        root.join("src/Release.lex.tex"),
+        lexlean::sdk::to_notation(&release_source).unwrap(),
+    )
+    .unwrap();
     let config = std::fs::read_to_string(root.join("lexlean.toml"))
         .unwrap()
         .replace(
@@ -729,10 +1279,22 @@ fn complete_named_release_projection_is_safe_on_a_small_caller_stack() {
                 .unwrap();
             assert_eq!(checked.schema, "prismpm/check-result/1");
             assert_eq!(checked.entity_count, 0);
-            for digest in [checked.semantic_id, checked.snapshot_id, checked.model_id] {
-                assert_eq!(digest.len(), 64);
-                assert!(digest.bytes().all(|byte| byte.is_ascii_hexdigit()));
+            // PrismPM's model identity is bare SHA-256. The compiler pair is
+            // LexLean's complete label, which the vendored compiler writes as
+            // `blake3:` and 64 lowercase hex digits; neither is rewritten.
+            assert_eq!(checked.model_id.len(), 64);
+            assert!(checked
+                .model_id
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
+            for id in [&checked.semantic_id, &checked.snapshot_id] {
+                assert_eq!(lexlean::Kappa::parse(id).unwrap().as_str(), id);
             }
+            crate::contracts::CanonicalDocument::from_value(
+                "prismpm/check-result/1",
+                serde_json::to_value(&checked).unwrap(),
+            )
+            .expect("the check result implements its registered contract");
             let systems = controller.production_systems().unwrap();
             assert_eq!(systems.len(), 2);
             assert_eq!(systems[0].value()["product"]["version"], "A");
@@ -868,8 +1430,15 @@ fn assert_receipt(root: &Path, receipt: &VerifyResult, build: &BuildResult) {
         content_id(&std::fs::read(root.join(&build.model_path)).unwrap())
     );
     let acceptance_bytes = std::fs::read(verified.join("application-acceptance.json")).unwrap();
-    assert_eq!(manifest["acceptance_sha256"], content_id(&acceptance_bytes));
     let acceptance: Value = serde_json::from_slice(&acceptance_bytes).unwrap();
+    let mut acceptance_for_hash = acceptance.clone();
+    if let Some(object) = acceptance_for_hash.as_object_mut() {
+        object.remove("browser_timing");
+    }
+    assert_eq!(
+        manifest["acceptance_sha256"],
+        content_id(&encode_value(&acceptance_for_hash).unwrap())
+    );
     assert_eq!(acceptance["build_id"], build.build_id);
     assert_eq!(acceptance["source_id"], build.source_id);
     assert_eq!(acceptance["status"], "verified");
@@ -959,22 +1528,14 @@ fn browser_release(root: &Path, build: &BuildResult, verified: &VerifyResult) ->
         verified,
     );
     let build_root = root.join(&build.manifest_path).parent().unwrap().to_owned();
-    let files = [
-        "app.css",
-        "app.js",
-        "index.html",
-        "prism_calculator.js",
-        "prism_calculator_bg.wasm",
-        "provenance.json",
-    ]
-    .into_iter()
-    .map(|name| {
-        (
-            name.to_owned(),
-            std::fs::read(build_root.join("view/browser").join(name)).unwrap(),
-        )
-    })
-    .collect();
+    // Closure v2: the six-file page, the brand files and the web app manifest.
+    let files = crate::brand::closure_v2("prism_calculator")
+        .into_iter()
+        .map(|name| {
+            let bytes = std::fs::read(build_root.join("view/browser").join(&name)).unwrap();
+            (name, bytes)
+        })
+        .collect();
     let mut layout = BTreeMap::new();
     let marker = format!(
         "verified/{}.json",
@@ -1084,7 +1645,7 @@ fn assert_source_free_browser_export(release: &BrowserRelease) {
     assert_eq!(
         result,
         json!({
-            "schema":"prismpm/browser-export/1",
+            "schema":"prismpm/browser-export/2",
             "reference":release.reference,
             "release_digest":release.digest,
             "model_digest":release.model_digest,
@@ -1140,11 +1701,12 @@ fn assert_source_free_browser_export(release: &BrowserRelease) {
             *bytes
         );
     }
+    // The export writes the closure-v2 browser files and nothing else.
     assert_eq!(
         std::fs::read_dir(root.join("browser-output"))
             .unwrap()
             .count(),
-        6
+        release.files.len()
     );
     std::fs::write(root.join("existing-file"), b"preserve").unwrap();
     assert_browser_refused(&root, &release.reference, Path::new("existing-file"));
@@ -1319,7 +1881,7 @@ fn modeled_system_projections_pass_all_seven_locked_oracles() {
             "compose-fee041b3",
             "kubernetes-1.36.4",
             "openapi-3.2-schema",
-            "otel-collector-0.136.0",
+            "otel-collector-0.167.0",
             "spdx-3.0.1-model",
         ]
     );

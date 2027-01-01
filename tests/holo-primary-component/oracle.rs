@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::{error::Error, fs, sync::Arc};
 
 const COMPONENT: &str = "https://uor.foundation/extension/prismpm-component/v1";
-const LIVE: &str = "9847e00212e4c5c46767ad7ba9baa678ffa808f0";
+const LIVE: &str = "d8208266d8abdc2445b7bbc0cef412a566adfaf1";
 const HOLOGRAM: &str = "2bda6a9a9476872dade705bd61ece4209607f6da";
 
 fn hex(bytes: &[u8]) -> String {
@@ -46,13 +46,25 @@ fn closed(value: &Value, fields: &[&str]) -> bool {
     })
 }
 
+fn lower_hex(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+// A bare SHA-256 of captured bytes: PrismPM's own file, IR and package evidence.
 fn digest(value: &Value) -> bool {
-    value.as_str().is_some_and(|text| {
-        text.len() == 64
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
+    value.as_str().is_some_and(lower_hex)
+}
+
+// A LexLean content identity: exactly the `blake3:` label, never a bare or
+// differently tagged digest.
+fn kappa_label(value: &Value) -> bool {
+    value
+        .as_str()
+        .and_then(|text| text.strip_prefix("blake3:"))
+        .is_some_and(lower_hex)
 }
 
 fn canonical(value: Value) -> Value {
@@ -171,7 +183,7 @@ fn component_links(
             ],
         ) && ["source_id", "semantic_id", "attestation_id", "build_id"]
             .iter()
-            .all(|field| digest(&source[*field]))
+            .all(|field| kappa_label(&source[*field]))
             && closed(&source["exact_proof"], &["attestation", "buildManifest"])
             && digest(&source["exact_proof"]["attestation"])
             && digest(&source["exact_proof"]["buildManifest"]),
@@ -214,7 +226,8 @@ fn component_links(
         .as_object()
         .ok_or("input map absent")?
         .keys()
-        .filter(|path| path.ends_with(".lex.tex"))
+        // The captured compiler closure also holds LexLean's own vendored runtime sources.
+        .filter(|path| path.ends_with(".lex.tex") && !path.starts_with("vendor/"))
         .cloned()
         .collect::<std::collections::BTreeSet<_>>();
     profile_check(module_paths == captured_sources, "module input closure")?;

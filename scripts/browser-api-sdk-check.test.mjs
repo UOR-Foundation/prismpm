@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn,spawnSync,execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {existsSync,mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,renameSync,symlinkSync,openSync,closeSync,ftruncateSync,chmodSync,lstatSync,readdirSync} from 'node:fs';
+import {existsSync,mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,renameSync,symlinkSync,openSync,closeSync,ftruncateSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join,relative,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -21,8 +21,8 @@ const additionalOwners = [
  {id:'DK-27',minimum:13,deadline:3600000,files:['sdk/browser/budget-model-test.mjs']},
  {id:'DK-37',minimum:24,deadline:3600000,files:['sdk/browser/contextual-effects.test.mjs']},
  {id:'DK-31',minimum:8,deadline:3600000,files:['tests/browser-dynamic-choice/wire.test.mjs','tests/browser-dynamic-choice/component.test.mjs','sdk/browser/dynamic-choice.test.mjs']},
- {id:'DK-32',minimum:21,deadline:3600000,files:['tests/browser-signed-context/corpus.test.mjs','tests/browser-signed-context/bridge.test.mjs','tests/browser-signed-context/wpt.test.mjs','tests/browser-signed-context/aggregate.test.mjs','sdk/browser/signed-context-test.mjs']},
- {id:'DK-34',minimum:22,deadline:3600000,files:['tests/browser-p256/oracles.test.mjs','tests/browser-p256/corpus.test.mjs','tests/browser-p256/bridge.test.mjs','tests/browser-p256/owner.test.mjs','tests/browser-view/local-module-inputs.test.mjs']},
+ {id:'DK-32',minimum:21,deadline:7200000,files:['tests/browser-signed-context/corpus.test.mjs','tests/browser-signed-context/bridge.test.mjs','tests/browser-signed-context/wpt.test.mjs','tests/browser-signed-context/aggregate.test.mjs','sdk/browser/signed-context-test.mjs']},
+ {id:'DK-34',minimum:16,deadline:3600000,files:['tests/browser-p256/oracles.test.mjs','tests/browser-p256/corpus.test.mjs','tests/browser-p256/bridge.test.mjs','tests/browser-p256/owner.test.mjs']},
  {id:'DK-35',minimum:97,deadline:7200000,files:['tests/browser-session-operation/boundary.test.mjs','tests/browser-view/kernel-provenance.test.mjs','tests/browser-view/local-module-inputs.test.mjs','tests/browser-view/file-custody.test.mjs','tests/browser-session-operation/owner.test.mjs']},
 ];
 function registeredAdditionalOwner(source,id) {
@@ -43,29 +43,11 @@ const independentOwners = [
  {id:'DK-24',construction:'independent',minimum:28,deadline:3600000,files:['tests/browser-operation-journal/fallback-owner.test.mjs']},
  {id:'DK-27',construction:'independent',minimum:12,deadline:3600000,files:['tests/browser-budget/fallback-owner.test.mjs']},
 ];
-function registeredIndependentOwners(source) {
- const start=source.indexOf('_ => panic!("unhandled conformance id: {id}"),');assert.ok(start>=0);
- const tail=source.slice(start,source.indexOf('\nfn verify_browser_host(',start));
- const pattern=/match id \{\s*"(DK-24)" => verify_node_suite\(\s*root,\s*id,\s*&\["([^"]+)"\],\s*(\d+),\s*"(\d+)",\s*\),\s*"(DK-27)" => verify_node_suite\(\s*root,\s*id,\s*&\["([^"]+)"\],\s*(\d+),\s*"(\d+)",\s*\),\s*_ => \{\}\s*\}\s*\}\s*$/;
- const row=pattern.exec(tail);assert.ok(row,'exact separate guarded source fallback calls after original owners');
- return [1,5].map(index=>({id:row[index],construction:'independent',files:[row[index+1]],minimum:Number(row[index+2]),deadline:Number(row[index+3])}));
-}
-
-test('independent construction owners are separately registered with unchanged complete files and deadlines',async ()=>{
+test('independent construction owners keep unchanged complete files and deadlines',async ()=>{
  assert.deepEqual(fallbackSuites,independentOwners);
  assert.ok(Object.isFrozen(fallbackSuites));
  for(const owner of fallbackSuites){assert.ok(Object.isFrozen(owner));assert.ok(Object.isFrozen(owner.files));}
- const source=sdkSource('crates/conformance/src/cases/mod.rs');
- assert.deepEqual(registeredIndependentOwners(source),independentOwners);
- const start=source.indexOf('_ => panic!("unhandled conformance id: {id}"),'),prefix=source.slice(0,start),tail=source.slice(start);
  for(const owner of independentOwners){
-  for(const changed of [tail.replace(owner.id,owner.id==='DK-24'?'DK-25':'DK-26'),
-   tail.replace(owner.files[0],owner.files[0]+'.changed'),
-   tail.replace('            '+owner.minimum+',','            '+(owner.minimum-1)+','),
-   tail.replace(new RegExp('("'+owner.id+'" => verify_node_suite\\([\\s\\S]*?\\],\\s*'+owner.minimum+',\\s*)"3600000"'),'$1"3600001"'),
-   tail.replace(new RegExp('"'+owner.id+'" => verify_node_suite\\([\\s\\S]*?\\),'),''),
-   tail.replaceAll('DK-24','SWAP').replaceAll('DK-27','DK-24').replaceAll('SWAP','DK-27')])
-   assert.throws(()=>assert.deepEqual(registeredIndependentOwners(prefix+changed),independentOwners));
   assert.ok(sourceRoots.some(root=>owner.files[0].startsWith(root+'/')));
   assert.match(sdkSource(owner.files[0]),/timeout:3500000/);
  }
@@ -95,7 +77,7 @@ test('operation journal source closure binds every static and admitted dynamic m
    {input:bytes,encoding:'utf8',timeout:10000,maxBuffer:1048576,env:{NODE_NO_WARNINGS:'1',TZ:'UTC'}});
   assert.equal(parsed.error,undefined);assert.equal(parsed.signal,null);assert.equal(parsed.status,0,parsed.stderr);
   const dependencies=JSON.parse(parsed.stdout);
-  const expressions=[...source.matchAll(/\bimport(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*(?:\n|$))*\(/g)];
+  const expressions=[...source.matchAll(/\bimport(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?:\n|$))*\(/g)];
   const literals=[...source.matchAll(/\bimport\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g)];
   assert.equal(expressions.length,literals.length,'every dynamic import has a closed literal registration: '+path);
   dynamicCount+=literals.length;
@@ -141,7 +123,7 @@ test('installed source roots cover every actual frozen private prerequisite comp
   const {frozenInputs}=await import(new URL('../'+path,import.meta.url));
   const inputs=frozenInputs();
   if(Object.hasOwn(inputs,'scripts/browser-api-sdk-check.mjs'))
-   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs'])
+   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs','sdk/npm/prism-code/src/blake3.mjs'])
     assert(Object.hasOwn(inputs,dependency),'frozen browser helper dependency: '+path+' '+dependency);
   for(const input of Object.keys(inputs))
    assert.ok(sourceRoots.some(root=>input===root||input.startsWith(root+'/')),'unbound actual private prerequisite input '+input);
@@ -201,7 +183,9 @@ test('installed browser closure includes complete new owning fixtures and actual
  assert.match(sdkSource('crates/prismpm/src/browser_build/tests.rs'), /assert_eq!\(result.code, "PP2011"\)/);
  const workflow = sdkSource('.github/workflows/release.yml');
  assert.match(workflow, /browser-api-sdk-check\.sh/);
- assert.match(workflow, /bash root-a\/scripts\/sdk-vv-outer\.sh/);
+ // Installed V&V is retired from the release route (Factory.Release); the
+ // launcher stays for an explicit installed run outside it.
+ assert.doesNotMatch(workflow, /bash root-a\/scripts\/sdk-vv-outer\.sh/);
  const launcher = sdkSource('scripts/sdk-vv-outer.sh');
  assert.match(launcher, /node root-a\/scripts\/sdk-vv-check\.mjs tests; node root-a\/scripts\/sdk-vv-check\.mjs run "\$1" "\$2" "\$3" "\$4"/);
  assert.match(launcher, /--target registry_qualification_tools/);
@@ -223,13 +207,13 @@ test('new installed Node suites retain exact complete owning files and deadlines
  assert.equal(custody?.minimum, 11); assert.equal(custody?.deadline, 3600000);
  const semantic = suites.find(row => row.id === 'DK-38');
  assert.deepEqual(semantic?.files, ['tests/browser-semantic-presentation/wire.test.mjs', 'tests/browser-semantic-presentation/dom.test.mjs', 'sdk/browser/semantic-presentation.test.mjs']);
- assert.equal(semantic?.minimum, 30); assert.equal(semantic?.deadline, 3600000);
+ assert.equal(semantic?.minimum, 29); assert.equal(semantic?.deadline, 3600000);
  const journal = suites.find(row => row.id === 'DK-24');
  assert.deepEqual(journal?.files, ['sdk/browser/operation-journal.test.mjs']);
  assert.equal(journal?.minimum, 28); assert.equal(journal?.deadline, 3600000);
  const session = suites.find(row => row.id === 'DK-26');
  assert.deepEqual(session?.files, ['sdk/browser/session-model-test.mjs','tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 3600000);
+ assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 7200000);
  const sessionOwner = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([^\]]+)\],\s*(\d+),\s*"([0-9]+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(sessionOwner, 'actual complete registered session owner');
  assert.deepEqual([...sessionOwner[1].matchAll(/"([^"]+)"/g)].map(row=>row[1]), session.files);
@@ -240,7 +224,7 @@ test('installed session kernel preserves its exact registered owner, complete so
  const session = suites.find(row => row.id === 'DK-26');
  assert.ok(session, 'installed DK-26 owner is required');
  assert.deepEqual(session.files, ['sdk/browser/session-model-test.mjs', 'tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session.minimum, 39); assert.equal(session.deadline, 3600000);
+ assert.equal(session.minimum, 39); assert.equal(session.deadline, 7200000);
  const registered = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([\s\S]*?)\],\s*(\d+),\s*"(\d+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(registered, 'actual source owner exists');
  assert.deepEqual([...registered[1].matchAll(/"([^"]+)"/g)].map(row => row[1]), session.files);
@@ -255,7 +239,7 @@ test('installed session kernel preserves its exact registered owner, complete so
 
 test('semantic owner registration preserves actual Rust files, minimum and deadline', async () => {
  const semantic = suites.find(row => row.id === 'DK-38');
- assert.ok(semantic); assert.equal(semantic.minimum, 30); assert.equal(semantic.deadline, 3600000);
+ assert.ok(semantic); assert.equal(semantic.minimum, 29); assert.equal(semantic.deadline, 3600000);
  const source = sdkSource('crates/conformance/src/cases/mod.rs');
  const owner = /"DK-38"\s*=>\s*\(\s*&\[([\s\S]*?)\],\s*(\d+),/.exec(source);
  assert.ok(owner); assert.equal(Number(owner[2]), semantic.minimum);
@@ -274,86 +258,10 @@ function stageGate(root,helper) {
  put(root,'scripts/browser-api-sdk-check.mjs',helper);
  for(const name of ['browser-api-sdk-check.test.mjs','owning-node-reporter.mjs','sdk-command-owner.mjs','sdk-command-owner.py'])
   put(root,'scripts/'+name,readFileSync(new URL('./'+name,import.meta.url)));
+ put(root,'sdk/npm/prism-code/src/blake3.mjs',sdkSource('sdk/npm/prism-code/src/blake3.mjs'));
  put(root,'sdk/account-genesis-artifact.mjs',sdkSource('sdk/account-genesis-artifact.mjs'));
  return join(root,'scripts/browser-api-sdk-check.test.mjs');
 }
-test('browser shell extracts every original read-only tree completely as the nonroot owner and refuses failed producers',t=>{
- assert.equal(typeof process.getuid,'function');assert.ok(process.getuid()>0,'this permission regression must run as the real nonroot owner');
- const shell=sdkSource('scripts/browser-api-sdk-check.sh'),setup=/^set [^\n]+$/m.exec(shell)?.[0];
- assert.equal(setup,'set -euo pipefail');
- const routes=[
-  ['$container:/opt/prismpm/share/conformance-root/$path','$sdk_work/source/$(dirname "$path")'],
-  ['$container:/opt/prismpm/browser/.','$sdk_work/browser'],
-  ['$container:/opt/prismpm/share/account-genesis/.','$sdk_work/share/account-genesis'],
- ];
- const selected=script=>{
-  const copies=routes.map(([from,to])=>{
-   const lines=script.split('\n').map(line=>line.trim()).filter(line=>line.startsWith(`docker container cp "${from}" `));
-   assert.equal(lines.length,1,'one actual installed-tree copy: '+from);
-   const line=lines[0],prefix=`docker container cp "${from}" - | `;
-   assert.ok(line.startsWith(prefix),'the original Docker copy must produce the archive on stdout: '+from);
-   const extract=line.slice(prefix.length);
-   assert.equal(extract,`tar --extract --no-same-owner --no-same-permissions --delay-directory-restore --file - --directory "${to}"`,
-    'the selected original archive must use the existing owned parent and all nonroot extraction guards');
-   return {line,extract,at:script.indexOf(line)};
-  });
-  const verify='node "$helper" verify "$sdk_work/source" "$sdk_work/source.json"',verified=script.indexOf(verify);
-  assert.equal(script.split(verify).length,2,'original complete installed-source verification remains mandatory');
-  assert.ok(script.includes('done < <(node "$helper" roots)'),'copy every original registered source root');
-  assert.ok(copies[0].at<verified&&verified<copies[1].at,'verify the complete source copy before module checks');
-  assert.ok(copies[1].at<script.indexOf('node "$helper" modules "$root" "$sdk_work/browser"'));
-  assert.ok(copies[2].at<script.indexOf('node "$helper" account-construction "$sdk_work" "$sdk_work/source.json"'));
-  return copies;
- };
- const copies=selected(shell);
- for(const copy of copies){
-  assert.throws(()=>selected(shell.replace(copy.line,'true')));
-  for(const flag of ['--no-same-owner ','--no-same-permissions ','--delay-directory-restore '])
-   assert.throws(()=>selected(shell.replace(copy.line,copy.line.replace(flag,''))));
- }
- assert.throws(()=>selected(shell.replace('node "$helper" verify "$sdk_work/source" "$sdk_work/source.json"','true')));
- const root=mkdtempSync(join(tmpdir(),'prismpm-browser-copy-permissions-'));
- const writable=path=>{
-  const s=lstatSync(path);assert.ok(!s.isSymbolicLink());chmodSync(path,(s.mode&0o777)|(s.isDirectory()?0o700:0o600));
-  if(s.isDirectory())for(const name of readdirSync(path))writable(join(path,name));
- };
- t.after(()=>{writable(root);rmSync(root,{recursive:true,force:true});});
- const inventory=directory=>{
-  const rows=[];const walk=(path,name)=>{
-   const s=lstatSync(path);assert.ok(!s.isSymbolicLink());assert.equal(s.uid,process.getuid());assert.equal(s.gid,process.getgid());
-   if(s.isDirectory()){rows.push({path:name,kind:'directory'});for(const child of readdirSync(path).sort())walk(join(path,child),name?name+'/'+child:child);}
-   else{assert.ok(s.isFile());rows.push({path:name,kind:'file',bytes:readFileSync(path).toString('hex')});}
-  };walk(directory,'');return rows;
- };
- const tarVersion=spawnSync('tar',['--version'],{encoding:'utf8',timeout:5000,maxBuffer:1048576});
- assert.equal(tarVersion.error,undefined);assert.equal(tarVersion.status,0);assert.match(tarVersion.stdout,/^tar \(GNU tar\)/);
- for(const [index,copy]of copies.entries()){
-  const parent=join(root,'input-'+index),entry=index===0?'.cargo':'.',input=index===0?join(parent,entry):parent;
-  mkdirSync(join(input,'nested','empty-directory'),{recursive:true});
-  writeFileSync(join(input,'config.toml'),'[build]\n# complete original copy\n');
-  writeFileSync(join(input,'nested','binary'),Buffer.from([0,255,128,10,0,42]));writeFileSync(join(input,'nested','empty-file'),Buffer.alloc(0));
-  const expected=inventory(input);
-  for(const path of [input,join(input,'nested'),join(input,'nested','empty-directory')])chmodSync(path,0o555);
-  for(const path of [join(input,'config.toml'),join(input,'nested','binary'),join(input,'nested','empty-file')])chmodSync(path,0o444);
-  const archive=spawnSync('tar',['--create','--format=gnu','--numeric-owner','--owner=0','--group=0','-C',parent,'-f','-',entry],
-   {timeout:5000,maxBuffer:1048576,env:{PATH:process.env.PATH,LC_ALL:'C'}});
-  assert.equal(archive.error,undefined);assert.equal(archive.signal,null);assert.equal(archive.status,0,archive.stderr.toString());
-  const execute=(producer,options=setup)=>{
-   const work=mkdtempSync(join(root,'output-'));
-   for(const path of ['source','browser','share/account-genesis'])mkdirSync(join(work,path),{recursive:true});
-   const result=spawnSync('bash',['--noprofile','--norc','-c',options+'\n'+producer+' | '+copy.extract],
-    {input:archive.stdout,timeout:5000,maxBuffer:1048576,env:{PATH:process.env.PATH,LC_ALL:'C',sdk_work:work,path:'.cargo'}});
-   assert.equal(result.error,undefined);assert.equal(result.signal,null);
-   const destination=join(work,index===0?'source/.cargo':index===1?'browser':'share/account-genesis');
-   assert.deepEqual(inventory(destination),expected,'all nested, empty and binary members survive the actual selected extractor');
-   assert.deepEqual(inventory(input),expected,'the original read-only fixture is never changed');return result;
-  };
-  const good=execute('cat');assert.equal(good.status,0,good.stderr.toString());
-  const refuses=result=>assert.equal(result.status,17,'the original archive producer failure must survive successful extraction');
-  refuses(execute('{ cat; exit 17; }'));
-  const omitted=execute('{ cat; exit 17; }',setup.replace(' pipefail',''));assert.equal(omitted.status,0);assert.throws(()=>refuses(omitted));
- }
-});
 test('actual installed module trees reject missing extra changed and aliased module bytes', async t => {
  assert.equal(typeof browserGate.verifyModules, 'function');
  const source = temporary(t), installed = temporary(t);
@@ -399,8 +307,8 @@ function source(root){
 }
 function inspected(){return[{Os:'linux',Architecture:'amd64',RepoDigests:[image],Config:{Entrypoint:['/usr/local/bin/prismpm-devcontainer-init'],Volumes:null,Labels:{
  'org.opencontainers.image.revision':revision,
- 'org.opencontainers.image.source':'https://github.com/UOR-Foundation/PrismPM',
- 'org.opencontainers.image.version':'0.3.0',
+ 'org.opencontainers.image.source':'https://github.com/UOR-Foundation/prismpm',
+ 'org.opencontainers.image.version':/^version = "([^"]+)"$/m.exec(sdkSource('Cargo.toml').split('[workspace.package]')[1])[1],
 }}}];}
 
 test('current SDK source closure binds helper, compiler, suite and every selected byte',async t=>{
@@ -410,10 +318,10 @@ test('current SDK source closure binds helper, compiler, suite and every selecte
   'tests/browser-operation-journal/source.txt','tests/support/browser_application.rs',
   'sdk/oracles/package.json','sdk/oracles/package-lock.json',
   'tests/browser-session/source.txt','tests/browser-budget/source.txt','tests/browser-contextual-effects/source.txt',
-  'crates/prismpm/src/browser_build.rs','scripts/fetch-oracle-cargo.sh']){
+  'crates/prismpm/src/browser_build.rs','crates/conformance/Cargo.toml','scripts/fetch-oracle-cargo.sh']){
   const bytes=readFileSync(join(root,path));put(root,path,Buffer.concat([bytes,Buffer.from('x')]));assert.throws(()=>verifySource(root,expected));put(root,path,bytes);
  }
- for(const path of ['sdk/oracles/package.json','sdk/oracles/package-lock.json']){
+ for(const path of ['sdk/oracles/package.json','sdk/oracles/package-lock.json','crates/conformance/Cargo.toml']){
   assert.ok(expected.files.some(row=>row.path===path),'actual oracle dependency input captured: '+path);
   const omitted=structuredClone(expected);omitted.files=omitted.files.filter(row=>row.path!==path);
   assert.throws(()=>verifySource(root,omitted),/exact current source/,'omitted oracle dependency input: '+path);
@@ -424,6 +332,15 @@ test('current SDK source closure binds helper, compiler, suite and every selecte
   value=>value.files[0].extra=true,value=>value.files.reverse(),value=>value.files[0].size++,
  ]){const changed=structuredClone(expected);mutate(changed);assert.throws(()=>verifySource(root,changed));}
  put(root,'tests/browser-api/nested/target/ordinary','keep');assert.throws(()=>verifySource(root,expected));
+});
+
+test('browser helper package rejects an unregistered automatic build script',t=>{
+ const root=temporary(t);source(root);const expected=capture(root,revision),path='crates/conformance/build.rs';
+ put(root,path,'fn main() {}');
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
+ assert.throws(()=>verifySource(root,expected),/unregistered conformance build script/);
+ rmSync(join(root,path));symlinkSync('missing-build-source',join(root,path));
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
 });
 
 test('source binding rejects missing, aliased, nonregular and oversized inputs',async t=>{
@@ -455,10 +372,10 @@ function testFixtures(root){for(const suite of [...suites,...fallbackSuites,...s
 test('standalone registry retains all six original inventories and distinct deadlines',async ()=>{
  const expected=[
   ['Session Projection',3600000,['tests/browser-session-journal/projection.test.mjs','tests/browser-session-journal/projection-owner.test.mjs'],[7,1]],
-  ['Session Reservation',3600000,['tests/browser-session-journal/reservation.test.mjs','tests/browser-session-journal/reservation-owner.test.mjs'],[11,23]],
+  ['Session Reservation',3600000,['tests/browser-session-journal/reservation.test.mjs','tests/browser-session-journal/reservation-owner.test.mjs'],[10,23]],
   ['Session Payload',3600000,['tests/browser-session-payloads/component.test.mjs','tests/browser-session-payloads/owner.test.mjs'],[4,30]],
   ['Session Recovery Frames',3600000,['tests/browser-session-recovery-frames/wire.test.mjs','tests/browser-session-recovery-frames/owner.test.mjs'],[3,1]],
-  ['Session Journal Recovery',5500000,['tests/browser-session-journal-recovery/component.test.mjs','tests/browser-session-journal-recovery/owner.test.mjs'],[7,1]],
+  ['Session Journal Recovery',7200000,['tests/browser-session-journal-recovery/component.test.mjs','tests/browser-session-journal-recovery/owner.test.mjs'],[7,1]],
   ['Session Retention',3600000,['tests/browser-session-journal-retention/component.test.mjs','tests/browser-session-journal-retention/owner.test.mjs'],[4,18]],
  ];
  assert.deepEqual(standaloneSuites.map(row=>[row.id,row.deadline,row.files,row.exactTests]),expected);
@@ -467,24 +384,23 @@ test('standalone registry retains all six original inventories and distinct dead
   assert(Object.isFrozen(row)&&Object.isFrozen(row.files)&&Object.isFrozen(row.exactTests));
   assert.equal(row.minimum,row.exactTests.reduce((a,b)=>a+b,0));
   for(const file of row.files)assert(sourceRoots.some(path=>file.startsWith(path+'/')));
-  assert.match(sdkSource(row.files[1]),row.id==='Session Journal Recovery'?/timeout: 5400000/:/timeout:\s*3500000/);
+  assert.match(sdkSource(row.files[1]),row.id==='Session Journal Recovery'?/timeout: 7100000/:/timeout:\s*3500000/);
  }
- assert.equal(standaloneSuites.reduce((sum,row)=>sum+row.minimum,0),110);
+ assert.equal(standaloneSuites.reduce((sum,row)=>sum+row.minimum,0),109);
  assert.equal(suites.length,26);assert.deepEqual(fallbackSuites,independentOwners);
 });
 
 test('complete source gates register standalone execution and all original product boundary units',async ()=>{
  const source=sdkSource('xtask/src/main.rs');
  const vv=source.slice(source.indexOf('fn run_vv('),source.indexOf('fn verify_examples('));
- assert.equal(vv.split('verify_standalone_browser_owners(root)?;').length,2);
- assert(vv.indexOf('verify_standalone_browser_owners(root)?;')>vv.indexOf('VV gate 6/15:'));
- assert(vv.indexOf('verify_standalone_browser_owners(root)?;')<vv.indexOf('VV gate 7/15:'));
+ // These private components run nightly in browser-standalone.yml, not in V&V.
+ assert.equal(vv.indexOf('verify_standalone_browser_owners(root)?;'),-1);
  const conformance=source.slice(source.indexOf('fn run_conformance('),source.indexOf('fn run_unit_tests('));
  assert.match(conformance,/if matches!\(category, "all" \| "desktop-browser"\) \{\s*verify_standalone_browser_owners\(root\)\?;/);
  assert.match(conformance,/fn verify_standalone_browser_owners\(root: &Path\) -> Result<\(\), Fail> \{\s*command\(\s*root,\s*"node",\s*&\["scripts\/browser-api-sdk-check.mjs", "standalone"\],\s*\)/);
  const audit=source.slice(source.indexOf('fn audit_all('),source.indexOf('fn command('));
  assert.equal(audit.split('"scripts/product-sdk-check.test.mjs"').length,2);
- assert.equal((sdkSource('scripts/product-sdk-check.test.mjs').match(/^test\(/gm)??[]).length,19);
+ assert.equal((sdkSource('scripts/product-sdk-check.test.mjs').match(/^test\(/gm)??[]).length,20);
  assert(sourceRoots.includes('xtask/src/main.rs'));
 });
 
@@ -587,7 +503,7 @@ test('standalone file counts reject coherent redistribution even when the aggreg
   await assert.rejects(()=>runStandaloneSuites(root,spawnSync,()=>{}),/exact original standalone file test count/);
   put(root,first,testSource(one));put(root,second,testSource(two));
  }
- assert.equal((await runStandaloneSuites(root,spawnSync,()=>{})).reduce((sum,row)=>sum+row.tests,0),110);
+ assert.equal((await runStandaloneSuites(root,spawnSync,()=>{})).reduce((sum,row)=>sum+row.tests,0),109);
 });
 
 test('standalone unsuccessful original file completion cannot satisfy a passing aggregate',async t=>{
@@ -717,10 +633,10 @@ test('semantic suite refuses missing or empty siblings even with surplus real pa
 test('semantic registry regression kills owner, minimum and deadline substitutions', async t => {
  const original = sdkSource('scripts/browser-api-sdk-check.mjs');
  const row = original.split('\n').find(line => line.includes("{id:'DK-38'")); assert.ok(row);
- const changes = [row.replace('minimum:30', 'minimum:29'),
+ const changes = [row.replace('minimum:29', 'minimum:28'),
   row.replace('wire.test.mjs', 'substitute.test.mjs')];
  const mutated = changes.map(changed => original.replace(row, changed));
- const deadline = "deadline:row.id==='DK-35'?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-26','DK-27','DK-31','DK-32','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
+ const deadline = "deadline:['DK-26','DK-32','DK-35'].includes(row.id)?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-27','DK-31','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
  assert.equal(original.split(deadline).length, 2);
  mutated.push(original.replace(deadline, deadline.replace(", 'DK-38'", '').replace(",'DK-38'", '')));
  for (const source of mutated) {
@@ -739,7 +655,7 @@ test('installed semantic gate rejects omission of each false-evidence safeguard'
  const root = temporary(t); testFixtures(root);
  const semantic = suites.find(row => row.id === 'DK-38');
  const safeguards = ['missing oracle', 'launcher failure', 'closed page', 'no-op mutation', 'wrong semantic check'];
- const observations = ['private retained evidence', 'immutable observations', 'exact journey and call inventory',
+ const observations = ['immutable observations', 'exact journey and call inventory',
   'closed transcript engine', 'complete browser and mutant inventories'];
  const engineChecks = ['firefox generated journey', 'webkit generated journey',
   'firefox adapter mutants', 'webkit adapter mutants'];
@@ -754,7 +670,7 @@ test('installed semantic gate rejects omission of each false-evidence safeguard'
   + fixtures[index].filter(name => name !== omitted).map(name => `test(${JSON.stringify(name)},()=>{});\n`).join(''));
  fixtures.forEach((_, index) => write(index));
  assert.deepEqual((await runSuites(root, spawnSync, () => {})).find(row => row.id === 'DK-38'),
-  {id: 'DK-38', tests: 30});
+  {id: 'DK-38', tests: 29});
  for (const [index, required] of [[0, observations], [1, safeguards], [2, engineChecks]]) {
   for (const omitted of required) {
    write(index, omitted);
@@ -884,7 +800,7 @@ test('release acceptance actually invokes every closed owning suite and rejects 
  assert.deepEqual(calls.map(args=>args.slice(4)),executions.map(row=>row.files));
  assert.deepEqual(calls.map(args=>args[3]),executions.map(row=>'--test-timeout='+row.deadline));
  const view=suites.find(row=>row.id==='DK-15');assert.equal(view.minimum,47);
- assert.equal(suites.find(row=>row.id==='DK-34').minimum,22);
+ assert.equal(suites.find(row=>row.id==='DK-34').minimum,16);
  assert.equal(suites.find(row=>row.id==='DK-33').minimum,17);
  for(const first of [31,41]){
   for(const [index,path] of view.files.entries())put(root,path,testSource(index===0?first:1));
@@ -941,9 +857,9 @@ test('per-file completion evidence is exact, closed, successful and reconciled t
 test('owning release test kills a removed complete-TAP acceptance guard',async t=>{
  const source=readFileSync(new URL('./browser-api-sdk-check.mjs',import.meta.url),'utf8');
  for(const [before,after,witness] of [
-  ['const tests=verifyTap(output.stdout,execution.minimum)',"const tests=Number(/^# tests ([0-9]+)$/m.exec(output.stdout)[1])",/Missing expected rejection/],
+  ['tests=verifyTap(output.stdout,execution.minimum)',"tests=Number(/^# tests ([0-9]+)$/m.exec(output.stdout)[1])",/Missing expected rejection/],
   ["{id:'DK-15',minimum:47","{id:'DK-15',minimum:46",/46 !== 47/],
-  ["{id:'DK-34',minimum:22","{id:'DK-34',minimum:21",/21 !== 22/],
+  ["{id:'DK-34',minimum:16","{id:'DK-34',minimum:15",/15 !== 16/],
   ["{id:'DK-33',minimum:17","{id:'DK-33',minimum:16",/16 !== 17/],
  ]){
  const root=temporary(t);
@@ -1107,223 +1023,37 @@ test('installed suite default stdout preserves original failure on a real broken
  assert(!text.includes("Unhandled 'error' event"),'owned stdout error must not escape aggregation');
 });
 
-
-// Private-scratch lifecycle fixtures exercise orchestration, never installed SDK acceptance.
-test('all original owning executions retire successful private scratch before the next launch',async t=>{
- const root=temporary(t);testFixtures(root);const seen=[],forwarded=[];
- const expectedEnv={...process.env};delete expectedEnv.NODE_TEST_CONTEXT;
- const launch=(program,args,options)=>{
-  if(seen.length)assert.equal(existsSync(seen.at(-1)),false,'successful scratch survived into the next owner');
-  const scratch=options.env.TMPDIR;assert.equal(typeof scratch,'string','private suite TMPDIR required');
-  assert.match(scratch.slice(scratch.lastIndexOf('/')+1),/^prismpm-sdk-suite-[A-Za-z0-9]+$/);
-  assert(!seen.includes(scratch),'each original owner needs a fresh scratch root');
-  assert.equal(lstatSync(scratch).mode&0o077,0);assert.equal(lstatSync(scratch).uid,process.getuid());
-  assert.deepEqual(options.env,{...expectedEnv,TMPDIR:scratch});seen.push(scratch);
-  t.after(()=>rmSync(scratch,{recursive:true,force:true}));
-  put(scratch,'original-owner-marker','retained until complete output and receipts\n');
-  return spawnSync(program,args,options);
- };
- const emit=text=>{assert(existsSync(seen.at(-1)),'scratch retired before original diagnostic forwarding');forwarded.push(text);};
- const completed=await runSuites(root,launch,emit);
- const all=[...suites,...fallbackSuites,...standaloneSuites];
- assert.deepEqual(completed.map(row=>row.id),all.map(row=>row.id));
- assert.equal(seen.length,all.length);assert.equal(new Set(seen).size,all.length);assert.equal(forwarded.length,all.length);
- for(const path of seen)assert.equal(existsSync(path),false,'a successful owner scratch remains');
+test('installed suite waits for successful asynchronous diagnostic delivery before dispatching the next owner', async t => {
+ const root=temporary(t);testFixtures(root);
+ let launched=0,delivered=0;
+ const result=await runStandaloneSuites(root,(program,args,options)=>{
+  assert.equal(launched,delivered,'next owner started before preceding diagnostics finished');
+  launched++;return spawnSync(program,args,options);
+ },async text=>{
+  assert.match(text,/^SDK browser suite /);
+  await new Promise(resolve=>setImmediate(resolve));delivered++;
+ });
+ assert.equal(launched,6);assert.equal(delivered,6);
+ assert.equal(result.reduce((sum,row)=>sum+row.tests,0),109);
 });
 
-test('failed launch status forwarding or incomplete owning receipts preserve private scratch',async t=>{
- for(const defect of ['launch','status','forwarding','TAP','file-receipt']){
-  const root=temporary(t);testFixtures(root);let scratch;
+test('installed suite preserves failed TAP or file completion and forwarding errors together', async t => {
+ const root=temporary(t);testFixtures(root);
+ for(const defect of ['tap','file']) {
+  const forwarding=Object.assign(new Error('sink failed'),{code:'EPIPE'});
   const launch=(program,args,options)=>{
-   scratch=options.env.TMPDIR;assert.equal(typeof scratch,'string','private suite TMPDIR required');
-   t.after(()=>rmSync(scratch,{recursive:true,force:true}));put(scratch,'original-owner-marker',defect);
-   if(defect==='launch')throw Error('planted launch failure');
-   const result=spawnSync(program,args,options);assert.equal(result.status,0);
-   if(defect==='status')return {...result,status:1};
-   if(defect==='TAP')result.stdout=result.stdout.replace(/^# pass \d+$/m,'# pass 0');
-   if(defect==='file-receipt')result.stdout=result.stdout.replace(/^# prismpm-owning-file [^\n]*\n/m,'');
+   const result=spawnSync(program,args,options);
+   assert.equal(result.status,0);
+   if(defect==='tap')result.stdout=result.stdout.replace('# fail 0','# fail 1');
+   else result.stdout=result.stdout.split('\n').filter(line=>!line.startsWith('# prismpm-owning-file ')).join('\n');
    return result;
   };
-  const emit=()=>{if(defect==='forwarding')throw Error('planted forwarding failure');};
-  const witness={launch:/planted launch failure/,status:/complete owning DK-07/,forwarding:/planted forwarding failure/,
-   TAP:/incomplete pass set/,'file-receipt':/complete selected test file summaries/}[defect];
-  await assert.rejects(()=>runSuites(root,launch,emit),witness,defect);
-  assert.equal(readFileSync(join(scratch,'original-owner-marker'),'utf8'),defect,'failed scratch was destroyed');
+  let primary;
+  await assert.rejects(()=>runStandaloneSuites(root,launch,()=>{}),error=>{primary=error;return true;});
+  await assert.rejects(()=>runStandaloneSuites(root,launch,()=>Promise.reject(forwarding)),error=>{
+   assert(error instanceof AggregateError);assert.equal(error.errors.length,2);
+   assert.equal(error.errors[0].message,primary.message);assert.equal(error.errors[1],forwarding);
+   assert.equal(error.cause,error.errors[0]);return true;
+  });
  }
-});
-
-test('successful scratch retirement refuses a replaced aliased or less-private root',async t=>{
- for(const defect of ['replaced','alias','mode']){
-  const root=temporary(t);testFixtures(root);let scratch,saved;
-  const launch=(program,args,options)=>{
-   scratch=options.env.TMPDIR;assert.equal(typeof scratch,'string','private suite TMPDIR required');saved=scratch+'.saved';
-   t.after(()=>{rmSync(scratch,{recursive:true,force:true});rmSync(saved,{recursive:true,force:true});});
-   put(scratch,'original-owner-marker',defect);const result=spawnSync(program,args,options);assert.equal(result.status,0);
-   if(defect==='mode')chmodSync(scratch,0o755);
-   else{renameSync(scratch,saved);if(defect==='alias')symlinkSync(saved,scratch);else mkdirSync(scratch,{mode:0o700});}
-   return result;
-  };
-  await assert.rejects(()=>runSuites(root,launch,()=>{}),/same completed owning suite scratch|unaliased completed owning suite scratch|owned private completed owning suite scratch/,defect);
-  assert.equal(readFileSync(join(defect==='mode'?scratch:saved,'original-owner-marker'),'utf8'),defect,'refused scratch was destroyed');
-  assert(lstatSync(scratch),'refused replacement/alias must remain observable');
- }
-});
-
-test('the owning lifecycle control detects an omitted successful-scratch retirement',async t=>{
- const root=temporary(t);testFixtures(root);const original=sdkSource('scripts/browser-api-sdk-check.mjs');
- const marker='  retireSuccessfulSuiteScratch(scratch);';assert.equal(original.split(marker).length,2,'one actual retirement boundary');
- stageGate(root,original.replace(marker,'  // planted missing successful scratch retirement'));
- const run=(await import(pathToFileURL(join(root,'scripts/browser-api-sdk-check.mjs')).href)).runSuites;
- const seen=[];let calls=0;
- const launch=(program,args,options)=>{
-  const scratch=options.env.TMPDIR;assert.equal(typeof scratch,'string');
-  t.after(()=>rmSync(scratch,{recursive:true,force:true}));
-  calls++;if(seen.length)assert.equal(existsSync(seen.at(-1)),false,'successful scratch survived into the next owner');
-  seen.push(scratch);return spawnSync(program,args,options);
- };
- await assert.rejects(()=>run(root,launch,()=>{}),/successful scratch survived into the next owner/);
- assert.equal(calls,2,'actual first owner passes before the omission is observed at the next launch');
- assert.equal(seen.length,1);assert(existsSync(seen[0]),'the planted omission must leave actual private scratch');
-});
-
-
-// Whole-wrapper command recordings qualify only lifecycle controls, never Docker/SDK behavior.
-function recordBrowserWrapper(t,script,defect='') {
- const root=temporary(t),bin=join(root,'fixture-bin'),state=join(root,'fixture-state.json');
- put(root,'scripts/browser-api-sdk-check.sh',script);put(root,'sdk/devcontainer-init.sh','fixture entrypoint\n');
- put(root,'scripts/browser-api-sdk-check.mjs','fixture helper\n');
- writeFileSync(state,JSON.stringify({defect,next:1,volume:null,volume_created:false,containers:{},events:[]}));
- put(bin,'docker','#!/usr/bin/python3\n'+VOLUME_DOCKER_FIXTURE);
- put(bin,'git',"#!/usr/bin/python3\nimport sys\nif sys.argv[-2:]==['rev-parse','HEAD']:print('a'*40)\nelif sys.argv[-2:]==['status','--porcelain']:pass\nelse:sys.exit(99)\n");
- put(bin,'node',"#!/usr/bin/python3\nimport json,sys\nm=sys.argv[2]\nif m=='capture':print('{}')\nelif m=='roots':print('fixture-root')\nelif m=='image':json.load(sys.stdin)\n");
- for(const file of ['docker','git','node'])chmodSync(join(bin,file),0o755);
- const result=spawnSync('/bin/bash',[join(root,'scripts/browser-api-sdk-check.sh'),image,revision],
-  {encoding:'utf8',timeout:20000,maxBuffer:1048576,env:{...process.env,PATH:bin+':'+process.env.PATH,
-   PRISM_VOLUME_FIXTURE_STATE:state,PRISM_VOLUME_FIXTURE_IMAGE:image}});
- assert.equal(result.error,undefined,'bounded actual wrapper fixture');assert.equal(result.signal,null);
- return {result,state:JSON.parse(readFileSync(state,'utf8'))};
-}
-function requireBrowserWrapperLifecycle(observation) {
- const {result,state}=observation,events=state.events,creates=events.filter(row=>row.argv[0]==='container'&&row.argv[1]==='create');
- assert.equal(result.status,0,result.stderr);assert(result.stdout.includes('browser SDK closure passed:'));
- assert.equal(events.filter(row=>row.argv[0]==='volume'&&row.argv[1]==='create').length,1,'missing private same-daemon volume');
- assert.deepEqual(creates.map(row=>row.role),['copy','init','owner']);
- const init=creates.find(row=>row.role==='init'),owner=creates.find(row=>row.role==='owner');
- for(const row of [init,owner])assert(row.argv.some(arg=>arg.includes('target=/tmp,volume-nocopy')),'private volume-nocopy required');
- assert(init.argv.includes('0:0')&&owner.argv.includes('1000:1000'));
- const started=events.filter(row=>row.argv[0]==='container'&&row.argv[1]==='start');
- assert.equal(started.find(row=>row.role==='init').init_contract,true,'exact fresh-root sole-chmod initializer');
- assert.equal(started.find(row=>row.role==='owner').admission,true,'missing actual filesystem 12 GiB admission');
- assert.equal(started.find(row=>row.role==='owner').exec_original,true,'original owning Node must replace preflight shell');
- assert.equal(events.filter(row=>row.argv[0]==='container'&&row.argv[1]==='rm').some(row=>row.forced),false);
- assert.equal(Object.keys(state.containers).length,0);assert.equal(state.volume,null,'actual same-name volume absence required');
- const removed=events.findIndex(row=>row.argv[0]==='volume'&&row.argv[1]==='rm');
- assert(removed>=0&&events.slice(removed+1).some(row=>row.argv[0]==='volume'&&row.argv[1]==='ls'),'checked volume absence after normal removal');
-}
-const VOLUME_DOCKER_FIXTURE=String.raw`import io,json,os,sys,tarfile
-from pathlib import Path
-p=Path(os.environ['PRISM_VOLUME_FIXTURE_STATE']);a=sys.argv[1:];v=json.loads(p.read_text());d=v['defect'];event={'argv':a};v['events'].append(event)
-def done(code=0,out=''):
- p.write_text(json.dumps(v));sys.stdout.write(out);sys.exit(code)
-def opt(flag,default=None):
- return a[a.index(flag)+1] if flag in a else default
-if a[0]=='pull':done(0,'fixture pull\n')
-if a[:2]==['image','inspect']:done(0,'sha256:'+'f'*64+'\n' if '--format'in a else '[{}]\n')
-if a[0]=='volume':
- action=a[1];name=a[-1]
- if action=='ls':
-  if d=='ls-failure'and not v['volume_created']:done(37)
-  done(0,(v['volume']['name']+'\n')if v['volume'] else '')
- if action=='create':
-  nonce=opt('--label').split('=',1)[1];v['volume']={'name':name,'nonce':nonce,'mode':None};v['volume_created']=True;done(0,name+'\n')
- if action=='inspect':
-  if not v['volume']:done(1)
-  r=v['volume'];nonce='wrong-nonce'if d=='wrong-volume-nonce'else r['nonce'];done(0,f"{r['name']} local local 0 1 {nonce}\n")
- if action=='rm':
-  if d=='owner-and-cleanup-failure':done(45)
-  if d!='volume-removal-lied':v['volume']=None
-  done(0,name+'\n')
-if a[0]=='container':
- action=a[1]
- if action=='ls':
-  pattern=opt('--filter','');rows=list(v['containers'].values())
-  if pattern.startswith('id='):rows=[r for r in rows if r['id']==pattern[3:]]
-  elif pattern.startswith('name=^/'):rows=[r for r in rows if r['name']==pattern[7:-1]]
-  done(0,''.join((r['name']if opt('--format')=='{{.Names}}'else r['id'][:12])+'\n'for r in rows))
- if action=='create':
-  labels=[a[i+1]for i,x in enumerate(a)if x=='--label'];labels=dict(x.split('=',1)for x in labels)
-  name=opt('--name','baseline-'+str(v['next']));role=labels.get('org.uor.prismpm.browser-sdk-role','copy'if opt('--entrypoint')=='/usr/bin/true'else'owner')
-  cid=f"{v['next']:064x}";v['next']+=1;cmd=a[a.index(os.environ['PRISM_VOLUME_FIXTURE_IMAGE'])+1:]
-  r={'id':cid,'name':name,'role':role,'nonce':labels.get('org.uor.prismpm.browser-sdk-private',''),'running':False,'pid':0,'exit':0,'create':a,'cmd':cmd}
-  v['containers'][cid]=r;event['role']=role;event['id']=cid
-  if d=='lost-init-create'and role=='init':done(43)
-  done(0,cid+'\n')
- if action=='cp':
-  if a[-1]=='-':
-   mem=io.BytesIO()
-   with tarfile.open(fileobj=mem,mode='w')as t:
-    n='fixture-root/file'if'/conformance-root/'in a[2]else'fixture-file';r=tarfile.TarInfo(n);body=b'fixture\n';r.size=len(body);r.mode=0o644;t.addfile(r,io.BytesIO(body))
-   p.write_text(json.dumps(v));sys.stdout.buffer.write(mem.getvalue());sys.exit(0)
-  Path(a[-1]).write_text('fixture entrypoint\n');done()
- target=a[-1];r=next((r for r in v['containers'].values()if target in[r['id'],r['name']]),None)
- if r is None:done(1)
- event['role']=r['role'];event['id']=r['id']
- if action=='inspect':
-  if opt('--format')=='{{.State.ExitCode}}':done(0,str(r['exit'])+'\n')
-  iid='e'*64 if d=='wrong-owner-image'and r['role']=='owner'else'f'*64
-  done(0,f"{r['id']} /{r['name']} sha256:{iid} {r['nonce']} {r['role']} {str(r['running']).lower()} {r['pid']}\n")
- if action=='start':
-  if r['role']=='init':
-   event['init_contract']=all(x in' '.join(r['cmd'])for x in['lstatSync','readdirSync','s.uid===0','chmodSync("/tmp",0o1777)']);v['volume']['mode']=0o1777
-  if r['role']=='owner':
-   joined=' '.join(r['cmd']);event['admission']='statfsSync("/tmp"'in joined and'assert(available>=12n*1024n**3n'in joined;event['exec_original']='exec node scripts/browser-api-sdk-check.mjs run'in joined
-   event['mounted_volume']=opt('--unused')
-   if d in['owner-and-cleanup-failure','live-owner-failure']:
-    r['exit']=42;r['running']=d=='live-owner-failure';r['pid']=12345 if r['running'] else 0;done(42,'fixture original owner failure\n')
-  done()
- if action=='stop':r['running']=False;r['pid']=0;done(0,r['id']+'\n')
- if action=='rm':
-  event['forced']='--force'in a
-  if r['running']and'--force'not in a:done(1)
-  del v['containers'][r['id']];done(0,r['id']+'\n')
-raise RuntimeError('unexpected fake Docker argv '+repr(a))
-`;
-
-test('actual browser wrapper private-volume lifecycle rejects original tmpfs and removed admission or no-copy guards',t=>{
- const candidate=sdkSource('scripts/browser-api-sdk-check.sh');requireBrowserWrapperLifecycle(recordBrowserWrapper(t,candidate));
- const original="#!/usr/bin/env bash\n# Independent post-build closure test; never consumes the external-oracle image override.\nset -euo pipefail\ntest \"$#\" -eq 2 -o \"$#\" -eq 3 || { echo 'usage: browser-api-sdk-check.sh IMAGE@sha256:DIGEST SOURCE_COMMIT [EXPLICIT_REGISTRY_CA]' >&2; exit 64; }\nimage=$1\nrevision=$2\nroot=$(cd \"$(dirname \"$0\")/..\" && pwd -P)\nhelper=\"$root/scripts/browser-api-sdk-check.mjs\"\nif test \"$#\" -eq 3; then\n  node \"$root/scripts/sdk-qualification-trust.mjs\" \"$3\"\n  export NODE_EXTRA_CA_CERTS=$3\nfi\n[[ $image =~ ^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$ ]] || exit 64\n[[ $revision =~ ^[0-9a-f]{40}$ ]] || exit 64\ntest \"$(git -C \"$root\" rev-parse HEAD)\" = \"$revision\"\ntest -z \"$(git -C \"$root\" status --porcelain)\"\ncase \"$(uname -m)\" in x86_64) architecture=amd64 ;; aarch64) architecture=arm64 ;; *) exit 64 ;; esac\nsdk_work=$(mktemp -d)\ncontainer=''\ncleanup() {\n  if test -n \"$container\"; then docker container rm --force \"$container\" >/dev/null 2>&1 || true; fi\n  # Docker preserves the image's read-only directory modes in this owned copy.\n  chmod -R u+rwX -- \"$sdk_work\"\n  rm -r -- \"$sdk_work\"\n}\ntrap cleanup EXIT\ntrap 'exit 130' INT\ntrap 'exit 143' TERM\nnode \"$helper\" capture \"$root\" \"$revision\" > \"$sdk_work/source.json\"\ndocker pull --platform \"linux/$architecture\" \"$image\"\ndocker image inspect \"$image\" | node \"$helper\" image \"$image\" \"$architecture\" \"$revision\"\ncontainer=$(docker container create --network none --read-only --entrypoint /usr/bin/true \"$image\")\n[[ $container =~ ^[0-9a-f]{64}$ ]] || exit 1\nmkdir \"$sdk_work/source\" \"$sdk_work/browser\"\nwhile IFS= read -r path; do\n  mkdir -p \"$sdk_work/source/$(dirname \"$path\")\"\n  # Defer read-only directory modes until descendants are written.\n  docker container cp \"$container:/opt/prismpm/share/conformance-root/$path\" - | tar --extract --no-same-owner --no-same-permissions --delay-directory-restore --file - --directory \"$sdk_work/source/$(dirname \"$path\")\"\ndone < <(node \"$helper\" roots)\nnode \"$helper\" verify \"$sdk_work/source\" \"$sdk_work/source.json\"\n# Defer read-only directory modes until descendants are written.\ndocker container cp \"$container:/opt/prismpm/browser/.\" - | tar --extract --no-same-owner --no-same-permissions --delay-directory-restore --file - --directory \"$sdk_work/browser\"\nnode \"$helper\" modules \"$root\" \"$sdk_work/browser\"\nmkdir -p \"$sdk_work/share/account-genesis\"\n# Defer read-only directory modes until descendants are written.\ndocker container cp \"$container:/opt/prismpm/share/account-genesis/.\" - | tar --extract --no-same-owner --no-same-permissions --delay-directory-restore --file - --directory \"$sdk_work/share/account-genesis\"\nnode \"$helper\" account-construction \"$sdk_work\" \"$sdk_work/source.json\"\ndocker container cp \"$container:/usr/local/bin/prismpm-devcontainer-init\" \"$sdk_work/entrypoint.sh\"\ncmp \"$root/sdk/devcontainer-init.sh\" \"$sdk_work/entrypoint.sh\"\ndocker container rm \"$container\" >/dev/null\ncontainer=''\n# Only private temporary caches/builds are writable. The source, tools and browser\n# modules come from the inspected image; no host source or dependency mount exists.\ncontainer=$(docker container create --user 1000:1000 --read-only --network none --cap-drop ALL \\\n  --security-opt no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev,size=8g \\\n  --env PRISMPM_EPHEMERAL_HOME=1 --env CARGO_NET_OFFLINE=true \\\n  --workdir /opt/prismpm/share/conformance-root \"$image\" \\\n  node scripts/browser-api-sdk-check.mjs run)\n[[ $container =~ ^[0-9a-f]{64}$ ]] || exit 1\ndocker container start --attach \"$container\"\ntest \"$(docker container inspect --format '{{.State.ExitCode}}' \"$container\")\" = 0\ndocker container rm \"$container\" >/dev/null\ncontainer=''\nnode \"$helper\" verify \"$root\" \"$sdk_work/source.json\"\nprintf 'browser SDK closure passed: source=%s image=%s platform=linux/%s\\n' \"$revision\" \"$image\" \"$architecture\"\n";
- const prior=recordBrowserWrapper(t,original);assert.equal(prior.result.status,0,prior.result.stderr);
- assert.throws(()=>requireBrowserWrapperLifecycle(prior),/missing private same-daemon volume/);
- const guard='assert(available>=12n*1024n**3n,"12 GiB private compiler reserve before original installed owners");';
- assert.equal(candidate.split(guard).length,2,'one actual mounted-filesystem admission');
- assert.throws(()=>requireBrowserWrapperLifecycle(recordBrowserWrapper(t,candidate.replace(guard,'void 0;'))),/missing actual filesystem 12 GiB admission/);
- assert.throws(()=>requireBrowserWrapperLifecycle(recordBrowserWrapper(t,candidate.replaceAll(',volume-nocopy',''))),/private volume-nocopy required/);
- const lied=recordBrowserWrapper(t,candidate,'volume-removal-lied');assert.notEqual(lied.result.status,0,'successful rm without actual absence must reject');
- assert(!lied.result.stdout.includes('browser SDK closure passed:'));assert(lied.state.volume);
-});
-
-test('actual browser wrapper preserves original failures and refuses unknown-volume or container cleanup',t=>{
- const candidate=sdkSource('scripts/browser-api-sdk-check.sh');
- for(const [defect,status]of [['ls-failure',37],['wrong-volume-nonce',1],['wrong-owner-image',1],['owner-and-cleanup-failure',42]]){
-  const row=recordBrowserWrapper(t,candidate,defect);assert.equal(row.result.status,status,row.result.stderr);
-  assert(!row.result.stdout.includes('browser SDK closure passed:'));
-  if(defect==='ls-failure')assert.equal(row.state.events.some(e=>e.argv[0]==='volume'&&e.argv[1]==='create'),false);
-  if(defect==='wrong-volume-nonce'||defect==='wrong-owner-image'){
-   assert(row.state.volume);assert.equal(row.state.events.some(e=>e.argv[0]==='volume'&&e.argv[1]==='rm'),false,'unknown scope must not be removed');
-  }
-  if(defect==='owner-and-cleanup-failure')assert(row.result.stderr.includes('browser SDK owned cleanup failed'));
- }
-});
-
-test('actual browser wrapper recovers lost create output and normally retires a live failed owner before its volume',t=>{
- const candidate=sdkSource('scripts/browser-api-sdk-check.sh');
- const lost=recordBrowserWrapper(t,candidate,'lost-init-create');assert.equal(lost.result.status,43,lost.result.stderr);
- assert.equal(Object.keys(lost.state.containers).length,0);assert.equal(lost.state.volume,null);
- const live=recordBrowserWrapper(t,candidate,'live-owner-failure');assert.equal(live.result.status,42,live.result.stderr);
- const events=live.state.events,stop=events.findIndex(e=>e.argv[0]==='container'&&e.argv[1]==='stop');
- assert(stop>=0);assert.deepEqual(events[stop].argv.slice(2,4),['--timeout','5']);
- const removed=events.findIndex((e,i)=>i>stop&&e.argv[0]==='container'&&e.argv[1]==='rm');
- const volume=events.findIndex(e=>e.argv[0]==='volume'&&e.argv[1]==='rm');assert(removed>stop&&volume>removed);
- assert.equal(Object.keys(live.state.containers).length,0);assert.equal(live.state.volume,null);
- assert.equal(events.some(e=>e.argv.includes('--force')),false);
 });

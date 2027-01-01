@@ -1,11 +1,13 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 // Private test orchestration; no host implementation of modeled transitions.
+import { readSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {run, sha} from '../browser-view/compile.mjs';
-import {createCompilerOwner, requireCompilerOwner} from '../browser-view/compiler-owner.mjs';
+import {run, sha, stageLeanRuntime, ownedAttestations} from '../browser-view/compile.mjs';
+import {compilerInputPaths, createCompilerOwner, requireCompilerOwner} from '../browser-view/compiler-owner.mjs';
 import {captureCompilerArtifact, requireCompilerArtifact} from '../browser-view/compiler-artifact.mjs';
 import {captureFile, capturedFile} from '../browser-view/file-custody.mjs';
 import {captureKernelProvenance} from '../browser-view/kernel-provenance.mjs';
@@ -13,6 +15,7 @@ import {localModuleInputs} from '../browser-view/local-module-inputs.mjs';
 import {captureGeneratedPackage} from '../browser-view/generated-package.mjs';
 import {captureGeneratedWasm} from '../browser-view/generated-wasm.mjs';
 import {mutateSource} from './mutations.mjs';
+import {lexiconPaths} from '../browser-view/lexicon-inputs.mjs';
 export {run, sha};
 export const draft = dirname(fileURLToPath(import.meta.url));
 export const repository = resolve(draft, '../..');
@@ -50,11 +53,10 @@ export function frozenInputs() {
     'driver/Cargo.toml', 'driver/Cargo.lock', 'driver/src/main.rs'])
     files.add('tests/holo-primary-component/' + path);
   for (const path of ['tests/browser-view/compile.mjs', 'tests/browser-view/driver-cache.mjs',
-    'tests/browser-view/verification-products.mjs',
     'tests/browser-session/wire.mjs', 'tests/browser-session/corpus.mjs',
     'tests/browser-session/maxima.mjs', 'tests/browser-session/budget.mjs',
     'sdk/browser/effects-wire.mjs', 'sdk/browser/effects-module.mjs', 'sdk/browser/presentation-wire.mjs',
-    'tests/fixtures/library/native-library/project/lexlean.toml', 'model/dependencies.toml',
+    ...lexiconPaths(repository), 'tests/fixtures/library/native-library/project/lexlean.toml', 'model/dependencies.toml',
     'model/authorities.toml', 'lean-toolchain', 'rust-toolchain.toml', 'LICENSE-MIT', 'LICENSE-APACHE',
     'vendor/lean4-prod/lean.tar', 'vendor/hologram-live.tar', 'scripts/fetch-oracle-cargo.sh',
     'tests/hologram-oracle/Cargo.toml', 'tests/hologram-oracle/Cargo.lock',
@@ -81,6 +83,7 @@ export function frozenInputs() {
       const input = tree + '/' + relative; assert.equal(sha(read(input)), digest); files.add(input);
     }
   }
+  for (const path of compilerInputPaths('holo-primary-component')) files.add(path);
   const captures = new Map([...files].sort().map(path => [path, captureFile(join(repository, path))]));
   const inputs = Object.freeze(Object.fromEntries([...captures].map(([path, row]) => [path, row.evidence.sha256])));
   for (const [path, bytes] of modules) assert.equal(sha(bytes), inputs[path], 'captured static module ' + path);
@@ -136,6 +139,7 @@ export function prepareComponent(compilerOwner, expectedInputs, mutationId = nul
     stage('rust-toolchain.toml', captured('rust-toolchain.toml'));
     for (const [name, bytes] of sources) stage('project/src/' + name.replaceAll('.', '/') + '.lex.tex', bytes);
     const project = join(work, 'project');
+    for (const path of lexiconPaths(repository)) stage('project/' + path, captured(path));
     stage('project/lexlean.toml', captured('tests/fixtures/library/native-library/project/lexlean.toml').toString('utf8')
       .replace('name = "library-probe"', 'name = "holo-primary-component-conformance"')
       .replace('module_prefix = "LibraryProbe"', 'module_prefix = "PrismPM"')
@@ -149,13 +153,13 @@ export function prepareComponent(compilerOwner, expectedInputs, mutationId = nul
     const buildManifest = readFileSync(join(verified.root, 'build-manifest.json'));
     const attestation = JSON.parse(attestationBytes);
     assert.equal(attestation.status, 'verified'); assert.equal(attestation.attestation_id, verified.attestation_id);
-    assert.equal(attestation.build_manifest.sha256, sha(buildManifest));
+    assert.equal(attestation.build_manifest.kappa, kappa(buildManifest));
     const expected = new Map([...sources].flatMap(([name, bytes]) => {
-      const data = JSON.parse(/\\semanticdata\{(.*)\}/.exec(bytes.toString('utf8'))[1]);
+      const data = readSemantic(bytes.toString('utf8'));
       return data.declarations.map(declaration => ['PrismPM.' + name + '.' + declaration.name, declaration.axioms ?? []]);
     }));
-    assert.equal(attestation.declarations.length, expected.size);
-    for (const declaration of attestation.declarations) {
+    assert.equal(ownedAttestations(attestation).length, expected.size);
+    for (const declaration of ownedAttestations(attestation)) {
       assert.ok(expected.has(declaration.name)); const axioms = expected.get(declaration.name);
       assert.equal(declaration.result, 'ok'); assert.deepEqual(declaration.policy, {kind: axioms.length ? 'exact' : 'none', axioms});
       assert.deepEqual(declaration.observed, axioms); expected.delete(declaration.name);
@@ -170,11 +174,11 @@ export function prepareComponent(compilerOwner, expectedInputs, mutationId = nul
     const lean = join(work, 'lean');
     stage('lean/lean-toolchain', captured('lean-toolchain'));
     stage('lean/lakefile.toml', 'name = "primary_component"\nversion = "0.1.0"\n[[lean_lib]]\nname = "PrismGenerated"\nroots = ['
-      + [...sources.keys()].map(name => '"PrismPM.' + name + '"').join(',') + ']\n');
+      + stageLeanRuntime(verified, lean) + [...sources.keys()].map(name => '"PrismPM.' + name + '"').join(',') + ']\n');
     run('lake', ['build', 'PrismGenerated'], lean);
     const exported = join(work, 'export'), roots = [
       'PrismPM.Foundation.Browser.Application.V1.SessionWire.sourceSessionWireBytes',
-      ...JSON.parse(/\\semanticdata\{(.*)\}/.exec(sources.get(primary).toString('utf8'))[1]).declarations
+      ...readSemantic(sources.get(primary).toString('utf8')).declarations
         .map(declaration => 'PrismPM.' + primary + '.' + declaration.name),
       'PrismPM.Foundation.Holo.V1.Wire.contentBlob',
       'PrismPM.Foundation.Holo.V1.Wire.emptyCapabilities',

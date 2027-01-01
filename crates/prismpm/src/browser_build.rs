@@ -7,7 +7,8 @@ mod toolchain;
 
 use crate::error::PrismError;
 use crate::holo::application::project_application;
-use crate::holo::canonical::{encode_canonical, encode_value};
+use crate::holo::canonical::encode_value;
+use crate::holo::model_document::encode_canonical;
 use crate::holo::model_document::Application;
 use crate::library_build::{regular_bytes, sha256, validate_export_identity, write};
 use crate::verification::{executable, run_process, ProcessRecord};
@@ -107,7 +108,7 @@ fn freeze_source(
             .map_err(|_| invalid("browser source normalization differs from its snapshot"))?
             .text
             .into_bytes();
-        if sha256(&normalized) != source.sha256().to_string() {
+        if lexlean::Kappa::of(&normalized) != source.kappa() {
             return Err(invalid("browser source changed after checked snapshot"));
         }
         add(
@@ -175,7 +176,7 @@ fn compile_inner(project: &Path) -> Result<Compilation, PrismError> {
         || attestation["semantic_id"] != snapshot.semantic_id().to_string()
         || attestation["build_id"] != verified.build_id.to_string()
         || attestation["attestation_id"] != verified.attestation_id.to_string()
-        || attestation["build_manifest"]["sha256"] != sha256(&manifest_bytes)
+        || attestation["build_manifest"]["kappa"] != lexlean::Kappa::of(&manifest_bytes).label()
         || attestation["build_manifest"]["byte_length"].as_u64()
             != Some(manifest_bytes.len() as u64)
         || manifest["source_id"] != snapshot.source_id().to_string()
@@ -209,6 +210,7 @@ fn compile_inner(project: &Path) -> Result<Compilation, PrismError> {
     let workspace = workspace_path.as_path();
     let mut modules = BTreeSet::new();
     let mut paths = BTreeSet::new();
+    let mut generated = Vec::new();
     for output in manifest["outputs"]
         .as_array()
         .ok_or_else(|| invalid("browser generated output list is absent"))?
@@ -220,7 +222,7 @@ fn compile_inner(project: &Path) -> Result<Compilation, PrismError> {
             return Err(invalid("browser generated path is duplicated"));
         }
         let bytes = regular_bytes(&root, path)?;
-        if output["sha256"] != sha256(&bytes)
+        if output["kappa"] != lexlean::Kappa::of(&bytes).label()
             || output["byte_length"].as_u64() != Some(bytes.len() as u64)
         {
             return Err(invalid(
@@ -240,6 +242,7 @@ fn compile_inner(project: &Path) -> Result<Compilation, PrismError> {
                 return Err(invalid("browser generated Lean extension differs"));
             }
             write(&workspace.join(relative), &bytes)?;
+            generated.push(bytes.clone());
             modules.insert(
                 relative
                     .with_extension("")
@@ -258,17 +261,19 @@ fn compile_inner(project: &Path) -> Result<Compilation, PrismError> {
             "browser generated Lean does not cover every checked module",
         ));
     }
+    let runtime =
+        crate::lean_project::stage_runtime(workspace, generated.iter().map(Vec::as_slice))?;
     write(
         &workspace.join("lakefile.toml"),
         crate::lean_project::configuration(
             "prismpm_browser_compiler",
-            &modules.iter().cloned().collect::<Vec<_>>(),
+            &crate::lean_project::roots(&runtime, &modules.iter().cloned().collect::<Vec<_>>()),
         )
         .as_bytes(),
     )?;
     write(
         &workspace.join("lean-toolchain"),
-        b"leanprover/lean4:v4.32.1\n",
+        b"leanprover/lean4:v4.32.2\n",
     )?;
     let exporter = workspace.join("exporter");
     write(

@@ -87,7 +87,35 @@ fn prim_at(operation: &Prim, types: &[Ty]) -> Origin {
         | Prim::ShiftLeft
         | Prim::ShiftRight
         | Prim::FormatDecimal => operand(),
-        _ => None,
+        Prim::NatAdd
+        | Prim::NatSub
+        | Prim::NatMul
+        | Prim::NatQuot
+        | Prim::NatRem
+        | Prim::NatEq
+        | Prim::NatLe
+        | Prim::NatLt
+        | Prim::IntAdd
+        | Prim::IntSub
+        | Prim::IntMul
+        | Prim::IntNeg
+        | Prim::IntQuot
+        | Prim::IntRem
+        | Prim::Equal
+        | Prim::BoolNot
+        | Prim::BoolAnd
+        | Prim::BoolOr
+        | Prim::Append
+        | Prim::Length
+        | Prim::Index
+        | Prim::Slice
+        | Prim::Utf8Encode
+        | Prim::Utf8Decode
+        | Prim::CompareBytes
+        | Prim::SplitExact
+        | Prim::Join
+        | Prim::Compare
+        | Prim::ParseDecimal { .. } => None,
     };
     Origin::at_width(&element("prim", operation), width)
 }
@@ -178,7 +206,9 @@ fn set_tail(block: &mut Block, expr: Expr) {
 /// Fold every block that binds a value and then returns exactly that binding
 /// into the value itself: Rust's lint gate refuses the binding, and the two
 /// evaluate the same. Names are unique in their function, so a block the
-/// value is joins the enclosing one without changing any name's meaning.
+/// value is joins the enclosing one without changing any name's meaning. A
+/// clone is a return too: this pass runs before the last-use moves, which
+/// would make it the move that certificate B's `foldB` folds (#310).
 fn fold(block: &mut Block) {
     for binding in &mut block.lets {
         fold_expr(&mut binding.value);
@@ -187,7 +217,7 @@ fn fold(block: &mut Block) {
     loop {
         let returned = match (&block.tail, block.lets.last()) {
             (
-                Expr::Move(read, _) | Expr::Copy(read, _),
+                Expr::Move(read, _) | Expr::Copy(read, _) | Expr::Clone(read, _),
                 Some(Let {
                     pat: Pat::Bind(bound),
                     ty: None,
@@ -207,7 +237,7 @@ fn fold(block: &mut Block) {
 
 fn fold_expr(expr: &mut Expr) {
     match expr {
-        Expr::Block(block) => fold(block),
+        Expr::Block(block) | Expr::Loop { body: block, .. } => fold(block),
         Expr::Not(inner, _)
         | Expr::Box(inner, _)
         | Expr::Widen(inner, _)
@@ -327,7 +357,25 @@ fn succeed(expr: Expr, unit: bool) -> Expr {
                 tail: Expr::Succeed(Box::new(Expr::Lit(Lit::Unit, at.clone())), at),
             }))
         }
-        other => Expr::Succeed(Box::new(other), Origin::of("overflow")),
+        other @ (Expr::Move(..)
+        | Expr::Clone(..)
+        | Expr::Copy(..)
+        | Expr::Deref(..)
+        | Expr::Not(..)
+        | Expr::Unbox(..)
+        | Expr::Box(..)
+        | Expr::Construct { .. }
+        | Expr::Pair(..)
+        | Expr::Uncons(..)
+        | Expr::IsZero(..)
+        | Expr::NonZero(..)
+        | Expr::Predecessor(..)
+        | Expr::Widen(..)
+        | Expr::Succeed(..)
+        | Expr::Lit(..)
+        | Expr::Call { .. }
+        | Expr::Apply { .. }
+        | Expr::Loop { .. }) => Expr::Succeed(Box::new(other), Origin::of("overflow")),
     }
 }
 
@@ -454,6 +502,10 @@ impl Renamer {
                 }
             }
             Expr::Block(block) => self.block(block),
+            Expr::Loop { state, body } => {
+                self.read(state);
+                self.block(body);
+            }
             Expr::Lit(..) => {}
         }
     }
@@ -1724,7 +1776,12 @@ impl<'a> Lowering<'a> {
                 }
                 Self::rebuilt(out, moved(), shape_at(&Shape::Adt { constructor: 0 }))
             }
-            other => return fail(format!("cannot render a match on {other:?}")),
+            other @ (Ty::Unit
+            | Ty::Int
+            | Ty::Fixed { .. }
+            | Ty::String
+            | Ty::Bytes
+            | Ty::Fn { .. }) => return fail(format!("cannot render a match on {other:?}")),
         };
         if !bodies.is_empty() {
             return fail("a match arm has no rendering");
@@ -1746,8 +1803,24 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
     fn expr(&mut self, expr: &Term, scope: &mut Vec<(u64, Ty)>) -> Result<Expr, String> {
+        // Constructor operands can nest deeply. Keep their recursion outside
+        // the frame that holds the other expression variants' lowering state.
+        if let Term::Build {
+            shape,
+            ty,
+            operands,
+        } = expr
+        {
+            self.inhabited(ty)?;
+            self.build(shape, ty, operands, scope)
+        } else {
+            self.expr_inner(expr, scope)
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn expr_inner(&mut self, expr: &Term, scope: &mut Vec<(u64, Ty)>) -> Result<Expr, String> {
         let at = term_at(expr);
         Ok(match expr {
             Term::Value { ty, value } => self.value(value, ty)?,
@@ -2308,6 +2381,20 @@ impl<'a> Lowering<'a> {
                     block_of(body)
                 };
                 fold(&mut body);
+                // The calculus decides whether a function is a loop, so that
+                // the effects of a realization can be derived from the
+                // program; the rewriting of the lowered body must agree.
+                let looped =
+                    super::tail::looped(position as u64, &parameters, &result, &body, &mut || {
+                        self.fresh()
+                    });
+                if looped.is_some() != super::tail::loops(position as u64, function) {
+                    return fail(format!(
+                        "function {position}: the lowering and the calculus disagree on whether its self calls are a loop"
+                    ));
+                }
+                let (parameters, mut body) = looped.unwrap_or((parameters, body));
+                super::moves::apply(&mut body);
                 (parameters, body)
             };
             items.push(ItemDef::Function {

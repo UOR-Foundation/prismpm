@@ -1,7 +1,7 @@
 //! Execute the native-library contract without manufacturing an application.
 
 use prismpm::controller::{BuildRequest, CheckRequest, ProductBuildRequest, VerifyRequest};
-use prismpm::holo::canonical::{content_id, encode_value};
+use prismpm::holo::canonical::content_id;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -108,28 +108,9 @@ fn no_verification(project: &Path) {
 fn mutate(project: &Path, change: impl FnOnce(&mut Value)) -> String {
     let path = project.join("src/Probe.lex.tex");
     let source = std::fs::read_to_string(&path).unwrap();
-    let lines = source.lines().collect::<Vec<_>>();
-    let rows = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| line.starts_with("\\semanticdata{"))
-        .collect::<Vec<_>>();
-    assert_eq!(rows.len(), 1, "fixture has exactly one semantic module");
-    let (index, line) = rows[0];
-    let bytes = line
-        .strip_prefix("\\semanticdata{")
-        .unwrap()
-        .strip_suffix('}')
-        .unwrap();
-    let mut value: Value = serde_json::from_str(bytes).unwrap();
+    let mut value = crate::semantic_source::read(&source);
     change(&mut value);
-    let replacement = String::from_utf8(encode_value(&value).unwrap()).unwrap();
-    let mut output = lines
-        .iter()
-        .map(|line| (*line).to_owned())
-        .collect::<Vec<_>>();
-    output[index] = format!("\\semanticdata{{{replacement}}}");
-    std::fs::write(path, format!("{}\n", output.join("\n"))).unwrap();
+    std::fs::write(path, crate::semantic_source::write(&source, &value)).unwrap();
     source
 }
 
@@ -216,7 +197,7 @@ fn accepted(root: &Path, project: &Path, verified: &prismpm::controller::VerifyR
         phases[1]["processes"][2]["exporter"]
     );
     assert_eq!(phases[1]["processes"], json!(&processes[5..9]));
-    prismpm::contracts::CanonicalDocument::from_value(
+    prismpm::contract_owners::from_value(
         "prismpm/library-verification-manifest/2",
         manifest.clone(),
     )
@@ -247,7 +228,7 @@ fn accepted(root: &Path, project: &Path, verified: &prismpm::controller::VerifyR
         let mut changed = manifest.clone();
         *changed.pointer_mut(pointer).unwrap() = replacement;
         assert!(
-            prismpm::contracts::CanonicalDocument::from_value(
+            prismpm::contract_owners::from_value(
                 "prismpm/library-verification-manifest/2",
                 changed,
             )
@@ -257,6 +238,49 @@ fn accepted(root: &Path, project: &Path, verified: &prismpm::controller::VerifyR
     }
     assert!(!processes.is_empty());
     assert!(processes.iter().all(|row| row["exit_code"] == 0));
+    assert_eq!(
+        processes
+            .iter()
+            .map(|row| row["tool"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "lean-version",
+            "lake-version",
+            "rustfmt-version",
+            "rustc-version",
+            "timeout-version",
+            "lake-build-generated",
+            "lean4-prod-build",
+            "prod-export",
+            "native-library-package",
+            "native-library-std-lock",
+            "native-library-std-acceptance",
+            "native-library-no_std-lock",
+            "native-library-no_std-acceptance",
+        ],
+        "all thirteen original actual commands remain mandatory"
+    );
+    for process in processes {
+        let mut expected = vec![
+            "argv",
+            "executable_sha256",
+            "exit_code",
+            "stderr",
+            "stdout",
+            "tool",
+        ];
+        if process["tool"] == "prod-export" {
+            expected.insert(3, "exporter");
+        }
+        assert_eq!(process.as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), expected,
+            "manifest/2 retains the six original fields and only its authenticated exporter extension");
+    }
+    assert_eq!(processes[5]["argv"], json!(["build", "PrismGenerated"]));
+    assert_eq!(processes[6]["argv"], json!(["build", "prod-export"]));
+    assert_eq!(
+        processes[8]["argv"],
+        json!(["package", "--locked", "--offline", "--allow-dirty"])
+    );
     for mode in ["std", "no_std"] {
         let tool = format!("native-library-{mode}-acceptance");
         let rows = processes
@@ -298,7 +322,7 @@ fn accepted(root: &Path, project: &Path, verified: &prismpm::controller::VerifyR
         serde_json::from_slice::<Value>(&reader.stdout).unwrap(),
         json!({
             "schema":"prismpm/native-library-reader-regression/1","real_baseline":"passed",
-            "mutations_rejected":7,"restored_baseline":"passed"
+            "mutations_rejected":15,"restored_baseline":"passed"
         })
     );
 }
@@ -419,15 +443,7 @@ pub(super) fn verify(root: &Path) {
                 .join("src/Foundation/Library/V1/Model.lex.tex"),
         )
         .unwrap();
-        let descriptor: Value = serde_json::from_str(
-            descriptor
-                .lines()
-                .find_map(|line| line.strip_prefix("\\semanticdata{"))
-                .unwrap()
-                .strip_suffix('}')
-                .unwrap(),
-        )
-        .unwrap();
+        let descriptor: Value = crate::semantic_source::read(&descriptor);
         mutate(invalid.path(), |module| match mutation {
             0 => {
                 roots(module, "exportRoots")["tail"]["head"]["value"] =

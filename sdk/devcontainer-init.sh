@@ -15,33 +15,17 @@ if [ "$(id -u)" = 0 ] || [ "$(id -u)" = 1000 ]; then
   export LOGNAME=vscode
 fi
 
-# GitHub runners can have any numeric uid. Give those short-lived action
-# containers a private writable Cargo cache, seeded from the SDK's immutable
-# locked cache, instead of relying on permissions in /home/vscode.
-if [ "${PRISMPM_EPHEMERAL_HOME:-}" = 1 ]; then
-  cache_root=${TMPDIR:-/tmp}/prismpm-cargo-${UID:-$(id -u)}
-  if [ ! -e "$cache_root/.seeded" ]; then
-    mkdir -p "$cache_root"
-    cp -a /opt/prismpm/cargo-home/. "$cache_root/"
-    chmod -R u+rwX "$cache_root"
-    : > "$cache_root/.seeded"
-  fi
-  export CARGO_HOME=$cache_root
-
-  # Private ephemeral defaults leave explicit caller paths and the exec handoff intact.
-  if [ -z "${XDG_CACHE_HOME:-}" ] || [ -z "${XDG_CONFIG_HOME:-}" ] || [ -z "${XDG_RUNTIME_DIR:-}" ]; then
-    xdg_parent=$(readlink -f -- "${TMPDIR:-/tmp}")
-    test -d "$xdg_parent"
-    xdg_root=$(umask 077; mktemp -d "$xdg_parent/prismpm-xdg.XXXXXXXXXX")
-    chmod 0700 "$xdg_root"
-    install -d -m 0700 "$xdg_root/cache" "$xdg_root/config" "$xdg_root/runtime"
-    if [ "$(id -u)" = 0 ]; then
-      chown 1000:1000 "$xdg_root/cache" "$xdg_root/config" "$xdg_root/runtime" "$xdg_root"
-    fi
-    export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$xdg_root/cache}"
-    export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$xdg_root/config}"
-    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$xdg_root/runtime}"
-  fi
+# Give the requested process a writable Cargo home seeded from the SDK's
+# immutable locked cache and owned by the identity that runs it (a root start
+# drops to UID 1000 below). GitHub runners can have any numeric uid, so their
+# short-lived action containers get a private per-UID home. The build-only SDK
+# ships /home/vscode/.cargo unseeded and seeds it here on first start; the
+# full SDK ships it seeded and marked complete (.seeded), so its non-ephemeral
+# startup is unchanged. An interrupted earlier seeding is completed here.
+cargo_home=/usr/local/libexec/prismpm-cargo-home
+if [ "${PRISMPM_EPHEMERAL_HOME:-}" = 1 ] || { [ -x "$cargo_home" ] && [ ! -e /home/vscode/.cargo/.seeded ]; }; then
+  CARGO_HOME=$("$cargo_home")
+  export CARGO_HOME
 fi
 
 if [ "$(id -u)" = 0 ] && [ -S /var/run/docker.sock ]; then

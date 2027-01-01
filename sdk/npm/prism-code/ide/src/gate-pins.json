@@ -1,0 +1,20 @@
+{
+ "schema": "prism-ide/gate-pins/1",
+ "files": {
+  "app.rule-app.json": {
+   "kappa": "blake3:a4d06dac1f06fa179156f11c82c17e2f67c0e7ecd9b631eef90501284f721a55",
+   "sha256": "sha256:37aca634e6305c5f4a4595c774ef8d4b7d0d043bbde582d22cc9a0ece411b44e",
+   "bytes": 5840
+  },
+  "commands.rule-app.json": {
+   "kappa": "blake3:9e09439f76acde59463a70146af945d095235195692e93b2c347211bc960dc61",
+   "sha256": "sha256:a1cd32cf81cd49f5ce552857a4ebb6aafaa09fb36766109298c06e08f0fbcf2c",
+   "bytes": 1941
+  },
+  "kernel.holo": {
+   "kappa": "blake3:9a26402323b5918c8db5568bdec2ebdd5a1579f907d223e9fbbeb2a4bc192af9",
+   "sha256": "sha256:e775324ea3abf203d3f7cb0b5a31e2c6c2328d751fdddf5fa1c46aae4e0d8cee",
+   "bytes": 657131
+  }
+ }
+}

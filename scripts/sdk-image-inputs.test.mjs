@@ -67,7 +67,7 @@ function fixture(t) {
 test('every source-derived image COPY consumes the verified committed source stage', () => {
   const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
   const checkLockAdmission = text => assert.match(text,
-    /RUN cargo build --locked --offline --release --package prismpm \\\n    && target\/release\/prismpm --json --project \. authority resolve --locked \\\n    && cargo build --locked --offline --release --package repo-conformance --bins/,
+    /RUN cargo build --locked --release --package prismpm \\\n    && target\/release\/prismpm --json --project \. authority resolve --locked \\\n    && cargo build --locked --release --package repo-conformance --bins/,
     'actual newly built CLI must admit the shipped lock before further SDK compilation');
   checkLockAdmission(recipe);
   assert.throws(() => checkLockAdmission(recipe.replace('    && target/release/prismpm --json --project . authority resolve --locked \\\n', '')));
@@ -93,134 +93,14 @@ function imageStages(recipe) {
   return stages;
 }
 
-const cargoAcquisition = [
-  'CARGO_NET_RETRY=8 CARGO_HTTP_TIMEOUT=30 cargo fetch --locked',
-  'CARGO_NET_RETRY=8 CARGO_HTTP_TIMEOUT=30 cargo fetch --locked --manifest-path vendor/lexlean/Cargo.toml',
-  'CARGO_NET_RETRY=8 CARGO_HTTP_TIMEOUT=30 bash scripts/fetch-oracle-cargo.sh',
-];
-const cargoCompilation = [
-  'cargo build --locked --offline --release --package prismpm',
-  'target/release/prismpm --json --project . authority resolve --locked',
-  'cargo build --locked --offline --release --package repo-conformance --bins',
-  'cargo build --locked --offline --release --manifest-path vendor/lexlean/Cargo.toml --bin lexlean',
-];
-const cargoOrder = ['root-fetch', 'vendor-fetch', 'oracle-fetch', 'build-prismpm', 'authority', 'build-conformance', 'build-lexlean'];
-
-function cargoRecipeCommands(recipe) {
-  return imageStages(recipe).get('build').instructions
-    .filter(command => command.startsWith('RUN ') && /cargo (?:fetch|build) --locked/.test(command))
-    .map(command => command.slice(4).split(' && mkdir -p /opt/prismpm/share')[0]);
-}
-
-function checkCargoRecipe(recipe) {
-  assert.deepEqual(cargoRecipeCommands(recipe).map(command => command.replace(/\s+/g, ' ').trim()),
-    [cargoAcquisition.join(' && '), cargoCompilation.join(' && ')],
-    'one locked acquisition instruction must precede single offline compilation and lock admission');
-  assert(!imageStages(recipe).get('build').instructions.some(command => /^ENV .*CARGO_(?:NET_RETRY|HTTP_TIMEOUT)/.test(command)),
-    'acquisition transport settings must not become ambient compilation settings');
-}
-
-function cargoRecipeFixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'sdk-cargo-recipe-'));
-  t.after(() => rmSync(root, {recursive: true, force: true}));
-  let serial = 0;
-  return (recipe, failure = '') => {
-    const work = join(root, String(serial++)), bin = join(work, 'bin'), record = join(work, 'record.jsonl');
-    for (const path of [bin, join(work, 'target/release'), join(work, 'scripts')]) mkdirSync(path, {recursive: true});
-    const recorder = `#!${process.execPath}\nconst fs=require('node:fs');const argv=process.argv.slice(2);let kind;
-if(process.env.SDK_RECIPE_AUTHORITY==='1')kind='authority';
-else if(argv[0]==='fixture-oracle-acquisition')kind='oracle-fetch';
-else if(argv[0]==='fetch')kind=argv.includes('--manifest-path')?'vendor-fetch':'root-fetch';
-else if(argv[0]==='build')kind=argv.includes('prismpm')?'build-prismpm':argv.includes('repo-conformance')?'build-conformance':'build-lexlean';
-else throw Error('unexpected recording transport invocation');
-fs.appendFileSync(process.env.SDK_RECIPE_RECORD,JSON.stringify({kind,argv,retry:process.env.CARGO_NET_RETRY??null,timeout:process.env.CARGO_HTTP_TIMEOUT??null})+'\\n');
-if(kind===process.env.SDK_RECIPE_FAILURE){console.error('fixture failure: Could not resolve hostname');process.exit(101);}\n`;
-    writeFileSync(join(bin, 'cargo'), recorder, {mode: 0o755});
-    writeFileSync(join(work, 'target/release/prismpm'), '#!/bin/sh\nSDK_RECIPE_AUTHORITY=1 exec cargo "$@"\n', {mode: 0o755});
-    // The oracle script is a recording transport here. Its native 33-manifest fetch/metadata
-    // internals and Cargo's own retry implementation are not executed by this unit fixture.
-    writeFileSync(join(work, 'scripts/fetch-oracle-cargo.sh'), '#!/bin/sh\nexec cargo fixture-oracle-acquisition\n');
-    const environment = {...process.env, PATH: `${bin}:${process.env.PATH}`, SDK_RECIPE_RECORD: record, SDK_RECIPE_FAILURE: failure};
-    delete environment.CARGO_NET_RETRY; delete environment.CARGO_HTTP_TIMEOUT;
-    const results = [];
-    for (const command of cargoRecipeCommands(recipe)) {
-      const result = spawnSync('/bin/sh', ['-eu', '-c', command],
-        {cwd: work, env: environment, encoding: 'utf8', timeout: 5000, maxBuffer: 1024 * 1024});
-      assert.equal(result.error, undefined); assert.equal(result.signal, null);
-      results.push(result);
-      if (result.status !== 0) break;
-    }
-    const rows = existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [];
-    return {rows, status: results.at(-1)?.status, stderr: results.map(result => result.stderr).join('')};
-  };
-}
-
-test('locked acquisition completes before offline builds with transport settings confined to acquisition', t => {
-  const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
-  const run = cargoRecipeFixture(t), actual = run(recipe);
-  assert.equal(actual.status, 0); assert.deepEqual(actual.rows.map(row => row.kind), cargoOrder);
-  for (const row of actual.rows) {
-    assert.equal(row.retry, row.kind.endsWith('-fetch') ? '8' : null);
-    assert.equal(row.timeout, row.kind.endsWith('-fetch') ? '30' : null);
-    if (row.kind.startsWith('build-')) assert(row.argv.includes('--locked') && row.argv.includes('--offline'));
-  }
-  checkCargoRecipe(recipe);
-  const refuse = (before, after) => {
-    const mutant = recipe.replace(before, after);
-    assert.notEqual(mutant, recipe, 'policy mutation must change the actual recipe');
-    assert.throws(() => checkCargoRecipe(mutant));
-  };
-  for (const command of cargoAcquisition) {
-    for (const changed of [command.replace('CARGO_NET_RETRY=8 ', ''), command.replace('CARGO_HTTP_TIMEOUT=30 ', ''),
-      command.replace('NET_RETRY=8', 'NET_RETRY=3'), command.replace('HTTP_TIMEOUT=30', 'HTTP_TIMEOUT=0')]) {
-      refuse(command, changed);
-    }
-    refuse(command, '');
-    if (command.includes('--locked')) refuse(command, command.replace('--locked', '--offline'));
-  }
-  for (let index = 0; index < cargoAcquisition.length - 1; index++) {
-    const separator = ' \\\n    && ';
-    refuse(cargoAcquisition[index] + separator + cargoAcquisition[index + 1],
-      cargoAcquisition[index + 1] + separator + cargoAcquisition[index]);
-  }
-  for (const command of cargoCompilation.filter(command => command.startsWith('cargo '))) {
-    assert.throws(() => checkCargoRecipe(recipe.replace(command, command.replace('--offline ', ''))));
-    assert.throws(() => checkCargoRecipe(recipe.replace(command, command.replace('--locked ', ''))));
-  }
-  assert.throws(() => checkCargoRecipe(recipe.replace('RUN ' + cargoAcquisition[0], 'ENV CARGO_NET_RETRY=8\nRUN ' + cargoAcquisition[0])));
-  assert.throws(() => checkCargoRecipe(recipe.replace('    && mkdir -p /opt/prismpm/share \\\n    && node sdk/generate-account-genesis', '    && cargo fetch --locked \\\n    && mkdir -p /opt/prismpm/share \\\n    && node sdk/generate-account-genesis')));
-});
-
-test('each acquisition refusal prevents every release build and preserves its nonzero status', t => {
-  const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8'), run = cargoRecipeFixture(t);
-  for (const failure of cargoOrder.slice(0, 3)) {
-    const actual = run(recipe, failure);
-    assert.equal(actual.status, 101); assert.match(actual.stderr, /Could not resolve hostname/);
-    assert.deepEqual(actual.rows.map(row => row.kind), cargoOrder.slice(0, cargoOrder.indexOf(failure) + 1),
-      `${failure} must stop before compilation or later acquisition`);
-  }
-  const ignored = recipe.replace(cargoAcquisition[0], cargoAcquisition[0] + ' || true');
-  const mutant = run(ignored, 'root-fetch');
-  assert(mutant.rows.some(row => row.kind.startsWith('build-')), 'omitted failure propagation must exercise the unsafe continuation');
-  assert.throws(() => assert.equal(mutant.status, 101));
-});
-
-test('each offline build and authority admission is single-shot even for network-looking errors', t => {
-  const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8'), run = cargoRecipeFixture(t);
-  for (const failure of cargoOrder.slice(3)) {
-    const actual = run(recipe, failure);
-    assert.equal(actual.status, 101); assert.match(actual.stderr, /Could not resolve hostname/);
-    assert.deepEqual(actual.rows.map(row => row.kind), cargoOrder.slice(0, cargoOrder.indexOf(failure) + 1));
-    for (const row of actual.rows.filter(row => row.kind.startsWith('build-'))) {
-      assert(row.argv.includes('--locked') && row.argv.includes('--offline'), 'every actual compiler invocation must be offline');
-      assert.equal(row.retry, null); assert.equal(row.timeout, null);
-    }
-    assert.equal(actual.rows.filter(row => row.kind === failure).length, 1);
-  }
-  const repeated = recipe.replace(cargoCompilation[0], `${cargoCompilation[0]} || ${cargoCompilation[0]}`);
-  const mutant = run(repeated, 'build-prismpm');
-  assert.equal(mutant.rows.filter(row => row.kind === 'build-prismpm').length, 2);
-  assert.throws(() => assert.equal(mutant.rows.filter(row => row.kind === 'build-prismpm').length, 1));
+test('downloaded tool archives install root-owned, never with the archive owner', () => {
+  // GNU tar as root restores the archive's numeric owner (uid 1001 for Node.js
+  // and several release tarballs). Installed compiler custody requires every
+  // member, /usr/local/bin and node included, to be root-owned.
+  const dockerfile = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
+  const extractions = [...dockerfile.matchAll(/tar --extract[^\n]*--directory \/usr\/local[^\n]*/g)].map(match => match[0]);
+  assert.equal(extractions.length, 6);
+  for (const line of extractions) assert(line.startsWith('tar --extract --no-same-owner '), line);
 });
 
 test('read-only helper copies retain searchable SDK ancestors for unprivileged consumers', () => {
@@ -252,26 +132,124 @@ test('read-only helper copies retain searchable SDK ancestors for unprivileged c
   }
 });
 
+const rustTools = [
+  ['wasm-bindgen-cli', '0.2.122'], ['wasm-tools', '1.258.0'],
+  ['wasmtime-cli', '48.0.1'], ['cargo-local-registry', '0.2.12'],
+];
+const rustToolTarget = '/opt/prismpm/rust-oracle-target';
+const rustToolInstalls = rustTools.map(([name, version]) =>
+  `cargo install --locked --root /opt/prismpm/rust-oracle-tools --target-dir ${rustToolTarget} ${name} --version ${version}`);
+const rustToolInitialization = `test ! -e ${rustToolTarget} && mkdir -p -m 0700 ${rustToolTarget}`;
+const rustToolConstruction = `${rustToolInitialization} && ${rustToolInstalls.join(' && ')} && rm -rf ${rustToolTarget}`;
+
+function checkedRustToolConstruction(recipe) {
+  const instructions = recipe.replace(/[ \t]*\\\n[ \t]*/g, ' ').split('\n');
+  const installs = instructions.filter(line => line.includes('cargo install '));
+  assert.deepEqual(installs, [`RUN ${rustToolConstruction}`], 'all four real locked installations share one fresh same-layer target');
+  assert.equal(instructions.filter(line => line.includes(rustToolTarget)).length, 1, 'no retained or cross-layer target');
+  assert(!instructions.some(line => /^(ENV|ARG) .*CARGO_(?:BUILD_)?TARGET_DIR/.test(line)), 'no ambient target override');
+  return installs[0].slice(4);
+}
+
+test('both existing recipes keep four exact installations in one fresh layer-local target', () => {
+  for (const path of ['../.devcontainer/Dockerfile', '../sdk/Dockerfile']) {
+    const recipe = readFileSync(new URL(path, import.meta.url), 'utf8').replace(/[ \t]*\\\n[ \t]*/g, ' ');
+    checkedRustToolConstruction(recipe);
+    const mutants = [
+      recipe.replace(`${rustToolInitialization} && `, ''),
+      recipe.replace(`test ! -e ${rustToolTarget} && `, ''),
+      recipe.replace('mkdir -p -m 0700', 'mkdir -p -m 0777'),
+      recipe.replace('mkdir -p -m 0700', 'mkdir -m 0700'),
+      recipe.replace('--locked ', ''),
+      recipe.replace('wasm-bindgen-cli --version 0.2.122', 'wasm-bindgen-cli --version 0.2.121'),
+      recipe.replace('--root /opt/prismpm/rust-oracle-tools', '--root /tmp/foreign-install'),
+      recipe.replaceAll(`--target-dir ${rustToolTarget}`, '--target-dir /tmp/ambient-target'),
+      recipe.replace(`${rustToolInstalls[0]} && ${rustToolInstalls[1]}`, `${rustToolInstalls[1]} && ${rustToolInstalls[0]}`),
+      recipe.replace(rustToolInstalls[0], `${rustToolInstalls[0]} && ${rustToolInstalls[0]}`),
+      recipe + `\nRUN ${rustToolInstalls[0]}\n`,
+      recipe.replace(` && rm -rf ${rustToolTarget}`, ''),
+      recipe.replace(` && rm -rf ${rustToolTarget}`, `\nRUN rm -rf ${rustToolTarget}`),
+      recipe.replace(`RUN test ! -e ${rustToolTarget}`, `RUN --mount=type=cache,target=${rustToolTarget} test ! -e ${rustToolTarget}`),
+      recipe.replace('RUN test ! -e', 'RUN true || test ! -e'),
+      recipe.replace(rustToolInitialization, rustToolInitialization.replace(' && ', '; ')),
+      recipe + '\nENV CARGO_TARGET_DIR=/tmp/ambient-target\n',
+      recipe + '\nARG CARGO_BUILD_TARGET_DIR=/tmp/ambient-target\n',
+      recipe + `\nCOPY --from=input_tools ${rustToolTarget} ${rustToolTarget}\n`,
+      ...rustToolInstalls.map(command => recipe.replace(command, command.replace(`--target-dir ${rustToolTarget} `, ''))),
+    ];
+    for (const mutant of mutants) {
+      assert.notEqual(mutant, recipe, 'each planted mutation must alter the actual recipe');
+      assert.throws(() => checkedRustToolConstruction(mutant));
+    }
+  }
+});
+
+test('actual layer-local target initialization creates private parents and refuses every retained target', t => {
+  const root = mkdtempSync(join(tmpdir(), 'rust-tool-target-init-'));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  for (const [index, path] of ['../.devcontainer/Dockerfile', '../sdk/Dockerfile'].entries()) {
+    const recipe = readFileSync(new URL(path, import.meta.url), 'utf8');
+    const command = checkedRustToolConstruction(recipe);
+    const initialization = command.split(' && cargo install ')[0];
+    assert.equal(initialization, rustToolInitialization);
+    const run = (target, source = initialization) => {
+      const quoted = "'" + target.replaceAll("'", "'\\''") + "'";
+      return spawnSync('/bin/sh', ['-eu', '-c', source.replaceAll(rustToolTarget, quoted)], {
+        stdio: 'pipe', encoding: 'utf8', timeout: 5000, maxBuffer: 1024 * 1024,
+      });
+    };
+    const passed = result => {assert.equal(result.error, undefined); assert.equal(result.signal, null); assert.equal(result.status, 0, result.stderr);};
+    const refused = result => {assert.equal(result.error, undefined); assert.equal(result.signal, null); assert.notEqual(result.status, 0);};
+    for (const missingParents of [false, true]) {
+      const parent = join(root, String(index), String(missingParents), 'parent');
+      if (!missingParents) mkdirSync(parent, {recursive: true});
+      const target = join(parent, 'target');
+      if (missingParents) refused(run(target, initialization.replace('mkdir -p -m 0700', 'mkdir -m 0700')));
+      passed(run(target));
+      const before = lstatSync(target, {bigint: true});
+      assert(before.isDirectory() && !before.isSymbolicLink());
+      assert.equal(before.mode & 0o777n, 0o700n);
+      refused(run(target));
+      passed(run(target, initialization.replace(`test ! -e ${rustToolTarget} && `, '')));
+      const after = lstatSync(target, {bigint: true});
+      for (const key of ['dev', 'ino', 'mode', 'uid', 'gid', 'nlink', 'size', 'mtimeNs', 'ctimeNs']) assert.equal(after[key], before[key]);
+    }
+    const foreign = join(root, String(index), 'foreign');
+    mkdirSync(foreign);
+    writeFileSync(join(foreign, 'retained-bytes'), 'must remain unchanged\n');
+    const alias = join(root, String(index), 'alias'); symlinkSync(foreign, alias);
+    refused(run(alias));
+    assert.equal(readlinkSync(alias), foreign);
+    assert.equal(readFileSync(join(foreign, 'retained-bytes'), 'utf8'), 'must remain unchanged\n');
+    const absent = join(root, String(index), 'absent');
+    const dangling = join(root, String(index), 'dangling'); symlinkSync(absent, dangling);
+    refused(run(dangling));
+    assert.equal(readlinkSync(dangling), absent); assert(!existsSync(absent));
+    const regular = join(root, String(index), 'regular'); writeFileSync(regular, 'retained regular input\n');
+    refused(run(regular)); assert.equal(readFileSync(regular, 'utf8'), 'retained regular input\n');
+    const fifo = join(root, String(index), 'fifo'); execFileSync('mkfifo', [fifo]);
+    refused(run(fifo)); assert(lstatSync(fifo).isFIFO());
+  }
+});
+
 test('pinned runtime package acquisition is bounded and refuses incomplete indexes', () => {
   const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
-  const mutate = (before, after) => {
-    const start = recipe.indexOf(' AS runtime_base\n');
-    assert(start > 0, 'actual runtime stage boundary required');
-    const changed = recipe.slice(start).replace(before, after);
-    assert.notEqual(changed, recipe.slice(start), 'runtime policy mutation must affect its actual owning stage');
-    return recipe.slice(0, start) + changed;
-  };
   const check = text => {
     const commands = imageStages(text).get('runtime_base').instructions;
     const acquisition = commands.filter(command => command.includes('apt-get '));
     assert.equal(acquisition.length, 1, 'one signed snapshot acquisition owner');
     const command = acquisition[0].replace(/\s+/g, ' ');
-    assert.equal(hash(command), '32774b591dfd645c22c285ecbfcfa3993ca17b51bf0af14e93b438f6199b606a',
+    assert.equal(hash(command), '219c37d36936cb62644b51df17369278d23109dc0d6b9919e660bab7d9cda3c1',
       'the complete signed snapshot acquisition and cleanup instruction must remain unchanged');
-    const update = 'apt-get --error-on=any -o Acquire::Retries=8 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz update';
-    const install = 'apt-get -o Acquire::Retries=8 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz install --no-install-recommends --yes "build-essential=${build_essential}" "pkg-config=${pkg_config}"';
-    assert.deepEqual(command.split(' && ').filter(segment => segment.includes('apt-get')), [update, install],
-      'the exact update and install must execute unconditionally in that order without overrides');
+    const update = 'apt-get --error-on=any -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz update';
+    const install = 'apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz install --no-install-recommends --yes "build-essential=${build_essential}" "pkg-config=${pkg_config}"';
+    const upgrade = 'DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade --with-new-pkgs --no-install-recommends --yes';
+    const complete = 'apt-get --simulate --no-install-recommends dist-upgrade > /tmp/prismpm-runtime-upgrade-check';
+    const current = 'test "$(grep -c \'^Inst \' /tmp/prismpm-runtime-upgrade-check)" = 0';
+    assert.deepEqual(command.split(' && ').filter(segment => segment.includes('apt-get')), [update, upgrade, install, complete],
+      'the exact update, upgrade, install and completeness check must execute unconditionally in that order without overrides');
+    assert.equal(command.split(` && ${complete} && ${current} && dpkg-query -W `).length, 2,
+      'the package lock is written only after no installed package remains behind the snapshot');
     assert(command.includes('test "$(find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name ubuntu.sources -print -quit)" = ""'));
     const admission = phase => `/usr/bin/python3 -I -B /opt/prismpm/runtime-sources/configure.py ${phase} --architecture "$TARGETARCH" --snapshot "${'${snapshot}'}"`;
     assert.equal(command.split(admission('prepare')).length, 2);
@@ -285,7 +263,7 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
   };
   check(recipe);
   for (const [from, to] of [
-    ['--error-on=any ', ''], ['Acquire::Retries=8', 'Acquire::Retries=0'],
+    ['--error-on=any ', ''], ['Acquire::Retries=3', 'Acquire::Retries=0'],
     ['Acquire::http::Timeout=30', 'Acquire::http::Timeout=0'],
     ['Acquire::https::Timeout=30', 'Acquire::https::Timeout=0'],
     ['Acquire::http::Pipeline-Depth=0', 'Acquire::http::Pipeline-Depth=1'],
@@ -297,7 +275,12 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
     ['"pkg-config=${pkg_config}"', 'pkg-config'],
     [' install --no-install-recommends', ' install --allow-unauthenticated --no-install-recommends'],
     ['&& apt-get --error-on=any', '&& true # apt-get --error-on=any'],
-    ['&& apt-get -o Acquire::Retries=8', '&& true # apt-get -o Acquire::Retries=8'],
+    ['&& apt-get -o Acquire::Retries=3', '&& true # apt-get -o Acquire::Retries=3'],
+    ['&& DEBIAN_FRONTEND=noninteractive apt-get', '&& true # DEBIAN_FRONTEND=noninteractive apt-get'],
+    [' upgrade --with-new-pkgs', ' upgrade --allow-unauthenticated --with-new-pkgs'],
+    [' upgrade --with-new-pkgs', ' upgrade'],
+    ['&& apt-get --simulate --no-install-recommends dist-upgrade', '&& true # apt-get --simulate --no-install-recommends dist-upgrade'],
+    ['/tmp/prismpm-runtime-upgrade-check)" = 0', '/tmp/prismpm-runtime-upgrade-check)" != x'],
     ['Acquire::CompressionTypes::Order=xz update', 'Acquire::CompressionTypes::Order=xz -o Acquire::Retries=0 update'],
     ['Acquire::CompressionTypes::Order=xz update', 'Acquire::CompressionTypes::Order=xz -o Acquire::CompressionTypes::Order=gz update'],
     [' install --no-install-recommends', ' -o Acquire::Retries=0 install --no-install-recommends'],
@@ -313,9 +296,9 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
   ]) {
     assert(recipe.includes(from), `runtime mutation anchor missing: ${from}`);
     assert.notEqual(from, to);
-    assert.throws(() => check(mutate(from, to)), `runtime mutation must refuse: ${from}`);
+    assert.throws(() => check(recipe.replace(from, to)), `runtime mutation must refuse: ${from}`);
   }
-  const options = ['Acquire::Retries=8', 'Acquire::http::Timeout=30', 'Acquire::https::Timeout=30',
+  const options = ['Acquire::Retries=3', 'Acquire::http::Timeout=30', 'Acquire::https::Timeout=30',
     'Acquire::http::Pipeline-Depth=0', 'Acquire::https::Pipeline-Depth=0', 'Acquire::CompressionTypes::Order=xz'];
   for (const option of options) {
     const at = recipe.lastIndexOf(option);
@@ -325,9 +308,10 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
     assert.notEqual(changed, option);
     assert.throws(() => check(recipe.slice(0, at) + changed + recipe.slice(at + option.length)));
   }
-  for (const operation of ['update', 'install']) {
-    const expression = operation === 'update' ? /apt-get --error-on=any[^\n]+update/ : /apt-get -o[^\n]+install --no-install-recommends --yes/;
-    assert.throws(() => check(mutate(expression, 'true')));
+  for (const expression of [/apt-get --error-on=any[^\n]+update/, /apt-get -o[^\n]+upgrade --with-new-pkgs --no-install-recommends --yes/,
+    /apt-get -o[^\n]+install --no-install-recommends --yes/, /apt-get --simulate[^\n]+dist-upgrade/]) {
+    assert(expression.test(recipe), `runtime operation anchor missing: ${expression}`);
+    assert.throws(() => check(recipe.replace(expression, 'true')));
   }
   for (const phase of ['prepare', 'verify']) {
     const invocation = `/usr/bin/python3 -I -B /opt/prismpm/runtime-sources/configure.py ${phase} --architecture "$TARGETARCH" --snapshot "${'${snapshot}'}"`;
@@ -335,13 +319,13 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
     for (const replacement of ['true', invocation.replace('--architecture "$TARGETARCH"', '--architecture "amd64"'),
       invocation.replace('--snapshot "${snapshot}"', '--snapshot "https://archive.ubuntu.com/ubuntu/"')]) {
       assert.notEqual(replacement, invocation);
-      assert.throws(() => check(mutate(invocation, replacement)));
+      assert.throws(() => check(recipe.replace(invocation, replacement)));
     }
   }
   assert.equal(readFileSync(new URL('../sdk/runtime-os.lock', import.meta.url), 'utf8'),
     '# Runtime packages added to the digest-pinned Playwright base image.\n'
     + '# The snapshot URI makes transitive apt resolution immutable.\n'
-    + 'snapshot=https://snapshot.ubuntu.com/ubuntu/20260901T000000Z/\n'
+    + 'snapshot=https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/\n'
     + 'build-essential=12.10ubuntu1\n'
     + 'pkg-config=1.8.1-2build1\n');
   const configured = spawnSync('apt-config', options.flatMap(option => ['-o', option]).concat('dump'),
@@ -362,8 +346,7 @@ test('both native runtime source profiles and real filesystem refusals are execu
   assert.match(result.stderr, /Ran 14 tests/);
 });
 
-test('real APT Retry3 fixture proves strict index-failure semantics before package installation', {timeout: 30000}, async t => {
-  // This bounded Retry3 counterfactual checks strict failure semantics, not production Retry8 exhaustion.
+test('real APT refuses transient index failure before package installation', {timeout: 30000}, async t => {
   const work = mkdtempSync(join(tmpdir(), 'prismpm-apt-index-owner-'));
   t.after(() => rmSync(work, {recursive: true}));
   let requests = 0;
@@ -460,168 +443,41 @@ test('development and SDK recipes share the exact isolated pinned Rust tool cons
   }
 });
 
-const leanPin = 'leanprover/lean4:v4.32.1';
-const leanRoot = '/usr/local/elan/toolchains/leanprover--lean4---v4.32.1';
-const leanArchives = {
-  amd64: ['lean-4.32.1-linux.tar.zst', '57d5c062a6b4bae6fba511a1704aa124dff461c37d0fc94585637fbb7d951b50'],
-  arm64: ['lean-4.32.1-linux_aarch64.tar.zst', '99b51cb2ba2ae402c03185f2ca656e82b6c37d28ca99f3b07a1c2d04b58a039a'],
-};
-
-function leanRecipeCommand(recipe) {
-  const commands = [...imageStages(recipe).values()].flatMap(stage => stage.instructions);
-  const installs = commands.filter(command => command.startsWith('RUN ') && command.includes('lean_archive='));
-  assert.equal(installs.length, 1, 'exactly one verified official Lean archive construction');
-  assert(commands.some(command => command.includes('apt-get ') && command.includes('zstd=1.5.4+dfsg2-5')),
-    'both recipes must supply the pinned archive decompressor');
-  const command = installs[0].slice(4).replace(/\s+/g, ' ');
-  for (const [arch, [archive, digest]] of Object.entries(leanArchives)) {
-    assert(command.includes(`${arch}) lean_archive=${archive}; lean_sha=${digest} ;;`), 'native archive and digest must remain paired');
-  }
-  const ordered = [
-    '*) exit 64 ;;',
-    'curl --disable --proto \'=https\' --proto-redir \'=https\' --fail --location --silent --show-error "https://github.com/leanprover/lean4/releases/download/v4.32.1/${lean_archive}" --output /tmp/lean.tar.zst',
-    'echo "${lean_sha}  /tmp/lean.tar.zst" | sha256sum --check --strict',
-    'tar --list --zstd --file /tmp/lean.tar.zst > /tmp/lean.members',
-    'awk -v prefix="${lean_archive%.tar.zst}/"',
-    `test ! -e ${leanRoot}`,
-    `test ! -L ${leanRoot}`,
-    'mkdir /usr/local/elan/toolchains/.lean-4.32.1-install',
-    'tar --extract --zstd --no-same-owner --file /tmp/lean.tar.zst --strip-components=1 --directory /usr/local/elan/toolchains/.lean-4.32.1-install',
-    'test -x /usr/local/elan/toolchains/.lean-4.32.1-install/bin/lean',
-    'test -x /usr/local/elan/toolchains/.lean-4.32.1-install/bin/lake',
-    `mv --no-clobber --no-target-directory /usr/local/elan/toolchains/.lean-4.32.1-install ${leanRoot}`,
-    'test ! -e /usr/local/elan/toolchains/.lean-4.32.1-install',
-    `chmod -R a+rX,go-w ${leanRoot}`,
-    `ELAN_TOOLCHAIN=${leanPin} lean --version`,
-    `ELAN_TOOLCHAIN=${leanPin} lake --version`,
-    'rm /tmp/lean.tar.zst /tmp/lean.members',
-  ];
-  let previous = -1;
-  for (const step of ordered) {
-    const at = command.indexOf(step.replace(/\s+/g, ' '));
-    assert(at > previous, `missing or reordered actual Lean construction step: ${step}`); previous = at;
-  }
-  assert(command.includes("index($0,prefix) != 1 || $0 ~ /(^|\\/)\\.\\.(\\/|$)/ { print \"Lean archive member refused\" > \"/dev/stderr\"; exit 1 } END { if (NR == 0) exit 1 }"),
-    'archive must have the exact selected prefix and no parent traversal before extraction');
-  assert(!/(?:^|\s)(?:--insecure|-k)(?:\s|$)/.test(command), 'verified TLS must not be bypassed');
-  assert(!commands.some(command => command.includes(`elan toolchain install ${leanPin}`)),
-    'Elan4.2.3 refuses already-installed toolchains; do not invoke its network installer after direct installation');
-  return installs[0].slice(4);
-}
-
-function leanArchiveFixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'sdk-lean-archive-'));
-  t.after(() => rmSync(root, {recursive: true, force: true}));
-  let serial = 0;
-  return (recipe, {arch = 'amd64', prefix, missing = '', digestMismatch = false, destination = '', mutate = command => command} = {}) => {
-    const work = join(root, String(serial++)), bin = join(work, 'bin'), tree = join(work, 'tree'), record = join(work, 'record.jsonl');
-    mkdirSync(bin, {recursive: true}); mkdirSync(tree);
-    const selected = leanArchives[arch] ?? leanArchives.amd64;
-    const archivePrefix = selected[0].replace(/\.tar\.zst$/, '');
-    mkdirSync(join(tree, archivePrefix, 'bin'), {recursive: true});
-    mkdirSync(join(tree, archivePrefix, 'lib'));
-    for (const name of ['lean', 'lake']) if (name !== missing) {
-      writeFileSync(join(tree, archivePrefix, 'bin', name), `#!/bin/sh\n[ "$ELAN_TOOLCHAIN" = '${leanPin}' ] || exit 71\nprintf 'fixture ${name} 4.32.1\\n'\n`, {mode: 0o700});
-    }
-    writeFileSync(join(tree, archivePrefix, 'lib', 'kernel-fixture'), 'synthetic kernel fixture, not a Lean compiler\n', {mode: 0o600});
-    symlinkSync('kernel-fixture', join(tree, archivePrefix, 'lib', 'kernel-alias'));
-    const transport = join(work, 'transport.tar');
-    execFileSync('/bin/tar', ['--create', '--file', transport, '--owner=12345', '--group=12345', '--directory', tree,
-      ...(prefix ? ['--transform', `s#^${archivePrefix.replaceAll('.', '\\.')}#${prefix}#`] : []), archivePrefix]);
-    const bytes = readFileSync(transport);
-    const recording = `#!${process.execPath}\nconst fs=require('node:fs'),cp=require('node:child_process');const argv=process.argv.slice(2);const tool=require('node:path').basename(process.argv[1]);fs.appendFileSync(process.env.SDK_LEAN_RECORD,JSON.stringify({tool,argv})+'\\n');
-if(tool==='curl'){fs.copyFileSync(process.env.SDK_LEAN_TRANSPORT,argv[argv.indexOf('--output')+1]);}
-else if(tool==='tar'){const result=cp.spawnSync('/bin/tar',argv.filter(arg=>arg!=='--zstd'),{stdio:'inherit'});process.exit(result.status??99);}
-else throw Error('unexpected fixture transport');\n`;
-    for (const name of ['curl', 'tar']) writeFileSync(join(bin, name), recording, {mode: 0o755});
-    const toolchains = join(work, 'toolchains'), target = join(toolchains, 'leanprover--lean4---v4.32.1');
-    for (const name of ['lean', 'lake']) writeFileSync(join(bin, name), `#!/bin/sh\nexec '${target}/bin/${name}' "$@"\n`, {mode: 0o755});
-    if (destination) {
-      mkdirSync(toolchains);
-      if (destination === 'symlink') symlinkSync('absent', target);
-      else { const retained = destination === 'temporary' ? join(toolchains, '.lean-4.32.1-install') : target; mkdirSync(retained); writeFileSync(join(retained, 'sentinel'), 'retained\n'); }
-    }
-    // Only fixture byte/decompression transports differ: no network or installed
-    // zstd is used here. SHA-256, GNUtar listing/extraction, fresh destinations,
-    // atomic publication and full-tree permissions execute as authored. The full
-    // official zstd/root-ownership/toolchain proof is a separate required owner.
-    let command = leanRecipeCommand(recipe).replaceAll('/usr/local/elan/toolchains', toolchains)
-      .replaceAll('/tmp/lean.tar.zst', join(work, 'lean.tar.zst')).replaceAll('/tmp/lean.members', join(work, 'lean.members'));
-    for (const [, digest] of Object.values(leanArchives)) command = command.replaceAll(digest, digestMismatch ? '0'.repeat(64) : hash(bytes));
-    command = mutate(command);
-    const actual = spawnSync('/bin/sh', ['-eu', '-c', command], {cwd: work, env: {...process.env, PATH: `${bin}:${process.env.PATH}`,
-      TARGETARCH: arch, SDK_LEAN_RECORD: record, SDK_LEAN_TRANSPORT: transport}, encoding: 'utf8', timeout: 5000, maxBuffer: 1024 * 1024});
-    assert.equal(actual.error, undefined); assert.equal(actual.signal, null);
-    const rows = existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [];
-    return {...actual, rows, target, work, toolchains};
+test('both recipes normalize the complete pinned Lean toolchain before unprivileged use', () => {
+  const pin = 'leanprover/lean4:v4.32.2';
+  const root = '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2';
+  const check = recipe => {
+    const commands = [...imageStages(recipe).values()].flatMap(stage => stage.instructions);
+    const installs = commands.filter(command => command.includes(`elan toolchain install ${pin}`));
+    assert.equal(installs.length, 1, 'exactly one pinned Lean construction');
+    assert.match(installs[0].replace(/\s+/g, ' '), new RegExp(`elan toolchain install ${pin.replaceAll('.', '\\.')} && chmod -R a\\+rX,go-w ${root.replaceAll('.', '\\.')}(?: &&|$)`),
+      'normalization must cover the entire pinned toolchain in its construction instruction');
   };
-}
-
-test('both recipes verify native official Lean archives and normalize the whole toolchain before unprivileged use', t => {
-  const run = leanArchiveFixture(t);
   for (const path of ['../sdk/Dockerfile', '../.devcontainer/Dockerfile']) {
     const recipe = readFileSync(new URL(path, import.meta.url), 'utf8');
-    leanRecipeCommand(recipe);
-    for (const arch of ['amd64', 'arm64']) {
-      const actual = run(recipe, {arch});
-      assert.equal(actual.status, 0, actual.stderr);
-      assert.deepEqual(actual.rows.map(row => row.tool), ['curl', 'tar', 'tar']);
-      assert(actual.rows[0].argv.includes(`https://github.com/leanprover/lean4/releases/download/v4.32.1/${leanArchives[arch][0]}`));
-      assert.equal(lstatSync(join(actual.target, 'lib/kernel-fixture')).mode & 0o777, 0o644);
-      assert.equal(lstatSync(join(actual.target, 'bin/lean')).mode & 0o777, 0o755);
-      assert.equal(lstatSync(join(actual.target, 'bin/lean')).uid, process.getuid());
-      assert.equal(readlinkSync(join(actual.target, 'lib/kernel-alias')), 'kernel-fixture');
-    }
-    const failed = run(recipe, {digestMismatch: true});
-    assert.notEqual(failed.status, 0); assert.match(failed.stderr, /checksum did NOT match/);
-    assert.deepEqual(failed.rows.map(row => row.tool), ['curl'], 'wrong digest must refuse before listing or extracting');
-    for (const options of [{arch: 'foreign'}, {prefix: 'foreign-root'}, {prefix: 'lean-4.32.1-linux/../foreign'},
-      {missing: 'lean'}, {missing: 'lake'}, {destination: 'directory'}, {destination: 'symlink'}, {destination: 'temporary'}]) {
-      const actual = run(recipe, options); assert.notEqual(actual.status, 0);
-      assert(!actual.rows.some(row => row.tool === 'tar' && row.argv.includes('--extract')) || options.missing,
-        'untrusted archive/destination must stop before extraction');
-      if (options.prefix) {
-        assert.match(actual.stderr, /Lean archive member refused/);
-        assert(readFileSync(join(actual.work, 'lean.members'), 'utf8').includes(options.prefix), 'actual archived member must carry the rejected prefix/traversal');
-      }
-      if (options.destination === 'directory') assert.equal(readFileSync(join(actual.target, 'sentinel'), 'utf8'), 'retained\n');
-      if (options.destination === 'symlink') assert.equal(readlinkSync(actual.target), 'absent');
-      if (options.missing) assert(!existsSync(actual.target), 'incomplete toolchain must not be published');
-    }
-    const omittedPermissions = run(recipe, {mutate: command => command.replace(`chmod -R a+rX,go-w ${command.match(/mv --no-clobber --no-target-directory \S+ (\S+)/)[1]}`, 'true')});
-    assert.equal(omittedPermissions.status, 0);
-    assert.equal(lstatSync(join(omittedPermissions.target, 'lib/kernel-fixture')).mode & 0o777, 0o600,
-      'omitted normalization must reproduce inaccessible retained files');
-    for (const [before, after] of [
-      [leanArchives.amd64[1], leanArchives.arm64[1]], ['amd64) lean_archive=', 'foreign) lean_archive='],
-      ['github.com/leanprover/lean4/releases/download', 'mirror.invalid/lean'], ['--check --strict', '--check'],
-      ['--output /tmp/lean.tar.zst', '--output /tmp/lean.tar.zst --insecure'],
-      ['--no-same-owner ', ''], ['--strip-components=1', '--strip-components=2'],
-      ['index($0,prefix) != 1', 'index($0,prefix) == 0'], ['test ! -L ', 'test -L '],
-      ['mv --no-clobber --no-target-directory', 'mv'], ['chmod -R a+rX,go-w', 'chmod -R a+rX'],
-      ['zstd=1.5.4+dfsg2-5', 'zstd'],
-    ]) {
-      const start = recipe.lastIndexOf('\nRUN ', recipe.indexOf('lean_archive=')) + 1;
-      assert(start > 0, 'actual Lean construction instruction required');
-      const changed = before.startsWith('zstd=') ? recipe.replace(before, after)
-        : recipe.slice(0, start) + recipe.slice(start).replace(before, after);
-      assert.notEqual(changed, recipe, `actual Lean mutation anchor required: ${before}`);
-      assert.throws(() => leanRecipeCommand(changed), `actual Lean policy mutation must refuse: ${before}`);
-    }
+    check(recipe);
+    for (const changed of [
+      recipe.replace(` && chmod -R a+rX,go-w ${root}`, ''),
+      recipe.replace(`    && chmod -R a+rX,go-w ${root}`, ''),
+      recipe.replace('chmod -R a+rX,go-w', 'chmod a+rX,go-w'),
+      recipe.replace('chmod -R a+rX,go-w', 'chmod -R a+rX'),
+      recipe.replace(`chmod -R a+rX,go-w ${root}`, `chmod -R a+rX,go-w ${root}/bin`),
+    ]) assert.throws(() => check(changed));
   }
   const checkDevelopmentShims = recipe => {
     const commands = imageStages(recipe).get('development').instructions.map(command => command.replace(/\s+/g, ' '));
     const environment = commands.indexOf('ENV CARGO_HOME=/home/vscode/.cargo ELAN_HOME=/home/vscode/.elan');
     assert(environment >= 0, 'normal development home aliases must be configured');
     for (const binary of ['lean', 'lake']) {
-      const probe = commands.findIndex(command => command.includes(`runuser -u vscode -- env ELAN_TOOLCHAIN=${leanPin} ${binary} --version`));
+      const probe = commands.findIndex(command => command.includes(
+        `runuser -u vscode -- env ELAN_TOOLCHAIN=${pin} ${binary} --version`));
       assert(probe > environment, 'actual unprivileged shim probe must follow the final home configuration');
     }
   };
   const development = readFileSync(new URL('../.devcontainer/Dockerfile', import.meta.url), 'utf8');
   checkDevelopmentShims(development);
   for (const binary of ['lean', 'lake']) assert.throws(() => checkDevelopmentShims(development.replace(
-    `runuser -u vscode -- env ELAN_TOOLCHAIN=${leanPin} ${binary} --version`, 'true')));
+    `runuser -u vscode -- env ELAN_TOOLCHAIN=${pin} ${binary} --version`, 'true')));
 });
 
 test('pinned tool layers exclude source inputs while the build retains both verified closure and policy', t => {
@@ -930,7 +786,7 @@ test('a planted successful Docker omission is caught by the executable wrapper c
 
 test('all SDK targets preserve accepted flags and reject conflicting source/context/file/target overrides', () => {
   const revision = '1'.repeat(40);
-  for (const target of ['runtime', 'adapter-compose', 'adapter-kubernetes', 'adapter-github-pages', 'oracles', 'cli-archive']) {
+  for (const target of ['runtime', 'adapter-compose', 'adapter-kubernetes', 'adapter-github-pages', 'oracles', 'sdk-build', 'cli-archive']) {
     const result = dockerArguments('/fixture/source', revision, target, '/fixture/inputs', ['--load', '--tag', 'fixture:only']);
     assert.equal(result[result.indexOf('--target') + 1], target);
     assert.equal(result[result.indexOf('--build-arg') + 1], `SDK_SOURCE_REVISION=${revision}`);
@@ -943,6 +799,54 @@ test('all SDK targets preserve accepted flags and reject conflicting source/cont
     assert.throws(() => dockerArguments('/fixture/source', revision, 'runtime', '/fixture/inputs', args), JSON.stringify(args));
   }
   assert.throws(() => dockerArguments('/fixture/source', revision, 'unregistered', '/fixture/inputs', []));
+});
+
+test('GHA cache transport preserves the pinned build and rejects alternate services or overrides', () => {
+  const revision = '1'.repeat(40);
+  const flags = ['--cache-from', 'type=gha,version=2,scope=sdk-linux-amd64',
+    '--cache-to', 'type=gha,version=2,scope=sdk-linux-amd64,mode=max'];
+  const result = dockerArguments('/fixture/source', revision, 'runtime', '/fixture/inputs', flags);
+  assert.deepEqual(result.slice(-5, -1), flags);
+  assert.equal(result[result.indexOf('--build-arg') + 1], `SDK_SOURCE_REVISION=${revision}`);
+  assert.equal(result[result.indexOf('--build-context') + 1], 'vv-inputs=/fixture/inputs');
+  for (const invalid of [
+    ['--no-cache', ...flags], [...flags, '--no-cache'],
+    [flags[0], flags[1], flags[0], flags[1]],
+    [flags[2], flags[3], flags[2], flags[3]],
+    ['--cache-from'], ['--cache-to', ''],
+    ['--cache-from', 'type=gha,version=2,scope=x\n'],
+    ['--cache-from', 'type=gha,version=2,scope=x\u2028'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=max\u2029'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=max\r'],
+    ['--cache-from', 'type=gha,version=2,scope=' + 'a'.repeat(129)],
+    ['--cache-from', 'type=registry,ref=elsewhere'],
+    ['--cache-from', 'type=local,src=/tmp/cache'],
+    ['--cache-from', 'type=gha,version=2,scope=x,url=https://elsewhere'],
+    ['--cache-from', 'type=gha,version=2,scope=x,token=override'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=max,ignore-error=true'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=other'],
+    ['--cache-to', 'type=gha,version=2,scope=x\n,mode=max'],
+  ]) assert.throws(() => dockerArguments('/fixture/source', revision, 'runtime', '/fixture/inputs', invalid));
+});
+
+test('cache transport still seals the real recipe and refuses cold-root cache before acquisition', t => {
+  const f = fixture(t), record = recordingDocker(t, f.work);
+  const flags = ['--cache-from', 'type=gha,version=2,scope=sdk-linux-amd64',
+    '--cache-to', 'type=gha,version=2,scope=sdk-linux-amd64,mode=max'];
+  let calls = 0;
+  const prepare = (_source, _revision, destination) => { calls++; return f.capture(destination); };
+  assert.throws(() => buildImage(f.source, f.revision, 'runtime', ['--no-cache', ...flags], prepare),
+    /cold builds refuse cache transport/);
+  assert.equal(calls, 0);
+  assert(!existsSync(record));
+  assert.equal(buildImage(f.source, f.revision, 'runtime', flags, prepare), 0);
+  assert.equal(calls, 1);
+  const [observed] = records(record);
+  assert.deepEqual(observed.args.slice(-5, -1), flags);
+  assert.deepEqual(observed.files.sort(), ['advisory.pack', 'bootstrap.tar.gz', 'manifest.json', 'source.pack']);
+  for (const [path, digest] of Object.entries(observed.recipeInputs))
+    assert.equal(digest, hash(readFileSync(join(f.source, path))));
+  assert(!existsSync(observed.args.at(-1)));
 });
 
 test('inventory binds actual sealed data and source policy/helpers without mutable checkout metadata', t => {
@@ -1010,8 +914,8 @@ else throw Error('unexpected caller invocation');\n`;
   writeFileSync(join(bin, 'node-shim.mjs'), shim);
   writeFileSync(join(bin, 'node'), `#!/bin/sh\nexec '${process.execPath}' '${join(bin, 'node-shim.mjs')}' "$@"\n`, { mode: 0o755 });
   const output = join(f.work, 'github-output');
-  const environment = { ...env(), GITHUB_SHA: f.revision, GITHUB_REPOSITORY: 'UOR-Foundation/PrismPM',
-    RUNNER_TEMP: f.work, GITHUB_OUTPUT: output, ARCHITECTURE: 'amd64', PLATFORM: 'linux/amd64',
+  const environment = { ...env(), GITHUB_SHA: f.revision, GITHUB_REPOSITORY: 'UOR-Foundation/prismpm',
+    RUNNER_TEMP: f.work, GITHUB_OUTPUT: output, ARCH: 'amd64', ARCHITECTURE: 'amd64', PLATFORM: 'linux/amd64',
     TARGET: 'runtime', DOCKERFILE: 'sdk/Dockerfile', REPOSITORY: 'fixture-registry.invalid/sdk', VERSION: '0.3.0' };
   return { record, output, run: (script, cwd = f.source) => spawnSync('bash', ['-euo', 'pipefail', '-c', script], {
     cwd, env: environment, encoding: 'utf8', timeout: 180000, maxBuffer: 1024 * 1024 }) };
@@ -1036,7 +940,8 @@ test('each real SDK workflow/local caller executes the checked wrapper and prese
     .split('\n  archive=')[0].split('\narchive=')[0];
   const rows = [
     ['candidate', runBlock(candidate, '      - name: Build the production image recipe'), 'runtime', 'type=oci,'],
-    ['release', runBlock(release, '      - id: build'), 'runtime', 'type=registry,'],
+    // The platform job builds every image; the SDK row is the wrapper caller.
+    ['release', runBlock(release, '      - id: build').replace(/^(?!sdk )[a-z-]+ sdk(?:\/runtime)?\/Dockerfile .*\n/gm, ''), 'runtime', 'type=registry,'],
     ['native', native, 'cli-archive', 'type=local,'],
     ['local-vv', local, 'runtime', null],
   ];
@@ -1062,7 +967,10 @@ test('each real SDK workflow/local caller executes the checked wrapper and prese
       assert.match(secondTag, /^prismpm-vv-sdk:gate-[0-9]+-[0-9]+$/);
       assert.notEqual(secondTag, firstTag, 'separate sessions must not share a mutable SDK tag');
     }
-    if (name === 'release') assert.equal(readFileSync(transport.output, 'utf8'), `digest=sha256:${'a'.repeat(64)}\n`);
+    if (name === 'release') {
+      assert.equal(readFileSync(join(f.work, 'image-platforms/sdk-amd64.digest'), 'utf8'), `sha256:${'a'.repeat(64)}\n`);
+      rmSync(join(f.work, 'image-platforms'), {recursive: true});
+    }
     rmSync(transport.record);
     // A successful skipped command is not a successful test of the caller.
     const skipped = transport.run(`if false; then\n${command}\nfi`);
@@ -1073,11 +981,14 @@ test('each real SDK workflow/local caller executes the checked wrapper and prese
     assert.notEqual(changed, command, name);
     assert.notEqual(transport.run(changed).status, 0); assert(!existsSync(transport.record));
   }
-  // Execute the unchanged build portion of the real two-root workflow loop.
+  // Execute the unchanged build portion of the real rebuild script in both of
+  // the roots the workflow gives it: root-b always, root-a on a failed comparison.
   const full = runBlock(release.slice(release.indexOf('  reproducibility:')), '      - shell: bash');
-  const start = full.indexOf('for root in root-a root-b; do');
-  const end = full.indexOf('\n  mkdir "$root.oci"', start); assert(start >= 0 && end > start);
-  const loop = full.slice(start, end) + '\ndone\n';
+  assert(full.includes('\nbash root-a/scripts/release-rebuild.sh root-b\n'));
+  const rebuild = readFileSync(new URL('./release-rebuild.sh', import.meta.url), 'utf8');
+  const start = rebuild.indexOf('context=()\n');
+  const end = rebuild.indexOf('\nmkdir "$root.oci"', start); assert(start >= 0 && end > start);
+  const loop = 'for root in root-a root-b; do\n' + rebuild.slice(start, end) + '\ndone\n';
   cpSync(f.source, join(f.work, 'root-a'), { recursive: true, verbatimSymlinks: true });
   cpSync(f.source, join(f.work, 'root-b'), { recursive: true, verbatimSymlinks: true });
   const result = transport.run(loop, f.work); assert.equal(result.status, 0, result.stderr);

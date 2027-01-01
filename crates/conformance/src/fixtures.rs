@@ -95,6 +95,45 @@ pub fn discover(root: &Path) -> Vec<PathBuf> {
     fixtures
 }
 
+/// Copy the rendered design views of a build under the fixed root
+/// `rendered/design`, because the build identity is part of the published path,
+/// and return the project-relative paths of the copies.
+fn publish_design_views(
+    project: &Path,
+    build_id: &str,
+) -> Result<Vec<String>, prismpm::PrismError> {
+    let io = |error: std::io::Error| prismpm::PrismError::new("PP4002", error.to_string());
+    let source = project.join(".prism/build").join(build_id).join("design");
+    let target = project.join("rendered/design");
+    std::fs::create_dir_all(&target).map_err(io)?;
+    let mut copied = Vec::new();
+    for entry in std::fs::read_dir(&source).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        std::fs::copy(entry.path(), target.join(&name)).map_err(io)?;
+        copied.push(format!("rendered/design/{name}"));
+    }
+    Ok(copied)
+}
+
+/// Copy the emitted OSCAL component definition of a build to a stable path.
+fn publish_oscal(project: &Path, build_id: &str) -> Result<Vec<String>, prismpm::PrismError> {
+    let io = |error: std::io::Error| prismpm::PrismError::new("PP4002", error.to_string());
+    let name = "component-definition.json";
+    let target = project.join("rendered/oscal");
+    std::fs::create_dir_all(&target).map_err(io)?;
+    std::fs::copy(
+        project
+            .join(".prism/build")
+            .join(build_id)
+            .join("oscal")
+            .join(name),
+        target.join(name),
+    )
+    .map_err(io)?;
+    Ok(vec![format!("rendered/oscal/{name}")])
+}
+
 /// Check one fixture directory against its expected files.
 pub fn check(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let case_path = dir.join("case.toml");
@@ -195,6 +234,12 @@ pub fn check(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
                     })
                     .collect()
             }),
+        "design-views" => controller
+            .build(prismpm::controller::BuildRequest { config_path: None })
+            .and_then(|result| publish_design_views(temp_dir.path(), &result.build_id)),
+        "oscal" => controller
+            .build(prismpm::controller::BuildRequest { config_path: None })
+            .and_then(|result| publish_oscal(temp_dir.path(), &result.build_id)),
         "holo-dangling-edge"
         | "holo-unresolved-risk"
         | "holo-empty"
@@ -209,10 +254,10 @@ pub fn check(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 if case.command == "holo-noncanonical" {
                     let mut malformed = bytes;
                     malformed.insert(1, b' ');
-                    return prismpm::holo::canonical::decode_canonical(&malformed)
+                    return prismpm::holo::model_document::decode_canonical(&malformed)
                         .map(|_| Vec::new());
                 }
-                let mut holo = prismpm::holo::canonical::decode_canonical(&bytes)?;
+                let mut holo = prismpm::holo::model_document::decode_canonical(&bytes)?;
                 if case.command == "holo-dangling-edge" {
                     let count = holo.architecture.components.len() as u64;
                     holo.architecture
@@ -322,8 +367,8 @@ pub fn check(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             let lock = temp_dir.path().join("lexlean.lock");
             let mut text = std::fs::read_to_string(&lock)?;
             let position = text
-                .find("sha256 = \"")
-                .map(|position| position + "sha256 = \"".len())
+                .find("kappa = \"blake3:")
+                .map(|position| position + "kappa = \"blake3:".len())
                 .ok_or("fixture lock has no checksum")?;
             let replacement = if text.as_bytes()[position] == b'0' {
                 "1"
@@ -523,7 +568,9 @@ pub fn write(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         prismpm::holo::canonical::encode_value(&value)?,
     )?;
     if !case.expected_artifacts.is_empty() {
-        if case.command != "build" || case.expected_exit != 0 {
+        if !matches!(case.command.as_str(), "build" | "design-views" | "oscal")
+            || case.expected_exit != 0
+        {
             return Err(format!(
                 "{}: artifact byte goldens require a successful build command",
                 dir.display()
@@ -534,20 +581,26 @@ pub fn write(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         copy_dir_recursive(&dir.join("project"), temp_dir.path())?;
         let result = prismpm::Controller::load(temp_dir.path())?
             .build(prismpm::controller::BuildRequest { config_path: None })?;
-        let build_root = temp_dir.path().join(".prism/build").join(result.build_id);
-        let mut observed = walkdir::WalkDir::new(&build_root)
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_type().is_file())
-            .map(|entry| {
-                entry
-                    .path()
-                    .strip_prefix(temp_dir.path())
-                    .expect("artifact remains in fixture project")
-                    .to_string_lossy()
-                    .replace('\\', "/")
-            })
-            .collect::<Vec<_>>();
+        let build_root = temp_dir.path().join(".prism/build").join(&result.build_id);
+        let mut observed = if case.command == "design-views" {
+            publish_design_views(temp_dir.path(), &result.build_id)?
+        } else if case.command == "oscal" {
+            publish_oscal(temp_dir.path(), &result.build_id)?
+        } else {
+            walkdir::WalkDir::new(&build_root)
+                .into_iter()
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_type().is_file())
+                .map(|entry| {
+                    entry
+                        .path()
+                        .strip_prefix(temp_dir.path())
+                        .expect("artifact remains in fixture project")
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                })
+                .collect::<Vec<_>>()
+        };
         observed.sort();
         if observed != case.expected_artifacts {
             return Err(format!(
@@ -630,7 +683,7 @@ mod tests {
         let lock = copy.path().join("project/lexlean.lock");
         let text = std::fs::read_to_string(&lock).unwrap();
         let mut document: toml::Value = toml::from_str(&text).unwrap();
-        document["compiler_semantics"] = toml::Value::String("0".repeat(64));
+        document["compiler_semantics"] = toml::Value::String(format!("blake3:{}", "0".repeat(64)));
         std::fs::write(lock, toml::to_string(&document).unwrap()).unwrap();
         assert!(
             super::check(copy.path()).is_err(),

@@ -1,5 +1,6 @@
 // Fresh private source compilation and actual OCI replay; never SDK acceptance.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
   readlinkSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -16,25 +17,6 @@ const completeOwners = new WeakSet();
 export function requireCaptureCompletion(value) {
   assert.ok(completeOwners.has(value), 'actual fresh capture and generated replay completion required');
   return value;
-}
-const captureGateTests = Object.freeze([
-  'compiler_phase_diagnostics_are_closed_bounded_and_not_acceptance',
-  'complete_diagnostics_are_formatted_before_the_transport_write',
-  'complete_json_records_survive_competing_stdout_and_stderr_writers',
-  'diagnostics_precede_libtest_summary',
-  'exact_owner_inventory_rejects_an_actual_removed_capture_test',
-  'failure_excerpts_are_bounded_and_preserve_both_stream_ends',
-  'file_rows_are_closed_unique_nonempty_and_reconciled',
-  'invented_stdout_completion_does_not_become_a_registered_test',
-  'selected_file_inventory_is_closed_and_unique',
-  'selected_paths_reject_aliases_nonregular_and_omitted_files_before_execution',
-  'unavailable_or_oversized_diagnostics_do_not_become_acceptance_failures',
-].map(name => 'cases::node_suite::tests::' + name));
-export function requireCaptureGateInventory(list) {
-  assert.deepEqual(list.split('\n').filter(line => line.length > 0),
-    [...captureGateTests.map(name => name + ': test'), '11 tests, 0 benchmarks'],
-    'complete current exact-gate regression inventory before execution');
-  return list;
 }
 const captureInventoryRole = Symbol('captured actual release tree');
 export function sourceInventory(root, role = null) {
@@ -68,8 +50,19 @@ export function sourceInventory(root, role = null) {
   return records;
 }
 
+// The staged source is the repository's tracked tree, the same set the SDK
+// capture owner joins through `git ls-files` and the immutable SDK image holds.
+// Ignored build outputs (generated SDK spec types, for example) are not source.
+function trackedSourceInventory() {
+  const tracked = execFileSync('git', ['-C', repository, 'ls-files', '-z'], {maxBuffer:64*1024*1024})
+    .toString('utf8').split('\0').filter(name => name.length > 0);
+  const keep = new Set();
+  for (const name of tracked) for (let path = name; path !== '.'; path = dirname(path)) keep.add(path);
+  return new Map([...sourceInventory(repository)].filter(([path]) => keep.has(path)));
+}
+
 function stageSource(work) {
-  const records = sourceInventory(repository), root = join(work, 'source'); mkdirSync(root, {mode:0o700});
+  const records = trackedSourceInventory(), root = join(work, 'source'); mkdirSync(root, {mode:0o700});
   for (const [path, record] of records) {
     const target = join(root, path);
     if (record.kind === 'directory') mkdirSync(target, {mode:0o700});
@@ -80,7 +73,7 @@ function stageSource(work) {
     }
   }
   const verify = () => {
-    assert.deepEqual(sourceInventory(repository), records, 'complete live capture source remained frozen');
+    assert.deepEqual(trackedSourceInventory(), records, 'complete live capture source remained frozen');
     assert.deepEqual(sourceInventory(root), records, 'complete private capture source remained frozen');
   };
   verify(); return {root, records, verify};
@@ -126,8 +119,23 @@ function captureExecutable(work, source) {
     ['--exact', 'controller::release_tests::readonly_source_copy_is_mutable_only_in_the_private_fixture', '--nocapture'], source.root);
   assert.match(fixtureOutput, /test result: ok\. 1 passed; 0 failed; 0 ignored;/);
   writeFileSync(join(work, 'readonly-fixture.stdout'), fixtureOutput, {flag:'wx', mode:0o444});
+  const gateTests = [
+    'compiler_phase_diagnostics_are_closed_bounded_and_not_acceptance',
+    'complete_diagnostics_are_formatted_before_the_transport_write',
+    'complete_json_records_survive_competing_stdout_and_stderr_writers',
+    'diagnostics_precede_libtest_summary',
+    'exact_owner_inventory_rejects_an_actual_removed_capture_test',
+    'failure_excerpts_are_bounded_and_preserve_both_stream_ends',
+    'file_rows_are_closed_unique_nonempty_and_reconciled',
+    'invented_stdout_completion_does_not_become_a_registered_test',
+    'selected_file_inventory_is_closed_and_unique',
+    'selected_paths_reject_aliases_nonregular_and_omitted_files_before_execution',
+    'unavailable_or_oversized_diagnostics_do_not_become_acceptance_failures',
+  ].map(name => 'cases::node_suite::tests::' + name);
   const gateList = run(gate.path, ['cases::node_suite::tests::', '--list'], source.root);
-  requireCaptureGateInventory(gateList);
+  assert.deepEqual(gateList.split('\n').filter(line => line.length > 0),
+    [...gateTests.map(name => name + ': test'), '11 tests, 0 benchmarks'],
+    'complete current exact-gate regression inventory before execution');
   writeFileSync(join(work, 'exact-gate.list'), gateList, {flag:'wx', mode:0o444});
   source.verify(); owner.verify(); gate.verify();
   const gateOutput = run(gate.path, ['cases::node_suite::tests::', '--nocapture'], source.root);
