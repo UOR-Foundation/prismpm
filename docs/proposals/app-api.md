@@ -1,8 +1,10 @@
 # Proposal: one canonical API endpoint for every Prism app
 
+> **Historical proposal — non-normative; not adopted.** This is revision 2 from 2026-11-24, retained for review, not an approved implementation or policy. The current [SPEC.md](../../SPEC.md) and accepted decisions take precedence. [#886](https://github.com/UOR-Foundation/prismpm/issues/886) subsequently landed as DK-52 (`2a210230`); authored Views and their existing `prism.js` contract remain supported. Current DK-52 through DK-57 already have assignments. All identifiers, proof claims, routes, grants, hosting, pricing and delivery phases below are historical proposals or proposed acceptance obligations, not new assignments, proven implementation, release admission or owner decisions. Any future implementation requires a fresh conforming design, qualification and separate approval.
+
 | | |
 | --- | --- |
-| Status | Draft, revision 2, for review by the Holospace, IDE and Solitaire sessions and a decision by the owner |
+| Status | Historical draft, revision 2; non-normative reference only. Holospace, IDE and Solitaire review and owner decisions remain outstanding |
 | Builds on | `app-capabilities.md` revision 2 (this folder); SPEC.md §12.9 to §12.11 (DK-20 to DK-38); `prism-code generate`; `POST /_hologram/intent` |
 | Revision 2 | Rebased after an independent conformance review of revision 1. Revision 1 put `openapi.json` in the holo with the holo's own address, a closed set of roles and a circular digest. It claimed theorems the provers cannot reach, left caller identity undefined, and overlapped the capability draft. Each finding is answered in "Conformance" |
 
@@ -85,7 +87,7 @@ A call into an app that keeps a session changes that app's state. The callee's j
 - **A paid call carries an entitlement:** a statement signed by the payment provider naming the app's address, the plan and the quota. The model checks it through the `Verify` adapter against the provider's key, which the app declares. The host performs the signature check, and the model decides on its result.
 - **Taking the money needs a payment provider outside every app.** The owner has not chosen one (open question 1). Until then, monetisation can verify and meter but cannot charge.
 
-## What is proved and what is tested
+## Proposed proof and test obligations (not completed evidence)
 
 | Claim | Status | How |
 | --- | --- | --- |
@@ -100,7 +102,7 @@ A call into an app that keeps a session changes that app's state. The callee's j
 
 | Item | Proposed |
 | --- | --- |
-| IDs | DK-55: `Foundation.Api.V1` and the endpoint. DK-56: the description. DK-57: pricing and entitlements. Numbers follow `app-capabilities.md`'s and shift with them |
+| IDs | Historical candidates DK-55 through DK-57 covered the endpoint, description, and pricing/entitlements. These IDs are occupied in current SPEC; fresh IDs must be allocated if this proposal is separately accepted |
 | Scenarios | One per ID in `features/suites/sdk.feature`, refusals `@rejects` |
 | Theorems | `Api.access_only_if_open`, `Api.paid_only_if_entitled`, `Api.refused_never_charged` |
 | Refusals with vectors | `api.malformed`, `api.unknown-operation`, `api.not-open`, `api.unpaid`, `api.quota`, `api.too-large`. Each is a typed error with a negative acceptance vector, registered in `model/sdk-diagnostics.toml`, and in `ERRORS.md` where public |

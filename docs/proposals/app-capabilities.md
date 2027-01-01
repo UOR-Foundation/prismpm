@@ -1,8 +1,10 @@
 # Proposal: capabilities for Prism apps, on the spec's browser application track
 
+> **Historical proposal — non-normative; not adopted.** This is revision 2 from 2026-11-24, retained for review, not an approved implementation or policy. The current [SPEC.md](../../SPEC.md) and accepted decisions take precedence. [#886](https://github.com/UOR-Foundation/prismpm/issues/886) subsequently landed as DK-52 (`2a210230`); authored Views and their existing `prism.js` contract remain supported. Current DK-52 through DK-57 already have assignments. All identifiers, proof claims, routes, grants, hosting, pricing and delivery phases below are historical proposals or proposed acceptance obligations, not new assignments, proven implementation, release admission or owner decisions. Any future implementation requires a fresh conforming design, qualification and separate approval.
+
 | | |
 | --- | --- |
-| Status | Draft, revision 2, for review by the Holospace, IDE and Solitaire sessions and a decision by the owner |
+| Status | Historical draft, revision 2; non-normative reference only. Holospace, IDE and Solitaire review and owner decisions remain outstanding |
 | Builds on | SPEC.md §12.9 DK-20 and DK-21 (browser effects host, browser application declaration), §12.10 DK-22 (private browser compiler), §12.11 DK-23 and §12.11.3 DK-38 (closed presentation, design catalogues), §12.12 (durable operation journal), §12.16 (session world); proposals #279, #283, #629, #631 |
 | Owner's decisions | "Yes, design it" (capabilities); "Spec track, in LexLean" (2026-11-24), to "Which should Prism apps use?" between the spec's track and hand-written pages |
 | Revision 2 | Rebased on DK-20 to DK-38 after an independent conformance review of revision 1. Revision 1 ignored §12.9, extended the closed text profile, used `prism/capabilities/2` (the canonical invalid fixture), and claimed theorems the provers cannot reach. Each finding is answered in "Conformance" |
@@ -93,7 +95,7 @@ The holospace's gate kernel answers one line of eight words (Holospace session, 
 The page is DK-23's closed DOM adapter, rendering the app's LexLean presentation. It runs no app code.
 - **Effects are the model's,** run by DK-20's browser effects host after the gate allows them.
 - **There is no `prism.js` call surface,** and no new page intent. Revision 1's `store.get`, `peer.join` and the rest are withdrawn.
-- **The only intent** remains `application.invoke` to the model. DK-52, if #886 lands, is not amended by this proposal.
+- **The only intent** remains `application.invoke` to the model. The subsequently merged #886/DK-52 authored-page contract is not amended; the no-page-code restriction above describes only the proposed browser-application track.
 
 ### 5. Two records
 
@@ -110,7 +112,7 @@ The page is DK-23's closed DOM adapter, rendering the app's LexLean presentation
 
 So they wait for the owner's domain (open question 2). `Store`, `Fetch`, `Files`, `Notify`, `Clipboard`, `Random` and `Digest` do not wait.
 
-## What is proved and what is tested
+## Proposed proof and test obligations (not completed evidence)
 
 | Claim | Kind |
 | --- | --- |
@@ -123,7 +125,7 @@ So they wait for the owner's domain (open question 2). `Store`, `Fetch`, `Files`
 
 | Item | Proposed |
 | --- | --- |
-| IDs | DK-52: browser-application/2 adapters. DK-53: `prism/capabilities/3` grants in Node. DK-54: the holospace gate binding for requested effects. If #886's DK-52 lands first, these shift to the next free numbers, from DK-53 |
+| IDs | Historical candidates DK-52 through DK-54 covered browser-application/2 adapters, Node grants and holospace gate binding. These IDs are occupied in current SPEC; fresh IDs must be allocated if this proposal is separately accepted |
 | Scenarios | `features/suites/sdk.feature`, one per ID, refusals tagged `@rejects` |
 | Theorems | `Capabilities.allowed_only_if_granted`, `Capabilities.never_beyond_bounds`; each `/2` validation rule as a refusal with a vector |
 | Diagnostics | `capabilities.ungranted` (Node run, exit 2); `capabilities.invalid` extended for `/3`; `PP2028` for `/2` profile validation (next free after `PP2027`); `holo.capabilities` retired for browser applications only, kept for text applications |
