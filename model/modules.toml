@@ -149,6 +149,10 @@ path = "crates/prismpm/src/holo/attestation.rs"
 module = "verify"
 
 [[owner]]
+path = "crates/prismpm/src/holo/v5.rs"
+module = "verify"
+
+[[owner]]
 path = "crates/prismpm/src/holo/canonical.rs"
 module = "errors"
 
@@ -173,7 +177,15 @@ path = "crates/prismpm/src/library_build.rs"
 module = "images"
 
 [[owner]]
+path = "crates/prismpm/src/library_build/"
+module = "images"
+
+[[owner]]
 path = "crates/prismpm/src/library_verification.rs"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/library_verification/"
 module = "images"
 
 [[owner]]
@@ -205,6 +217,10 @@ path = "crates/prismpm/src/operations.rs"
 module = "containers"
 
 [[owner]]
+path = "crates/prismpm/src/package_contracts.rs"
+module = "images"
+
+[[owner]]
 path = "crates/prismpm/src/process_resources.rs"
 module = "verify"
 
@@ -223,6 +239,10 @@ module = "images"
 [[owner]]
 path = "crates/prismpm/src/replay/"
 module = "verify"
+
+[[owner]]
+path = "crates/prismpm/src/resource_adapter/"
+module = "images"
 
 [[owner]]
 path = "crates/prismpm/src/sdk.rs"
@@ -246,6 +266,14 @@ module = "images"
 
 [[owner]]
 path = "crates/prismpm/src/server_release.rs"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/session_guest.rs"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/session_guest/"
 module = "images"
 
 [[owner]]
@@ -321,10 +349,6 @@ path = "sdk/npm/prism-code/bin/prism-provider-kv.mjs"
 module = "volumes"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/agents.mjs"
-module = "client"
-
-[[owner]]
 path = "sdk/npm/prism-code/src/archive.mjs"
 module = "verify"
 
@@ -345,20 +369,48 @@ path = "sdk/npm/prism-code/src/attestations.mjs"
 module = "verify"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/home.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/launcher.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/mcp.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/lock.mjs"
+module = "errors"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/model-cli.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/holospace-link.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/uorc.mjs"
+module = "verify"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/auth.mjs"
 module = "auth"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/author/"
-module = "client"
-
-[[owner]]
-path = "sdk/npm/prism-code/src/axioms.mjs"
-module = "client"
-
-[[owner]]
 path = "sdk/npm/prism-code/src/blake3.mjs"
 module = "verify"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/brief-cli.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/brief.mjs"
+module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/browser.mjs"
@@ -390,6 +442,14 @@ path = "sdk/npm/prism-code/src/containers.mjs"
 module = "containers"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/contract-rules.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/contract.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/core.mjs"
 module = "containers"
 
@@ -414,8 +474,16 @@ path = "sdk/npm/prism-code/src/developer-view.mjs"
 module = "client"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/docker.mjs"
-module = "images"
+path = "sdk/npm/prism-code/src/design/"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/edit-cli.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/edit/"
+module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/errors-namespace.mjs"
@@ -435,22 +503,6 @@ module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/generate/"
-module = "client"
-
-[[owner]]
-path = "sdk/npm/prism-code/src/handler.mjs"
-module = "client"
-
-[[owner]]
-path = "sdk/npm/prism-code/src/host.mjs"
-module = "client"
-
-[[owner]]
-path = "sdk/npm/prism-code/src/github.mjs"
-module = "client"
-
-[[owner]]
-path = "sdk/npm/prism-code/src/hosted.mjs"
 module = "client"
 
 [[owner]]
@@ -518,7 +570,11 @@ path = "sdk/npm/prism-code/src/oci-store.mjs"
 module = "images"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/open.mjs"
+path = "sdk/npm/prism-code/src/outgoing.mjs"
+module = "verify"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/page-syntax.mjs"
 module = "client"
 
 [[owner]]
@@ -530,11 +586,19 @@ path = "sdk/npm/prism-code/src/provenance.mjs"
 module = "images"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/remote-github.mjs"
+path = "sdk/npm/prism-code/src/providers.mjs"
 module = "client"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/providers.mjs"
+path = "sdk/npm/prism-code/src/push-core.mjs"
+module = "images"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/push-github.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/push-ipfs.mjs"
 module = "client"
 
 [[owner]]
@@ -554,16 +618,12 @@ path = "sdk/npm/prism-code/src/replay.mjs"
 module = "verify"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/setup-cli.mjs"
+path = "sdk/npm/prism-code/src/self-label.mjs"
 module = "client"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/setup-machine.mjs"
-module = "client"
-
-[[owner]]
-path = "sdk/npm/prism-code/src/setup.mjs"
-module = "client"
+path = "sdk/npm/prism-code/src/session.mjs"
+module = "containers"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/sha256.mjs"
@@ -574,12 +634,28 @@ path = "sdk/npm/prism-code/src/signing.mjs"
 module = "auth"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/skills.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/studio/"
 module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/system.mjs"
 module = "system"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/tamper-demo.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/template-workspace.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/thrown.mjs"
+module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/tiers.mjs"
@@ -592,6 +668,10 @@ module = "client"
 [[owner]]
 path = "sdk/npm/prism-code/src/tracing.mjs"
 module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/vendor/kernel-path/"
+module = "verify"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/vendor/spec/"
@@ -614,6 +694,10 @@ path = "sdk/npm/prism-code/src/verify-namespace.mjs"
 module = "verify"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/version-pin.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/version.mjs"
 module = "errors"
 
@@ -624,6 +708,10 @@ module = "images"
 [[owner]]
 path = "sdk/npm/prism-code/src/volumes.mjs"
 module = "volumes"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/webgpu.mjs"
+module = "verify"
 
 [[owner]]
 path = "sdk/npm/spec/"

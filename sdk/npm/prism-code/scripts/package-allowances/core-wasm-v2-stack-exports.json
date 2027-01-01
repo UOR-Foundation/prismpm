@@ -1,4 +1,1 @@
-{
-  "kib": 1,
-  "reason": "Target/2 guests in compileGuest (#640): the __stack_low and __stack_high export rule in core.mjs and its changelog entry (about 1.1 KiB)."
-}
+{"kib": 1, "reason": "Target/2 Core-Wasm export compatibility and changelog (#640)."}

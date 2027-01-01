@@ -135,7 +135,7 @@ export function validateSourceBaseline(source) {
 // literals in comments/disabled code cannot authorize a different recipe.
 export function validateApplicationGenerator(source) {
   const owner = regular(join(source, 'crates/prismpm/src/controller/mod.rs'), 1024 ** 2);
-  assert.equal(hash(owner), 'e95ddbacf793de56a0c965b9d7d067a72b7f287c6cf04b29ef9f35ebb9681202',
+  assert.equal(hash(owner), '6b8dfc21c7cc3663ee99de27359fc3f5fea68e4afcffe62182b7b1ac6aca2bfc',
     'application generator recipe owner requires independent source review');
   const parts = ['application_build.rs', 'lean_project.rs', 'holo/archive.rs']
     .map(path => regular(join(source, 'crates/prismpm/src', path), 16 * 1024 ** 2));
@@ -391,7 +391,7 @@ export async function runReview({source, revision, destination}, transport = exe
     await assertActor(acquisition, acquisitionId, true); checkInputs();
     await run(['exec', acquisition, 'node', '/workspace/scripts/native-golden.mjs', 'seed-download-cache']);
     const dependencyTests = JSON.parse(await run(['exec', acquisition, '/usr/bin/python3', '-I', '-B', '/workspace/scripts/native-golden-dependencies.test.py']));
-    assert.deepEqual(dependencyTests, {tests: 22, status: 'passed'}, 'complete dependency test inventory required');
+    assert.deepEqual(dependencyTests, {tests: 23, status: 'passed'}, 'complete dependency test inventory required');
     await run(['exec', acquisition, '/usr/bin/python3', '-I', '-B', '/workspace/scripts/native-golden-dependencies.py', 'prepare'], {timeout: 660000});
     await assertActor(acquisition, acquisitionId, true); checkInputs();
     await retireActor(acquisition, acquisitionId); acquisitionCreated = false; acquisitionAttempted = false;

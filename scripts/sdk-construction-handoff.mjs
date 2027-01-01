@@ -2,9 +2,9 @@
 // qualify archives, installed SDKs, full VV, publication, or a product.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {validateConfig,validateEvidence} from './sdk-candidate.mjs';
+import {validateConfig,validateEvidence,validateModelCheck,validateTamper} from './sdk-candidate.mjs';
 
-const repository='UOR-Foundation/PrismPM';
+const repository='UOR-Foundation/prismpm';
 const names=['authority-result.json','candidate.json','cli.json','config.json','digest.txt',
  'inventory.json','manifest.json','model-check.json','standards.lock','tamper.json'];
 const unclaimed=['full-vv','installed-dual-native-sdk-qualification','signing','release','product-readiness'];
@@ -24,10 +24,15 @@ const workflowProfiles=new Map([
  ['sha256:bbfbd47a2ec3131cb00912c496f8c627e48f6e067937b9042f241764beb38a15',7],
  ['sha256:ed952dbab6305ff49d8d1a3c19376049567455b73b6e673a01d72c43904d1f96',7],
  ['sha256:ee1932251f72659c7e43adf2bddbe9409c3e3f5206781071dbb067da1033163b',9],
- // Current source-reviewed candidate workflow: the nine jobs above, with a
- // first build step that frees runner disk. Keep historical profiles above
- // immutable; a new workflow is admitted only by this exact digest.
- ['sha256:c3a7bbea1e3cce7e9e221fde00137ba05c11b7016e5ff500778b4efc50f02cff',9]
+ // The nine jobs above, with a first build step that frees runner disk.
+ ['sha256:c3a7bbea1e3cce7e9e221fde00137ba05c11b7016e5ff500778b4efc50f02cff',9],
+ // Current source-reviewed candidate workflow: the same nine jobs, its unpublished construction labelled with the
+ // repository's name since its rename (UOR-Foundation/prismpm). Keep historical profiles above immutable; a new
+ // workflow is admitted only by this exact digest.
+ ['sha256:cee7604f89129ea2f2b2205a56914119aa605a1c3465c2bc2487b73f5aaef645',9],
+ ['sha256:38c670e9eac9245ce6f0b95d0dee1ced113e8258efa46849c70fc29c2b767b09',9],
+ // main after the v0.4.0 merge, with the image labelled by the workspace version.
+ ['sha256:8982ec85be0c4eefff573d1937031386b23429b4fe710f2669523fa0716ca07c',9]
 ]);
 const authorities=new WeakMap(),metadata=new WeakMap();
 const sha=bytes=>'sha256:'+createHash('sha256').update(bytes).digest('hex');
@@ -154,12 +159,10 @@ export function validateConstructionMetadata(authority,arch,constructionBytes,fi
   json(bytes,path==='evidence/candidate.json'?65536:['evidence/manifest.json','evidence/config.json'].includes(path)?4*1024**2:64*1024**2)]));
  const cli=parsed.get('evidence/cli.json');assert.equal(cli.schema,'prismpm/completion-result/1');
  assert.equal(cli.shell,'bash');assert.equal(typeof cli.script,'string');assert(cli.script.length>0&&cli.script.length<=65536);
- const model=parsed.get('evidence/model-check.json');assert.equal(model.schema,'prismpm/check-result/1');
- for(const field of ['model_id','semantic_id','snapshot_id'])assert.match(model[field],/^[0-9a-f]{64}$/);
+ validateModelCheck(parsed.get('evidence/model-check.json'));
  const inventory=parsed.get('evidence/inventory.json');assert.equal(inventory.schema,'prismpm/sdk-inventory/1');
  assert(Array.isArray(inventory.commands)&&inventory.commands.length>0&&Array.isArray(inventory.artifacts)&&inventory.artifacts.length>0);
- const tamper=parsed.get('evidence/tamper.json');assert.equal(tamper.schema,'prismpm/error-result/1');
- assert.equal(tamper.diagnostic.code,'PP5401');
+ validateTamper(parsed.get('evidence/tamper.json'));
  const manifestBytes=files.get('evidence/manifest.json'),configBytes=files.get('evidence/config.json');
  assert.equal(record.manifest.byte_length,manifestBytes.length);assert.equal(record.manifest.digest,sha(manifestBytes));
  assert.equal(files.get('evidence/digest.txt').toString(),record.manifest.digest+'\n');

@@ -41,7 +41,7 @@ test('prism-code images inspect is prism-code inspect', () => {
 });
 
 test('the help lists every group verb, and a module alone is a usage error naming its verbs', () => {
-  const help = cli('--help');
+  const help = cli('--help', '--all');
   assert.equal(help.status, 0);
   for (const line of groupUsage().split('\n')) assert.ok(help.stdout.includes(line), line);
   const bare = cli('containers');

@@ -89,6 +89,33 @@ fn library_generator_identity() -> String {
     content_id(&source)
 }
 
+// Charge the shared native-core authority and every Binary-only template.
+// This retains the original content hash convention and all original inputs.
+fn binary_generator_identity() -> String {
+    content_id(
+        &[
+            include_bytes!("../library_build/binary.rs").as_slice(),
+            include_bytes!("../binary_cli.rs").as_slice(),
+            include_bytes!("../binary_cli/main.rs.in").as_slice(),
+            include_bytes!("../binary_cli/input.rs.in").as_slice(),
+            include_bytes!("../library_build.rs").as_slice(),
+            include_bytes!("../library_verification.rs").as_slice(),
+            include_bytes!("../embedded/lean4-prod-rust.MANIFEST.sha256").as_slice(),
+            include_bytes!("../lean_project.rs").as_slice(),
+            include_bytes!("../exporter.rs").as_slice(),
+            include_bytes!("../exporter/owner.rs").as_slice(),
+            include_bytes!("../exporter/custody.rs").as_slice(),
+            include_bytes!("../exporter/directory.rs").as_slice(),
+            include_bytes!("../../sdk/exporter-seed-admission.mjs").as_slice(),
+            include_bytes!("../../sdk/exporter-seed.mjs").as_slice(),
+            include_bytes!("../../sdk/inventory-metadata.mjs").as_slice(),
+            include_bytes!("../binary_verification/runner.mjs").as_slice(),
+            include_bytes!("../binary_verification/memory-inspector.mjs").as_slice(),
+        ]
+        .concat(),
+    )
+}
+
 thread_local! {
     static VERIFY_WORKER_ACTIVE: Cell<bool> = const { Cell::new(false) };
 }
@@ -284,6 +311,7 @@ impl ModelWorkerOutput for CheckResult {}
 impl ModelWorkerOutput for BuildResult {}
 impl ModelWorkerOutput for bool {}
 impl ModelWorkerOutput for serde_json::Value {}
+impl ModelWorkerOutput for (bool, bool) {}
 impl ModelWorkerOutput for Vec<crate::contracts::CanonicalDocument> {}
 
 #[cfg(test)]
@@ -299,31 +327,74 @@ fn application_selection(
     snapshot: &lexlean::SemanticSnapshot,
 ) -> Result<Option<Selection>, PrismError> {
     let mut paths = BTreeSet::new();
+    let mut server = false;
     for module in snapshot.modules() {
-        if module.declarations().iter().any(|declaration| {
-            declaration.kind() == "definition"
-                && declaration
-                    .linked_ir()
-                    .pointer("/result/member/name")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|name| name.ends_with("Application"))
-                && declaration
-                    .linked_ir()
-                    .pointer("/body/kind")
-                    .and_then(serde_json::Value::as_str)
-                    == Some("record")
-        }) {
+        let roots = module
+            .declarations()
+            .iter()
+            .filter(|declaration| {
+                declaration.kind() == "definition"
+                    && declaration
+                        .linked_ir()
+                        .pointer("/result/member/name")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|name| name.ends_with("Application"))
+                    && declaration
+                        .linked_ir()
+                        .pointer("/body/kind")
+                        .and_then(serde_json::Value::as_str)
+                        == Some("record")
+            })
+            .collect::<Vec<_>>();
+        if !roots.is_empty() {
+            server |= roots.iter().any(|declaration| {
+                declaration.linked_ir().pointer("/result/member/name")
+                    == Some(&serde_json::Value::from("ServerApplication"))
+            });
             paths.insert(Utf8PathBuf::from(module.source().path()));
         }
     }
-    match paths.len() {
-        0 => Ok(None),
-        1 => Ok(Some(Selection::Files(paths))),
-        _ => Err(PrismError::new(
+    if paths.len() > 1 {
+        return Err(PrismError::new(
             "PP2001",
             "a product source graph contains multiple application roots",
-        )),
+        ));
     }
+    if paths.is_empty() {
+        return Ok(None);
+    }
+    if server {
+        // A server application names its core root in a module it does not
+        // import. Select that module too, so the application is projected
+        // from the same sources a server project's own entrypoints give it.
+        paths.insert(server_core_module(snapshot)?);
+    }
+    Ok(Some(Selection::Files(paths)))
+}
+
+/// The source file that defines the core root of the snapshot's server application.
+fn server_core_module(snapshot: &lexlean::SemanticSnapshot) -> Result<Utf8PathBuf, PrismError> {
+    let application = crate::holo::application::project_application(snapshot)?
+        .and_then(|model| model.application);
+    let Some(crate::holo::model_document::Application::Server(application)) = application else {
+        return Err(PrismError::new(
+            "PP2001",
+            "server application root did not project as a server application",
+        ));
+    };
+    for module in snapshot.modules() {
+        for declaration in module.declarations() {
+            if format!("{}.{}", module.lean_module(), declaration.lean_name())
+                == application.core.root
+            {
+                return Ok(Utf8PathBuf::from(module.source().path()));
+            }
+        }
+    }
+    Err(PrismError::new(
+        "PP2001",
+        "server application core root is not defined",
+    ))
 }
 
 #[derive(Serialize)]
@@ -340,6 +411,10 @@ fn utf8(path: PathBuf) -> Result<Utf8PathBuf, PrismError> {
 }
 
 fn count_entities(doc: &ModelDocument) -> Result<u64, PrismError> {
+    if let Some(program) = &doc.program {
+        return u64::try_from(program.export_roots.len())
+            .map_err(|_| PrismError::new("PP1003", "binary export count exceeds u64"));
+    }
     if let Some(library) = &doc.library {
         return u64::try_from(library.export_roots.len())
             .map_err(|_| PrismError::new("PP1003", "library export count exceeds u64"));
@@ -601,21 +676,29 @@ impl Controller {
         let application_model =
             crate::holo::application::project_application_with_facets(model_snapshot, &snapshot)?;
         let library_model = crate::holo::library::project_library(&snapshot)?;
-        let model = match (application_model, library_model) {
-            (Some(_), Some(_)) => {
-                return Err(PrismError::new(
-                    "PP4004",
-                    "a native library cannot also declare an application",
-                ))
-            }
-            (_, Some(_)) if system.is_some() => {
-                return Err(PrismError::new(
-                    "PP4004",
-                    "a native library cannot also declare a system release",
-                ))
-            }
-            (Some(model), None) | (None, Some(model)) => model,
-            (None, None) => project_snapshot(model_snapshot)?,
+        let program_model = crate::holo::binary_program::project_program(&snapshot)?;
+        let declared = usize::from(application_model.is_some())
+            + usize::from(library_model.is_some())
+            + usize::from(program_model.is_some());
+        if program_model.is_some() && (declared > 1 || system.is_some()) {
+            return Err(PrismError::new("PP4004", "a binary program cannot also declare a native library, application or system release"));
+        }
+        if application_model.is_some() && library_model.is_some() {
+            return Err(PrismError::new(
+                "PP4004",
+                "a native library cannot also declare an application",
+            ));
+        }
+        if library_model.is_some() && system.is_some() {
+            return Err(PrismError::new(
+                "PP4004",
+                "a native library cannot also declare a system release",
+            ));
+        }
+        let model = if let Some(model) = program_model.or(library_model).or(application_model) {
+            model
+        } else {
+            project_snapshot(model_snapshot)?
         };
         let model_bytes = encode_canonical(&model)?;
         let mut design_views = crate::design::render_snapshot(model_snapshot, &model)?;
@@ -634,6 +717,9 @@ impl Controller {
             }
             if system.schema() == "prismpm/system-model/2" {
                 crate::system::browser::validate_application(system.value(), &model)?;
+            }
+            if system.schema() == "prismpm/system-model/3" {
+                crate::system::host_effect::validate_application(system.value(), &model)?;
             }
         }
         let entities = count_entities(&model)?;
@@ -866,13 +952,12 @@ impl Controller {
             })?;
         let lex_build_id = lex
             .build_id
-            .ok_or_else(|| PrismError::new("PP9001", "LexLean build omitted its identity"))?
-            .to_string();
+            .ok_or_else(|| PrismError::new("PP9001", "LexLean build omitted its identity"))?;
         let output_root = prepared.config.output_root(&self.root)?;
         let lex_root = prepared
             .lexlean_build_root
             .join("build")
-            .join(&lex_build_id);
+            .join(lex_build_id.hex());
         let lex_manifest_path = lex_root.join("manifest.json");
         let lex_manifest_bytes = std::fs::read(&lex_manifest_path).map_err(|error| {
             PrismError::new(
@@ -954,11 +1039,11 @@ impl Controller {
             let application_build_id = application_build
                 .as_ref()
                 .and_then(|result| result.build_id)
-                .map_or_else(|| lex_build_id.clone(), |id| id.to_string());
+                .unwrap_or(lex_build_id);
             let application_lex_root = prepared
                 .lexlean_build_root
                 .join("build")
-                .join(&application_build_id);
+                .join(application_build_id.hex());
             let application_lex_manifest =
                 std::fs::read(application_lex_root.join("manifest.json")).map_err(|error| {
                     PrismError::new("PP4002", format!("application LexLean manifest: {error}"))
@@ -1061,6 +1146,29 @@ impl Controller {
             }
             artifacts.extend(application_artifacts);
         }
+        if prepared.model.program.is_some() {
+            artifacts.extend(match exporter_owner.as_deref_mut() {
+                Some(owner) => {
+                    crate::library_build::binary::generate_owned(
+                        &self.root,
+                        &prepared.model,
+                        &prepared.model_bytes,
+                        &lex_root,
+                        &lex_manifest_bytes,
+                        owner,
+                        crate::exporter::Phase::ControllerBuild,
+                    )?
+                    .artifacts
+                }
+                None => crate::library_build::binary::generate(
+                    &self.root,
+                    &prepared.model,
+                    &prepared.model_bytes,
+                    &lex_root,
+                    &lex_manifest_bytes,
+                )?,
+            });
+        }
         if prepared.model.library.is_some() {
             artifacts.extend(match exporter_owner {
                 Some(owner) => {
@@ -1106,7 +1214,7 @@ impl Controller {
             "emitter_semantics_id": prepared.model.provenance.emitter_semantics_id,
             "model_id": model_id,
             "system_id": prepared.system.as_ref().map(crate::contracts::CanonicalDocument::digest),
-            "lexlean_build_id": lex_build_id,
+            "lexlean_build_id": lex_build_id.to_string(),
             "lexlean_semantic_id": prepared.snapshot.semantic_id().to_string(),
             "lexlean_source_id": prepared.snapshot.source_id().to_string(),
             "schema": "prismpm/build-inputs/1"
@@ -1132,6 +1240,11 @@ impl Controller {
             inputs["library_artifacts_sha256"] = json!(content_id(&encode_value(&json!(rows))?));
             inputs["library_generator_sha256"] = json!(library_generator_identity());
             inputs["schema"] = json!("prismpm/build-inputs/3");
+        }
+        if prepared.model.program.is_some() {
+            inputs["binary_artifacts_sha256"] = json!(content_id(&encode_value(&json!(rows))?));
+            inputs["binary_generator_sha256"] = json!(binary_generator_identity());
+            inputs["schema"] = json!("prismpm/build-inputs/4");
         }
         let build_id = content_id(&encode_value(&inputs)?);
         let manifest_value = serde_json::to_value(json!({
@@ -1226,11 +1339,23 @@ impl Controller {
                 "product release construction requires --locked",
             ));
         }
-        if self.with_prepared_release(
+        let (is_program, is_library) = self.with_prepared_release(
             request.config_path.as_deref(),
             request.release.as_deref(),
-            |prepared| Ok(prepared.model.library.is_some()),
-        )? {
+            |prepared| {
+                Ok((
+                    prepared.model.program.is_some(),
+                    prepared.model.library.is_some(),
+                ))
+            },
+        )?;
+        if is_program {
+            return Err(PrismError::new(
+                "PP6101",
+                "binary-package acceptance is not product-release or deployment acceptance",
+            ));
+        }
+        if is_library {
             return Err(PrismError::new(
                 "PP6101",
                 "native-library acceptance is not product-release or deployment acceptance",
@@ -1378,6 +1503,43 @@ mod tests {
         redistributed[1].insert(0, byte);
         assert_eq!(originals.concat(), redistributed.concat());
         assert_ne!(actual, encode(&redistributed, &paths));
+    }
+
+    #[test]
+    fn binary_generator_charges_original_templates_and_shared_core_authority() {
+        let parts = [
+            include_bytes!("../library_build/binary.rs").as_slice(),
+            include_bytes!("../binary_cli.rs").as_slice(),
+            include_bytes!("../binary_cli/main.rs.in").as_slice(),
+            include_bytes!("../binary_cli/input.rs.in").as_slice(),
+            include_bytes!("../library_build.rs").as_slice(),
+            include_bytes!("../library_verification.rs").as_slice(),
+            include_bytes!("../embedded/lean4-prod-rust.MANIFEST.sha256").as_slice(),
+            include_bytes!("../lean_project.rs").as_slice(),
+            include_bytes!("../exporter.rs").as_slice(),
+            include_bytes!("../exporter/owner.rs").as_slice(),
+            include_bytes!("../exporter/custody.rs").as_slice(),
+            include_bytes!("../exporter/directory.rs").as_slice(),
+            include_bytes!("../../sdk/exporter-seed-admission.mjs").as_slice(),
+            include_bytes!("../../sdk/exporter-seed.mjs").as_slice(),
+            include_bytes!("../../sdk/inventory-metadata.mjs").as_slice(),
+            include_bytes!("../binary_verification/runner.mjs").as_slice(),
+            include_bytes!("../binary_verification/memory-inspector.mjs").as_slice(),
+        ];
+        let actual = super::binary_generator_identity();
+        assert_eq!(actual, super::content_id(&parts.concat()));
+        for index in 0..parts.len() {
+            let mut changed = parts.map(<[u8]>::to_vec);
+            changed[index].push(0);
+            assert_ne!(actual, super::content_id(&changed.concat()));
+            let omitted = parts
+                .iter()
+                .enumerate()
+                .filter(|(at, _)| *at != index)
+                .flat_map(|(_, bytes)| bytes.iter().copied())
+                .collect::<Vec<_>>();
+            assert_ne!(actual, super::content_id(&omitted));
+        }
     }
 
     #[test]

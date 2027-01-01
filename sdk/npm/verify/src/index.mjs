@@ -13,6 +13,7 @@ import { validate } from './vendor/json-schema.mjs';
 import { SCHEMA_FILES } from './vendor/schemas.mjs';
 import { sha256Hex } from './sha256.mjs';
 import { readStructure } from './reader.mjs';
+import { analyzeV5, isUorc, withoutRecords } from './holo5.mjs';
 import * as assurance from './vendor/assurance-levels.mjs';
 import * as transparency from './transparency.mjs';
 import { levelOf } from './level.mjs';
@@ -102,6 +103,9 @@ function digestsOf(bytes) {
   return { sha256: sha256Hex(bytes), blake3: blake3Hex(bytes) };
 }
 
+/** The digest set of the whole file: its κ alone for a holo v5 (ADR-017), both digests for v4 and v6 (ADR-018 §4). */
+const archiveDigests = (bytes, facts) => (facts.v5 && facts.holoVersion !== 6 ? { sha256: sha256Hex(bytes) } : digestsOf(bytes));
+
 function isLabel(bytes) {
   if (bytes.length !== spec.LABEL_LENGTH) return false;
   for (let i = 0; i < spec.LABEL_PREFIX.length; i++) if (bytes[i] !== spec.LABEL_PREFIX.charCodeAt(i)) return false;
@@ -167,6 +171,9 @@ function decodeSection(bytes, row) {
 
 /** Every check, and the facts both entry points report, computed once. */
 function analyze(bytes) {
+  if (isUorc(bytes)) {
+    return analyzeV5(bytes, { spec, schemaErrors, checkWorld, order: [...ARCHIVE_IDS, ...DOCUMENT_IDS], structureIds: STRUCTURE_IDS, archiveIds: ARCHIVE_IDS, documentIds: DOCUMENT_IDS });
+  }
   const structure = readStructure(bytes);
   const checks = structure.checks.map((c) => ({ ...c, level: 'archive' }));
   const facts = { structure, sections: [], documents: {}, roles: {}, revision: null, layoutRevision: null, footer: null, fingerprint: null };
@@ -391,8 +398,8 @@ function analyze(bytes) {
       const names = facts.sections.filter((s) => s.kind === spec.SECTION_KIND.EXTENSION).map((s) => s.name);
       if (names.join(' ') !== revision.extensions.join(' ')) differences.push(`the extensions are ${JSON.stringify(names)}, expected ${JSON.stringify(revision.extensions)}`);
       const wasm = directory?.layers?.find((l) => l.kind === 'wasm');
-      if (wasm && wasm.contract !== revision.coreWasmContract) differences.push(`the guest contract is ${wasm.contract}, expected ${revision.coreWasmContract}`);
-      if (provenance && provenance.core_wasm_contract !== revision.coreWasmContract) differences.push(`the provenance contract is ${provenance.core_wasm_contract}`);
+      if (wasm && !revision.coreWasmContracts.includes(wasm.contract)) differences.push(`the guest contract is ${wasm.contract}, expected one of ${revision.coreWasmContracts.join(', ')}`);
+      if (provenance && !revision.coreWasmContracts.includes(provenance.core_wasm_contract)) differences.push(`the provenance contract is ${provenance.core_wasm_contract}`);
       if (provenance && provenance.schema !== revision.provenanceSchema) differences.push(`the provenance schema is ${provenance.schema}, expected ${revision.provenanceSchema}`);
       const sourceManifest = facts.documents.sourceManifest;
       if (sourceManifest && sourceManifest.version !== revision.sourceManifestVersion) {
@@ -410,7 +417,9 @@ function analyze(bytes) {
       return differences;
     };
     let newest = [];
-    for (const [date, revision] of Object.entries(spec.FORMAT_REVISIONS)) {
+    // Holo v4's application manifest fixes the @1 contract and holo_run, so only the revisions holo v4 can carry apply.
+    const v4Revisions = Object.entries(spec.FORMAT_REVISIONS).filter(([, revision]) => revision.holoVersions.includes(4));
+    for (const [date, revision] of v4Revisions) {
       const differences = differencesFrom(revision);
       if (differences.length === 0) {
         facts.revision = date;
@@ -423,7 +432,7 @@ function analyze(bytes) {
     // that differ are a document problem, reported, not a reason to give up.
     const kinds = facts.sections.map((s) => s.kind).join(',');
     const names = facts.sections.filter((s) => s.kind === spec.SECTION_KIND.EXTENSION).map((s) => s.name).join(' ');
-    for (const [date, revision] of Object.entries(spec.FORMAT_REVISIONS)) {
+    for (const [date, revision] of v4Revisions) {
       if (kinds === revision.sectionOrder.join(',') && names === revision.extensions.join(' ')) {
         facts.layoutRevision = date;
         break;
@@ -612,6 +621,90 @@ function inspectionOf(bytes, facts, checks) {
 }
 
 /**
+ * The `prismpm/holo-inspection/1` object of a holo v5 (ADR-017): the same members as for v4, where every section is one
+ * object of the UORC archive, kind and role are the object's role, every digest is the object's κ alone, the footer is
+ * the UORC-SHA256-CHAIN-v1 seal and the manifest labels are the κ the holo manifest names.
+ */
+function inspectionOfV5(bytes, facts, checks) {
+  const status = (id) => checks.find((c) => c.id === id)?.status === 'pass';
+  // A holo v6 names its objects by blake3, with sha256 beside it (ADR-018 §4); a v5 by sha256 alone.
+  const v6 = facts.holoVersion === 6;
+  const kappaOf = (payload) => (v6 ? digestsOf(payload) : { sha256: sha256Hex(payload) });
+  const labelFor = (payload) => (v6 ? `blake3:${blake3Hex(payload)}` : `sha256:${sha256Hex(payload)}`);
+  const objectOf = (role) => facts.sections.find((s) => s.role === role);
+  const sections = facts.sections.map((s) => ({
+    index: s.index,
+    kind: null,
+    kind_name: s.role,
+    role: s.role,
+    offset: s.offset,
+    length: s.length,
+    digest: kappaOf(s.payload),
+    label: labelFor(s.payload),
+  }));
+  const { manifest, provenance, modelDocument } = facts.documents;
+  const application = modelDocument?.application ?? {};
+  const labelOf = (role) => orNull(objectOf(role) && labelFor(objectOf(role).payload));
+  const capabilities = objectOf('capabilities');
+  const guest = objectOf('guest');
+  const model = objectOf('model');
+  const wasm = manifest?.layers?.find((l) => l.kind === 'wasm');
+  const contract = wasm?.contract ?? null;
+  return {
+    schema: INSPECTION_SCHEMA,
+    name: application.name ?? manifest?.name ?? null,
+    revision: facts.revision,
+    physical_version: facts.holoVersion,
+    flags: 0,
+    size: bytes.length,
+    digest: kappaOf(bytes),
+    footer: facts.footer.stored,
+    sections,
+    manifest: manifest
+      ? { uri: manifest.schema, labels: { capability_set: labelOf('capabilities'), guest: labelOf('guest'), view: labelOf('view') }, ...MANIFEST_SUFFIX_FIELDS }
+      : null,
+    model:
+      modelDocument && model
+        ? {
+            schema: orNull(modelDocument.schema),
+            name: orNull(application.name),
+            cargo_name: orNull(application.cargo_name),
+            cargo_version: orNull(application.cargo_version),
+            description: orNull(application.cargo_description),
+            profile: orNull(application.profile),
+            function: orNull(application.function_name),
+            vectors: Array.isArray(application.acceptance_vectors) ? application.acceptance_vectors.length : 0,
+            limits: {
+              request: orNull(application.request_maximum),
+              response: orNull(application.response_maximum),
+              guest_allocation: orNull(application.guest_allocation_maximum),
+            },
+            digest: kappaOf(model.payload),
+          }
+        : null,
+    provenance: provenance
+      ? {
+          schema: orNull(provenance.schema),
+          application_kappa: orNull(provenance.application_kappa),
+          model_id: orNull(provenance.model_id),
+          compiler_semantics_id: orNull(provenance.compiler_semantics_id),
+          stdlib_semantics_id: orNull(provenance.stdlib_semantics_id),
+          lexlean_commit: orNull(provenance.lexlean_commit),
+        }
+      : null,
+    world:
+      contract && capabilities
+        ? {
+            ...describeWorld(contract, guest ? guest.payload : null),
+            capability_set: { label: labelOf('capabilities'), empty: hex(capabilities.payload) === spec.CAPABILITY_SET.EMPTY_HEX },
+          }
+        : null,
+    attestations: [],
+    verification: { footer: status('archive.footer'), labels: status('blob.labels'), cross_references: status('references') },
+  };
+}
+
+/**
  * Describe a holo as a `prismpm/holo-inspection/1` object. Throws VerifyError
  * when the header or section table cannot be read, because then there are no
  * sections to describe. Later damage is reported, not thrown: `verification`
@@ -625,7 +718,7 @@ export function inspect(source) {
   const { checks, facts } = analyze(bytes);
   const broken = checks.find((c) => c.status === 'fail' && STRUCTURE_IDS.includes(c.id));
   if (broken) throw new VerifyError(broken.id, broken.detail);
-  return inspectionOf(bytes, facts, checks);
+  return facts.v5 ? inspectionOfV5(bytes, facts, checks) : inspectionOf(bytes, facts, checks);
 }
 
 /**
@@ -675,16 +768,16 @@ function checkName(name) {
 function checkPolicy(policy) {
   const { LEVELS, DEFAULT_POLICY } = ASSURANCE;
   // `program` is the policy that decides; `minimum` is only ever a caller's override of the default policy's.
-  if (policy === undefined || policy === null) return { name: DEFAULT_POLICY, program: policies.shippedPolicy(DEFAULT_POLICY), minimum: null, digests: {}, world: undefined, capabilities: null, effects: null };
+  if (policy === undefined || policy === null) return { name: DEFAULT_POLICY, program: policies.shippedPolicy(DEFAULT_POLICY), minimum: null, digests: {}, world: undefined, capabilities: null, effects: null, require: [] };
   if (typeof policy !== 'object') throw new VerifyError('policy.invalid', 'the policy must be an object');
   for (const key of Object.keys(policy)) {
-    if (!['name', 'rego', 'minimum', 'digests', 'world', 'capabilities', 'effects', 'replay', 'statements'].includes(key)) throw new VerifyError('policy.invalid', `unknown policy member ${key}; expected name, rego, minimum, digests, world, capabilities or effects`);
+    if (!['name', 'rego', 'minimum', 'digests', 'world', 'capabilities', 'effects', 'replay', 'statements', 'require'].includes(key)) throw new VerifyError('policy.invalid', `unknown policy member ${key}; expected name, rego, minimum, digests, world, capabilities, effects or require`);
   }
   if (policy.rego !== undefined) {
     // A policy file is the whole policy. What it decides, a level or a pin, it says in Rego, where a reader can see it.
     const other = Object.keys(policy).find((key) => !['name', 'rego', 'capabilities', 'replay', 'statements'].includes(key));
     if (other) throw new VerifyError('policy.invalid', `policy.${other} cannot be given with policy.rego; a Rego policy states it itself`);
-    return { name: checkName(policy.name ?? 'policy'), program: parsePolicy(policy.rego), minimum: null, digests: {}, world: undefined, capabilities: checkCapabilities(policy.capabilities), effects: null, replay: policy.replay, statements: policy.statements };
+    return { name: checkName(policy.name ?? 'policy'), program: parsePolicy(policy.rego), minimum: null, digests: {}, world: undefined, capabilities: checkCapabilities(policy.capabilities), effects: null, replay: policy.replay, statements: policy.statements, require: checkRequire(policy.require) };
   }
   const name = checkName(policy.name ?? DEFAULT_POLICY);
   const minimum = policy.minimum ?? null;
@@ -707,7 +800,7 @@ function checkPolicy(policy) {
     if (!Array.isArray(effects) || effects.some((e) => !IMPURE_EFFECTS.includes(e))) throw new VerifyError('policy.invalid', `policy.effects must be an array of ${IMPURE_EFFECTS.join(', ')}`);
     if (new Set(effects).size !== effects.length) throw new VerifyError('policy.invalid', 'policy.effects repeats an effect');
   }
-  return { name, program: policies.shippedPolicy(DEFAULT_POLICY), minimum, digests, world: checkWorldPin(policy.world), capabilities, effects, replay: policy.replay, statements: policy.statements };
+  return { name, program: policies.shippedPolicy(DEFAULT_POLICY), minimum, digests, world: checkWorldPin(policy.world), capabilities, effects, replay: policy.replay, statements: policy.statements, require: checkRequire(policy.require) };
 }
 
 /**
@@ -831,7 +924,7 @@ function predicateOf(entry, reasons, prefix) {
 function inputOf(bytes, evidence, capabilities) {
   const { facts, reasons, contract, world, replay, attested, level } = evidence;
   const blob = (role) => (facts.roles[role] ? facts.sections.find((s) => s.label === facts.roles[role]) : undefined);
-  const digests = { archive: digestsOf(bytes) };
+  const digests = { archive: archiveDigests(bytes, facts) };
   for (const role of ['capabilities', 'guest', 'view', 'model']) {
     const section = blob(role);
     if (section?.digests) digests[role] = section.digests;
@@ -877,6 +970,69 @@ export async function policyInput(source, options) {
   return inputOf(bytes, evidenceOf(bytes, capabilities, options?.replay, options?.statements), capabilities);
 }
 
+/** The claims a policy requires beside its minimum: none, or a list of ASSURANCE.CLAIMS, each once. */
+function checkRequire(require) {
+  if (require === undefined || require === null) return [];
+  if (!Array.isArray(require) || require.some((claim) => !ASSURANCE.CLAIMS.includes(claim)) || new Set(require).size !== require.length) {
+    throw new VerifyError('policy.invalid', `policy.require must list each of ${ASSURANCE.CLAIMS.join(', ')} at most once`);
+  }
+  return [...require];
+}
+
+const LABEL = /^blake3:[0-9a-f]{64}$/;
+const ID = /^[0-9a-f]{64}$/;
+const orNullOf = (pattern, value) => (typeof value === 'string' && pattern.test(value) ? value : null);
+
+/**
+ * The `reproved` claim from a caller's `reprove(holoBytes)`, in the verdict's shape. Lean's kernel runs in the
+ * caller's function, not in this package, so a function that throws or answers in another shape gives a claim that
+ * did not pass, with the reason, never a verdict that trusts it.
+ */
+async function reprovedOf(reprove, bytes) {
+  const refused = (reason) => ({ passed: false, theorems: [], semantic_id: null, kernel: null, library: null, reason });
+  let result;
+  try {
+    result = await reprove(bytes);
+  } catch (error) {
+    return refused(sentence(`the re-proof did not finish: ${error?.message ?? error}`));
+  }
+  if (!result || typeof result !== 'object' || typeof result.passed !== 'boolean' || !Array.isArray(result.theorems)) {
+    return refused('The re-proof returned no result of the stated shape.');
+  }
+  const theorems = result.theorems.map((t) => ({
+    name: String(t?.name ?? ''),
+    status: ['proved', 'refused', 'unsupported'].includes(t?.status) ? t.status : 'refused',
+    axioms: Array.isArray(t?.axioms) ? [...new Set(t.axioms.map(String))].sort() : [],
+  }));
+  // A pass the theorems do not carry is not a pass: every theorem proved, and at least one theorem.
+  const passed = result.passed === true && theorems.length > 0 && theorems.every((t) => t.status === 'proved');
+  const reason = passed ? null : typeof result.reason === 'string' && result.reason !== '' ? result.reason : 'The kernel did not accept a proof of every theorem.';
+  return { passed, theorems, semantic_id: orNullOf(ID, result.semantic_id), kernel: orNullOf(LABEL, result.kernel), library: orNullOf(LABEL, result.library), reason };
+}
+
+/** The `sources` claim: whether the holo carries sources, and, with a caller's `relex(holoBytes)`, whether they give its snapshot. */
+async function sourcesOf(relex, bytes, present) {
+  const claim = { present, matchesSnapshot: null, semantic_id: null, lexlean: null, reason: present ? null : 'The holo carries no sources object.' };
+  if (typeof relex !== 'function' || !present) return claim;
+  let result;
+  try {
+    result = await relex(bytes);
+  } catch (error) {
+    return { ...claim, matchesSnapshot: false, reason: sentence(`LexLean did not finish on the sources: ${error?.message ?? error}`) };
+  }
+  if (!result || typeof result !== 'object' || typeof result.matchesSnapshot !== 'boolean') {
+    return { ...claim, matchesSnapshot: false, reason: 'LexLean on the sources returned no result of the stated shape.' };
+  }
+  const matches = result.matchesSnapshot === true;
+  return {
+    present,
+    matchesSnapshot: matches,
+    semantic_id: orNullOf(ID, result.semantic_id),
+    lexlean: orNullOf(LABEL, result.lexlean),
+    reason: matches ? null : typeof result.reason === 'string' && result.reason !== '' ? result.reason : "The sources do not give the holo's snapshot.",
+  };
+}
+
 /**
  * Check a holo and return its verdict, a `prism/verdict/1` object
  * (docs/proposals/269-assurance-levels.md). The level is computed from the
@@ -894,12 +1050,27 @@ export async function policyInput(source, options) {
  * format revision this package does not know. Asynchronous so that bundle
  * signature verification (issue #267), which needs WebCrypto, can join without an API change.
  *
+ * A holo whose statements are all unsigned (a build's kernel-proof record, ADR-018) is judged as the holo without
+ * them, and its verdict names the file as given: a record has no signature to check and raises no level. The
+ * claims' functions are given the holo as it came, record included.
+ *
+ * The claims beside the level (ASSURANCE.CLAIMS) are checks run again on this machine, by functions the caller
+ * supplies, so this package never loads a kernel or a compiler: `reprove(holoBytes)` runs Lean's kernel on the
+ * holo's carried snapshot and gives the `reproved` member, and `relex(holoBytes)` runs LexLean on its carried sources
+ * and fills `sources.matchesSnapshot`. Without them there is no `reproved` member and `matchesSnapshot` is null, and
+ * a policy that requires the claim fails with a reason that names it.
+ *
  * @param {Uint8Array | ArrayBuffer} source the whole holo
- * @param {{ name?: string, rego?: string, minimum?: 'P0' | 'P1' | 'P2' | 'P3', digests?: Record<string, { sha256?: string, blake3?: string }>, world?: { contract?: string, sha256?: string, blake3?: string } | null }} [policy]
+ * @param {{ name?: string, rego?: string, minimum?: 'P0' | 'P1' | 'P2' | 'P3', digests?: Record<string, { sha256?: string, blake3?: string }>, world?: { contract?: string, sha256?: string, blake3?: string } | null, require?: Array<'reproved' | 'sources'> }} [policy]
+ * @param {{ reprove?: (holo: Uint8Array) => Promise<object>, relex?: (holo: Uint8Array) => Promise<object> }} [options]
  */
-export async function verify(source, policy) {
-  const bytes = asBytes(source);
+export async function verify(source, policy, options = {}) {
+  const given = asBytes(source);
   const wanted = checkPolicy(policy);
+  // Statements that are all unsigned are records, never evidence: the holo is judged without them, and named as given.
+  // A caller that hands in statements it read and checked itself has taken them off already.
+  const records = wanted.statements === undefined ? withoutRecords(given) : null;
+  const bytes = records ? records.bytes : given;
   const evidence = evidenceOf(bytes, wanted.capabilities, wanted.replay, wanted.statements);
   const { facts, level, contract, world: worldPolicy } = evidence;
   const reasons = [...evidence.reasons];
@@ -909,13 +1080,19 @@ export async function verify(source, policy) {
   const { RANK } = ASSURANCE;
 
   let passed = !decision.denied;
+  // A holo whose bytes do not hold together fails every policy, P0 included: no policy can accept damage.
+  const damaged = reasons.filter((r) => r.check === 'holo.integrity');
+  if (damaged.length > 0) {
+    passed = false;
+    reasons.push({ check: 'policy.integrity', withholds: null, message: 'The holo is damaged, and an integrity failure fails every policy, whatever its minimum.' });
+  }
   if (RANK[level] < RANK[minimum]) {
     passed = false;
     reasons.push({ check: 'policy.level', code: 'PP5601', withholds: null, message: `The level is ${level}; the policy requires ${minimum} or above.` });
   }
   for (const [target, expected] of Object.entries(wanted.digests)) {
     let actual = null;
-    if (target === 'archive') actual = digestsOf(bytes);
+    if (target === 'archive') actual = archiveDigests(bytes, facts);
     else if (facts.roles[target]) actual = facts.sections.find((s) => s.label === facts.roles[target])?.digests ?? null;
     const mismatches = actual
       ? Object.entries(expected)
@@ -947,12 +1124,34 @@ export async function verify(source, policy) {
 
   for (const { rule, message } of decision.denials) reasons.push({ check: rule, withholds: null, message: sentence(message) });
 
+  // The claims beside the level: each from its check run again here, never from what the holo records.
+  const reproved = typeof options?.reprove === 'function' ? await reprovedOf(options.reprove, given) : undefined;
+  const sources = facts.sourcesPresent || typeof options?.relex === 'function' ? await sourcesOf(options?.relex, given, facts.sourcesPresent === true) : undefined;
+  for (const claim of wanted.require) {
+    const held = claim === 'reproved' ? reproved?.passed === true : sources?.matchesSnapshot === true;
+    if (held) continue;
+    passed = false;
+    const why =
+      claim === 'reproved'
+        ? reproved
+          ? reproved.reason
+          : "the verifier did not run Lean's kernel on the holo (no reprove)"
+        : sources?.present
+          ? sources.matchesSnapshot === null
+            ? 'the verifier did not run LexLean on the sources (no relex)'
+            : sources.reason
+          : 'the holo carries no sources object';
+    reasons.push({ check: `policy.${claim}`, withholds: null, message: sentence(`the policy requires ${ASSURANCE.CLAIM_NAMES[claim]}, and ${why}`) });
+  }
+
   return {
     schema: ASSURANCE.VERDICT,
-    holo: facts.fingerprint,
+    holo: records ? records.holo : facts.fingerprint,
     level,
-    policy: { name: wanted.name, minimum },
+    policy: wanted.require.length > 0 ? { name: wanted.name, minimum, require: wanted.require } : { name: wanted.name, minimum },
     passed,
+    ...(reproved ? { reproved } : {}),
+    ...(sources ? { sources } : {}),
     reasons,
   };
 }

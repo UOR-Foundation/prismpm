@@ -221,7 +221,7 @@ function closure(entry) {
 
 test('at load the module needs no Node and reaches only what docs/proposals/440-nine-modules.md gives verify and errors', () => {
   const graph = closure(here('../src/verify-namespace.mjs'));
-  // verify: archive, attestations, blake3, sha256, replay, the vendored verifier and its own files. errors: errors, version.
+  // verify: archive, attestations, blake3, sha256, uorc (the holo v5 container), replay, the vendored verifier and its own files. errors: errors, version.
   // provenance.mjs writes statements, so it is `images`', and verify may not depend on images.
   assert.deepEqual([...graph.keys()].sort(), [
     'archive.mjs',
@@ -230,6 +230,7 @@ test('at load the module needs no Node and reaches only what docs/proposals/440-
     'errors.mjs',
     'replay.mjs',
     'sha256.mjs',
+    'uorc.mjs',
     'vendor/verify.mjs',
     'verify-namespace.mjs',
     'verify.mjs',
@@ -239,8 +240,9 @@ test('at load the module needs no Node and reaches only what docs/proposals/440-
   assert.deepEqual(graph.get('verify-namespace.mjs').lazy.sort(), ['./attest.mjs', './check.mjs', './verify-closure.mjs'], 'the Node-only half loads on first use');
 });
 
+// outgoing.mjs holds what attest.mjs and verify-closure.mjs check of a holo before it leaves; it loads nothing of Node.
 test('on first use it adds only check.mjs, attest.mjs and verify-closure.mjs, whose own imports stay within the same set', () => {
-  const allowed = new Set([...closure(here('../src/verify-namespace.mjs')).keys(), 'check.mjs', 'attest.mjs', 'verify-closure.mjs']);
+  const allowed = new Set([...closure(here('../src/verify-namespace.mjs')).keys(), 'check.mjs', 'attest.mjs', 'verify-closure.mjs', 'outgoing.mjs']);
   for (const entry of ['../src/check.mjs', '../src/attest.mjs', '../src/verify-closure.mjs']) {
     for (const [name, { eager }] of closure(here(entry))) {
       assert.ok(allowed.has(name), `${entry} reaches ${name}`);
@@ -251,7 +253,9 @@ test('on first use it adds only check.mjs, attest.mjs and verify-closure.mjs, wh
 
 test('adding the namespace leaves the package export map as it was: it is reachable only through #441', () => {
   const { exports: map } = JSON.parse(readFileSync(here('../package.json'), 'utf8'));
-  assert.deepEqual(Object.keys(map), ['.', './node', './browser', './init', './canonical', './package.json']);
+  // ./reprove is the re-proof of a holo's record (ADR-018), a module of its own so that a page loads it without the client.
+  // ./edit is what a host adds to a page shown for editing (DK-53), a module of its own with nothing of Node.
+  assert.deepEqual(Object.keys(map), ['.', './node', './browser', './init', './canonical', './webgpu', './reprove', './edit', './package.json']);
 });
 
 test('pullClosure is the verdict pull gets: it refuses claims that do not hold, and passes a closure that does', async () => {

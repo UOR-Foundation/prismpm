@@ -113,7 +113,7 @@ fn lean4_prod_dependency_record_and_checksums_are_valid() {
     let record = parse_lean4_prod_dependency(&content).expect("parse lean4-prod dependency");
 
     assert_eq!(record.id, "lean4-prod");
-    assert_eq!(record.lean_version.as_deref(), Some("4.32.1"));
+    assert_eq!(record.lean_version.as_deref(), Some("4.32.2"));
     assert_eq!(record.revision, "991956fe427bb646498fd0912c89b71be71e7beb");
     assert_eq!(record.source, "vendored");
 
@@ -121,14 +121,14 @@ fn lean4_prod_dependency_record_and_checksums_are_valid() {
         (
             "vendor/lean4-prod/lean.tar",
             (
-                "7a1a716a57040ea2307f7a34e895a75ebdca7438cf9d5d0364007acb594366bf",
+                "b1e282a8b41d8ce6172db40d73ded55e7d9db39b9145c3f5bbc160ce6c74100d",
                 None,
             ),
         ),
         (
             "vendor/lean4-prod/rust/MANIFEST.sha256",
             (
-                "8ba068e264dc8ea1fa487718d74e66f551f3d7f6e1f96ad5a7879cb55eab4f08",
+                "319126e60e8275beab6cecf3fe646f7b8f5a523ad2cbff535639b6fe30fb6bf5",
                 Some("vendor/lean4-prod/rust"),
             ),
         ),
@@ -142,7 +142,7 @@ fn lean4_prod_dependency_record_and_checksums_are_valid() {
         (
             "vendor/lean4-prod/crates/prod-codegen-0.1.0.crate",
             (
-                "b7aa58c95cb7ccec3e97afd8b75df912bc9cd2c092ca82def1838bfe17e7ba35",
+                "ad1ce1db122bc9c25b242667b379d2e2fb09e6ccd59dea8a9deb0efa0ccab5aa",
                 None,
             ),
         ),
@@ -308,14 +308,14 @@ spec = "prismpm/dependencies/1"
 
 [[dependency]]
 id = "lean4-prod"
-lean_version = "4.32.1"
+lean_version = "4.32.2"
 revision = "991956fe427bb646498fd0912c89b71be71e7beb"
 source = "vendored"
 
 [[dependency.artifact]]
 kind = "file"
 path = "vendor/lean4-prod/lean.tar"
-sha256 = "7a1a716a57040ea2307f7a34e895a75ebdca7438cf9d5d0364007acb594366bf"
+sha256 = "b1e282a8b41d8ce6172db40d73ded55e7d9db39b9145c3f5bbc160ce6c74100d"
 "#;
 
     let parsed = parse_lean4_prod_dependency(valid_toml).expect("valid parse");

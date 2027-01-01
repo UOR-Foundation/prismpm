@@ -1,6 +1,6 @@
 {
   "name": "prism-code",
-  "version": "0.7.2",
+  "version": "0.12.0",
   "description": "JavaScript runtime and CLI for Prism SDK (PrismPM) applications: load .holo archives and browser closures, dispatch bytes through Core-Wasm, replay acceptance vectors, read proof provenance.",
   "license": "MIT",
   "type": "module",
@@ -39,6 +39,17 @@
       "types": "./src/canonical/index.d.ts",
       "import": "./src/canonical/index.js"
     },
+    "./webgpu": {
+      "types": "./types/webgpu.d.ts",
+      "import": "./src/webgpu.mjs"
+    },
+    "./reprove": {
+      "types": "./types/reprove.d.ts",
+      "import": "./src/journey/proof-record.mjs"
+    },
+    "./edit": {
+      "import": "./src/edit/embed.mjs"
+    },
     "./package.json": "./package.json"
   },
   "browser": {
@@ -53,6 +64,7 @@
     "types",
     "templates",
     "skill",
+    "wasm",
     "fixtures/Calculator.holo",
     "fixtures/Calculator.history.json",
     "README.md",
@@ -60,7 +72,8 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "test": "node --test \"test/*.test.mjs\""
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:stress": "node --test \"test/stress-*.test.mjs\""
   },
   "keywords": [
     "prism",

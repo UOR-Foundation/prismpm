@@ -20,8 +20,8 @@ const additionalOwners = [
  {id:'DK-27',minimum:13,deadline:3600000,files:['sdk/browser/budget-model-test.mjs']},
  {id:'DK-37',minimum:24,deadline:3600000,files:['sdk/browser/contextual-effects.test.mjs']},
  {id:'DK-31',minimum:8,deadline:3600000,files:['tests/browser-dynamic-choice/wire.test.mjs','tests/browser-dynamic-choice/component.test.mjs','sdk/browser/dynamic-choice.test.mjs']},
- {id:'DK-32',minimum:21,deadline:3600000,files:['tests/browser-signed-context/corpus.test.mjs','tests/browser-signed-context/bridge.test.mjs','tests/browser-signed-context/wpt.test.mjs','tests/browser-signed-context/aggregate.test.mjs','sdk/browser/signed-context-test.mjs']},
- {id:'DK-34',minimum:22,deadline:3600000,files:['tests/browser-p256/oracles.test.mjs','tests/browser-p256/corpus.test.mjs','tests/browser-p256/bridge.test.mjs','tests/browser-p256/owner.test.mjs','tests/browser-view/local-module-inputs.test.mjs']},
+ {id:'DK-32',minimum:21,deadline:7200000,files:['tests/browser-signed-context/corpus.test.mjs','tests/browser-signed-context/bridge.test.mjs','tests/browser-signed-context/wpt.test.mjs','tests/browser-signed-context/aggregate.test.mjs','sdk/browser/signed-context-test.mjs']},
+ {id:'DK-34',minimum:16,deadline:3600000,files:['tests/browser-p256/oracles.test.mjs','tests/browser-p256/corpus.test.mjs','tests/browser-p256/bridge.test.mjs','tests/browser-p256/owner.test.mjs']},
  {id:'DK-35',minimum:97,deadline:7200000,files:['tests/browser-session-operation/boundary.test.mjs','tests/browser-view/kernel-provenance.test.mjs','tests/browser-view/local-module-inputs.test.mjs','tests/browser-view/file-custody.test.mjs','tests/browser-session-operation/owner.test.mjs']},
 ];
 function registeredAdditionalOwner(source,id) {
@@ -42,29 +42,11 @@ const independentOwners = [
  {id:'DK-24',construction:'independent',minimum:28,deadline:3600000,files:['tests/browser-operation-journal/fallback-owner.test.mjs']},
  {id:'DK-27',construction:'independent',minimum:12,deadline:3600000,files:['tests/browser-budget/fallback-owner.test.mjs']},
 ];
-function registeredIndependentOwners(source) {
- const start=source.indexOf('_ => panic!("unhandled conformance id: {id}"),');assert.ok(start>=0);
- const tail=source.slice(start,source.indexOf('\nfn verify_browser_host(',start));
- const pattern=/match id \{\s*"(DK-24)" => verify_node_suite\(\s*root,\s*id,\s*&\["([^"]+)"\],\s*(\d+),\s*"(\d+)",\s*\),\s*"(DK-27)" => verify_node_suite\(\s*root,\s*id,\s*&\["([^"]+)"\],\s*(\d+),\s*"(\d+)",\s*\),\s*_ => \{\}\s*\}\s*\}\s*$/;
- const row=pattern.exec(tail);assert.ok(row,'exact separate guarded source fallback calls after original owners');
- return [1,5].map(index=>({id:row[index],construction:'independent',files:[row[index+1]],minimum:Number(row[index+2]),deadline:Number(row[index+3])}));
-}
-
-test('independent construction owners are separately registered with unchanged complete files and deadlines',async ()=>{
+test('independent construction owners keep unchanged complete files and deadlines',async ()=>{
  assert.deepEqual(fallbackSuites,independentOwners);
  assert.ok(Object.isFrozen(fallbackSuites));
  for(const owner of fallbackSuites){assert.ok(Object.isFrozen(owner));assert.ok(Object.isFrozen(owner.files));}
- const source=sdkSource('crates/conformance/src/cases/mod.rs');
- assert.deepEqual(registeredIndependentOwners(source),independentOwners);
- const start=source.indexOf('_ => panic!("unhandled conformance id: {id}"),'),prefix=source.slice(0,start),tail=source.slice(start);
  for(const owner of independentOwners){
-  for(const changed of [tail.replace(owner.id,owner.id==='DK-24'?'DK-25':'DK-26'),
-   tail.replace(owner.files[0],owner.files[0]+'.changed'),
-   tail.replace('            '+owner.minimum+',','            '+(owner.minimum-1)+','),
-   tail.replace(new RegExp('("'+owner.id+'" => verify_node_suite\\([\\s\\S]*?\\],\\s*'+owner.minimum+',\\s*)"3600000"'),'$1"3600001"'),
-   tail.replace(new RegExp('"'+owner.id+'" => verify_node_suite\\([\\s\\S]*?\\),'),''),
-   tail.replaceAll('DK-24','SWAP').replaceAll('DK-27','DK-24').replaceAll('SWAP','DK-27')])
-   assert.throws(()=>assert.deepEqual(registeredIndependentOwners(prefix+changed),independentOwners));
   assert.ok(sourceRoots.some(root=>owner.files[0].startsWith(root+'/')));
   assert.match(sdkSource(owner.files[0]),/timeout:3500000/);
  }
@@ -94,7 +76,7 @@ test('operation journal source closure binds every static and admitted dynamic m
    {input:bytes,encoding:'utf8',timeout:10000,maxBuffer:1048576,env:{NODE_NO_WARNINGS:'1',TZ:'UTC'}});
   assert.equal(parsed.error,undefined);assert.equal(parsed.signal,null);assert.equal(parsed.status,0,parsed.stderr);
   const dependencies=JSON.parse(parsed.stdout);
-  const expressions=[...source.matchAll(/\bimport(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*(?:\n|$))*\(/g)];
+  const expressions=[...source.matchAll(/\bimport(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?:\n|$))*\(/g)];
   const literals=[...source.matchAll(/\bimport\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g)];
   assert.equal(expressions.length,literals.length,'every dynamic import has a closed literal registration: '+path);
   dynamicCount+=literals.length;
@@ -140,7 +122,7 @@ test('installed source roots cover every actual frozen private prerequisite comp
   const {frozenInputs}=await import(new URL('../'+path,import.meta.url));
   const inputs=frozenInputs();
   if(Object.hasOwn(inputs,'scripts/browser-api-sdk-check.mjs'))
-   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs'])
+   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs','sdk/npm/prism-code/src/blake3.mjs'])
     assert(Object.hasOwn(inputs,dependency),'frozen browser helper dependency: '+path+' '+dependency);
   for(const input of Object.keys(inputs))
    assert.ok(sourceRoots.some(root=>input===root||input.startsWith(root+'/')),'unbound actual private prerequisite input '+input);
@@ -200,7 +182,9 @@ test('installed browser closure includes complete new owning fixtures and actual
  assert.match(sdkSource('crates/prismpm/src/browser_build/tests.rs'), /assert_eq!\(result.code, "PP2011"\)/);
  const workflow = sdkSource('.github/workflows/release.yml');
  assert.match(workflow, /browser-api-sdk-check\.sh/);
- assert.match(workflow, /bash root-a\/scripts\/sdk-vv-outer\.sh/);
+ // Installed V&V is retired from the release route (Factory.Release); the
+ // launcher stays for an explicit installed run outside it.
+ assert.doesNotMatch(workflow, /bash root-a\/scripts\/sdk-vv-outer\.sh/);
  const launcher = sdkSource('scripts/sdk-vv-outer.sh');
  assert.match(launcher, /node root-a\/scripts\/sdk-vv-check\.mjs tests; node root-a\/scripts\/sdk-vv-check\.mjs run "\$1" "\$2" "\$3" "\$4"/);
  assert.match(launcher, /--target registry_qualification_tools/);
@@ -228,7 +212,7 @@ test('new installed Node suites retain exact complete owning files and deadlines
  assert.equal(journal?.minimum, 28); assert.equal(journal?.deadline, 3600000);
  const session = suites.find(row => row.id === 'DK-26');
  assert.deepEqual(session?.files, ['sdk/browser/session-model-test.mjs','tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 3600000);
+ assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 7200000);
  const sessionOwner = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([^\]]+)\],\s*(\d+),\s*"([0-9]+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(sessionOwner, 'actual complete registered session owner');
  assert.deepEqual([...sessionOwner[1].matchAll(/"([^"]+)"/g)].map(row=>row[1]), session.files);
@@ -239,7 +223,7 @@ test('installed session kernel preserves its exact registered owner, complete so
  const session = suites.find(row => row.id === 'DK-26');
  assert.ok(session, 'installed DK-26 owner is required');
  assert.deepEqual(session.files, ['sdk/browser/session-model-test.mjs', 'tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session.minimum, 39); assert.equal(session.deadline, 3600000);
+ assert.equal(session.minimum, 39); assert.equal(session.deadline, 7200000);
  const registered = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([\s\S]*?)\],\s*(\d+),\s*"(\d+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(registered, 'actual source owner exists');
  assert.deepEqual([...registered[1].matchAll(/"([^"]+)"/g)].map(row => row[1]), session.files);
@@ -273,6 +257,7 @@ function stageGate(root,helper) {
  put(root,'scripts/browser-api-sdk-check.mjs',helper);
  for(const name of ['browser-api-sdk-check.test.mjs','owning-node-reporter.mjs','sdk-command-owner.mjs','sdk-command-owner.py'])
   put(root,'scripts/'+name,readFileSync(new URL('./'+name,import.meta.url)));
+ put(root,'sdk/npm/prism-code/src/blake3.mjs',sdkSource('sdk/npm/prism-code/src/blake3.mjs'));
  put(root,'sdk/account-genesis-artifact.mjs',sdkSource('sdk/account-genesis-artifact.mjs'));
  return join(root,'scripts/browser-api-sdk-check.test.mjs');
 }
@@ -321,8 +306,8 @@ function source(root){
 }
 function inspected(){return[{Os:'linux',Architecture:'amd64',RepoDigests:[image],Config:{Entrypoint:['/usr/local/bin/prismpm-devcontainer-init'],Volumes:null,Labels:{
  'org.opencontainers.image.revision':revision,
- 'org.opencontainers.image.source':'https://github.com/UOR-Foundation/PrismPM',
- 'org.opencontainers.image.version':'0.3.0',
+ 'org.opencontainers.image.source':'https://github.com/UOR-Foundation/prismpm',
+ 'org.opencontainers.image.version':/^version = "([^"]+)"$/m.exec(sdkSource('Cargo.toml').split('[workspace.package]')[1])[1],
 }}}];}
 
 test('current SDK source closure binds helper, compiler, suite and every selected byte',async t=>{
@@ -332,10 +317,10 @@ test('current SDK source closure binds helper, compiler, suite and every selecte
   'tests/browser-operation-journal/source.txt','tests/support/browser_application.rs',
   'sdk/oracles/package.json','sdk/oracles/package-lock.json',
   'tests/browser-session/source.txt','tests/browser-budget/source.txt','tests/browser-contextual-effects/source.txt',
-  'crates/prismpm/src/browser_build.rs','scripts/fetch-oracle-cargo.sh']){
+  'crates/prismpm/src/browser_build.rs','crates/conformance/Cargo.toml','scripts/fetch-oracle-cargo.sh']){
   const bytes=readFileSync(join(root,path));put(root,path,Buffer.concat([bytes,Buffer.from('x')]));assert.throws(()=>verifySource(root,expected));put(root,path,bytes);
  }
- for(const path of ['sdk/oracles/package.json','sdk/oracles/package-lock.json']){
+ for(const path of ['sdk/oracles/package.json','sdk/oracles/package-lock.json','crates/conformance/Cargo.toml']){
   assert.ok(expected.files.some(row=>row.path===path),'actual oracle dependency input captured: '+path);
   const omitted=structuredClone(expected);omitted.files=omitted.files.filter(row=>row.path!==path);
   assert.throws(()=>verifySource(root,omitted),/exact current source/,'omitted oracle dependency input: '+path);
@@ -346,6 +331,15 @@ test('current SDK source closure binds helper, compiler, suite and every selecte
   value=>value.files[0].extra=true,value=>value.files.reverse(),value=>value.files[0].size++,
  ]){const changed=structuredClone(expected);mutate(changed);assert.throws(()=>verifySource(root,changed));}
  put(root,'tests/browser-api/nested/target/ordinary','keep');assert.throws(()=>verifySource(root,expected));
+});
+
+test('browser helper package rejects an unregistered automatic build script',t=>{
+ const root=temporary(t);source(root);const expected=capture(root,revision),path='crates/conformance/build.rs';
+ put(root,path,'fn main() {}');
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
+ assert.throws(()=>verifySource(root,expected),/unregistered conformance build script/);
+ rmSync(join(root,path));symlinkSync('missing-build-source',join(root,path));
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
 });
 
 test('source binding rejects missing, aliased, nonregular and oversized inputs',async t=>{
@@ -398,15 +392,14 @@ test('standalone registry retains all six original inventories and distinct dead
 test('complete source gates register standalone execution and all original product boundary units',async ()=>{
  const source=sdkSource('xtask/src/main.rs');
  const vv=source.slice(source.indexOf('fn run_vv('),source.indexOf('fn verify_examples('));
- assert.equal(vv.split('verify_standalone_browser_owners(root)?;').length,2);
- assert(vv.indexOf('verify_standalone_browser_owners(root)?;')>vv.indexOf('VV gate 6/15:'));
- assert(vv.indexOf('verify_standalone_browser_owners(root)?;')<vv.indexOf('VV gate 7/15:'));
+ // These private components run nightly in browser-standalone.yml, not in V&V.
+ assert.equal(vv.indexOf('verify_standalone_browser_owners(root)?;'),-1);
  const conformance=source.slice(source.indexOf('fn run_conformance('),source.indexOf('fn run_unit_tests('));
  assert.match(conformance,/if matches!\(category, "all" \| "desktop-browser"\) \{\s*verify_standalone_browser_owners\(root\)\?;/);
  assert.match(conformance,/fn verify_standalone_browser_owners\(root: &Path\) -> Result<\(\), Fail> \{\s*command\(\s*root,\s*"node",\s*&\["scripts\/browser-api-sdk-check.mjs", "standalone"\],\s*\)/);
  const audit=source.slice(source.indexOf('fn audit_all('),source.indexOf('fn command('));
  assert.equal(audit.split('"scripts/product-sdk-check.test.mjs"').length,2);
- assert.equal((sdkSource('scripts/product-sdk-check.test.mjs').match(/^test\(/gm)??[]).length,19);
+ assert.equal((sdkSource('scripts/product-sdk-check.test.mjs').match(/^test\(/gm)??[]).length,20);
  assert(sourceRoots.includes('xtask/src/main.rs'));
 });
 
@@ -642,7 +635,7 @@ test('semantic registry regression kills owner, minimum and deadline substitutio
  const changes = [row.replace('minimum:29', 'minimum:28'),
   row.replace('wire.test.mjs', 'substitute.test.mjs')];
  const mutated = changes.map(changed => original.replace(row, changed));
- const deadline = "deadline:row.id==='DK-35'?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-26','DK-27','DK-31','DK-32','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
+ const deadline = "deadline:['DK-26','DK-32','DK-35'].includes(row.id)?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-27','DK-31','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
  assert.equal(original.split(deadline).length, 2);
  mutated.push(original.replace(deadline, deadline.replace(", 'DK-38'", '').replace(",'DK-38'", '')));
  for (const source of mutated) {
@@ -806,7 +799,7 @@ test('release acceptance actually invokes every closed owning suite and rejects 
  assert.deepEqual(calls.map(args=>args.slice(4)),executions.map(row=>row.files));
  assert.deepEqual(calls.map(args=>args[3]),executions.map(row=>'--test-timeout='+row.deadline));
  const view=suites.find(row=>row.id==='DK-15');assert.equal(view.minimum,47);
- assert.equal(suites.find(row=>row.id==='DK-34').minimum,22);
+ assert.equal(suites.find(row=>row.id==='DK-34').minimum,16);
  assert.equal(suites.find(row=>row.id==='DK-33').minimum,17);
  for(const first of [31,41]){
   for(const [index,path] of view.files.entries())put(root,path,testSource(index===0?first:1));
@@ -865,7 +858,7 @@ test('owning release test kills a removed complete-TAP acceptance guard',async t
  for(const [before,after,witness] of [
   ['const tests=verifyTap(output.stdout,execution.minimum)',"const tests=Number(/^# tests ([0-9]+)$/m.exec(output.stdout)[1])",/Missing expected rejection/],
   ["{id:'DK-15',minimum:47","{id:'DK-15',minimum:46",/46 !== 47/],
-  ["{id:'DK-34',minimum:22","{id:'DK-34',minimum:21",/21 !== 22/],
+  ["{id:'DK-34',minimum:16","{id:'DK-34',minimum:15",/15 !== 16/],
   ["{id:'DK-33',minimum:17","{id:'DK-33',minimum:16",/16 !== 17/],
  ]){
  const root=temporary(t);

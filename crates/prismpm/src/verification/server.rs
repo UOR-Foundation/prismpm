@@ -226,9 +226,7 @@ pub fn check_core_files(
         let bytes = found
             .remove(inside)
             .ok_or_else(|| PrismError::new("PP4001", format!("the core package lacks {inside}")))?;
-        if bytes.len() as u64 != file.byte_length
-            || sha256(&bytes) != file.sha256.to_string().as_str()
-        {
+        if bytes.len() as u64 != file.byte_length || lexlean::Kappa::of(&bytes) != file.kappa {
             return Err(PrismError::new(
                 "PP4001",
                 format!("the core package file {inside} differs from the compiler's record"),

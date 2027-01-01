@@ -3,7 +3,8 @@ use crate::holo::archive::{strip_attestations, validate_application};
 use crate::inspect::verdict::{verify, Level, Policy};
 
 /// The reference archive, `calculator-example` `artifacts/Calculator.holo`.
-const CALCULATOR: &[u8] = include_bytes!("../../../../sdk/npm/prism-code/fixtures/Calculator.holo");
+const CALCULATOR: &[u8] =
+    include_bytes!("../../../../sdk/npm/prism-code/fixtures/Calculator.v5.holo");
 const LOCK: &[u8] =
     include_bytes!("../../../../sdk/npm/spec/test/fixtures/documents/sdk-lock-v3/calculator.json");
 /// What `sdk/npm/prism-code/src/provenance.mjs` writes for the same archive and lock.
@@ -85,9 +86,10 @@ fn ho_33_the_statement_equals_the_lock_and_the_archive() {
     let lock: Value = serde_json::from_slice(LOCK).unwrap();
     let definition = &statement["predicate"]["buildDefinition"];
     assert_eq!(definition["buildType"], HOLO_BUILD_TYPE);
+    // The lock still records two digests (sdk-lock/3); the statement names the κ.
     assert_eq!(
-        definition["externalParameters"]["model"],
-        lock["inputs"]["model"]
+        definition["externalParameters"]["model"]["sha256"],
+        lock["inputs"]["model"]["sha256"]
     );
     assert_eq!(
         definition["externalParameters"]["spec"],
@@ -101,13 +103,13 @@ fn ho_33_the_statement_equals_the_lock_and_the_archive() {
     let subjects = statement["subject"].as_array().unwrap();
     assert_eq!(subjects.len(), 4);
     for subject in subjects {
-        let label = format!("blake3:{}", subject["digest"]["blake3"].as_str().unwrap());
+        let label = format!("sha256:{}", subject["digest"]["sha256"].as_str().unwrap());
         let content = parsed.blobs.get(&label).unwrap();
-        assert_eq!(subject["digest"], dual_digest(content));
+        assert_eq!(subject["digest"], kappa_digest(content));
     }
     let rows = definition["resolvedDependencies"].as_array().unwrap();
     let row = |name: &str| rows.iter().find(|row| row["name"] == name).unwrap();
-    assert_eq!(row("sdk-lock")["digest"], dual_digest(LOCK));
+    assert_eq!(row("sdk-lock")["digest"], kappa_digest(LOCK));
     assert_eq!(row("sdk-image")["uri"], lock["sdk_image"]);
     assert_eq!(row("world")["uri"], lock["inputs"]["world"]["contract"]);
     assert_eq!(
@@ -243,4 +245,26 @@ fn the_local_wire_constants_equal_their_owners() {
         super::PROVENANCE_PREDICATE,
         crate::inspect::verdict::PROVENANCE_PREDICATE
     );
+}
+
+// Planted defect G3: the statement time is the clock unless SOURCE_DATE_EPOCH names it,
+// so two runs with the same inputs and the same SOURCE_DATE_EPOCH give the same bytes.
+#[test]
+fn source_date_epoch_fixes_the_statement_time() {
+    assert_eq!(super::statement_time(Some("0")), "1970-01-01T00:00:00Z");
+    assert_eq!(
+        super::statement_time(Some("1700000000")),
+        "2023-11-14T22:13:20Z"
+    );
+    assert_eq!(
+        super::statement_time(Some(" 86400 ")),
+        "1970-01-02T00:00:00Z"
+    );
+    for unset in [None, Some(""), Some("-1"), Some("soon")] {
+        assert_ne!(
+            super::statement_time(unset),
+            "1970-01-01T00:00:00Z",
+            "{unset:?} reads the clock"
+        );
+    }
 }

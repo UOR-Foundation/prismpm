@@ -38,14 +38,18 @@ mod lock_command;
 pub mod model_contract;
 pub mod oci;
 pub mod operations;
+mod package_contracts;
 mod process_resources;
 mod reference;
 mod release_verification;
 pub mod replay;
+#[cfg(test)]
+mod resource_adapter;
 pub mod sdk;
 pub mod server_build;
 pub mod server_host;
 pub mod server_release;
+pub mod session_guest;
 pub use verification::server as server_verification;
 pub mod supply_chain;
 pub mod system;

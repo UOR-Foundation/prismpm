@@ -7,10 +7,20 @@
  * `acceptance()` replays the modeled vectors. Nothing here compiles, proves or
  * produces an artifact; those stay in the SDK image.
  */
-import { parseArchive, resolveArchive, asBytes } from './archive.mjs';
+import { parseArchive, resolveArchive, asBytes, isParsedArchive } from './archive.mjs';
 import { attestationSection, readAttestations } from './attestations.mjs';
 import { decodeHoloview } from './view.mjs';
 import { compileGuest, checkRequest, instantiateGuest, runInstance, runAcceptance } from './core.mjs';
+import {
+  checkpointBytes,
+  isCheckpointContract,
+  isSessionContract,
+  openSession,
+  readState,
+  restoreState,
+  runSessionAcceptance,
+  runStep,
+} from './session.mjs';
 import { parseCapabilities, grantOf, DEFAULT_SET } from './capabilities.mjs';
 import { verifyClosure, closureDispatch, initializeGlue } from './closure.mjs';
 import { CapabilityDeniedError, DigestMismatchError, PrismCodeError, ReferenceInvalidError, fail } from './errors.mjs';
@@ -69,6 +79,8 @@ export {
 export { experimental_verify, experimental_createClient, MINIMUM_LEVEL_ENV } from './verify.mjs';
 export {
   HISTORY_SCHEMA,
+  SESSION_HISTORY_SCHEMA,
+  historyEvents,
   REPLAY_PREDICATE_TYPE,
   parseHistory,
   historyBytes,
@@ -79,9 +91,20 @@ export {
   experimental_replay,
 } from './replay.mjs';
 export { CONTAINER_SCHEMA, memoryContainerStore } from './containers.mjs';
-export { parseArchive, resolveArchive, canonicalJson } from './archive.mjs';
+export { parseArchive, parseArchiveAsync, isParsedArchive, resolveArchive, canonicalJson } from './archive.mjs';
 export { decodeHoloview, encodeHoloview } from './view.mjs';
 export { compileGuest, runGuest, runAcceptance } from './core.mjs';
+export {
+  SESSION_CONTRACT,
+  CHECKPOINT_CONTRACT,
+  checkpointBytes,
+  decodeResponses,
+  openSession,
+  readState,
+  restoreState,
+  runStep,
+  runSessionAcceptance,
+} from './session.mjs';
 export { MIDDLEWARE_STEPS } from './middleware.mjs';
 export { experimental_tracing } from './tracing.mjs';
 export { parseCapabilities, grantOf, CAPABILITIES_SCHEMA, CAPABILITY_KINDS, DEFAULT_SET } from './capabilities.mjs';
@@ -142,6 +165,30 @@ function vectorsOf(application) {
   return list.map((v) => ({ request: Uint8Array.from(v.request), response: Uint8Array.from(v.response) }));
 }
 
+/**
+ * The bounds of a session guest (#629): the request is the allocation bound,
+ * and the session member of the application declares the rest.
+ */
+function sessionLimitsOf(application) {
+  const session = application.session ?? {};
+  return {
+    request: application.request_maximum,
+    guestAllocation: application.request_maximum,
+    // The binary application document (#630) keeps the response bound beside the request bound.
+    response: session.response_maximum ?? application.response_maximum,
+    responseCount: session.response_count_maximum,
+    state: session.state_maximum,
+  };
+}
+
+/** The acceptance of a session guest: ordered sessions of `{ request, responses }` steps (#629). */
+function sessionsOf(application) {
+  const list = Array.isArray(application.acceptance_sessions) ? application.acceptance_sessions : [];
+  return list.map((steps) =>
+    steps.map((s) => ({ request: Uint8Array.from(s.request), responses: s.responses.map((r) => Uint8Array.from(r)) })),
+  );
+}
+
 function profileOf(modelDocument) {
   return modelDocument.application?.profile ?? modelDocument.schema ?? null;
 }
@@ -189,7 +236,7 @@ function grantFor({ capabilities = null, capabilitySet = DEFAULT_SET } = {}) {
  */
 function worldWithinGrant(directory, grant) {
   const contract = directory?.layers?.find((l) => l.kind === 'wasm')?.contract ?? null;
-  if (contract === null) return Object.freeze({ contract: null, within: null, pure: null, effects: null });
+  if (contract === null) return Object.freeze({ contract: null, within: null, pure: null, effects: null, session: false });
   const result = worldPolicy(contract, grant.members);
   if (result.known && !result.within) {
     throw new CapabilityDeniedError(`the world ${contract} exceeds the granted capabilities: ${result.problems.join('; ')}`, {
@@ -197,7 +244,14 @@ function worldWithinGrant(directory, grant) {
       details: { contract, problems: result.problems, set: grant.set },
     });
   }
-  return Object.freeze({ contract, within: result.within, pure: result.pure, effects: result.effects === null ? null : Object.freeze([...result.effects]) });
+  return Object.freeze({
+    contract,
+    within: result.within,
+    pure: result.pure,
+    effects: result.effects === null ? null : Object.freeze([...result.effects]),
+    /** True for a session world (#629, HO-47): `open()` takes steps, `dispatch` is refused. */
+    session: isSessionContract(contract),
+  });
 }
 
 /**
@@ -206,7 +260,11 @@ function worldWithinGrant(directory, grant) {
  * `default` unless named; without a file the holo is granted nothing.
  */
 export async function loadArchive(source, options = {}) {
-  const parsed = parseArchive(asBytes(source));
+  // A parse already made of the bytes (parseArchive or parseArchiveAsync) is taken as it is, so they are not read twice.
+  const parsed = isParsedArchive(source) ? source : parseArchive(asBytes(source));
+  // An altered archive is refused before anything inside it is read, so damage is
+  // named as damage, not as whichever document it happened to break.
+  if (!parsed.verification.footer) refuseUnverified('integrity failure: the holo was altered: the footer is not the BLAKE3 of the body', options);
   const resolved = resolveArchive(parsed);
   // A malformed attestation row fails the load; the bundles decode lazily.
   attestationSection(parsed);
@@ -214,9 +272,10 @@ export async function loadArchive(source, options = {}) {
   const application = modelDocument.application ?? fail('archive.model', 'model document has no application');
   const capabilities = grantFor(options);
   const world = worldWithinGrant(resolved.directory, capabilities);
-  const module = await compileGuest(resolved.guest.content, capabilities);
-  const limits = limitsOf(application);
-  const vectors = vectorsOf(application);
+  const module = await compileGuest(resolved.guest.content, capabilities, world.contract ?? undefined);
+  const limits = world.session ? sessionLimitsOf(application) : limitsOf(application);
+  const vectors = world.session ? [] : vectorsOf(application);
+  const sessions = world.session ? sessionsOf(application) : [];
   const view = decodeHoloview(resolved.view.content);
   let metadata = null;
   if (parsed.metadata) {
@@ -231,11 +290,46 @@ export async function loadArchive(source, options = {}) {
   let app = null;
   const step = stepper(middleware, () => app);
   const dispatch = async (input) => {
+    if (world.session) fail('session.required', `the world ${world.contract} keeps state across steps; open a session with app.open() and dispatch on it`);
     const request = asBytes(input);
     checkRequest(request, limits);
     const instance = await step('instantiate', (args) => instantiateGuest(args.module, args.imports), { module, imports: {} });
     const response = await step('dispatch', (args) => runInstance(args.instance, args.request), { request, instance });
     return step('record', (args) => args.response, { request, response });
+  };
+  const checkpointing = isCheckpointContract(world.contract);
+  /**
+   * A session on a fresh instance (#629), empty or, for `openAt`, holding a
+   * restored state (HO-48). Each step runs the middleware `dispatch` and `record` steps.
+   */
+  const session = (state) =>
+    openSession({
+      instantiate: async () => {
+        const instance = await step('instantiate', (args) => instantiateGuest(args.module, args.imports), { module, imports: {} });
+        return state === null ? instance : restoreState(instance, state);
+      },
+      check: (request) => checkRequest(request, limits),
+      step: async (instance, input) => {
+        const request = asBytes(input);
+        const responses = await step('dispatch', (args) => runStep(args.instance, args.request, limits), { request, instance });
+        return step('record', (args) => args.response, { request, response: responses });
+      },
+      checkpoint: checkpointing ? readState : null,
+    });
+  /** A new session on a fresh instance with an empty state (#629). */
+  const open = () => {
+    if (!world.session) fail('session.unsupported', `the world ${world.contract} is stateless; it has no sessions, so dispatch on the application`);
+    return session(null);
+  };
+  /**
+   * A new session on a fresh instance whose state is the checkpoint `address`
+   * names (HO-48). `source` is the state bytes or a store with `get(address)`.
+   * The bytes are checked against the label and the declared state maximum
+   * before any instance exists.
+   */
+  const openAt = async (address, source) => {
+    if (!checkpointing) fail('checkpoint.unsupported', `the world ${world.contract} does not export its state; only hologram:guest/core-wasm@3 restores a checkpoint`);
+    return session(await checkpointBytes(address, source, limits));
   };
   let inspection = null;
   app = Object.freeze({
@@ -256,9 +350,13 @@ export async function loadArchive(source, options = {}) {
     capabilities,
     /** The declared world against the grant, checked before the guest compiled (#283): contract, within, pure, effects. */
     world,
+    /** The acceptance of a session world, as ordered sessions of steps (#629); empty for a stateless world. */
+    sessions,
     dispatch,
+    open,
+    openAt,
     attestations: () => readAttestations(parsed),
-    acceptance: () => runAcceptance(vectors, dispatch),
+    acceptance: () => (world.session ? runSessionAcceptance(sessions, open) : runAcceptance(vectors, dispatch)),
     /** What the holo says about itself, read from the section table; the guest is not run. */
     inspect: () => (inspection ??= inspect(parsed.bytes)),
     /**
@@ -291,7 +389,7 @@ function unverifiedArchive(parsed, identities) {
   if (!parsed.verification.footer) problems.push('the footer is not the BLAKE3 of the body');
   if (!parsed.verification.labels) problems.push('a content blob does not hash to its label');
   if (!identities.consistent) problems.push('the manifest, directory and provenance do not name the same blobs');
-  return `the holo was altered: ${problems.join('; ')}`;
+  return `integrity failure: the holo was altered: ${problems.join('; ')}`;
 }
 
 /**

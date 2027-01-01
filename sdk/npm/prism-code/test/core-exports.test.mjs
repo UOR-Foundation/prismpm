@@ -4,7 +4,10 @@
 // linker globals, both or neither.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compileGuest, PrismCodeError } from '../src/index.mjs';
+import { compileGuest } from '../src/core.mjs';
+import { PrismCodeError } from '../src/errors.mjs';
+import { SESSION_CONTRACT, CHECKPOINT_CONTRACT } from '../src/session.mjs';
+import { readFileSync } from 'node:fs';
 
 const name = (text) => [text.length, ...new TextEncoder().encode(text)];
 const section = (id, payload) => [id, payload.length, ...payload];
@@ -70,4 +73,18 @@ test('a stack export that is not a global is refused', async () => {
 
 test('any other extra export is still refused', async () => {
   await assert.rejects(compileGuest(guest({ globals: ['__stack_low', '__stack_high', '__data_end'] })), refusedExports);
+});
+
+// Existing current-main compiled session/checkpoint probes exercise the other
+// guest contracts independently of the new Core-Wasm @1 compatibility rule.
+for (const [fixture, contract] of [['session-probe', SESSION_CONTRACT], ['checkpoint-probe', CHECKPOINT_CONTRACT]]) {
+  test(fixture + ' stays accepted only in its current world', async () => {
+    const bytes = readFileSync(new URL('./fixtures/' + fixture + '/probe.wasm', import.meta.url));
+    assert.ok(await compileGuest(bytes, undefined, contract));
+    await assert.rejects(compileGuest(bytes), refusedExports);
+    await assert.rejects(compileGuest(guest({ globals: ['__stack_low', '__stack_high'] }), undefined, contract), refusedExports);
+  });
+}
+test('unknown world retains previous strict export behavior', async () => {
+  await assert.rejects(compileGuest(guest({ globals: ['__stack_low', '__stack_high'] }), undefined, 'unknown'), refusedExports);
 });

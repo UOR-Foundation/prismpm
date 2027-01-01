@@ -1,0 +1,8 @@
+This repository is licensed under either of
+
+- Apache License, Version 2.0 (LICENSE-APACHE)
+- MIT License (LICENSE-MIT)
+
+at your option. SPDX-License-Identifier: MIT OR Apache-2.0
+
+This records the existing workspace license declaration in Cargo.toml and preserves the original license texts and notices. Foundation exception acceptance is tracked separately; this wrapper does not change rights.

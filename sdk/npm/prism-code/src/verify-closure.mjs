@@ -17,10 +17,12 @@
  *
  * Experimental until the v0.6 freeze (STABILITY.md section 6).
  */
-import { parseArchive } from './archive.mjs';
+import { holoDigest, parseArchive } from './archive.mjs';
 import { blake3Hex } from './blake3.mjs';
+import { sealName } from './uorc.mjs';
 import { readAttestations, DSSE_PAYLOAD_TYPE } from './attestations.mjs';
-import { checkSubjects, experimental_verifyAttestations, experimental_verifyBundle } from './attest.mjs';
+import { experimental_verifyAttestations, experimental_verifyBundle } from './attest.mjs';
+import { checkSubjects, verifyOutgoing } from './outgoing.mjs';
 import { check, policyOf } from './check.mjs';
 import { MINIMUM_LEVEL_ENV } from './verify.mjs';
 import { errorFromVerdict, AttestationNotFoundError, DigestMismatchError, PrismCodeError, PrismError, PullVerificationError, VerificationError } from './errors.mjs';
@@ -34,22 +36,8 @@ export const SIGNER_OPTIONS = Object.freeze(['key', 'certificateIdentity', 'cert
 const signerOptions = (options) => Object.fromEntries(['type', ...SIGNER_OPTIONS, 'trustedRoot', 'entries', 'timestamps', 'tufMirrorUrl', 'tufRoot', 'tufCache'].filter((name) => options[name] !== undefined).map((name) => [name, options[name]]));
 const namesSigner = (options) => SIGNER_OPTIONS.some((name) => options[name] !== undefined);
 
-/**
- * Push, step 1: nothing corrupt leaves this machine. The holo's footer and
- * labels verify, and every attestation's subjects are blobs of this holo.
- *
- * @param {Uint8Array} holo
- * @returns {{ parsed: object, attestations: object[] }}
- */
-export function verifyOutgoing(holo) {
-  const parsed = parseArchive(holo);
-  if (!parsed.verification.footer || !parsed.verification.labels) {
-    throw new VerificationError('the holo does not verify: its footer or a content label differs from the bytes', { check: 'holo.integrity' });
-  }
-  const attestations = readAttestations(parsed);
-  for (const attestation of attestations) checkSubjects(parsed, attestation);
-  return { parsed, attestations };
-}
+// Push, step 1 (`verifyOutgoing`) is outgoing.mjs's, where a page can load it; it is exported from here as before.
+export { verifyOutgoing };
 
 /**
  * Pull, steps 4 and 5: the bytes are a holo, and every BLAKE3 claim about it,
@@ -66,13 +54,13 @@ export function verifyHoloClaims(closure) {
     if (!(cause instanceof PrismCodeError)) throw cause;
     throw new DigestMismatchError(`the pulled bytes are not a holo: ${cause.message}`, { check: 'pull.archive', cause });
   }
-  if (!parsed.verification.footer) throw new DigestMismatchError(`the holo's footer ${parsed.footer} is not the BLAKE3 of its body, ${parsed.fingerprint}`, { check: 'pull.archive' });
+  if (!parsed.verification.footer) throw new DigestMismatchError(parsed.format >= 5 ? `the holo's seal ${parsed.footer} is not the ${sealName(parsed.format)} of the archive` : `the holo's footer ${parsed.footer} is not the BLAKE3 of its body, ${parsed.fingerprint}`, { check: 'pull.archive' });
   if (!parsed.verification.labels) throw new DigestMismatchError(`a content blob of the holo does not match its label: ${parsed.verification.labelMismatches.map((m) => m.label).join(', ')}`, { check: 'pull.archive' });
-  const fingerprint = `blake3:${parsed.footer}`;
+  const fingerprint = holoDigest(parsed);
   const asked = closure.asked?.fingerprint;
   if (asked && asked !== fingerprint) throw new DigestMismatchError(`asked for the holo ${asked}, and the registry sent ${fingerprint}`, { check: 'digest.fingerprint' });
   const claimed = closure.claims?.fingerprint;
-  if (claimed !== undefined && claimed !== fingerprint) throw new DigestMismatchError(`the manifest says the holo is ${claimed}, its footer says ${fingerprint}`, { check: 'digest.annotation' });
+  if (claimed !== undefined && claimed !== fingerprint) throw new DigestMismatchError(`the manifest says the holo is ${claimed}, its bytes say ${fingerprint}`, { check: 'digest.annotation' });
   const file = closure.claims?.blake3;
   if (file !== undefined && file !== blake3Hex(closure.holo)) throw new DigestMismatchError(`the layer says its BLAKE3 is ${file}, its bytes say ${blake3Hex(closure.holo)}`, { check: 'digest.annotation' });
   return { parsed, fingerprint };

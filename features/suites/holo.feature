@@ -173,7 +173,7 @@ Feature: holo
     Then valid profiles retain their schemas and malformed text declarations fail closed
 
   @HO-01 @build
-  Scenario: A Holo/1 artifact is a strict binary Hologram archive with physical version 4 and the HOLO header.
+  Scenario: A Holo/1 artifact is a strict binary Hologram archive: a UORC version 2.1 container (ADR-017).
     Given a modeled application archive
     When its physical bytes are emitted
     Then they begin with HOLO and little-endian physical version 4
@@ -289,3 +289,68 @@ Feature: holo
     Then the binding sees request_begin then request_end once for each, in order
     And request_begin carries the request's number and body, and request_end the same number, the request body and the answer body
     And a binding that overrides neither compiles and serves unchanged
+
+  @HO-44 @build
+  Scenario: The session world hologram:guest/core-wasm@2 is a new contract with its own WIT file and registry row, import-free, exporting exactly memory, holo_alloc and holo_step; its guest package is generated from the model's Bytes -> Bytes root as rendered by prod-codegen and a fixed shim rendered from the declared request, state, response, response-count, page and stack bounds alone; the shim keeps the state inside the instance, traps on a state, response, response count or trailing byte over its declaration and on a step over a region holo_alloc did not reserve, and compacts its arena after every step so the memory a step uses is a function of its state and request; bounds that cannot be generated and an entry that is not Bytes -> Bytes are refused with PP5101, and the @1 row and file are unchanged.
+    Given the session world row and its WIT file
+    And a model whose session root is Bytes -> Bytes and declared session bounds
+    When the session guest package is generated
+    Then it is a function of the IR and the bounds alone, and exports exactly memory, holo_alloc and holo_step
+    And the shim traps on a state, a response, a response count or a trailing byte over the declaration
+    And bounds that cannot be generated and an entry that is not Bytes -> Bytes are refused with PP5101
+    And the @1 row and its file are unchanged
+
+  @HO-45 @build
+  Scenario: prism-code runs a session-world guest as sessions: one instance per session with an empty first state, steps in order returning zero or more responses through dispatch and stream, every failure ending the session, session.closed for a later step, session.busy for a concurrent step, session.required for dispatch on the application and session.unsupported for open on a stateless one; acceptance sessions are compared step by step; prism/history/2 records sessions as steps and the failure that ended them, and replay re-executes each on a fresh session, reporting every divergence as a DeterminismViolationError and refusing a history of the other world with replay.history.
+    Given a holo whose guest is the session world
+    When a session takes three steps
+    Then each step sees the state the previous steps left and returns its responses in order
+    And a failed step ends the session and a later step fails session.closed
+    And dispatch on the application fails session.required
+    And a recorded prism/history/2 history replays without divergence, and a changed response is one DeterminismViolationError
+    And a history of the other world fails replay.history
+
+  @HO-46 @build
+  Scenario: Definitions of one application that share a last name component build: prod-export names a requested root by its last component and any other definition of the closure by its last component while no other definition has it, and otherwise by a reserved prefix followed by the length and text of each component of its qualified name, so distinct definitions have distinct names and calls reach the definition they name; an application with no shared last component exports the same bytes as before, and two requested roots that share a last component are refused by name with PP5004.
+    Given an application whose entry calls a definition named answer in each of two modules
+    When the application is built and verified
+    Then the two definitions are exported under distinct qualified names and each call names its own definition
+    And the entry and every definition with a unique last component keep that component as their name
+    And the acceptance vectors pass
+    And the same application with both definitions requested as roots is refused with PP5004, naming both
+
+  @HO-47 @build
+  Scenario: The checkpoint world hologram:guest/core-wasm@3 is a new contract with its own WIT file and registry row, import-free, exporting exactly memory, holo_alloc, holo_step, holo_state and holo_restore; its guest package is the @2 package generated from the same bounds and entry, and its shim is the @2 shim with two more exports: holo_state returns the location of the resident state bytes and changes nothing, and holo_restore reserves the resident state of a fresh instance, trapping on a length over the declared state maximum, on an instance that has taken a step or holds a state, and on a second call; the @1 and @2 rows, files and shims are unchanged.
+    Given the session generator with the bounds of the session probe and the checkpoint world selected
+    When the guest package is generated and built
+    Then the module imports nothing and exports exactly memory, holo_alloc, holo_step, holo_state and holo_restore
+    And holo_state after three steps locates the state those steps left, and the next step answers as if it were not called
+    And holo_restore on a fresh instance installs a state the next step sees
+    And holo_restore over the state maximum, after a step, and a second time each trap
+    And the @2 package generated from the same bounds is byte for byte what it was before
+
+  @HO-48 @build
+  Scenario: prism-code checkpoints and restores sessions of the checkpoint world: checkpoint on a session returns the BLAKE3 kappa label of the state bytes and a copy of them; openAt opens a session on a fresh instance whose state is the given bytes, refusing with checkpoint.address bytes that do not hash to the label or a label that is not a BLAKE3 kappa label and with checkpoint.state bytes over the declared state maximum, before the guest runs; a session resumed from a checkpoint returns the same responses to the same requests as the session it was taken from; checkpoint and openAt on a guest of another world fail checkpoint.unsupported.
+    Given a holo whose guest is the checkpoint world
+    When a session takes three steps and is checkpointed
+    Then the checkpoint is the BLAKE3 kappa label of the state bytes
+    And a session opened at the checkpoint answers the next requests exactly as the original session does
+    And bytes with one byte flipped, a label that is not BLAKE3 and bytes over the state maximum are refused before the guest runs
+    And checkpoint and openAt on a session-world or stateless guest fail checkpoint.unsupported
+
+  @HO-49 @build
+  Scenario: Holo format revision 2026-11-18 is revision 2026-10-23 for holo v5 with two more guest contracts and one more model document: a holo v5 may name hologram:guest/core-wasm@2 or hologram:guest/core-wasm@3 in its manifest and its provenance, with the wasm layer entered at holo_step, and may pack prismpm/model-document/9; the readers of @prism-code/verify, prism-code and the Rust inspector name the first revision an archive matches, so every existing archive keeps 2026-10-23, and a holo v4, whose application manifest fixes @1 and holo_run, is of no other revision.
+    Given a holo v5 whose manifest and provenance name the checkpoint world, entered at holo_step, and whose model document is prismpm/model-document/9
+    When @prism-code/verify, prism-code and the Rust inspector read it
+    Then each names format revision 2026-11-18 and loads the guest as the checkpoint world
+    And the reference holo v4 and v5 are still of revision 2026-10-23
+    And the same holo entered at holo_run, or naming an unknown contract, matches no revision
+
+  @HO-50 @build
+  Scenario: A binary application, Foundation.Binary.Application.V1.Model.BinaryApplication with profile prismpm/binary-application/1, projects to prismpm/model-document/9: the stateless world with acceptance vectors, or the session or checkpoint world with session bounds and acceptance sessions, requests and responses up to 64 MiB, and inputs named by BLAKE3 digest whose bytes acceptanceInputs carries; a declaration whose session member disagrees with its contract, whose resolved frame cannot fit its declared memory, or whose acceptance names an input it does not carry is refused with PP2027, and the projection is valid against the closed model-document/9 schema.
+    Given a stateless dot product and a session-world counter, declared as binary applications in LexLean
+    When each is projected through the pinned lexlean compiler
+    Then the dot product is a stateless binary application whose vectors name their inputs by digest
+    And the counter is a session-world application with its bounds and its acceptance sessions
+    And each projection is valid against prismpm/model-document/9
+    And a session member that disagrees with the contract, a frame over the declared memory and an input the acceptance does not carry are each refused with PP2027

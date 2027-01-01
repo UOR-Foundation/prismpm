@@ -1,137 +1,172 @@
 # prism-code
 
+Start here:
+
+```sh
+npx prism-code@latest init my-app
+```
+
 JavaScript runtime/CLI for Prism SDK applications: open `.holo` archives and
 browser closures (v1, six files; v2, plus Hologram fonts, icons and a web app
 manifest), verify identities, dispatch Core-Wasm and replay
-acceptance vectors. Compilation/proofs/artifact production stay in the SDK image.
+acceptance vectors. It also checks, proves and builds an app from its LexLean
+model, in this process.
 
 ESM, Node 22+ or browser, no required dependencies. Only signing/attestation
 checks load optional Sigstore packages (Node 22.22.2+).
 
-```sh
-npm install prism-code
-```
+To use it as a library in code of your own: `npm install prism-code`.
 
 Offline quickstart/API map; [complete guide][guide] for detailed examples,
 output and design references. Source, TypeScript types, templates and
-Calculator fixtures ship here. `prism-code --help` lists CLI arguments.
+Calculator fixtures ship here. `prism-code --help` lists the everyday commands, and `prism-code --help --all` every one.
 Experimental APIs remain experimental; repository `SPEC.md` is normative.
 
-## Set up this machine (experimental)
+## Start with your coding agent
 
-```sh
-npx prism-code@latest setup         # agents, skill and GitHub sign-in; no Docker needed, ends with what to do next
-npx prism-code@latest setup --local # also Docker (also inside WSL) and the image cache; --pull also gets the SDK image
-npx prism-code build --check        # T0: the model is well formed, seconds; hosted until the image is here
-npx prism-code verify --lean        # T1: every proof and its exact axioms, about a minute; hosted until the image is here
-npx prism-code axioms --write       # set every declaration's axiom policy in one pass
-npx prism-code verify               # T2: the guest, the vectors and the holo, minutes
-npx prism-code build --remote github # no Docker: your GitHub repository builds it, this machine verifies it
+Paste this into any coding agent that can run commands:
+
+```text
+Set up a Prism app for me: run npx prism-code@latest init my-app, read my-app/.agents/skills/prism/SKILL.md and follow it from inside my-app. You are done when verify exits 0. The app I want: <say it in one sentence>.
 ```
 
-`setup` pulls nothing by default. Until the SDK image (about 5.5 GB) is here,
-`build --check` and `verify --lean` run on the hosted verifier at
-`https://mcp.uor.foundation/`, which receives the files under `src/` and stores
-them unlisted: not searchable, but readable by anyone with the draft's ID.
-`--local` runs either in the image instead. `build --check` checks syntax and
-types, not proofs; `verify --lean` proves. The first
-`build`, `verify` or `axioms` pulls the image and says so first. With no Docker at
-all, `build --remote github` has the repository's own GitHub Actions build one
-commit (the template's `build.yml`) and verifies what comes back here: the
-commit, the digests, the signed provenance, the verdict and every vector.
+## Build a verified app
 
-`setup` records the program that reaches Docker, so later commands spawn it,
-and moves `/tmp` off memory onto a cache volume: a full verify of the chess
-example went from 814 s to 284 s on WSL. Judge each edit by the cheapest tier
-that can refuse it. [Rows, tiers and overrides][guide-machine].
-
-## Set up your agents (experimental)
+prism-code is the only dependency. Every step runs in this process: no server,
+no container, no cloud build, no host Lean toolchain, and nothing about a model
+is sent anywhere.
 
 ```sh
-npx prism-code@latest setup --dry-run
-npx prism-code@latest setup
-prism-code open "holo://build?agent=claude-code&q=Go%20to%20uor.foundation%20and%20build%20me%20a%20Prism%20app%20that%20tells%20whether%20a%20year%20is%20a%20leap%20year."
+npx prism-code@latest init my-app   # the canonical template, its model to edit, and the Prism skill for your agent
+cd my-app
+npx prism-code@<version> check --json     # prism.toml, the model, and every theorem proved by Lean's kernel
+npx prism-code@<version> build --json     # check, then write the app under app/.prism/build with nothing compiled
+npx prism-code@<version> verify --json    # check again, then replay every acceptance vector on a fresh instance
 ```
 
-`setup` adds the MCP server `lexlean` at `https://mcp.uor.foundation/` to
-each agent it finds: Claude Code at user scope, Codex, Cursor and VS Code.
-For Claude Desktop it prints the Connectors step. It installs the
-`prism` skill this package ships into `~/.claude/skills` and
-`~/.agents/skills`. It registers the
-`holo://` handler for the OS and remembers the preferred agent
-(`--agent <id>`). Existing servers, files it cannot parse, and a `holo://`
-handler another program owns, such as the Hologram app, are left alone.
-`open` hands the sentence (at most 2000 characters) to the agent: a terminal
-that runs `claude` or `codex` after Enter, the install link and clipboard
-for Cursor and VS Code, or the Claude and ChatGPT prompt URL. Another host or
-parameter exits 2. [Details and a check per OS][guide-setup].
+`<version>` is the one `prism.project` names; `init` prints each command with it filled in.
 
-Beside `lexlean`, `setup` adds the local server `prism` to the same agents,
-Claude Desktop included: `prism-code mcp` on stdio.
+### What a successful check proves
 
-## Build a verified app from one sentence (experimental)
+Lean's kernel checks the proof term that prism-code supplies for each
+statement. A passing `check` does not certify that native LexLean can
+replay the author's tactic script. The two tools can prove the same
+statement by different routes.
 
-With the `prism` server connected, ask the agent for a Prism app in one
-sentence, such as "build me a Prism app for loan approval". The agent drafts
-the whole spec, passes it to `prism_spec` to be checked, and shows it to you
-once for approval, properties first: Lean proves them, so they must be the ones
-you mean. Nothing is built until you approve. The spec has six parts, and the
-agent asks about a part only when it cannot infer it:
+For example, the [term emitter](src/vendor/kernel-path/emit.mjs) tries
+reflexivity first for a closed equation in the `linear_arithmetic`
+path. For `not (8 =? 8) = false` it can supply `Eq.refl Bool false`.
+The kernel checks that both sides reduce to the same value. The native
+script can fail at `omega` even when that term checks. Other goals can
+require different terms.
 
-| Part | Says | Becomes |
-| --- | --- | --- |
-| purpose | what the app decides, in one sentence | the app's name and description |
-| fields | what goes into one request, and what each field means | a line of space-separated fields, each a number or a choice |
-| outcomes | what the answer can be, and what each answer means | the answers, plus `invalid` for a malformed request |
-| rules | `when ... then ...`, in order, then `otherwise`, each with its reason | the decision the guest runs |
-| properties | what must `never` or `always` happen, each with the harm it prevents | one theorem each, proved by Lean |
-| examples | real requests and their answers | acceptance vectors |
+If your project requires native replay, run `lexlean verify --all` in
+the LexLean project root with the compiler matching its lock. Record that
+result separately. A failed native replay still fails any gate that
+requires it.
 
-Beside these, `limits` lists what the app does not decide. Reasons, meanings
-and limits are for people: no proof depends on them, and they are kept with
-what they describe, so a reason is dropped when its rule changes.
+The holo `build` writes carries what it takes to check it again: the model's semantic snapshot, the sources LexLean
+read (`build --no-sources` leaves them out), and an unsigned record of Lean's kernel's verdict on every theorem.
+`npx prism-code@latest verify app/.prism/build/<name>.holo --json` then needs nothing but the holo: it runs the kernel on the
+carried snapshot and LexLean on the carried sources, offline, and reports four separate answers, `sealed`, `vectors`,
+`reproved` and `sources`. The record is never taken as evidence; only the kernel's answer now is.
 
-Prism writes the spec as `prism/SPEC.md` in the [OpenSpec](https://openspec.dev)
-format: a `## Purpose`, then a `### Requirement:` with SHALL and a
-`#### Scenario:` with WHEN and THEN for every guarantee and rule, each marked
-proved by Lean or tested. The app's repository carries the same file at
-`openspec/specs/<name>/spec.md`.
+`npx prism-code@latest init` is the one command every Prism app starts with. It writes only inside the
+folder, and fetches nothing. Every app, simple or complex, starts from one
+canonical template (contract 2, the standalone frame), kept in this package in
+`templates/canonical`: every file under the BLAKE3 label of its bytes, each
+admitted by that label before any is written. There is no other template to
+choose. It writes:
 
-The draft is checked as a whole. A property the rules break comes back
-with the request that breaks it, and an example the rules contradict comes back
-with the rule that decides it. `prism_build` then writes the LexLean model in
-`prism/`, has Lean prove every property (hosted, sending `prism/src/` to be stored
-unlisted, until the SDK image is here), builds the holo in the SDK image with
-the cache `setup` created, and replays its acceptance vectors through the
-guest. Wrong axiom sets are corrected without asking. Proving takes about a
-minute; a first build takes ten minutes or more. The properties are proved;
-the reading of requests and the examples are tested.
+| Path | What it is |
+| --- | --- |
+| `app/` | the app's one source of truth, its LexLean model in `app/src/`: the template's starter app, one claim proved and replayed, named for your app |
+| `model/ids.toml` | every capability by ID, with its level and the theorems of the model that prove it; a refusal with the exact response it answers |
+| `features/suites/` | one scenario for each ID |
+| `AGENTS.md`, `VERIFICATION.md`, `template-contract.json`, `template.lock` | the universal policy, bound by BLAKE3 label |
+| `prism.toml` | the app's name; nothing granted |
 
-The tools are `prism_start`, `prism_answer`, `prism_spec` (read or replace the
-whole spec as `prism/spec/1` JSON), `prism_prove`, `prism_build`, `prism_try`
-(answer one request) and `prism_status`. Proving and building run as jobs, so a
-call returns `running` and the next call picks the job up. Design:
-[docs/proposals/325-prism-journey.md](../../../docs/proposals/325-prism-journey.md).
+`check` holds the workspace to the template contract: `CONFORMANCE.md` is the
+generation of `model/ids.toml` (`build` writes it), every ID has a
+scenario, every theorem an ID names is stated and proved by Lean's kernel, every
+refusal it names answers an acceptance vector, and every universal policy file
+still has its label.
+
+`check`, `build` and `verify` answer one report, `prism/report/1`: `ok`, a
+`summary`, and `diagnostics`, each with a `code`, a `file`, a `line`, a
+`message` and often a `remediation`. They exit 0 when the gate passed, 1 when a
+theorem is not proved, the template contract is violated or a vector fails, and
+2 when the manifest or the model does not check, or the project was saved while it
+was built. They exit 70 when prism-code itself failed, as when Lean's kernel did not open: nothing was judged. In a workspace that keeps the
+template's ledgers (`model/ids.toml`), `check` also runs the contract's ratchet
+over them and the scenarios. Guarantees are proved; the reading of requests and the examples
+are tested.
+
+LexLean and Lean's kernel run as WebAssembly and ship in this package, under
+`wasm/pinned/`, about 10 MB. Each file is admitted only when its bytes have the
+BLAKE3 label this package pins, so a first run fetches nothing.
+
+With no network, `npx` itself waits about a minute before it starts the copy it kept. `npx --prefer-offline prism-code@<version> <command>` starts it at once.
+
+## Give an agent your app
+
+```sh
+npx prism-code@<version> run app/.prism/build/<name>.holo --mcp
+```
+
+This serves the app to an agent as one tool, over the Model Context Protocol (MCP) on standard input and output. The holo
+is checked first, and one that fails is refused. The tool carries examples from the model, and every answer is the
+model's own.
+
+## The skill your agent reads
+
+`init` writes the `prism` skill this package ships, `SKILL.md`, into
+`.agents/skills/prism` of the project, and a pointer to it
+into `.claude/skills/prism`, where Claude Code looks, so any agent that works
+there knows the one path. `--no-skill` leaves both out.
+
+```sh
+npx prism-code skill --out <dir>
+```
+
+`prism-code guide <topic>` prints one of the longer guides, and `prism-code guide` lists them. `skill --out` copies
+the skill and every guide into any folder you name. It reads only the package, reaches no
+network and changes nothing else on the machine. `skill verify <dir>` judges a
+copy again: its bytes have the pinned label, every command it names ships, and
+Lean's kernel proves the skill gate's theorems here.
+
+**What runs where.** Every step runs in this process. LexLean's front end runs as WebAssembly on this machine once its
+pinned copy is here ([Phase 3](../../../docs/proposals/canonical-serverless-build.md)),
+on a read-only WASI host held in memory: it checks every app and takes its
+semantic snapshot in under a second, and a rule app is then proved by Lean's
+kernel in this process and built, with no server. Every other app's theorems
+are proved by Lean's kernel in this process too. Its pinned copy ships in this
+package and is used only when it has its κ-label (BLAKE3). What a proof
+remembers is kept once per machine in `$PRISM_HOME/kappa`. The first check after an upgrade removes what this
+version no longer pins; `prism-code system df` shows what that frees, and
+`prism-code system prune` frees it, with the proof cache past `PRISM_KAPPA_CACHE_MB`. Nothing about an
+app is sent anywhere. An app other than a rule app is built into a holo with nothing compiled:
+one pinned evaluator guest runs the model's program, and the build is refused unless that guest answers the
+model's own examples as the model's definitions do (tested, not proved). A model the guest does not run yet
+is refused by name with `build.guest-uncovered`; a step with nothing to run on fails with
+`build.frontend-unavailable`.
+
+A page's scripts are only read, never run: `page.syntax` names one no browser could read. A file with an `export` or
+`import` statement that a plain `<script>` tag loads passes, and does not run in a browser: load it with `type="module"`.
 
 ### What the journey reports, and how to turn it off
 
-When a journey asks for something Prism or Lean cannot do, `prism-code` writes a
-fingerprint to `$PRISM_HOME/gaps.jsonl`, with no question and no agent step:
+When LexLean or PrismPM refuses a model, `prism-code` writes a fingerprint to
+`$PRISM_HOME/gaps.jsonl`, with no question and no agent step:
 
 | Kind | When | Construct |
 | --- | --- | --- |
-| `refusal` | an answer or spec is refused by a validation rule | the rule, such as `fields.too-many` or `outcome.unknown` |
-| `roundtrip` | a valid spec does not come back from its own answers: a Prism bug | the part, and the rule that refused it, such as `rules:choice.value` |
-| `unproved` | Lean did not prove a property that no sampled request breaks | its shape, such as `always:choice-is+number-le-field`, with the Lean code |
-| `model-refused` | the toolchain refused the model Prism generated | the step, with the diagnostic code |
+| `model-refused` | a LexLean or PrismPM step refused the model | the step, with the diagnostic code |
 
 A fingerprint is the kind, the construct, the diagnostic code and the
-`prism-code` version: never a word, name or number the user wrote. The next call
-`prism-code` makes to the hosted verifier carries the unsent ones, counted, in
-its `_meta` under `foundation.uor/prism-gaps`, with a random install ID; no
-other request is made, so with the SDK image here they stay on this machine
-until a hosted call. `PRISM_TELEMETRY=0` or `DO_NOT_TRACK=1` records and sends
-nothing. `setup` says so in one line.
+`prism-code` version: never a word, name or number the user wrote. It stays on
+this machine: nothing sends it. `PRISM_TELEMETRY=0` or `DO_NOT_TRACK=1` records
+nothing.
 
 ## Load, dispatch and replay vectors
 
@@ -271,26 +306,21 @@ guest imports fail `capabilities.import` regardless of grants. A policy's
 ## Create, configure and build (experimental)
 
 ```sh
-npx prism-code init calculator
-# equivalent: npm create prism-code calculator
-npx prism-code init calculator --sdk-image ghcr.io/uor-foundation/prismpm-sdk@sha256:<digest> --force
+npx prism-code@latest init calculator   # the one command every app starts with
 cd calculator
-npx prism-code build --check
-npx prism-code build
+npx prism-code@<version> check
+npx prism-code@<version> build
 ```
 
-`init` writes `prism.toml` (version 0.1.0, nothing granted) and `text-request`:
-language-1.2 model, `prism.arch`, Lean workspace, `lexlean.lock`. The template
-is byte-identical to the reviewed ho-11 fixture. Existing files require
-`--force`. Supply a real SDK digest: `--sdk-image` copies `standards.lock`
-and runs `prismpm update --toolchain <image>` to write `prismpm.lock`.
-There is no default image.
+`init` writes the canonical template and `prism.toml` (version 0.1.0, nothing
+granted). It writes over no file of yours: a `README.md`, `LICENSE` or `.gitignore`
+that is there stays, any other file in the way stops it before it writes, and a
+folder that already holds a model keeps it and gets only the skill.
 
-`build`, `build --check`, `verify`, `conformance` run `prismpm` in the image
-pinned by the current directory's `prismpm.lock`. Docker and a Linux
-amd64/arm64 SDK image are required; `build` and `verify` mount the Docker
-socket. `build --check` validates the model and writes nothing. No native
-`prismpm` ships here; JavaScript alone cannot build a `.holo`.
+`check`, `build` and `verify` run in this process: LexLean checks the model and
+Lean's kernel proves every theorem, both as WebAssembly, and `build` writes the
+app with nothing compiled. `check` writes nothing. A model the evaluator guest
+does not run yet is refused by name.
 
 ```toml
 [application]
@@ -333,12 +363,10 @@ const vars = resolveVariables(manifest, process.env);
 `@prism-code/spec`'s `schemas/manifest/manifest-v1.schema.json` and
 `schemas/capabilities/capabilities-v1.schema.json`.
 
-### Author from examples and develop locally
+### Develop locally
 
-`build --unstable-author` has an agent write `model/` from `examples/`,
-`intent.md`, `types/`. Toolchain, kernel and examples gate the build;
-unchanged specs never call the agent again. `check <holo> --unstable-author`
-checks that the holo came from its spec.
+An app's model is LexLean the agent writes under `app/src/`, in a project
+`prism-code init` starts from the canonical template.
 
 ```sh
 npx prism-code dev
@@ -350,9 +378,9 @@ Studio watches, rebuilds and checks at `http://localhost:4100`; `--port`
 changes it, conflicts fail. Check shows verdict/reasons, edit-to-verdict
 time and agreement with the browser verifier. Failed builds retain a
 visibly stale verdict. The studio Replay tab remains unavailable. The page
-loads nothing externally. Without `--build` or `[model].build`, dev uses
-`build --update`, rewriting `prismpm.lock` pins: commit it with source.
-This needs Docker/lock; configured build commands run with your permissions.
+loads nothing externally. Without `--build` or `[model].build`, dev runs
+`prism-code build`, which writes `lexlean.lock` again when it is out of date: commit it with source.
+Configured build commands run with your permissions.
 
 ## Inspect and verify offline (experimental)
 
@@ -597,6 +625,27 @@ HOLOVIEW mounting needs an intent service worker and is not in this release.
 browsers/edge hosts. The `browser` field excludes `/node` for bundlers;
 browser `load` fetches paths as URLs.
 
+## WebGPU bridge (experimental)
+
+A guest never calls the GPU; it answers a plan, and the host runs it.
+`prism-code/webgpu` runs WGSL emitted by LexLean's `Kernel` module on WebGPU
+and reads back its u32 buffers, so CPU and GPU integers can be compared word
+for word. The rules it admits a plan, a readback and a verdict by are
+`model/webgpu-bridge`, which Lean proves (DK-48).
+
+```js
+import { runPlan, compare, kernelAddress } from 'prism-code/webgpu';
+const plan = { wgsl, kernel: kernelAddress(wgsl), invocations, buffers }; // one u32 array per @binding
+const { outputs } = await runPlan(plan); // Map: read_write binding -> Uint32Array
+compare({ ran: true, planOk: true, readbackOk: true, cpu, gpu: outputs.get(3) }).verdict; // 'agree'
+```
+
+Layout: every buffer is `array<u32>` at `@group(0) @binding(i)`, entry `main`,
+`@workgroup_size(n)` along x, invocation index `global_invocation_id.x`, stores
+guarded by `arrayLength`; a kernel that declares `override invocations: u32;`
+has it set to the plan's count, so padding invocations write nothing. Refusals: `webgpu.plan-refused` (nothing dispatched),
+`webgpu.readback-refused`, `webgpu.unavailable`.
+
 ## Plugins and providers (experimental)
 
 `prism-<name>` on PATH runs as `prism-code <name>`, preserving args/exit.
@@ -661,5 +710,3 @@ JavaScript-only holo production is promised here.
 MIT.
 
 [guide]: https://github.com/UOR-Foundation/PrismPM/blob/main/sdk/npm/prism-code/docs/guide.md
-[guide-setup]: https://github.com/UOR-Foundation/PrismPM/blob/main/sdk/npm/prism-code/docs/guide.md#set-up-your-agents-experimental
-[guide-machine]: https://github.com/UOR-Foundation/PrismPM/blob/main/sdk/npm/prism-code/docs/guide.md#set-up-this-machine-experimental

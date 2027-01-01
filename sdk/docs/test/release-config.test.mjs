@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { HEADERS } from '../lib/changelog.mjs';
 import { ROOT } from '../lib/spec.mjs';
 import { releasedPackages } from '../../../scripts/release-please-notes.mjs';
+import { GUARDED, factoryCutBranches, narrow, tagOf } from '../../../scripts/release-please-dry-run/open-pr.mjs';
 
 const read = (path) => readFileSync(join(ROOT, path), 'utf8').split('\r\n').join('\n');
 const config = JSON.parse(read('release-please-config.json'));
@@ -32,7 +33,8 @@ test('the manifest and the config name the same packages, and each exists', () =
   for (const [path, settings] of Object.entries(config.packages)) {
     assert.ok(existsSync(join(ROOT, path)), `${path} does not exist`);
     if (settings['release-type'] === 'node') assert.ok(existsSync(join(ROOT, path, 'package.json')), `${path} has no package.json`);
-    for (const file of settings['extra-files'] ?? []) assert.ok(existsSync(join(ROOT, file.path)), `${file.path} does not exist`);
+    // release-please reads an extra file's path from the package's own directory.
+    for (const file of settings['extra-files'] ?? []) assert.ok(existsSync(join(ROOT, path, file.path)), `${path}/${file.path} does not exist`);
   }
 });
 
@@ -54,6 +56,10 @@ test('the root tag stays v<version>, which release.yml reads, and npm tags carry
   assert.equal(config['include-v-in-tag'], true);
   assert.equal(config.packages['.']['include-component-in-tag'], false);
   assert.ok(read('.github/workflows/release.yml').includes('tags:'));
+  // The root tag and its GitHub Release are the factory's cut (release-cut.yml),
+  // made only once a rehearsal of that commit passed; release-please bumps.
+  assert.equal(config.packages['.']['skip-github-release'], true);
+  assert.match(read('prism-factory/factory.sh'), /gh release create "\$tag" --verify-tag/);
   assert.ok(read('.github/workflows/npm-prism-code.yml').includes('prism-code-v*'));
   assert.equal(config.packages['sdk/npm/prism-code'].component, 'prism-code');
 });
@@ -81,14 +87,39 @@ test('the tag job uses GITHUB_TOKEN alone, so its tag cannot start the npm publi
 
 test('the open-pr job never tags, and leaves each pull request passing the changelog check', () => {
   const openPr = uncommented(job('open-pr'));
-  assert.match(openPr, /skip-github-release: true/);
+  assert.match(openPr, /npm ci --ignore-scripts/);
+  assert.match(openPr, /node scripts\/release-please-dry-run\/open-pr\.mjs/);
+  assert.doesNotMatch(read('scripts/release-please-dry-run/open-pr.mjs'), /createReleases|\.createRelease\(|\.tag\(/);
   assert.match(openPr, /changelog\.mjs --normalize/);
   assert.match(openPr, /--depth=2/);
-  assert.ok(openPr.indexOf('git/ref/tags/') < openPr.indexOf('release-please-action'), 'the tag check runs before release-please');
-  assert.match(openPr, /"v\$\(jq -r '\."\."' \.release-please-manifest\.json\)"/);
-  assert.match(openPr, /"prism-code-v\$\(jq -r/);
   assert.match(openPr, /cargo update --workspace/);
   assert.match(openPr, /node sdk\/docs\/changelog\.mjs\n/);
+});
+
+test('a package whose version is untagged waits alone, and the others still get release pull requests', () => {
+  assert.deepEqual(GUARDED, ['.', 'sdk/npm/prism-code']);
+  assert.equal(tagOf(config, '.', '0.5.0'), 'v0.5.0');
+  assert.equal(tagOf(config, 'sdk/npm/prism-code', '0.9.4'), 'prism-code-v0.9.4');
+  const all = Object.keys(config.packages);
+
+  const rootWaits = narrow(config, manifest, (tag) => tag !== `v${manifest['.']}`);
+  assert.deepEqual(rootWaits.waiting, [{ path: '.', tag: `v${manifest['.']}` }]);
+  assert.deepEqual(Object.keys(rootWaits.config.packages), all.filter((p) => p !== '.'));
+  assert.ok(rootWaits.config.packages['sdk/npm/prism-code']);
+  assert.equal(config.packages['.'] !== undefined, true, 'the config read from disk is never changed');
+
+  const bothTagged = narrow(config, manifest, () => true);
+  assert.deepEqual(bothTagged.waiting, []);
+  assert.deepEqual(Object.keys(bothTagged.config.packages), all);
+
+  const noneTagged = narrow(config, manifest, () => false);
+  assert.deepEqual(noneTagged.waiting.map((w) => w.path), GUARDED);
+  assert.throws(() => narrow({ ...config, packages: { '.': config.packages['.'] } }, manifest, () => false), /every one waits/);
+});
+
+test('a merged release pull request of a package the factory tags never blocks the others', () => {
+  assert.deepEqual(factoryCutBranches(config, 'main'), ['release-please--branches--main--components--prismpm']);
+  assert.deepEqual(factoryCutBranches({ packages: { 'sdk/npm/prism-code': config.packages['sdk/npm/prism-code'] } }, 'main'), []);
 });
 
 test('the dry run can only read', () => {
@@ -107,7 +138,10 @@ test('the dry run pins release-please at the version the pinned action bundles',
 test('a GitHub Release that release-please created keeps its body when release.yml adds the assets', () => {
   const step = /softprops\/action-gh-release@[\s\S]*?files: \|/.exec(read('.github/workflows/release.yml'))[0];
   assert.match(step, /append_body: true/);
-  assert.match(step, /body_path: RELEASE_NOTES\.md/);
+  assert.match(step, /body_path: \$\{\{ runner\.temp \}\}\/release-notes\.md/);
+  // RELEASE_NOTES.md names no version: the release job writes it in.
+  assert.match(read('RELEASE_NOTES.md'), /^# PrismPM @VERSION@$/m);
+  assert.match(read('.github/workflows/release.yml'), /sed -e "s\/@VERSION@\/\$VERSION\/g"/);
 });
 
 test('npm can be published from a tag that started no workflow, and a prerelease never takes latest', () => {
