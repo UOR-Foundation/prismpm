@@ -1,4 +1,5 @@
-"""Independent numeric check of MN-07 candidates. No certificate is produced."""
+"""Review-only numeric check of an explicit MN-07 candidate. No certificate is produced."""
+import argparse
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -102,7 +103,13 @@ def check_pairing(source, layer, i, ws, taps):
 
 
 def main():
-    source = (ROOT / "src/Mnist/Scenarios.lex.tex").read_text()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scenario-source", type=Path, required=True,
+                        help="Explicit candidate LexLean source to inspect (not an admission)")
+    args = parser.parse_args()
+    raw = args.scenario_source.read_bytes()
+    source = raw.decode("utf-8")
+    print("Review candidate SHA-256:", sha256(raw).hexdigest())
     for layer, count, width, expected in [
         ("conv1", 8, 25, (-205015, 210788, 28)),
         ("conv2", 16, 200, (-1477999, 878711, 113)),
