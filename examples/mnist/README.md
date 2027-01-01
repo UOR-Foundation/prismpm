@@ -2,7 +2,7 @@
 
 ![MNIST: verified handwritten digit classification](assets/readme-banner.webp)
 
-This example is maintained in [UOR-Foundation/prismpm](https://github.com/UOR-Foundation/prismpm) under `examples/mnist`. It was migrated from the standalone repository [UOR-Foundation/mnist](https://github.com/UOR-Foundation/mnist), branch `consolidation/mnist-sdk-194` at `d1bf800e65235a10a21dc617e5816ec8d755b35d`; that repository is kept for its history and is not where this example is maintained. The complete history of that branch is recoverable from [`migration-history/mnist.bundle`](../../migration-history/mnist.bundle). References written `mnist#N` below are issues and pull requests of that source repository, cited as provenance.
+This example is maintained in [UOR-Foundation/prismpm](https://github.com/UOR-Foundation/prismpm) under `examples/mnist`. It was migrated from the standalone repository `UOR-Foundation/mnist`, branch `consolidation/mnist-sdk-194` at `d1bf800e65235a10a21dc617e5816ec8d755b35d`; that repository was archived on 2026-12-29 and is read-only at [The-UOR-Foundation-Archive/mnist](https://github.com/The-UOR-Foundation-Archive/mnist). The complete history of that branch is recoverable from [`migration-history/mnist.bundle`](../../migration-history/mnist.bundle). References written `mnist#N` below are issues and pull requests of that source repository, cited as provenance; its open issues now continue in this repository.
 
 A neural network can classify an image correctly in a test and still leave questions about how its arithmetic and generated implementation behave. This project is a reference example of expressing an existing handwritten-digit classifier in a formal model, deriving a Rust library and attaching evidence that can be checked separately from the model source.
 
@@ -17,8 +17,8 @@ The checked claim is narrower than universal classification accuracy: the model 
   lexlean production verify-artifact dist
   ```
 
-  The expected result is successful artifact verification (exit status zero); the conformance suite checks that invocation against the committed bundle. No fresh execution is claimed here. The full SDK gate (`just vv`) is separate and remains blocked on the missing `prismpm.lock` and `template.lock`; binding them to a published signed SDK is tracked in [UOR-Foundation/prismpm#194](https://github.com/UOR-Foundation/prismpm/issues/194) (originally [mnist#11](https://github.com/UOR-Foundation/mnist/issues/11)).
-- **Understand the evidence:** read [what is established and what is measured](#what-is-established-and-what-is-measured), [conformance tests](crates/conformance/tests/mnist.rs) and [verification policy](VERIFICATION.md). The model, lock and bundle committed here are the LexLean 0.4.4 and Lean v4.32.2 migration proposed in the source repository as [mnist#26](https://github.com/UOR-Foundation/mnist/pull/26), rebound to the commit the LexLean `v0.4.4` tag names; this README describes that migrated model, not the source repository's `main` branch.
+  Successful verification exits zero. The [SDK checks](#gates) also replay the model and run all six conformance tests.
+- **Understand the evidence:** read [what is established and what is measured](#what-is-established-and-what-is-measured), [conformance tests](crates/conformance/tests/mnist.rs) and [verification policy](VERIFICATION.md). The model, lock and bundle committed here are the LexLean 0.4.4 and Lean v4.32.2 migration proposed in the source repository as [mnist#26](https://github.com/The-UOR-Foundation-Archive/mnist/pull/26), rebound to the commit the LexLean `v0.4.4` tag names; this README describes that migrated model, not the source repository's `main` branch.
 
 ## Contents
 
@@ -73,7 +73,7 @@ library before the LexLean 0.4.4 migration contained self-calling fold drivers
 loops, but no check in this example establishes that the whole generated
 crate is free of recursion. See [rendering evidence](docs/evidence/rendering.md)
 for the distinction between the registered effect analysis and runtime
-behavior, originally tracked as [mnist#4](https://github.com/UOR-Foundation/mnist/issues/4).
+behavior, now tracked in [#1069](https://github.com/UOR-Foundation/prismpm/issues/1069) (originally mnist#4).
 The `MN-02` register row still says the runtime closure contains no recursion
 and has not been restated.
 
@@ -158,20 +158,62 @@ copy with the packaged compiler.
 
 This example was instantiated from
 [UOR-Foundation/template](https://github.com/UOR-Foundation/template) at
-`1bea460bac6ea50bae53a7eeb674589d7900e6cb`. At this commit it lacks
-`prismpm.lock` and `template.lock`, so `prismpm template check`,
-`prismpm lock check` and the full `just vv` gate cannot pass here, and no
-such result is claimed. Both locks have to be rendered from a published
-signed PrismPM SDK whose LexLean accepts this model's language-1.2 lock;
-[UOR-Foundation/prismpm#194](https://github.com/UOR-Foundation/prismpm/issues/194)
-tracks that SDK and the binding. The signed PrismPM v0.4.0 SDK is not that
-SDK: in the source repository's
-[run 49399762075](https://github.com/UOR-Foundation/mnist/actions/runs/49399762075)
+`1bea460bac6ea50bae53a7eeb674589d7900e6cb`. The [render run](https://github.com/UOR-Foundation/prismpm/actions/runs/52849824656)
+produced identical bindings on Linux AMD64 and ARM64. The
+[committed check](https://github.com/UOR-Foundation/prismpm/actions/runs/52865714530)
+at `7a6d2933` verified the signed PrismPM v0.5.0 image, ran
+`prismpm template check`, `prismpm lock check` and `just vv`, and left
+both trees clean. See [prismpm.lock](prismpm.lock) and [template.lock](template.lock)
+for the bindings. This evidence covers that revision only.
+
+The older v0.4.0 probe failed in the source repository's
+[run 49399762075](https://github.com/The-UOR-Foundation-Archive/mnist/actions/runs/49399762075)
 its LexLean 0.4.0 reported language 1.0, where this model is language 1.2,
 and rejected that repository's `lexlean.lock` with `LLC0102`, so the model
 and artifact checks after it did not run (originally recorded in
-[mnist#11](https://github.com/UOR-Foundation/mnist/issues/11)). The full
+mnist#11). The full
 acceptance requirement is unchanged; that failed probe is not permission to
 replace the lock or to weaken the gate.
+
+## Dependency updates
+
+Review dependencies manually with each SDK refresh and when an advisory
+affects the example. The nested Dependabot file and nested workflows do
+not schedule updates in PrismPM. From the repository root, inventory the
+locked inputs with Python 3.11 or later before proposing a change:
+
+```sh
+python3 - <<'PY'
+import pathlib, re, tomllib
+root = pathlib.Path("examples/mnist")
+for pkg in tomllib.loads((root / "Cargo.lock").read_text())["package"]:
+    if "source" in pkg:
+        print(pkg["name"], pkg["version"], pkg["source"])
+for path in sorted((root / ".github/workflows").glob("*.yml")):
+    for ref in sorted(set(re.findall(r"(?m)^\s*(?:-\s*)?uses:\s*([^\s#]+)", path.read_text()))):
+        print(path.name, ref)
+PY
+```
+
+For [#1071](https://github.com/UOR-Foundation/prismpm/issues/1071), the
+qualified lock already contains serde 1.0.230 and serde_json 1.0.157.
+Keep flate2 1.1.10, sha2 0.10.9 and toml 0.8.23 at this baseline.
+Review the flate2 patch separately from the sha2 and toml API changes.
+The newer archived proposal (mnist#28) supersedes mnist#18. Neither proposal
+qualifies a replacement lock here.
+
+Review the archived mnist#20 action changes against the current template.
+Update template-owned files through the template renderer. Preserve the
+compiler pin in `model.yml` and run `node --test scripts/lexlean-pin.test.mjs`
+from the root when changing pins. Require immutable action commits and
+reject wildcard, path, Git or development substitutes for production inputs.
+
+For each candidate, review the manifest and lock diff. If SDK bindings
+change, run `render` and review the agreed files before committing them
+unchanged. Run the [MNIST workflow](../../.github/workflows/mnist-example.yml)
+in `check` mode on the exact candidate. Require both native receipts,
+all three gates above, MN-01 through MN-06 and clean trees. Keep the
+previous locks if either architecture fails. Record the revision, image
+digest and evidence links in the pull request.
 
 Licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).

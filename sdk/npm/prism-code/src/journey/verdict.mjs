@@ -49,9 +49,10 @@ export function factsOf(theorem, { kept = false } = {}) {
   const said = String(theorem?.detail ?? theorem?.status ?? '');
   const search = theorem?.search ?? {};
   const proved = said.startsWith('proved');
-  const accepted = proved || / rests on |: it lists /.test(said);
+  const badList = /: it lists .+, outside Lean's standard axioms$/.test(said);
+  const accepted = proved || / rests on /.test(said) || (badList && Array.isArray(theorem?.axioms));
   // The kernel stopped before it answered: that judges nothing, unless it then proved the opposite.
-  const stopped = said === '' || /kernel stopped judging|kernel reported nothing/.test(said);
+  const stopped = (badList && !accepted) || said === '' || /kernel stopped judging|kernel reported nothing/.test(said);
   return {
     judged: one(!stopped || search.opposite),
     accepted: one(accepted),

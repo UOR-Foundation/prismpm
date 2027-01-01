@@ -136,7 +136,11 @@ and `mode`. Only `ghcr.io/uor-foundation/prismpm-sdk@sha256:<64 hex>` is
 accepted; a tag, another repository, and the PrismPM 0.4.0 index are refused.
 Before anything from the image is pulled or run, `release-phases.mjs
 image-verify` must verify its signature against the pinned trust root as
-`release.yml` dispatched on `main` at exactly `sdk_revision`.
+`release.yml` dispatched on `main` at exactly `sdk_revision`, except for the published
+[v0.5.0 index](https://github.com/UOR-Foundation/prismpm/releases/tag/v0.5.0).
+That digest requires the push to `release/v0.5` at
+`5a36dc03a8d61f2ddd580bdc9af771c36d40cff7` recorded in its provenance.
+There is no fallback to a second signer.
 
 Acceptance in both modes is `prismpm template check`, `prismpm lock check` and
 `just vv`, unchanged and in that order, each started through the image's own

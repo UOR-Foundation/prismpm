@@ -2,15 +2,13 @@
 
 ![Calculator reference application and production model](docs/assets/readme-banner.webp)
 
-[![SDK bootstrap](https://github.com/UOR-Foundation/calculator-example/actions/workflows/bootstrap.yml/badge.svg)](https://github.com/UOR-Foundation/calculator-example/actions/workflows/bootstrap.yml)
-
-A calculator is a small enough application to inspect end to end, but its production system is complex enough to exercise the path from a model to a browser application and a stateful service. This repository is a reference for evaluating that path, not evidence that the new production SDK or both service releases have already shipped.
+A calculator is a small enough application to inspect end to end, but its production system is complex enough to exercise the path from a model to a browser application and a stateful service. This example is a reference for evaluating that path, not evidence that both service releases have already shipped. It was folded into [PrismPM](../../README.md#repositories-folded-in) from the standalone repository, now read-only at [The-UOR-Foundation-Archive/calculator-example](https://github.com/The-UOR-Foundation-Archive/calculator-example). GitHub does not run workflows from this folder, so none of the workflows named below runs today.
 
 ## Start here
 
-- **Try the historical portable application:** [Calculator Pages](https://uor-foundation.github.io/calculator-example/). As a reader exercise, enter 2 and 3 and select addition; the expected result is 5. This is an expected result, not a newly observed live test or proof that the corrected projection has been published.
+- **Try the historical portable application:** the Pages site is no longer served (its old address now redirects to this folder), but the same six-file bundle is committed in [public](public). Serve it with `python3 -m http.server --directory public` and open <http://localhost:8000/>. As a reader exercise, enter 2 and 3 and select addition; the expected result is 5. This is an expected result, not a newly observed live test or proof that the corrected projection has been published.
 - **Inspect the committed evidence:** compare the application and system models in [src](src) with [Calculator verification](CALCULATOR-VERIFICATION.md) and the [historical baseline record](artifacts/calculator-baseline.json). The baseline records the September 5, 2026 historical observation, not current live availability. The production migration remains unsealed.
-- **Prepare a native evaluation:** first establish the [SDK and template updates](#sdk-and-template-updates) requirements and [baseline closure](https://github.com/UOR-Foundation/calculator-example/issues/22). At the inspected source revision, both `prismpm.lock` and `template.lock` are absent, so do not follow the production build or publication instructions until the accepted bootstrap has produced them. [SDK migration](https://github.com/UOR-Foundation/calculator-example/issues/12) tracks that prerequisite.
+- **Prepare a native evaluation:** first establish the [SDK and template updates](#sdk-and-template-updates) requirements and [baseline closure](https://github.com/UOR-Foundation/prismpm/issues/982). At the inspected source revision, both `prismpm.lock` and `template.lock` are absent, so do not follow the production build or publication instructions until the accepted bootstrap has produced them. [SDK migration](https://github.com/UOR-Foundation/prismpm/issues/992) tracks that prerequisite.
 
 ## Current acceptance boundary
 
@@ -22,7 +20,7 @@ a PrismPM SDK lock. At the inspected main revision (`5051dc6a`), the
 still contains literal SDK-image placeholders. These are observed
 configuration blockers, not successful native acceptance.
 
-The separate [language-1.2 migration](https://github.com/UOR-Foundation/calculator-example/pull/26)
+The separate [language-1.2 migration](https://github.com/The-UOR-Foundation-Archive/calculator-example/pull/26)
 reports local application-model verification but fourteen pre-existing
 `LLV7002` system-model proof failures. That report is not a fresh run
 of this README candidate. Full system acceptance remains open; the
@@ -44,7 +42,7 @@ Calculator is the reference PrismPM product: one authoritative application
 model plus one authoritative production-system model become a portable Pages
 application and complete A/B service releases.
 
-The production SDK migration is not yet released. Its SDK/template locks and
+The production SDK migration of this example is not finished. Its SDK/template locks and
 workflow image/commit bindings must be rendered from the accepted public SDK
 and runtime images before opening the new devcontainer or running production
 CI. The historical baseline record remains explicitly unsealed until the
@@ -271,8 +269,10 @@ validates the closed schema; rewrites checksums; and refuses overwrite.
 
 ## Pages profile
 
-The public portable Calculator remains at
-<https://uor-foundation.github.io/calculator-example/>. It is a self-contained
+The public portable Calculator was served at
+`https://uor-foundation.github.io/calculator-example/`, which now redirects to
+this folder; [#984](https://github.com/UOR-Foundation/prismpm/issues/984) tracks publishing it
+again. It is a self-contained
 six-file Holo/1/wasm application, not the stateful service target.
 
 ```console
@@ -354,6 +354,22 @@ prismpm lock update --sdk-image NAME@sha256:DIGEST
 prismpm template update --sdk-image NAME@sha256:DIGEST \
   --template-revision FULL_COMMIT
 ```
+
+Before requesting hosted qualification for a two-platform SDK, compare
+the candidate against independently reviewed inputs from the PrismPM root:
+
+```sh
+node scripts/sdk-consumer-bindings.mjs examples/calculator-example \
+  "$SDK_IMAGE" "$SDK_REVISION" "$TEMPLATE_REVISION"
+```
+
+Supply a digest-pinned SDK image and full source and template commits.
+This read-only diagnostic compares the index, both platform inventories,
+standards digest, template image and revision, devcontainer and marked
+shared action inputs. It cannot authenticate the image or qualify the CLI.
+The historical renderer emits `prismpm/sdk-lock/1`. A two-platform
+candidate needs the reviewed v2 rendering process. Do not copy the
+MNIST locks or change a schema label to satisfy this diagnostic.
 
 No template or SDK update mutates the default branch implicitly.
 

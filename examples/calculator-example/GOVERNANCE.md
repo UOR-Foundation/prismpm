@@ -1,16 +1,18 @@
 # Repository governance
 
+This record was written for the standalone repository `UOR-Foundation/calculator-example`, now read-only at [The-UOR-Foundation-Archive/calculator-example](https://github.com/The-UOR-Foundation-Archive/calculator-example). The example lives in PrismPM under `examples/calculator-example`, and [PrismPM's governance record](../../GOVERNANCE.md) governs the repository this folder is in. The ruleset observed below was the standalone repository's.
+
 Apply the [Foundation Governance Framework](https://github.com/UOR-Foundation/.github/blob/main/governance/GOVERNANCE.md) and [Repository Standards](https://github.com/UOR-Foundation/.github/blob/main/STANDARDS.md), including technology-neutral common governance under section 6.3. Preserve accepted Calculator-specific model, acceptance and release obligations.
 
 ## Roles
 
-Foundation Organization Owners retain final governance authority. Repository-specific accountable owner, maintainer scopes, review and exception authority: NOT_ESTABLISHED in this record. The [standards remediation](https://github.com/UOR-Foundation/calculator-example/issues/28) records the owner-approved change set and proposed Tier 3 classification; maintainers must confirm applicability. Do not treat an architecture entry, administrative access or this document as an appointment.
+Foundation Organization Owners retain final governance authority. Repository-specific accountable owner, maintainer scopes, review and exception authority: NOT_ESTABLISHED in this record. The [standards remediation](https://github.com/UOR-Foundation/prismpm/issues/981) records the owner-approved change set and proposed Tier 3 classification; maintainers must confirm applicability. Do not treat an architecture entry, administrative access or this document as an appointment.
 
 ## Decisions
 
 Use focused issues and pull requests, revision-bound qualification, and the actual accepted review and provider requirements. Observed active ruleset 27250395 requires pull requests and prohibits non-fast-forward changes; the observed rule has zero numeric approving reviews, an extra approval condition for unattributed changes, and no required status contexts. Full effective enforcement, private reporting availability, local tier/lifecycle decisions and delegated authority remain NOT_ESTABLISHED.
 
-[AGENTS.md](AGENTS.md), [verification](VERIFICATION.md) and [Calculator verification](CALCULATOR-VERIFICATION.md) describe the existing native gate. The legacy contract requires `prismpm.lock` and `template.lock`, absent from the observed base 5051dc6a. The released SDK migration and baseline evidence remain open in [#12](https://github.com/UOR-Foundation/calculator-example/issues/12) and [#22](https://github.com/UOR-Foundation/calculator-example/issues/22). Do not invent these files, silently remove product requirements, or substitute structural checks for native qualification.
+[AGENTS.md](AGENTS.md), [verification](VERIFICATION.md) and [Calculator verification](CALCULATOR-VERIFICATION.md) describe the existing native gate. The legacy contract requires `prismpm.lock` and `template.lock`, absent from the observed base 5051dc6a. The released SDK migration and baseline evidence remain open in [#992](https://github.com/UOR-Foundation/prismpm/issues/992) and [#982](https://github.com/UOR-Foundation/prismpm/issues/982). Do not invent these files, silently remove product requirements, or substitute structural checks for native qualification.
 
 Qortara Logic is preferred, not a universal runtime prerequisite. Use the connected plugin, qualified native runtime, or the [common governance workflow](docs/governance-workflow.md) for the accepted portable procedure, without modifying the legacy product contract. Missing mandatory verification or authority blocks affected admission. For ordinary work, record scope, applicable obligations, exact base/head, tests, review and delivery readback in the existing issue/PR. Preserve historical evidence; never fabricate ledger or Shadow Genome records.
 

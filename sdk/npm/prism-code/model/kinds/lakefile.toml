@@ -1,0 +1,6 @@
+name = "PrismKinds"
+version = "0.1.0"
+defaultTargets = ["PrismKinds"]
+
+[[lean_lib]]
+name = "PrismKinds"

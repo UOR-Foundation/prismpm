@@ -2,7 +2,7 @@
 // move Prism IDE offers when LexLean says a project's lean_toolchain is not the one it pins (LLC0101).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hasLexleanWasm, projectFiles, wasmCheck } from '../src/journey/lexlean-wasm.mjs';
@@ -70,4 +70,26 @@ test('prism-code lock --toolchain moves a project to the carried template\'s too
   assert.deepEqual((await wasmCheck(old)).diagnostics, []);
   // Moved once, the lock is current: plain lock --check agrees.
   assert.equal((await modelLock(old, { check: true })).code, 0);
+});
+
+test('prism-code lock starts a lock from nothing, from the template\'s, and LexLean accepts it (#967)', { skip: noLexlean }, async () => {
+  const { modelLock } = await import('../src/model-cli.mjs');
+  const { root } = starterAndOld();
+  const bare = mkdtempSync(join(tmpdir(), 'prism-lock-bare-'));
+  cpSync(root, bare, { recursive: true });
+  const kept = read(bare, 'lexlean.lock');
+  rmSync(join(bare, 'lexlean.lock'));
+  const locked = await modelLock(bare);
+  assert.equal(locked.code, 0, JSON.stringify(locked.report.diagnostics));
+  assert.equal(locked.report.summary.written, true);
+  // The lock LexLean would write: the same bytes as the template's own, judged by LexLean before it was written.
+  assert.equal(read(bare, 'lexlean.lock'), kept);
+  assert.deepEqual((await wasmCheck(bare)).diagnostics, []);
+});
+
+test('with no lock and no reference, a lock is still refused, never guessed', () => {
+  const { root } = starterAndOld();
+  const files = projectFiles(root);
+  files.delete('/lexlean.lock');
+  assert.throws(() => lockCandidate(files), (error) => error.code === 'lock.unresolved' && /no lexlean\.lock/.test(error.message));
 });

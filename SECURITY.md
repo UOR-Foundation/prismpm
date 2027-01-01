@@ -4,7 +4,7 @@
 
 Do not open a public issue.
 
-Report it privately through [GitHub private vulnerability reporting](https://github.com/UOR-Foundation/PrismPM/security/advisories/new) on this repository.
+Report it privately through [GitHub private vulnerability reporting](https://github.com/UOR-Foundation/prismpm/security/advisories/new) on this repository.
 
 Include the affected package and version, what an attacker can do, and how to reproduce it.
 A failing `.holo`, model or command is the most useful thing you can send.
@@ -71,22 +71,25 @@ To report accurately, or to check a fix, verify the artifact first.
 
 ### Release archives
 
-Each GitHub Release from 0.4.0 on carries a `SHA256SUMS` file. The native archives carry a GitHub build provenance attestation.
+Each SDK release (`vX.Y.Z`) from 0.4.0 on carries a `SHA256SUMS` file. The native archives carry a GitHub build provenance attestation.
+
+The file lists each asset as `release/<name>`, so download every asset into a folder named `release` and run this beside it:
 
 ```bash
-sha256sum --check SHA256SUMS
+sha256sum --check release/SHA256SUMS
 ```
 
 ```bash
-gh attestation verify prismpm-<version>-x86_64-unknown-linux-gnu.tar.gz --repo UOR-Foundation/PrismPM
+gh attestation verify prismpm-<version>-x86_64-unknown-linux-gnu.tar.gz --repo UOR-Foundation/prismpm
 ```
 
 ### OCI images
 
 From 0.4.0 on, images are signed keylessly with cosign by `release.yml`. Verify by digest and never by tag: the digests are in the signed release assets, and tags are only discovery names.
+The published SDK images were signed from the release branch, not from the version tag: 0.5.0 by `prismpm` at `release/v0.5`, and 0.4.0 at `release/v0.4` when the repository was named `PrismPM`.
 
 ```bash
-cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity-regexp '^https://github.com/UOR-Foundation/PrismPM/.github/workflows/release.yml@refs/tags/v<version>$' ghcr.io/uor-foundation/prismpm-sdk@sha256:<digest>
+cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity https://github.com/UOR-Foundation/prismpm/.github/workflows/release.yml@refs/heads/release/v0.5 ghcr.io/uor-foundation/prismpm-sdk@sha256:<digest>
 ```
 
 ### npm packages
@@ -105,3 +108,7 @@ npm audit signatures
 
 Signing is keyless. No long-lived signing key exists to leak or rotate: each signature comes from a short-lived certificate bound to the GitHub Actions workflow that made it.
 A vulnerability in that chain, such as a workflow that can sign something it should not, is in scope.
+
+## Response
+
+The [Foundation security policy](https://github.com/UOR-Foundation/.github/blob/main/SECURITY.md) provides the response timelines, remediation and coordinated disclosure process. Preserve any existing repository-specific response obligations.

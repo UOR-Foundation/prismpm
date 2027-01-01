@@ -3,6 +3,8 @@ title: Use with agents
 description: Start an app from one sentence to your coding agent, and give an agent a finished app as a tool.
 available_in: "1.0-beta"
 ---
+These steps use the [prism-code 0.12.0 workflow](/docs/get-started/introduction) with Node.js 22 or later. For an older template, follow its pinned SDK and acceptance commands instead. The planned integrations below require separate releases.
+
 A coding agent can build a Prism app for you, and it can use a finished one as a tool. In both cases the app is checked before it answers. Everything in the first two sections works in the published `prism-code`.
 
 ## Let an agent build the app

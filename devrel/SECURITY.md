@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-**Private vulnerability reporting channel: NOT_ESTABLISHED.** Do **not** include sensitive exploit details, secrets, private data or vulnerability steps in a public issue or pull request. An authenticated Foundation/repository owner must establish and verify a private intake mechanism (for example, GitHub private vulnerability reporting, if enabled and authorized) before a contact path is advertised.
+This folder is part of PrismPM. Report privately as [PrismPM's security policy](../SECURITY.md) says. Do **not** include sensitive exploit details, secrets, private data or vulnerability steps in a public issue or pull request.
 
 ## Triage and disclosure
 

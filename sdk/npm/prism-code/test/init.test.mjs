@@ -91,7 +91,7 @@ test('planInit is the template plus prism.toml and an LF-only .gitattributes; an
   const files = planInit({ name: 'calc' });
   assert.ok(files.has('prism.toml') && files.has('lexlean.lock') && files.has('prismpm.toml') && files.has('src/TextRequest.lex.tex'));
   assert.equal(files.size, templateFiles().size + 2);
-  assert.equal(Buffer.from(files.get('.gitattributes')).toString('utf8'), '* text eol=lf\n', 'LexLean refuses CRLF, so a new project never gets it');
+  assert.equal(Buffer.from(files.get('.gitattributes')).toString('utf8'), '* text=auto eol=lf\n', 'LexLean refuses CRLF, so a new project never gets it');
   // The scaffold names the gates that follow, each run in this process.
   const steps = nextSteps('calc').split('\n');
   // One command starts everything: it is the first one named, before the gates it runs.
@@ -274,7 +274,7 @@ test('init is the one command an app starts with: the canonical template, named 
   const bare = join(scratch(), 'bare');
   assert.equal(run(bin, ['init', bare, '--no-skill']).code, 0);
   assert.equal(existsSync(join(bare, '.claude')), false);
-  assert.equal(run(bin, ['setup']).code, 64, 'setup is not a verb: init is the one command');
+  assert.equal(run(bin, ['setup']).code, 2, 'setup is not a verb: init is the one command');
 });
 
 // A stress test (2026-11-25) ran a home-level prism-code 0.10.1 through a bare `npx prism-code`: init names that install.
