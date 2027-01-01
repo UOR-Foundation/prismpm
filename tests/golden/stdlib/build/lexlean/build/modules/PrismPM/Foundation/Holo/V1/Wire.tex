@@ -132,6 +132,88 @@
 \noindent Type: \texttt{Option (ByteArray)}.\par
 \noindent Definition: \texttt{(if (validAppManifest (value) \&\& ((Nat.blt (index) (3)) \&\& true)) then Option.some (wireSlice (value) ((57 + (LexLeanRuntime.multiply (index) (71) : Nat))) (71)) else Option.none)}.\par
 \noindent Axiom policy: \texttt{exact [propext]}.\par
+\subsection*{\texttt{wireAppManifestIri}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Type: \texttt{ByteArray}.\par
+\noindent Definition: \texttt{(LexLeanRuntime.append (ByteArray.mk \#[]) (ByteArray.mk \#[104, 116, 116, 112, 115, 58, 47, 47, 104, 111, 108, 111, 103, 114, 97, 109, 46, 102, 111, 117, 110, 100, 97, 116, 105, 111, 110, 47, 114, 101, 97, 108, 105, 122, 97, 116, 105, 111, 110, 47, 97, 112, 112, 45, 109, 97, 110, 105, 102, 101, 115, 116]) : ByteArray)}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireAppManifestNoPrimary}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Type: \texttt{Nat}.\par
+\noindent Definition: \texttt{4294967295}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireLengthPrefixed}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(value : String)}.\par
+\noindent Type: \texttt{ByteArray}.\par
+\noindent Definition: \texttt{(LexLeanRuntime.append ((LexLeanRuntime.append (ByteArray.mk \#[]) (wireEncodeLe32 ((LexLeanRuntime.length ((LexLeanRuntime.utf8Encode (value) : ByteArray)) : Nat))) : ByteArray)) ((LexLeanRuntime.utf8Encode (value) : ByteArray)) : ByteArray)}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireLengthPrefixable}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(value : String)}.\par
+\noindent Type: \texttt{Bool}.\par
+\noindent Definition: \texttt{(Nat.ble ((LexLeanRuntime.length ((LexLeanRuntime.utf8Encode (value) : ByteArray)) : Nat)) (4294967295))}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireLayerPayload}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(layer : PrismPM.Foundation.Holo.V1.Manifest.Layer)}.\par
+\noindent Type: \texttt{ByteArray}.\par
+\noindent Definition: \texttt{(LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (ByteArray.mk \#[]) (wireEncodeOctet (PrismPM.Foundation.Holo.V1.Manifest.layerKindCode ((layer).kind))) : ByteArray)) (wireLengthPrefixed ((layer).entry)) : ByteArray)) (wireLengthPrefixed ((layer).auxiliary)) : ByteArray)}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireLayersPayload}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer))}.\par
+\noindent Type: \texttt{ByteArray}.\par
+\noindent Definition: \texttt{(match layers with | List.nil => ByteArray.mk \#[] | List.cons head tail => (LexLeanRuntime.append (wireLayerPayload (head)) (wireLayersPayload (tail)) : ByteArray))}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireLayerReferences}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer))}.\par
+\noindent Type: \texttt{ByteArray}.\par
+\noindent Definition: \texttt{(match layers with | List.nil => ByteArray.mk \#[] | List.cons head tail => (LexLeanRuntime.append ((head).contentKappa) (wireLayerReferences (tail)) : ByteArray))}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireLayersValid}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer))}.\par
+\noindent Type: \texttt{Bool}.\par
+\noindent Definition: \texttt{(match layers with | List.nil => true | List.cons head tail => (wireKappaLabelValid ((head).contentKappa) \&\& (wireLengthPrefixable ((head).entry) \&\& (wireLengthPrefixable ((head).auxiliary) \&\& (wireLayersValid (tail) \&\& true)))))}.\par
+\noindent Axiom policy: \texttt{exact [propext]}.\par
+\subsection*{\texttt{wireLayerCount}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer))}.\par
+\noindent Type: \texttt{Nat}.\par
+\noindent Definition: \texttt{(match layers with | List.nil => 0 | List.cons \_ tail => (1 + wireLayerCount (tail)))}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireChildReferences}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(children : List (PrismPM.Foundation.Holo.V1.Manifest.Child))}.\par
+\noindent Type: \texttt{ByteArray}.\par
+\noindent Definition: \texttt{(match children with | List.nil => ByteArray.mk \#[] | List.cons head tail => (LexLeanRuntime.append ((LexLeanRuntime.append ((head).applicationKappa) ((head).capabilitiesKappa) : ByteArray)) (wireChildReferences (tail)) : ByteArray))}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireChildrenValid}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(children : List (PrismPM.Foundation.Holo.V1.Manifest.Child))}.\par
+\noindent Type: \texttt{Bool}.\par
+\noindent Definition: \texttt{(match children with | List.nil => true | List.cons head tail => (wireKappaLabelValid ((head).applicationKappa) \&\& (wireKappaLabelValid ((head).capabilitiesKappa) \&\& (wireChildrenValid (tail) \&\& true))))}.\par
+\noindent Axiom policy: \texttt{exact [propext]}.\par
+\subsection*{\texttt{wireChildCount}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(children : List (PrismPM.Foundation.Holo.V1.Manifest.Child))}.\par
+\noindent Type: \texttt{Nat}.\par
+\noindent Definition: \texttt{(match children with | List.nil => 0 | List.cons \_ tail => (1 + wireChildCount (tail)))}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{wireAppManifestPayload}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(primary : Nat) (layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer)) (children : List (PrismPM.Foundation.Holo.V1.Manifest.Child))}.\par
+\noindent Type: \texttt{ByteArray}.\par
+\noindent Definition: \texttt{(LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (ByteArray.mk \#[]) (wireEncodeLe32 (primary)) : ByteArray)) (wireEncodeLe32 (wireLayerCount (layers))) : ByteArray)) (wireLayersPayload (layers)) : ByteArray)) (wireEncodeLe32 (wireChildCount (children))) : ByteArray)}.\par
+\noindent Axiom policy: \texttt{none}.\par
+\subsection*{\texttt{appManifestOf}}
+\noindent Kind: \texttt{definition}.\par
+\noindent Parameters: \texttt{(primary : Nat) (requires : ByteArray) (layers : List (PrismPM.Foundation.Holo.V1.Manifest.Layer)) (children : List (PrismPM.Foundation.Holo.V1.Manifest.Child))}.\par
+\noindent Type: \texttt{Option (ByteArray)}.\par
+\noindent Definition: \texttt{(if ((Nat.ble (primary) (wireAppManifestNoPrimary)) \&\& (wireKappaLabelValid (requires) \&\& (wireLayersValid (layers) \&\& (wireChildrenValid (children) \&\& ((Nat.ble ((1 + (wireLayerCount (layers) + (LexLeanRuntime.multiply (2) (wireChildCount (children)) : Nat)))) (4294967295)) \&\& ((Nat.ble ((LexLeanRuntime.length (wireAppManifestPayload (primary) (layers) (children)) : Nat)) (4294967295)) \&\& true)))))) then Option.some ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append ((LexLeanRuntime.append (ByteArray.mk \#[]) (wireAppManifestIri) : ByteArray)) (ByteArray.mk \#[0]) : ByteArray)) (wireEncodeLe32 ((1 + (wireLayerCount (layers) + (LexLeanRuntime.multiply (2) (wireChildCount (children)) : Nat))))) : ByteArray)) (requires) : ByteArray)) (wireLayerReferences (layers)) : ByteArray)) (wireChildReferences (children)) : ByteArray)) (wireEncodeLe32 ((LexLeanRuntime.length (wireAppManifestPayload (primary) (layers) (children)) : Nat))) : ByteArray)) (wireAppManifestPayload (primary) (layers) (children)) : ByteArray)) else Option.none)}.\par
+\noindent Axiom policy: \texttt{exact [propext]}.\par
 \subsection*{\texttt{wireDirectoryPrefix}}
 \noindent Kind: \texttt{definition}.\par
 \noindent Type: \texttt{ByteArray}.\par

@@ -86,6 +86,10 @@
     {
       "files": ["crates/prismpm/src/holo/model_document.rs"],
       "reason": "BinaryProgram adds package-only model-document/10 and uses the separate Binary generator; it is not emitted as a .holo application. Existing application model-document /1, /2, /5 and /6 schemas, the .holo writer, and npm format revisions/readers are unchanged. The new program field is omitted for existing applications, and relocated DTOs retain their serde shapes. Recomputed provenance/emitter identities use the existing encoding and do not change the .holo format."
+    },
+    {
+      "files": ["crates/prismpm/src/holo/archive.rs"],
+      "reason": "ADR-019 step 1a lets application_identity write the AppManifest of a session-world or other modeled layer shape through Foundation.Holo.V1.Wire.appManifestOf. No reader accepts or refuses a different holo and no writer emits a different archive byte. The derived κ is still not in any verdict or inspection a scenario can observe; tests/holo-wire-generated.rs and the archive tests hold the encoder and the caller. ADR-019 step 3 surfaces the κ and adds the scenario check."
     }
   ]
 }

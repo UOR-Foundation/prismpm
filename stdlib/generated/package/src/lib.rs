@@ -19,6 +19,14 @@ pub struct PublicationServicesChunk {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layer {
+    pub kind: crate::LayerKind,
+    pub contentKappa: alloc::vec::Vec<u8>,
+    pub entry: alloc::string::String,
+    pub auxiliary: alloc::string::String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicationTarget {
     pub url: alloc::string::String,
     pub publisher: alloc::string::String,
@@ -1427,6 +1435,12 @@ pub struct StandardsProfile {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Child {
+    pub applicationKappa: alloc::vec::Vec<u8>,
+    pub capabilitiesKappa: alloc::vec::Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicationWireReadPublicationIntegrity {
     pub value: crate::PublicationIntegrity,
     pub cursor: u64,
@@ -1737,6 +1751,16 @@ pub struct PublicationState {
 pub enum WorkspaceTransition {
     Accepted { field_0: crate::WorkspaceState },
     Rejected { field_0: crate::WorkspaceError },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LayerKind {
+    WasmCodemodule = 0,
+    TensorPlan = 1,
+    RootfsImage = 2,
+    View = 3,
+    InferenceModel = 4,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -7096,6 +7120,16 @@ pub fn sectionKindRepeatable(kind: crate::SectionKind) -> bool {
     }
 }
 
+pub fn layerKindCode(kind: crate::LayerKind) -> u64 {
+    match kind {
+        crate::LayerKind::WasmCodemodule => { let _x_44 = 0; _x_44 },
+        crate::LayerKind::TensorPlan => { let _x_46 = 1; _x_46 },
+        crate::LayerKind::RootfsImage => { let _x_48 = 2; _x_48 },
+        crate::LayerKind::View => { let _x_50 = 3; _x_50 },
+        crate::LayerKind::InferenceModel => { let _x_52 = 4; _x_52 },
+    }
+}
+
 pub fn appManifest(requires: alloc::vec::Vec<u8>, guest: alloc::vec::Vec<u8>, view: alloc::vec::Vec<u8>) -> Option<alloc::vec::Vec<u8>> {
     { let _x_25 = wireKappaLabelValid((requires).as_ref()); match _x_25 {
         false => { let _y_30 = _x_25; match _y_30 {
@@ -7113,6 +7147,43 @@ pub fn appManifest(requires: alloc::vec::Vec<u8>, guest: alloc::vec::Vec<u8>, vi
     } } },
     } },
     } }
+}
+
+pub fn appManifestOf(primary: u64, requires: alloc::vec::Vec<u8>, layers: &[crate::Layer], children: &[crate::Child]) -> Result<Option<alloc::vec::Vec<u8>>, crate::ComputeError> {
+    Ok({ let _x_170 = 4294967295; { let _x_77 = (primary <= _x_170); match _x_77 {
+        false => { let _y_82 = _x_77; match _y_82 {
+        false => None,
+        true => { let _x_366 = wireAppManifestIri(); { let _x_367 = { let mut __append = (alloc::vec::Vec::<u8>::new(), _x_366); __append.0.extend(__append.1); __append.0 }; { let _x_373 = { let mut __value = _x_367; __value.extend_from_slice(&alloc::vec![0]); __value }; { let _x_374 = 1; { let _x_375 = wireLayerCount(&(layers))?; { let _x_377 = 2; { let _x_378 = wireChildCount(&(children))?; { let _x_379 = core::convert::identity::<u64>(_x_377).checked_mul(_x_378).ok_or(crate::ComputeError::MulOverflow)?; { let _x_380 = core::convert::identity::<u64>(_x_375).checked_add(_x_379).ok_or(crate::ComputeError::AddOverflow)?; { let _x_381 = core::convert::identity::<u64>(_x_374).checked_add(_x_380).ok_or(crate::ComputeError::AddOverflow)?; { let _x_382 = wireEncodeLe32(_x_381); { let _x_383 = { let mut __append = (_x_373, _x_382); __append.0.extend(__append.1); __append.0 }; { let _x_384 = { let mut __value = _x_383; __value.extend_from_slice(&requires); __value }; { let _x_385 = wireLayerReferences(&(layers)); { let _x_386 = { let mut __append = (_x_384, _x_385); __append.0.extend(__append.1); __append.0 }; { let _x_387 = wireChildReferences(&(children)); { let _x_388 = { let mut __append = (_x_386, _x_387); __append.0.extend(__append.1); __append.0 }; { let _x_390 = wireAppManifestPayload(primary, &(layers), &(children))?; { let _x_391 = (_x_390).len() as u64; { let _x_392 = wireEncodeLe32(_x_391); { let _x_393 = { let mut __append = (_x_388, _x_392); __append.0.extend(__append.1); __append.0 }; { let _x_394 = { let mut __append = (_x_393, _x_390); __append.0.extend(__append.1); __append.0 }; { let _x_395 = Some(_x_394); _x_395 } } } } } } } } } } } } } } } } } } } } } } },
+    } },
+        true => { let _x_275 = wireKappaLabelValid((requires).as_ref()); match _x_275 {
+        false => { let prod_local_0 = _x_275; match prod_local_0 {
+        false => None,
+        true => { let prod_local_5 = wireAppManifestIri(); { let prod_local_6 = { let mut __append = (alloc::vec::Vec::<u8>::new(), prod_local_5); __append.0.extend(__append.1); __append.0 }; { let prod_local_10 = { let mut __value = prod_local_6; __value.extend_from_slice(&alloc::vec![0]); __value }; { let prod_local_11 = 1; { let prod_local_12 = wireLayerCount(&(layers))?; { let prod_local_13 = 2; { let prod_local_14 = wireChildCount(&(children))?; { let prod_local_15 = core::convert::identity::<u64>(prod_local_13).checked_mul(prod_local_14).ok_or(crate::ComputeError::MulOverflow)?; { let prod_local_16 = core::convert::identity::<u64>(prod_local_12).checked_add(prod_local_15).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_17 = core::convert::identity::<u64>(prod_local_11).checked_add(prod_local_16).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_18 = wireEncodeLe32(prod_local_17); { let prod_local_19 = { let mut __append = (prod_local_10, prod_local_18); __append.0.extend(__append.1); __append.0 }; { let prod_local_20 = { let mut __value = prod_local_19; __value.extend_from_slice(&requires); __value }; { let prod_local_21 = wireLayerReferences(&(layers)); { let prod_local_22 = { let mut __append = (prod_local_20, prod_local_21); __append.0.extend(__append.1); __append.0 }; { let prod_local_23 = wireChildReferences(&(children)); { let prod_local_24 = { let mut __append = (prod_local_22, prod_local_23); __append.0.extend(__append.1); __append.0 }; { let prod_local_26 = wireAppManifestPayload(primary, &(layers), &(children))?; { let prod_local_27 = (prod_local_26).len() as u64; { let prod_local_28 = wireEncodeLe32(prod_local_27); { let prod_local_29 = { let mut __append = (prod_local_24, prod_local_28); __append.0.extend(__append.1); __append.0 }; { let prod_local_30 = { let mut __append = (prod_local_29, prod_local_26); __append.0.extend(__append.1); __append.0 }; { let prod_local_31 = Some(prod_local_30); prod_local_31 } } } } } } } } } } } } } } } } } } } } } } },
+    } },
+        true => { let _x_305 = wireLayersValid(&(layers)); match _x_305 {
+        false => { let prod_local_32 = _x_305; match prod_local_32 {
+        false => None,
+        true => { let prod_local_37 = wireAppManifestIri(); { let prod_local_38 = { let mut __append = (alloc::vec::Vec::<u8>::new(), prod_local_37); __append.0.extend(__append.1); __append.0 }; { let prod_local_42 = { let mut __value = prod_local_38; __value.extend_from_slice(&alloc::vec![0]); __value }; { let prod_local_43 = 1; { let prod_local_44 = wireLayerCount(&(layers))?; { let prod_local_45 = 2; { let prod_local_46 = wireChildCount(&(children))?; { let prod_local_47 = core::convert::identity::<u64>(prod_local_45).checked_mul(prod_local_46).ok_or(crate::ComputeError::MulOverflow)?; { let prod_local_48 = core::convert::identity::<u64>(prod_local_44).checked_add(prod_local_47).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_49 = core::convert::identity::<u64>(prod_local_43).checked_add(prod_local_48).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_50 = wireEncodeLe32(prod_local_49); { let prod_local_51 = { let mut __append = (prod_local_42, prod_local_50); __append.0.extend(__append.1); __append.0 }; { let prod_local_52 = { let mut __value = prod_local_51; __value.extend_from_slice(&requires); __value }; { let prod_local_53 = wireLayerReferences(&(layers)); { let prod_local_54 = { let mut __append = (prod_local_52, prod_local_53); __append.0.extend(__append.1); __append.0 }; { let prod_local_55 = wireChildReferences(&(children)); { let prod_local_56 = { let mut __append = (prod_local_54, prod_local_55); __append.0.extend(__append.1); __append.0 }; { let prod_local_58 = wireAppManifestPayload(primary, &(layers), &(children))?; { let prod_local_59 = (prod_local_58).len() as u64; { let prod_local_60 = wireEncodeLe32(prod_local_59); { let prod_local_61 = { let mut __append = (prod_local_56, prod_local_60); __append.0.extend(__append.1); __append.0 }; { let prod_local_62 = { let mut __append = (prod_local_61, prod_local_58); __append.0.extend(__append.1); __append.0 }; { let prod_local_63 = Some(prod_local_62); prod_local_63 } } } } } } } } } } } } } } } } } } } } } } },
+    } },
+        true => { let _x_330 = wireChildrenValid(&(children)); match _x_330 {
+        false => { let prod_local_64 = _x_330; match prod_local_64 {
+        false => None,
+        true => { let prod_local_69 = wireAppManifestIri(); { let prod_local_70 = { let mut __append = (alloc::vec::Vec::<u8>::new(), prod_local_69); __append.0.extend(__append.1); __append.0 }; { let prod_local_74 = { let mut __value = prod_local_70; __value.extend_from_slice(&alloc::vec![0]); __value }; { let prod_local_75 = 1; { let prod_local_76 = wireLayerCount(&(layers))?; { let prod_local_77 = 2; { let prod_local_78 = wireChildCount(&(children))?; { let prod_local_79 = core::convert::identity::<u64>(prod_local_77).checked_mul(prod_local_78).ok_or(crate::ComputeError::MulOverflow)?; { let prod_local_80 = core::convert::identity::<u64>(prod_local_76).checked_add(prod_local_79).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_81 = core::convert::identity::<u64>(prod_local_75).checked_add(prod_local_80).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_82 = wireEncodeLe32(prod_local_81); { let prod_local_83 = { let mut __append = (prod_local_74, prod_local_82); __append.0.extend(__append.1); __append.0 }; { let prod_local_84 = { let mut __value = prod_local_83; __value.extend_from_slice(&requires); __value }; { let prod_local_85 = wireLayerReferences(&(layers)); { let prod_local_86 = { let mut __append = (prod_local_84, prod_local_85); __append.0.extend(__append.1); __append.0 }; { let prod_local_87 = wireChildReferences(&(children)); { let prod_local_88 = { let mut __append = (prod_local_86, prod_local_87); __append.0.extend(__append.1); __append.0 }; { let prod_local_90 = wireAppManifestPayload(primary, &(layers), &(children))?; { let prod_local_91 = (prod_local_90).len() as u64; { let prod_local_92 = wireEncodeLe32(prod_local_91); { let prod_local_93 = { let mut __append = (prod_local_88, prod_local_92); __append.0.extend(__append.1); __append.0 }; { let prod_local_94 = { let mut __append = (prod_local_93, prod_local_90); __append.0.extend(__append.1); __append.0 }; { let prod_local_95 = Some(prod_local_94); prod_local_95 } } } } } } } } } } } } } } } } } } } } } } },
+    } },
+        true => { let _x_341 = 1; { let _x_342 = wireLayerCount(&(layers))?; { let _x_344 = 2; { let _x_345 = wireChildCount(&(children))?; { let _x_346 = core::convert::identity::<u64>(_x_344).checked_mul(_x_345).ok_or(crate::ComputeError::MulOverflow)?; { let _x_347 = core::convert::identity::<u64>(_x_342).checked_add(_x_346).ok_or(crate::ComputeError::AddOverflow)?; { let _x_348 = core::convert::identity::<u64>(_x_341).checked_add(_x_347).ok_or(crate::ComputeError::AddOverflow)?; { let _x_349 = 4294967295; { let _x_350 = (_x_348 <= _x_349); match _x_350 {
+        false => { let prod_local_96 = _x_350; match prod_local_96 {
+        false => None,
+        true => { let prod_local_101 = wireAppManifestIri(); { let prod_local_102 = { let mut __append = (alloc::vec::Vec::<u8>::new(), prod_local_101); __append.0.extend(__append.1); __append.0 }; { let prod_local_106 = { let mut __value = prod_local_102; __value.extend_from_slice(&alloc::vec![0]); __value }; { let prod_local_107 = 1; { let prod_local_108 = wireLayerCount(&(layers))?; { let prod_local_109 = 2; { let prod_local_110 = wireChildCount(&(children))?; { let prod_local_111 = core::convert::identity::<u64>(prod_local_109).checked_mul(prod_local_110).ok_or(crate::ComputeError::MulOverflow)?; { let prod_local_112 = core::convert::identity::<u64>(prod_local_108).checked_add(prod_local_111).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_113 = core::convert::identity::<u64>(prod_local_107).checked_add(prod_local_112).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_114 = wireEncodeLe32(prod_local_113); { let prod_local_115 = { let mut __append = (prod_local_106, prod_local_114); __append.0.extend(__append.1); __append.0 }; { let prod_local_116 = { let mut __value = prod_local_115; __value.extend_from_slice(&requires); __value }; { let prod_local_117 = wireLayerReferences(&(layers)); { let prod_local_118 = { let mut __append = (prod_local_116, prod_local_117); __append.0.extend(__append.1); __append.0 }; { let prod_local_119 = wireChildReferences(&(children)); { let prod_local_120 = { let mut __append = (prod_local_118, prod_local_119); __append.0.extend(__append.1); __append.0 }; { let prod_local_122 = wireAppManifestPayload(primary, &(layers), &(children))?; { let prod_local_123 = (prod_local_122).len() as u64; { let prod_local_124 = wireEncodeLe32(prod_local_123); { let prod_local_125 = { let mut __append = (prod_local_120, prod_local_124); __append.0.extend(__append.1); __append.0 }; { let prod_local_126 = { let mut __append = (prod_local_125, prod_local_122); __append.0.extend(__append.1); __append.0 }; { let prod_local_127 = Some(prod_local_126); prod_local_127 } } } } } } } } } } } } } } } } } } } } } } },
+    } },
+        true => { let _x_355 = wireAppManifestPayload(primary, &(layers), &(children))?; { let _x_356 = (_x_355).len() as u64; { let _x_357 = 4294967295; { let _x_358 = (_x_356 <= _x_357); { let prod_local_128 = _x_358; match prod_local_128 {
+        false => None,
+        true => { let prod_local_133 = wireAppManifestIri(); { let prod_local_134 = { let mut __append = (alloc::vec::Vec::<u8>::new(), prod_local_133); __append.0.extend(__append.1); __append.0 }; { let prod_local_138 = { let mut __value = prod_local_134; __value.extend_from_slice(&alloc::vec![0]); __value }; { let prod_local_139 = 1; { let prod_local_140 = wireLayerCount(&(layers))?; { let prod_local_141 = 2; { let prod_local_142 = wireChildCount(&(children))?; { let prod_local_143 = core::convert::identity::<u64>(prod_local_141).checked_mul(prod_local_142).ok_or(crate::ComputeError::MulOverflow)?; { let prod_local_144 = core::convert::identity::<u64>(prod_local_140).checked_add(prod_local_143).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_145 = core::convert::identity::<u64>(prod_local_139).checked_add(prod_local_144).ok_or(crate::ComputeError::AddOverflow)?; { let prod_local_146 = wireEncodeLe32(prod_local_145); { let prod_local_147 = { let mut __append = (prod_local_138, prod_local_146); __append.0.extend(__append.1); __append.0 }; { let prod_local_148 = { let mut __value = prod_local_147; __value.extend_from_slice(&requires); __value }; { let prod_local_149 = wireLayerReferences(&(layers)); { let prod_local_150 = { let mut __append = (prod_local_148, prod_local_149); __append.0.extend(__append.1); __append.0 }; { let prod_local_151 = wireChildReferences(&(children)); { let prod_local_152 = { let mut __append = (prod_local_150, prod_local_151); __append.0.extend(__append.1); __append.0 }; { let prod_local_154 = wireAppManifestPayload(primary, &(layers), &(children))?; { let prod_local_155 = (prod_local_154).len() as u64; { let prod_local_156 = wireEncodeLe32(prod_local_155); { let prod_local_157 = { let mut __append = (prod_local_152, prod_local_156); __append.0.extend(__append.1); __append.0 }; { let prod_local_158 = { let mut __append = (prod_local_157, prod_local_154); __append.0.extend(__append.1); __append.0 }; { let prod_local_159 = Some(prod_local_158); prod_local_159 } } } } } } } } } } } } } } } } } } } } } } },
+    } } } } } },
+    } } } } } } } } } },
+    } },
+    } },
+    } },
+    } } })
 }
 
 pub fn archiveAttestation(value: alloc::vec::Vec<u8>) -> Result<Option<alloc::vec::Vec<u8>>, crate::ComputeError> {
@@ -7455,6 +7526,18 @@ pub fn validCanonicalArchiveFrame(value: &[u8]) -> Result<bool, crate::ComputeEr
     } } } })
 }
 
+pub fn wireAppManifestIri() -> alloc::vec::Vec<u8> {
+    { let _x_108 = { let mut __value = alloc::vec::Vec::<u8>::new(); __value.extend_from_slice(&alloc::vec![104, 116, 116, 112, 115, 58, 47, 47, 104, 111, 108, 111, 103, 114, 97, 109, 46, 102, 111, 117, 110, 100, 97, 116, 105, 111, 110, 47, 114, 101, 97, 108, 105, 122, 97, 116, 105, 111, 110, 47, 97, 112, 112, 45, 109, 97, 110, 105, 102, 101, 115, 116]); __value }; _x_108 }
+}
+
+pub fn wireAppManifestNoPrimary() -> u64 {
+    { let _x_1 = 4294967295; _x_1 }
+}
+
+pub fn wireAppManifestPayload(primary: u64, layers: &[crate::Layer], children: &[crate::Child]) -> Result<alloc::vec::Vec<u8>, crate::ComputeError> {
+    Ok({ let _x_5 = wireEncodeLe32(primary); { let _x_6 = { let mut __append = (alloc::vec::Vec::<u8>::new(), _x_5); __append.0.extend(__append.1); __append.0 }; { let _x_7 = wireLayerCount(&(layers))?; { let _x_8 = wireEncodeLe32(_x_7); { let _x_9 = { let mut __append = (_x_6, _x_8); __append.0.extend(__append.1); __append.0 }; { let _x_10 = wireLayersPayload(&(layers)); { let _x_11 = { let mut __append = (_x_9, _x_10); __append.0.extend(__append.1); __append.0 }; { let _x_12 = wireChildCount(&(children))?; { let _x_13 = wireEncodeLe32(_x_12); { let _x_14 = { let mut __append = (_x_11, _x_13); __append.0.extend(__append.1); __append.0 }; _x_14 } } } } } } } } } })
+}
+
 pub fn wireAttestationPrefix() -> alloc::vec::Vec<u8> {
     { let _x_5 = 54; { let _x_8 = wireEncodeLe16(_x_5); { let _x_9 = { let mut __append = (alloc::vec::Vec::<u8>::new(), _x_8); __append.0.extend(__append.1); __append.0 }; { let _x_117 = { let mut __value = _x_9; __value.extend_from_slice(&alloc::vec![104, 116, 116, 112, 115, 58, 47, 47, 117, 111, 114, 46, 102, 111, 117, 110, 100, 97, 116, 105, 111, 110, 47, 101, 120, 116, 101, 110, 115, 105, 111, 110, 47, 97, 116, 116, 101, 115, 116, 97, 116, 105, 111, 110, 45, 98, 117, 110, 100, 108, 101, 47, 118, 49]); __value }; _x_117 } } } }
 }
@@ -7701,6 +7784,33 @@ pub fn wireCheckedCanonicalBody(body: alloc::vec::Vec<u8>) -> Result<Option<allo
     } })
 }
 
+pub fn wireChildCount(x_1: &[crate::Child]) -> Result<u64, crate::ComputeError> {
+    Ok(match &(x_1)[..] {
+        [] => { let _x_36 = 0; _x_36 },
+        [head_20, tail_21 @ ..] => { let _x_37 = 1; { let _x_38 = wireChildCount(&(tail_21))?; { let _x_39 = core::convert::identity::<u64>(_x_37).checked_add(_x_38).ok_or(crate::ComputeError::AddOverflow)?; _x_39 } } },
+    })
+}
+
+pub fn wireChildReferences(x_1: &[crate::Child]) -> alloc::vec::Vec<u8> {
+    match &(x_1)[..] {
+        [] => alloc::vec::Vec::<u8>::new(),
+        [head_17, tail_18 @ ..] => { let _x_30 = &(head_17).applicationKappa; { let _x_31 = &(head_17).capabilitiesKappa; { let _x_32 = { let mut __value = alloc::borrow::ToOwned::to_owned(_x_30); __value.extend_from_slice(&_x_31); __value }; { let _x_33 = wireChildReferences(&(tail_18)); { let _x_34 = { let mut __append = (_x_32, _x_33); __append.0.extend(__append.1); __append.0 }; _x_34 } } } } },
+    }
+}
+
+pub fn wireChildrenValid(x_1: &[crate::Child]) -> bool {
+    match &(x_1)[..] {
+        [] => { let _x_55 = true; _x_55 },
+        [head_39, tail_40 @ ..] => { let _x_65 = &(head_39).applicationKappa; { let _x_66 = wireKappaLabelValid((_x_65).as_ref()); match _x_66 {
+        false => _x_66,
+        true => { let _x_73 = &(head_39).capabilitiesKappa; { let _x_74 = wireKappaLabelValid((_x_73).as_ref()); match _x_74 {
+        false => _x_74,
+        true => { let _x_78 = wireChildrenValid(&(tail_40)); _x_78 },
+    } } },
+    } } },
+    }
+}
+
 pub fn wireComposeBodyUnchecked(manifest: alloc::vec::Vec<u8>, metadata: alloc::vec::Vec<u8>, directory: alloc::vec::Vec<u8>, provenance: alloc::vec::Vec<u8>, blob0: alloc::vec::Vec<u8>, blob1: alloc::vec::Vec<u8>, blob2: alloc::vec::Vec<u8>, blob3: alloc::vec::Vec<u8>) -> Result<alloc::vec::Vec<u8>, crate::ComputeError> {
     Ok({ let _x_5 = 0; { let _x_13 = 4; { let _x_29 = { let mut __value = alloc::vec::Vec::<u8>::new(); __value.extend_from_slice(&alloc::vec![72, 79, 76, 79, 4, 0, 0, 0, 8, 0]); __value }; { let _x_32 = 202; { let _x_36 = (manifest).len() as u64; { let _x_37 = wireTableRow(_x_5, _x_32, _x_36); { let _x_38 = { let mut __append = (_x_29, _x_37); __append.0.extend(__append.1); __append.0 }; { let _x_39 = 1; { let _x_121 = core::convert::identity::<u64>(_x_32).checked_add(_x_36).ok_or(crate::ComputeError::AddOverflow)?; { let _x_46 = (metadata).len() as u64; { let _x_47 = wireTableRow(_x_39, _x_121, _x_46); { let _x_48 = { let mut __append = (_x_38, _x_47); __append.0.extend(__append.1); __append.0 }; { let _x_49 = 2; { let _x_126 = core::convert::identity::<u64>(_x_121).checked_add(_x_46).ok_or(crate::ComputeError::AddOverflow)?; { let _x_53 = (directory).len() as u64; { let _x_54 = wireTableRow(_x_49, _x_126, _x_53); { let _x_55 = { let mut __append = (_x_48, _x_54); __append.0.extend(__append.1); __append.0 }; { let _x_56 = 3; { let _x_131 = core::convert::identity::<u64>(_x_126).checked_add(_x_53).ok_or(crate::ComputeError::AddOverflow)?; { let _x_60 = (provenance).len() as u64; { let _x_61 = wireTableRow(_x_56, _x_131, _x_60); { let _x_62 = { let mut __append = (_x_55, _x_61); __append.0.extend(__append.1); __append.0 }; { let _x_136 = core::convert::identity::<u64>(_x_131).checked_add(_x_60).ok_or(crate::ComputeError::AddOverflow)?; { let _x_66 = (blob0).len() as u64; { let _x_67 = wireTableRow(_x_13, _x_136, _x_66); { let _x_68 = { let mut __append = (_x_62, _x_67); __append.0.extend(__append.1); __append.0 }; { let _x_69 = 5; { let _x_141 = core::convert::identity::<u64>(_x_136).checked_add(_x_66).ok_or(crate::ComputeError::AddOverflow)?; { let _x_73 = (blob1).len() as u64; { let _x_74 = wireTableRow(_x_69, _x_141, _x_73); { let _x_75 = { let mut __append = (_x_68, _x_74); __append.0.extend(__append.1); __append.0 }; { let _x_76 = 6; { let _x_146 = core::convert::identity::<u64>(_x_141).checked_add(_x_73).ok_or(crate::ComputeError::AddOverflow)?; { let _x_80 = (blob2).len() as u64; { let _x_81 = wireTableRow(_x_76, _x_146, _x_80); { let _x_82 = { let mut __append = (_x_75, _x_81); __append.0.extend(__append.1); __append.0 }; { let _x_83 = 7; { let _x_151 = core::convert::identity::<u64>(_x_146).checked_add(_x_80).ok_or(crate::ComputeError::AddOverflow)?; { let _x_87 = (blob3).len() as u64; { let _x_88 = wireTableRow(_x_83, _x_151, _x_87); { let _x_89 = { let mut __append = (_x_82, _x_88); __append.0.extend(__append.1); __append.0 }; { let _x_90 = { let mut __append = (_x_89, manifest); __append.0.extend(__append.1); __append.0 }; { let _x_91 = { let mut __append = (_x_90, metadata); __append.0.extend(__append.1); __append.0 }; { let _x_92 = { let mut __append = (_x_91, directory); __append.0.extend(__append.1); __append.0 }; { let _x_93 = { let mut __append = (_x_92, provenance); __append.0.extend(__append.1); __append.0 }; { let _x_94 = { let mut __append = (_x_93, blob0); __append.0.extend(__append.1); __append.0 }; { let _x_95 = { let mut __append = (_x_94, blob1); __append.0.extend(__append.1); __append.0 }; { let _x_96 = { let mut __append = (_x_95, blob2); __append.0.extend(__append.1); __append.0 }; { let _x_97 = { let mut __append = (_x_96, blob3); __append.0.extend(__append.1); __append.0 }; _x_97 } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } })
 }
@@ -7775,6 +7885,13 @@ pub fn wireEncodeLe16(value: u64) -> alloc::vec::Vec<u8> {
     { let _x_1 = 65535; { let _x_4 = (value <= _x_1); match _x_4 {
         false => alloc::vec::Vec::<u8>::new(),
         true => { let _x_83 = 1; { let _x_84 = 0; { let _x_85 = if _x_83 == 0 { _x_84 } else { value / _x_83 }; { let _x_86 = 256; { let _x_87 = if _x_86 == 0 { _x_84 } else { _x_85 % _x_86 }; { let _x_88 = wireEncodeOctet(_x_87); { let _x_89 = { let mut __append = (alloc::vec::Vec::<u8>::new(), _x_88); __append.0.extend(__append.1); __append.0 }; { let _x_90 = if _x_86 == 0 { _x_84 } else { value / _x_86 }; { let _x_91 = if _x_86 == 0 { _x_84 } else { _x_90 % _x_86 }; { let _x_92 = wireEncodeOctet(_x_91); { let _x_93 = { let mut __append = (_x_89, _x_92); __append.0.extend(__append.1); __append.0 }; _x_93 } } } } } } } } } } },
+    } } }
+}
+
+pub fn wireEncodeLe32(value: u64) -> alloc::vec::Vec<u8> {
+    { let _x_1 = 4294967295; { let _x_4 = (value <= _x_1); match _x_4 {
+        false => alloc::vec::Vec::<u8>::new(),
+        true => { let _x_109 = 1; { let _x_110 = 0; { let _x_111 = if _x_109 == 0 { _x_110 } else { value / _x_109 }; { let _x_112 = 256; { let _x_113 = if _x_112 == 0 { _x_110 } else { _x_111 % _x_112 }; { let _x_114 = wireEncodeOctet(_x_113); { let _x_115 = { let mut __append = (alloc::vec::Vec::<u8>::new(), _x_114); __append.0.extend(__append.1); __append.0 }; { let _x_116 = if _x_112 == 0 { _x_110 } else { value / _x_112 }; { let _x_117 = if _x_112 == 0 { _x_110 } else { _x_116 % _x_112 }; { let _x_118 = wireEncodeOctet(_x_117); { let _x_119 = { let mut __append = (_x_115, _x_118); __append.0.extend(__append.1); __append.0 }; { let _x_120 = 65536; { let _x_121 = if _x_120 == 0 { _x_110 } else { value / _x_120 }; { let _x_122 = if _x_112 == 0 { _x_110 } else { _x_121 % _x_112 }; { let _x_123 = wireEncodeOctet(_x_122); { let _x_124 = { let mut __append = (_x_119, _x_123); __append.0.extend(__append.1); __append.0 }; { let _x_125 = 16777216; { let _x_126 = if _x_125 == 0 { _x_110 } else { value / _x_125 }; { let _x_127 = if _x_112 == 0 { _x_110 } else { _x_126 % _x_112 }; { let _x_128 = wireEncodeOctet(_x_127); { let _x_129 = { let mut __append = (_x_124, _x_128); __append.0.extend(__append.1); __append.0 }; _x_129 } } } } } } } } } } } } } } } } } } } } },
     } } }
 }
 
@@ -7923,6 +8040,55 @@ pub fn wireKappaLabelValid(value: &[u8]) -> bool {
         true => { let _x_128 = 7; { let _x_129 = 64; { let _x_130 = wireSlice(alloc::borrow::ToOwned::to_owned(value), _x_128, _x_129); { let _x_131 = wireHexBytesValid((_x_130).as_ref(), _x_129); _x_131 } } } },
     } } } },
     } } } }
+}
+
+pub fn wireLayerCount(x_1: &[crate::Layer]) -> Result<u64, crate::ComputeError> {
+    Ok(match &(x_1)[..] {
+        [] => { let _x_36 = 0; _x_36 },
+        [head_20, tail_21 @ ..] => { let _x_37 = 1; { let _x_38 = wireLayerCount(&(tail_21))?; { let _x_39 = core::convert::identity::<u64>(_x_37).checked_add(_x_38).ok_or(crate::ComputeError::AddOverflow)?; _x_39 } } },
+    })
+}
+
+pub fn wireLayerPayload(layer: &crate::Layer) -> alloc::vec::Vec<u8> {
+    { let _x_5 = (layer).kind; { let _x_6 = layerKindCode(_x_5); { let _x_7 = wireEncodeOctet(_x_6); { let _x_8 = { let mut __append = (alloc::vec::Vec::<u8>::new(), _x_7); __append.0.extend(__append.1); __append.0 }; { let _x_9 = &(layer).entry; { let _x_10 = wireLengthPrefixed(alloc::borrow::ToOwned::to_owned(_x_9)); { let _x_11 = { let mut __append = (_x_8, _x_10); __append.0.extend(__append.1); __append.0 }; { let _x_12 = &(layer).auxiliary; { let _x_13 = wireLengthPrefixed(alloc::borrow::ToOwned::to_owned(_x_12)); { let _x_14 = { let mut __append = (_x_11, _x_13); __append.0.extend(__append.1); __append.0 }; _x_14 } } } } } } } } } }
+}
+
+pub fn wireLayerReferences(x_1: &[crate::Layer]) -> alloc::vec::Vec<u8> {
+    match &(x_1)[..] {
+        [] => alloc::vec::Vec::<u8>::new(),
+        [head_15, tail_16 @ ..] => { let _x_28 = &(head_15).contentKappa; { let _x_29 = wireLayerReferences(&(tail_16)); { let _x_30 = { let mut __append = (alloc::borrow::ToOwned::to_owned(_x_28), _x_29); __append.0.extend(__append.1); __append.0 }; _x_30 } } },
+    }
+}
+
+pub fn wireLayersPayload(x_1: &[crate::Layer]) -> alloc::vec::Vec<u8> {
+    match &(x_1)[..] {
+        [] => alloc::vec::Vec::<u8>::new(),
+        [head_15, tail_16 @ ..] => { let _x_28 = wireLayerPayload(&(head_15)); { let _x_29 = wireLayersPayload(&(tail_16)); { let _x_30 = { let mut __append = (_x_28, _x_29); __append.0.extend(__append.1); __append.0 }; _x_30 } } },
+    }
+}
+
+pub fn wireLayersValid(x_1: &[crate::Layer]) -> bool {
+    match &(x_1)[..] {
+        [] => { let _x_68 = true; _x_68 },
+        [head_49, tail_50 @ ..] => { let _x_84 = &(head_49).contentKappa; { let _x_85 = wireKappaLabelValid((_x_84).as_ref()); match _x_85 {
+        false => _x_85,
+        true => { let _x_98 = &(head_49).entry; { let _x_99 = wireLengthPrefixable((_x_98).as_ref()); match _x_99 {
+        false => _x_99,
+        true => { let _x_106 = &(head_49).auxiliary; { let _x_107 = wireLengthPrefixable((_x_106).as_ref()); match _x_107 {
+        false => _x_107,
+        true => { let _x_111 = wireLayersValid(&(tail_50)); _x_111 },
+    } } },
+    } } },
+    } } },
+    }
+}
+
+pub fn wireLengthPrefixable(value: &str) -> bool {
+    { let _x_2 = (value).as_bytes(); { let _x_3 = (_x_2).len() as u64; { let _x_4 = 4294967295; { let _x_7 = (_x_3 <= _x_4); _x_7 } } } }
+}
+
+pub fn wireLengthPrefixed(value: alloc::string::String) -> alloc::vec::Vec<u8> {
+    { let _x_6 = (value).into_bytes(); { let _x_7 = (_x_6).len() as u64; { let _x_8 = wireEncodeLe32(_x_7); { let _x_9 = { let mut __append = (alloc::vec::Vec::<u8>::new(), _x_8); __append.0.extend(__append.1); __append.0 }; { let _x_10 = { let mut __append = (_x_9, _x_6); __append.0.extend(__append.1); __append.0 }; _x_10 } } } } }
 }
 
 pub fn wireManifestPrefix() -> alloc::vec::Vec<u8> {

@@ -163,6 +163,11 @@ rust_name = "appManifest"
 rust_signature = "fn(Vec<u8>, Vec<u8>, Vec<u8>) -> Option<Vec<u8>>"
 
 [[export]]
+lean_name = "PrismPM.Foundation.Holo.V1.Wire.appManifestOf"
+rust_name = "appManifestOf"
+rust_signature = "fn(u64, Vec<u8>, &[Layer], &[Child]) -> Result<Option<Vec<u8>>, ComputeError>"
+
+[[export]]
 lean_name = "PrismPM.Foundation.Holo.V1.Wire.archiveAttestation"
 rust_name = "archiveAttestation"
 rust_signature = "fn(Vec<u8>) -> Result<Option<Vec<u8>>, ComputeError>"

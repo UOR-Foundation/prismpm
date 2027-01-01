@@ -104,6 +104,11 @@ const PROBES: &[&str] = &[
     "probeSignedNoLineFeedRejected",
     "probeSignedFrameNotCanonical",
     "probeSignedEmptyMetadataRejected",
+    "probeGeneralManifestReproducesProfile",
+    "probeGeneralManifestSessionGolden",
+    "probeGeneralManifestComposedGolden",
+    "probeGeneralManifestInvalidLabelRejected",
+    "probeGeneralManifestPrimaryBoundRejected",
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,16 +116,41 @@ enum TestValue {
     Bytes(Vec<u8>),
     Nat(u64),
     Bool(bool),
+    Text(String),
     Optional(Option<Vec<u8>>),
     Kind(wire::SectionKind),
+    LayerKind(wire::LayerKind),
     Section(wire::CanonicalSection),
     Sections(Vec<wire::CanonicalSection>),
+    Layer(wire::Layer),
+    Layers(Vec<wire::Layer>),
+    Child(wire::Child),
+    Children(Vec<wire::Child>),
 }
 impl TestValue {
     fn bytes(&self) -> Vec<u8> {
         match self {
             Self::Bytes(value) => value.clone(),
+            Self::Text(value) => value.as_bytes().to_vec(),
             _ => panic!("expected fixture bytes: {self:?}"),
+        }
+    }
+    fn text(&self) -> String {
+        match self {
+            Self::Text(value) => value.clone(),
+            _ => panic!("expected fixture string: {self:?}"),
+        }
+    }
+    fn layers(&self) -> Vec<wire::Layer> {
+        match self {
+            Self::Layers(value) => value.clone(),
+            _ => panic!("expected fixture layer list: {self:?}"),
+        }
+    }
+    fn children(&self) -> Vec<wire::Child> {
+        match self {
+            Self::Children(value) => value.clone(),
+            _ => panic!("expected fixture child list: {self:?}"),
         }
     }
     fn nat(&self) -> u64 {
@@ -201,6 +231,7 @@ impl Corpus {
             "bytes" => TestValue::Bytes(fixture_bytes(&expression["hex"])),
             "nat" => TestValue::Nat(expression["value"].as_str().unwrap().parse().unwrap()),
             "bool" => TestValue::Bool(expression["value"].as_bool().unwrap()),
+            "string" => TestValue::Text(expression["value"].as_str().unwrap().to_owned()),
             "var" => environment[expression["name"].as_str().unwrap()].clone(),
             "primitive" => {
                 assert_eq!(
@@ -278,15 +309,33 @@ impl Corpus {
                 match constructor["name"].as_str().unwrap() {
                     "List.nil" => {
                         assert!(arguments.is_empty());
-                        TestValue::Sections(Vec::new())
+                        match list_element(expression) {
+                            "Layer" => TestValue::Layers(Vec::new()),
+                            "Child" => TestValue::Children(Vec::new()),
+                            _ => TestValue::Sections(Vec::new()),
+                        }
                     }
-                    "List.cons" => {
-                        let [TestValue::Section(head), tail] = &arguments[..] else {
-                            panic!("only fixture section lists are constructed")
-                        };
-                        let mut list = vec![head.clone()];
-                        list.extend(tail.sections());
-                        TestValue::Sections(list)
+                    "List.cons" => match &arguments[..] {
+                        [TestValue::Section(head), tail] => {
+                            let mut list = vec![head.clone()];
+                            list.extend(tail.sections());
+                            TestValue::Sections(list)
+                        }
+                        [TestValue::Layer(head), tail] => {
+                            let mut list = vec![head.clone()];
+                            list.extend(tail.layers());
+                            TestValue::Layers(list)
+                        }
+                        [TestValue::Child(head), tail] => {
+                            let mut list = vec![head.clone()];
+                            list.extend(tail.children());
+                            TestValue::Children(list)
+                        }
+                        _ => panic!("unsupported fixture list constructor"),
+                    },
+                    name if constructor["module"] == "Foundation.Holo.V1.Manifest" => {
+                        assert!(arguments.is_empty());
+                        TestValue::LayerKind(layer_kind(name))
                     }
                     name => {
                         assert_eq!(constructor["module"], "Foundation.Holo.V1.Format");
@@ -296,7 +345,6 @@ impl Corpus {
                 }
             }
             "record" => {
-                assert_eq!(expression["type"]["name"], "CanonicalSection");
                 let fields: BTreeMap<_, _> = expression["fields"]
                     .as_array()
                     .unwrap()
@@ -308,20 +356,62 @@ impl Corpus {
                         )
                     })
                     .collect();
-                assert_eq!(fields.len(), 2);
-                let TestValue::Kind(kind) = fields["kind"].clone() else {
-                    panic!("fixture section kind")
-                };
-                TestValue::Section(wire::CanonicalSection {
-                    kind,
-                    payload: fields["payload"].bytes(),
-                })
+                match expression["type"]["name"].as_str().unwrap() {
+                    "CanonicalSection" => {
+                        assert_eq!(fields.len(), 2);
+                        let TestValue::Kind(kind) = fields["kind"].clone() else {
+                            panic!("fixture section kind")
+                        };
+                        TestValue::Section(wire::CanonicalSection {
+                            kind,
+                            payload: fields["payload"].bytes(),
+                        })
+                    }
+                    "Layer" => {
+                        assert_eq!(fields.len(), 4);
+                        let TestValue::LayerKind(kind) = fields["kind"].clone() else {
+                            panic!("fixture layer kind")
+                        };
+                        TestValue::Layer(wire::Layer {
+                            kind,
+                            contentKappa: fields["contentKappa"].bytes(),
+                            entry: fields["entry"].text(),
+                            auxiliary: fields["auxiliary"].text(),
+                        })
+                    }
+                    "Child" => {
+                        assert_eq!(fields.len(), 2);
+                        TestValue::Child(wire::Child {
+                            applicationKappa: fields["applicationKappa"].bytes(),
+                            capabilitiesKappa: fields["capabilitiesKappa"].bytes(),
+                        })
+                    }
+                    name => panic!("unsupported fixture record {name}"),
+                }
             }
             kind => panic!("unsupported fixture expression {kind}"),
         }
     }
 }
 // Fixture names to generated constructors; the wire codes live only in Format.
+fn list_element(expression: &Value) -> &str {
+    expression["type_arguments"]
+        .as_array()
+        .and_then(|arguments| arguments.first())
+        .and_then(|argument| argument["member"]["name"].as_str())
+        .unwrap_or("CanonicalSection")
+}
+fn layer_kind(name: &str) -> wire::LayerKind {
+    use wire::LayerKind as K;
+    match name {
+        "LayerKind.WasmCodemodule" => K::WasmCodemodule,
+        "LayerKind.TensorPlan" => K::TensorPlan,
+        "LayerKind.RootfsImage" => K::RootfsImage,
+        "LayerKind.View" => K::View,
+        "LayerKind.InferenceModel" => K::InferenceModel,
+        name => panic!("unmapped fixture layer kind {name}"),
+    }
+}
 fn section_kind(name: &str) -> wire::SectionKind {
     use wire::SectionKind as K;
     match name {
@@ -342,6 +432,12 @@ fn generated_call(name: &str, arguments: &[TestValue]) -> TestValue {
     match name {
         "emptyCapabilities" => TestValue::Bytes(wire::emptyCapabilities()),
         "appManifest" => TestValue::Optional(wire::appManifest(b(0), b(1), b(2))),
+        "appManifestOf" => TestValue::Optional(
+            wire::appManifestOf(n(0), b(1), &arguments[2].layers(), &arguments[3].children())
+                .unwrap(),
+        ),
+        "wireSlice" => TestValue::Bytes(wire::wireSlice(b(0), n(1), n(2))),
+        "wireAppManifestNoPrimary" => TestValue::Nat(wire::wireAppManifestNoPrimary()),
         "validAppManifest" => TestValue::Bool(wire::validAppManifest(&b(0))),
         "manifestReference" => TestValue::Optional(wire::manifestReference(b(0), n(1)).unwrap()),
         "archiveBody" => TestValue::Optional(
@@ -402,7 +498,7 @@ fn generated_call(name: &str, arguments: &[TestValue]) -> TestValue {
     }
 }
 #[test]
-fn all_98_modeled_wire_cases_execute_generated_code() {
+fn all_103_modeled_wire_cases_execute_generated_code() {
     let corpus = Corpus::load();
     let expected: BTreeSet<_> = PROBES.iter().copied().collect();
     let actual: BTreeSet<_> = corpus
@@ -411,7 +507,7 @@ fn all_98_modeled_wire_cases_execute_generated_code() {
         .filter(|name| name.starts_with("probe"))
         .map(String::as_str)
         .collect();
-    assert_eq!(PROBES.len(), 98);
+    assert_eq!(PROBES.len(), 103);
     assert_eq!(expected.len(), PROBES.len(), "duplicate execution mapping");
     assert_eq!(actual, expected, "complete corpus-to-execution bijection");
     for name in PROBES {

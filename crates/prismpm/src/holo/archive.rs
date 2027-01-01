@@ -749,50 +749,66 @@ pub(crate) fn application_manifest(bytes: &[u8]) -> Result<Vec<u8>, PrismError> 
     )
 }
 
-/// The modeled AppManifest of an application whose `layers` are a core-Wasm v1
-/// guest entered at `holo_run` then a portable view entered at `index.html`:
-/// the one layer shape `Foundation.Holo.V1.Wire.appManifest` writes. Any other
-/// shape has no AppManifest form yet and is refused.
+/// The modeled AppManifest of an application of any layer shape
+/// `Foundation.Holo.V1.Wire.appManifestOf` writes. Content κ-labels are the
+/// `blake3:` labels of the resolved capability, guest and view bytes, as
+/// `appManifest` already wrote them: a v5 manifest's `sha256:` layer κ is not
+/// an AppManifest reference.
 pub(crate) fn app_manifest_of(
     layers: &[LayerV5],
     capabilities: &[u8],
     guest: &[u8],
     view: &[u8],
 ) -> Result<Vec<u8>, PrismError> {
-    let (wasm_layer, view_layer) = match layers {
-        [wasm, view] if wasm.kind == "wasm" && view.kind == "view" => (wasm, view),
-        _ => {
-            return Err(PrismError::new(
-                "PP3011",
-                "the manifest does not hold one wasm layer then one view layer, the AppManifest layer shape",
-            ))
-        }
-    };
-    let contract = wasm_layer.contract.as_deref().unwrap_or("");
-    if contract != V5_GUEST_CONTRACTS[0].0 || wasm_layer.entry != V5_GUEST_CONTRACTS[0].1 {
-        return Err(PrismError::new(
-            "PP3011",
-            format!(
-                "a {contract} guest entered at {} has no AppManifest form yet; only {} entered at {} does",
-                wasm_layer.entry, V5_GUEST_CONTRACTS[0].0, V5_GUEST_CONTRACTS[0].1
-            ),
-        ));
-    }
-    if view_layer.entry != "index.html" || view_layer.surface.as_deref() != Some("portable") {
-        return Err(PrismError::new(
-            "PP3011",
-            "only a view entered at index.html on the portable surface has an AppManifest form",
-        ));
-    }
+    let modeled_layers = layers
+        .iter()
+        .map(|layer| modeled_layer(layer, guest, view))
+        .collect::<Result<Vec<_>, _>>()?;
     required(
-        wire::appManifest(
+        modeled(wire::appManifestOf(
+            0,
             v4_label(capabilities).into_bytes(),
-            v4_label(guest).into_bytes(),
-            v4_label(view).into_bytes(),
-        ),
+            &modeled_layers,
+            &[],
+        ))?,
         "PP3011",
         "modeled application manifest rejected its references",
     )
+}
+
+fn modeled_layer(layer: &LayerV5, guest: &[u8], view: &[u8]) -> Result<wire::Layer, PrismError> {
+    let kind = match layer.kind.as_str() {
+        "wasm" => wire::LayerKind::WasmCodemodule,
+        "tensor" => wire::LayerKind::TensorPlan,
+        "rootfs" => wire::LayerKind::RootfsImage,
+        "view" => wire::LayerKind::View,
+        "model" => wire::LayerKind::InferenceModel,
+        other => {
+            return Err(PrismError::new(
+                "PP3011",
+                format!("layer kind {other} has no AppManifest form"),
+            ))
+        }
+    };
+    let (content, auxiliary) = match kind {
+        wire::LayerKind::WasmCodemodule => (guest, layer.contract.clone().unwrap_or_default()),
+        wire::LayerKind::View => (view, layer.surface.clone().unwrap_or_default()),
+        _ => {
+            return Err(PrismError::new(
+                "PP3011",
+                format!(
+                    "a {} layer has no resolved content object for its AppManifest reference",
+                    layer.kind
+                ),
+            ))
+        }
+    };
+    Ok(wire::Layer {
+        kind,
+        contentKappa: v4_label(content).into_bytes(),
+        entry: layer.entry.clone(),
+        auxiliary,
+    })
 }
 
 fn parse_application_v4(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismError> {

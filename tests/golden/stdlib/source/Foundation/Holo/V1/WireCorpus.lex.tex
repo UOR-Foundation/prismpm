@@ -4,6 +4,7 @@
 \useglossary{prism.arch@1.0.0}
 \importmodule{Foundation.Holo.V1.Format}
 \importmodule{Foundation.Holo.V1.Wire}
+\importmodule{Foundation.Holo.V1.Manifest}
 \title{Hologram wire corpus}
 \begin{semanticmodule}
 definition{
@@ -983,6 +984,53 @@ definition{
   parameters: [],
   result: Bool,
   body: ((Foundation.Holo.V1.Wire::wireRowsValid (signedEmptyMetadataBody) 0 226 9) && ((Foundation.Holo.V1.Wire::wireBodyPayloadsValid (signedEmptyMetadataBody)) && ((Foundation.Holo.V1.Wire::wireAttestationRowValid (Foundation.Holo.V1.Wire::wireSectionBytesUnchecked (signedEmptyMetadataBody) 8)) && ((not (Foundation.Holo.V1.Wire::validArchiveBody (signedEmptyMetadataBody))) && true)))),
+  axioms: [propext]
+}
+definition{
+  name: probeGeneralManifestReproducesProfile,
+  parameters: [],
+  result: Bool,
+  body: ((Foundation.Holo.V1.Wire::wireBytesEqual (requireBytes (Foundation.Holo.V1.Wire::appManifestOf 0 (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.WasmCodemodule), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 128 71), entry := "holo_run", auxiliary := "hologram:guest/core-wasm@1"}) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.View), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 199 71), entry := "index.html", auxiliary := "portable"}) (ctor List.nil [Foundation.Holo.V1.Manifest::Layer]))) (ctor List.nil [Foundation.Holo.V1.Manifest::Child]))) (oracleManifest)) && ((Foundation.Holo.V1.Wire::wireBytesEqual (requireBytes (Foundation.Holo.V1.Wire::appManifestOf 0 (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.WasmCodemodule), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 128 71), entry := "holo_run", auxiliary := "hologram:guest/core-wasm@1"}) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.View), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 199 71), entry := "index.html", auxiliary := "portable"}) (ctor List.nil [Foundation.Holo.V1.Manifest::Layer]))) (ctor List.nil [Foundation.Holo.V1.Manifest::Child]))) (requireBytes (Foundation.Holo.V1.Wire::appManifest (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71) (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 128 71) (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 199 71)))) && true)),
+  axioms: [propext]
+}
+
+definition{
+  name: probeGeneralManifestSessionGolden,
+  parameters: [],
+  result: Bool,
+  body: (Foundation.Holo.V1.Wire::wireBytesEqual (requireBytes (Foundation.Holo.V1.Wire::appManifestOf 0 (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.WasmCodemodule), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 128 71), entry := "holo_step", auxiliary := "hologram:guest/core-wasm@2"}) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.View), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 199 71), entry := "index.html", auxiliary := "portable"}) (ctor List.nil [Foundation.Holo.V1.Manifest::Layer]))) (ctor List.nil [Foundation.Holo.V1.Manifest::Child]))) 0x68747470733a2f2f686f6c6f6772616d2e666f756e646174696f6e2f7265616c697a6174696f6e2f6170702d6d616e69666573740003000000626c616b65333a63663436656233303238623530666465303434346131613634386635636537636261393430313366353431633836353337646635346164663564323033653163626c616b65333a30613230383231333365366137386535643362633363333433383063353938663631653462663231376666303634333666343465323430353138656233306435626c616b65333a303533363765643061623765336336313662366132383033353436366439393032393835316539626238373731633038623336636665333365623132346466335300000000000000020000000009000000686f6c6f5f737465701a000000686f6c6f6772616d3a67756573742f636f72652d7761736d4032030a000000696e6465782e68746d6c08000000706f727461626c6500000000),
+  axioms: [propext]
+}
+
+definition{
+  name: probeGeneralManifestComposedGolden,
+  parameters: [],
+  result: Bool,
+  body: (Foundation.Holo.V1.Wire::wireBytesEqual (requireBytes (Foundation.Holo.V1.Wire::appManifestOf (Foundation.Holo.V1.Wire::wireAppManifestNoPrimary) (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.TensorPlan), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 128 71), entry := "plan", auxiliary := ""}) (ctor List.nil [Foundation.Holo.V1.Manifest::Layer])) (ctor List.cons [Foundation.Holo.V1.Manifest::Child] (record Foundation.Holo.V1.Manifest::Child {applicationKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 199 71), capabilitiesKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71)}) (ctor List.nil [Foundation.Holo.V1.Manifest::Child])))) 0x68747470733a2f2f686f6c6f6772616d2e666f756e646174696f6e2f7265616c697a6174696f6e2f6170702d6d616e69666573740004000000626c616b65333a63663436656233303238623530666465303434346131613634386635636537636261393430313366353431633836353337646635346164663564323033653163626c616b65333a30613230383231333365366137386535643362633363333433383063353938663631653462663231376666303634333666343465323430353138656233306435626c616b65333a30353336376564306162376533633631366236613238303335343636643939303239383531653962623837373163303862333663666533336562313234646633626c616b65333a6366343665623330323862353066646530343434613161363438663563653763626139343031336635343163383635333764663534616466356432303365316319000000ffffffff010000000104000000706c616e0000000001000000),
+  axioms: [propext]
+}
+
+definition{
+  name: probeGeneralManifestInvalidLabelRejected,
+  parameters: [],
+  result: Bool,
+  body: ((match (Foundation.Holo.V1.Wire::appManifestOf 0 0x626c616b65333a (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.WasmCodemodule), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 128 71), entry := "holo_run", auxiliary := "hologram:guest/core-wasm@1"}) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.View), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 199 71), entry := "index.html", auxiliary := "portable"}) (ctor List.nil [Foundation.Holo.V1.Manifest::Layer]))) (ctor List.nil [Foundation.Holo.V1.Manifest::Child]))
+    | Option.none => true
+    | Option.some part => false) && ((match (Foundation.Holo.V1.Wire::appManifestOf 0 (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.View), contentKappa := 0x00, entry := "index.html", auxiliary := "portable"}) (ctor List.nil [Foundation.Holo.V1.Manifest::Layer])) (ctor List.nil [Foundation.Holo.V1.Manifest::Child]))
+    | Option.none => true
+    | Option.some part => false) && ((match (Foundation.Holo.V1.Wire::appManifestOf 0 (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.TensorPlan), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 128 71), entry := "plan", auxiliary := ""}) (ctor List.nil [Foundation.Holo.V1.Manifest::Layer])) (ctor List.cons [Foundation.Holo.V1.Manifest::Child] (record Foundation.Holo.V1.Manifest::Child {applicationKappa := 0x00, capabilitiesKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71)}) (ctor List.nil [Foundation.Holo.V1.Manifest::Child])))
+    | Option.none => true
+    | Option.some part => false) && true))),
+  axioms: [propext]
+}
+
+definition{
+  name: probeGeneralManifestPrimaryBoundRejected,
+  parameters: [],
+  result: Bool,
+  body: (match (Foundation.Holo.V1.Wire::appManifestOf 4294967296 (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 57 71) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.WasmCodemodule), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 128 71), entry := "holo_run", auxiliary := "hologram:guest/core-wasm@1"}) (ctor List.cons [Foundation.Holo.V1.Manifest::Layer] (record Foundation.Holo.V1.Manifest::Layer {kind := (ctor Foundation.Holo.V1.Manifest::LayerKind.View), contentKappa := (Foundation.Holo.V1.Wire::wireSlice (oracleManifest) 199 71), entry := "index.html", auxiliary := "portable"}) (ctor List.nil [Foundation.Holo.V1.Manifest::Layer]))) (ctor List.nil [Foundation.Holo.V1.Manifest::Child]))
+    | Option.none => true
+    | Option.some part => false),
   axioms: [propext]
 }
 \end{semanticmodule}
