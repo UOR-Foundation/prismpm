@@ -14,7 +14,7 @@
 
 A keyless signature is only as good as the evidence of when it was made.
 A Fulcio certificate lives ten minutes, so "the signature verifies" means nothing until you know the signature was made inside that window.
-Sigstore answers with two independent witnesses: a transparency log entry with an inclusion proof, and a signed RFC 3161 timestamp.
+Sigstore supplies transparency log inclusion evidence and, where available, a signed RFC 3161 timestamp or a Rekor v1 signed entry timestamp (SET). The latter is the pinned log's signed clock, not an independent timestamp authority or a substitute for inclusion.
 Both travel inside the bundle already (`tlogEntries`, `timestampVerificationData`), and the holo's attestation section stores the bundle unchanged (#267).
 This change checks them offline.
 `verifyTransparency(bundle, trustedRoot)` in `@prism-code/verify` recomputes the Merkle inclusion proof, the signed checkpoint and every timestamp against a trusted root the caller pins, and returns every problem at once.
@@ -39,7 +39,7 @@ Without them `prism verify` would have to trust the bundle's own claims about it
 
 - Whether the signing identity is acceptable (`--certificate-identity`, `--certificate-oidc-issuer`). That is #272.
 - The DSSE signature itself. That is #272; this change checks that the log and the timestamp are about this signature.
-- Rekor v1 entries' signed entry timestamp and integrated time. A Rekor v1 entry is checked by its inclusion proof and signed checkpoint like a v2 one (see "Entry kinds"), never by its promise.
+- An unsigned Rekor v1 integrated time is never a clock. Even a valid SET is not inclusion evidence, an RFC 3161 timestamp, or a signature/identity verdict.
 - Checkpoint witnesses, certificate revocation, name constraints, path length and key usage other than time stamping.
 - Signing, submitting to a log, requesting a timestamp. Those need the network and a key, and belong to `prism attest`.
 - Choosing which trusted root a project pins. The root is an argument.
@@ -76,6 +76,7 @@ Every check runs, so one call lists every problem.
 | `tlog.body` | The logged body is not this bundle's: digest of the DSSE pre-authentication encoding (or the message digest), signature, or certificate. |
 | `tlog.inclusion` | There is no proof, the proof is for another index, or the RFC 9162 path does not recompute the root hash from the canonicalized body. |
 | `tlog.checkpoint` | The checkpoint is not a signed note with an origin, size and root hash; its size or root differs from the proof; its origin is not the pinned log; the log key was not valid at the signed time; or no signature on it from the origin's pinned key verifies. |
+| `tlog.set` | A Rekor v1 DSSE entry's needed or supplied signed entry timestamp is absent, malformed, outside the pinned key or certificate's validity, or not signed by the pinned log. |
 | `tlog.count` | Fewer entries verified than `options.entries` (default 1). |
 | `crypto.unavailable` | WebCrypto is missing and the caller supplied none. |
 | `bundle.shape` | The bundle has neither a readable DSSE envelope nor a message signature. |
@@ -85,7 +86,7 @@ A reason has the shape of a verdict reason: `check`, `withholds` and `message`.
 
 ### The signed time
 
-The earliest verified timestamp is the time the signature existed.
+The earliest verified RFC 3161 timestamp is the signed time. If none verifies, the earliest authenticated Rekor v1 DSSE SET may provide the signed time. The RFC 3161 count is unchanged (default 1); use explicit `timestamps: 0` when accepting the SET-only route.
 It decides which pinned keys and chains apply: a log key, a certificate authority and a timestamp authority each count only if their `validFor` period contains it (the end is inclusive).
 The verifier's clock is never read.
 The conformance case `rekor2-timestamp-with-expired-cert-chain` is a chain that has since expired and still verifies.
@@ -95,7 +96,7 @@ The conformance case `rekor2-timestamp-with-expired-cert-chain` is a chain that 
 Rekor v2 entries omit `integratedTime`: protobuf JSON drops a zero, and the log no longer stamps entries.
 `sigstore-bundle.schema.json` required it.
 This change makes it optional, because every Rekor v2 bundle that cosign v3 writes would otherwise be rejected as a section line.
-A Rekor v1 entry still carries it, and `integratedTime` is never used as the clock here.
+A Rekor v1 DSSE entry still carries it. The clock may be derived from it only after verifying the SET signature over the canonical JSON of the base64 body, exact integer integratedTime, lowercase hexadecimal logID, and exact integer global logIndex under the pinned log key. The unchanged body, inclusion and signed checkpoint checks must pass. The log key and signing certificate must be valid at that signed time.
 
 ### Entry kinds
 
@@ -111,8 +112,8 @@ Three kinds are read, and each body is checked against what the bundle signed:
 A `dsse` entry is never accepted for a message-signature bundle.
 Two Rekor v1 differences are handled: the log is sharded, so the proof's index is within its tree and need not equal the entry's global `logIndex` (the Merkle proof still binds the body to a position); and the checkpoint's origin is `<host> - <tree id>` while its signature line names `<host>`.
 The origin must equal the pinned log's host, or that host followed by ` - `, instead of any prefix of it as before.
-The proof and the signed checkpoint are required for every kind, so a Rekor v1 signed entry timestamp is not enough.
-Evidence: production Sigstore bundles from the conformance suite (`test/fixtures/sigstore-rekor1/`) against the public trusted root; the `dsse` 0.0.2 body check has no production bundle yet and is tested on bodies built from a real envelope.
+The proof and the signed checkpoint are required for every kind, so a Rekor v1 signed entry timestamp is not enough. A valid SET does not satisfy the RFC 3161 timestamp count.
+Evidence: production Sigstore bundles from the conformance suite (`test/fixtures/sigstore-rekor1/`) and the GitHub CLI public build-provenance fixture (`test/fixtures/github-cli-rekor1/`) against the public trusted root; the SET and one-byte signature mutation are tested; the `dsse` 0.0.2 body check has no production bundle yet and is tested on bodies built from a real envelope.
 
 ### Cryptography
 

@@ -19,8 +19,10 @@
  * What is not: whether the signing identity is acceptable (issue #272), the
  * DSSE signature itself, certificate extensions beyond the timestamp-signing
  * key usage, revocation, and checkpoint witnesses. A log entry is checked by
- * its inclusion proof and signed checkpoint, never by a Rekor v1 signed entry
- * timestamp or its integrated time. The entry kinds read are hashedrekord/0.0.2
+ * its inclusion proof and signed checkpoint. A Rekor v1 signed entry timestamp
+ * can also place the certificate in time only after the recorded body, inclusion
+ * proof and checkpoint verify. It never counts as an RFC 3161 timestamp.
+ * The entry kinds read are hashedrekord/0.0.2
  * and dsse/0.0.2 (Rekor v2) and dsse/0.0.1 (Rekor v1); any other is `tlog.kind`.
  */
 import * as der from './asn1.mjs';
@@ -529,7 +531,7 @@ export async function verifyTransparency(bundle, trustedRoot, options = {}) {
       }
     }
 
-    // Timestamps first: a Rekor v2 entry has no integrated time, so the signed time is the only clock.
+    // RFC 3161 timestamps retain their own count and take precedence as the clock.
     const times = [];
     const stamps = material.timestampVerificationData?.rfc3161Timestamps ?? [];
     for (const [index, stamp] of stamps.entries()) {
@@ -544,7 +546,35 @@ export async function verifyTransparency(bundle, trustedRoot, options = {}) {
     if (times.length < wanted.timestamps) {
       record('timestamp.count', false, `${times.length} of the required ${wanted.timestamps} timestamps verified.`);
     }
-    const signedAt = times.length > 0 ? Math.min(...times) : null;
+    const timestampTime = times.length > 0 ? Math.min(...times) : null;
+
+    // A Rekor v1 inclusion promise is a signed clock, not an inclusion proof.
+    // Admit it only after the existing body, Merkle and checkpoint checks pass.
+    const entries = material.tlogEntries ?? [];
+    const logResults = [];
+    const setTimes = [];
+    for (const entry of entries) {
+      const problems = await entryProblems(subtle, entry, facts, certificate, root, timestampTime);
+      let setTime = null;
+      if (problems.length === 0 && entry.kindVersion.kind === 'dsse' && entry.kindVersion.version === '0.0.1'
+          && (entry.inclusionPromise !== undefined || timestampTime === null)) {
+        const outcome = await checkSignedEntryTimestamp(subtle, entry, root);
+        let problem = outcome.problem ?? null;
+        if (problem === null && leaf && (outcome.time < leaf.notBefore || outcome.time > leaf.notAfter)) {
+          problem = "the signed entry timestamp is outside the signing certificate's validity";
+        }
+        if (problem === null) {
+          setTime = outcome.time;
+          setTimes.push(setTime);
+        } else {
+          problems.push(['tlog.set', problem]);
+        }
+      }
+      logResults.push({ entry, problems, setTime });
+    }
+    // Preserve the caller's RFC 3161 policy. A v1 SET supplies a time only
+    // when no RFC 3161 time is available, and never satisfies timestamp.count.
+    const signedAt = timestampTime ?? (setTimes.length > 0 ? Math.min(...setTimes) : null);
 
     if (leaf) {
       if (signedAt === null) {
@@ -560,13 +590,18 @@ export async function verifyTransparency(bundle, trustedRoot, options = {}) {
       }
     }
 
-    // Log entries.
-    const entries = material.tlogEntries ?? [];
+    // Record all original log checks and recheck the key validity at the
+    // selected signed time when a SET, rather than RFC 3161, supplied it.
     let verified = 0;
-    for (const [index, entry] of entries.entries()) {
-      const problems = await entryProblems(subtle, entry, facts, certificate, root, signedAt);
+    for (const [index, result] of logResults.entries()) {
+      const { entry, setTime } = result;
+      const problems = result.problems;
+      if (problems.length === 0 && timestampTime === null && signedAt !== null) {
+        problems.push(...await entryProblems(subtle, entry, facts, certificate, root, signedAt));
+      }
       for (const [check, message] of problems) record(check, false, `Entry ${index}: ${message}.`);
       if (problems.length === 0) {
+        if (setTime !== null) record('tlog.set', true, `Entry ${index}: signed at ${new Date(setTime).toISOString()}.`);
         verified++;
         record(`tlog.${index}`, true, `Entry ${entry.logIndex} is included in the log.`);
       }
@@ -586,6 +621,46 @@ function finish(checks, signedAt) {
     .filter((c) => !c.passed)
     .map((c) => ({ check: c.check.replace(/\.\d+$/, ''), withholds: 'P1', message: c.message, ...(c.code ? { code: c.code } : {}) }));
   return { passed: reasons.length === 0, time: signedAt === null ? null : new Date(signedAt).toISOString(), checks, reasons };
+}
+
+/** Rekor v1's signed entry timestamp covers the canonical RFC 8785 JSON
+ * of body, integratedTime, logID and logIndex (Rekor v1 SET envelope).
+ * Numeric fields must be exactly representable; never sign a rounded int64.
+ * This is called only after entryProblems checked the real logged body,
+ * inclusion proof and signed checkpoint.
+ */
+async function checkSignedEntryTimestamp(subtle, entry, root) {
+  if (typeof entry.integratedTime !== 'string' || !COUNT.test(entry.integratedTime)
+      || typeof entry.logIndex !== 'string' || !COUNT.test(entry.logIndex)) {
+    return { problem: 'the signed entry timestamp has a malformed time or global log index' };
+  }
+  const integratedTime = Number(entry.integratedTime);
+  const logIndex = Number(entry.logIndex);
+  const time = integratedTime * 1000;
+  if (!Number.isSafeInteger(integratedTime) || !Number.isSafeInteger(logIndex)
+      || !Number.isSafeInteger(time) || time > 8640000000000000) {
+    return { problem: 'the signed entry timestamp time or global log index is outside the exact numeric range' };
+  }
+  const logId = toHex(safeBase64(entry.logId.keyId));
+  const log = root.tlogs.find((l) => l.keyId === logId);
+  if (!log || !SHA256_HEX.test(logId) || !inRange(time, log.validFor)) {
+    return { problem: 'the pinned log key was not valid at the signed entry timestamp time' };
+  }
+  const signature = safeBase64(entry.inclusionPromise?.signedEntryTimestamp);
+  if (signature.length === 0) return { problem: 'the entry has no readable signed entry timestamp' };
+
+  // Keys are in lexical order, strings contain base64/hex, and the two
+  // integers are safe JSON numbers. JSON.stringify gives the exact JCS bytes.
+  const data = utf8(JSON.stringify({
+    body: entry.canonicalizedBody, integratedTime, logID: logId, logIndex,
+  }));
+  const key = der.keyOf(log.spki);
+  const scheme = key.type === der.OID.ED25519 ? { kind: 'ed25519', hash: null }
+    : { kind: 'ecdsa', hash: key.curve === der.OID.P384 ? 'SHA-384' : 'SHA-256' };
+  if (!(await verifySignature(subtle, log.spki, scheme, null, data, signature))) {
+    return { problem: 'the signed entry timestamp does not verify under the pinned log key' };
+  }
+  return { time };
 }
 
 /** The problems of one log entry as [check, message] pairs; empty when it verifies. */
