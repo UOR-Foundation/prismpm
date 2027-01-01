@@ -60,6 +60,9 @@ export function explained(theorem, { kept = false } = {}) {
   ];
   const found = search.inputs ? { counterexample: { inputs: search.inputs, answers: search.answers ?? [], confirmed: search.opposite === true } } : {};
   const answer = (reason, next) => ({ verdict, when: WHEN[when(f)], reason, next, ...found, ...(search.started ? { tried: search.tried } : {}) });
+  // The list itself names what Lean does not hold standard: refused whatever the proof uses, so the list is what to change.
+  const madeUp = /: it lists (.+), outside Lean's standard axioms$/.exec(said)?.[1];
+  if (madeUp) return answer([`The theorem lists ${madeUp}, which is not one of Lean's standard axioms (Classical.choice, Quot.sound, propext). It is not said to be proved, whatever its proof uses.`], `Take ${madeUp} out of the theorem's axioms list. What it would assume has to be proved in the model.`);
   if (verdict === 'proved') return answer([`Holds for every input the theorem allows, as stated. Rests on ${theorem.axioms?.length ? theorem.axioms.join(', ') : 'no axioms'}.`], null);
   if (verdict === 'refuted') return answer([`Broken by ${at}. Lean's kernel proved the opposite there, so the theorem is false of this model.`, ...seen], 'Decide which one you meant, the rule or the theorem, and change that one; never weaken the theorem to make it pass.');
   if (verdict === 'no verdict') return answer([...(at ? ['Not judged, so it is neither proved nor refuted.', `It seems to fail at ${at}, but Lean's kernel did not confirm that.`] : ['Not judged, so nothing is known about it yet.']), ...(said ? [`Lean's kernel gave no answer: ${said.replace(/^not proved: /, '')}.`] : [])], / passed \d+ ms/.test(said) ? 'It passed the time you allow each theorem. Give --theorem-ms a larger number, or leave it out, and run the command again.' : 'Close other programs and run the same command again.');
