@@ -274,7 +274,7 @@ test('init is the one command an app starts with: the canonical template, named 
   const bare = join(scratch(), 'bare');
   assert.equal(run(bin, ['init', bare, '--no-skill']).code, 0);
   assert.equal(existsSync(join(bare, '.claude')), false);
-  assert.equal(run(bin, ['setup']).code, 64, 'setup is not a verb: init is the one command');
+  assert.equal(run(bin, ['setup']).code, 2, 'setup is not a verb: init is the one command');
 });
 
 // A stress test (2026-11-25) ran a home-level prism-code 0.10.1 through a bare `npx prism-code`: init names that install.

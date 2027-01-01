@@ -54,12 +54,11 @@ function cli(args, { cwd, env }) {
   });
 }
 
-test('init, check, build and verify fetch Lean and LexLean from IPFS alone, with GitHub and npm unreachable', { timeout: 600000 }, async () => {
+test('init, check, build and verify fetch nothing, even with GitHub, npm and the IPFS gateway reachable', { timeout: 600000 }, async () => {
   const ipfs = await gateway({ [PINNED_OBJECTS_CID]: PINNED });
   try {
     const where = mkdtempSync(join(tmpdir(), 'prism-ipfs-offline-'));
-    // A machine that holds nothing: an empty store, and the package's own copies set aside, so every pinned file is
-    // fetched; and the one gateway this machine's kubo would be.
+    // A machine that holds nothing: an empty store, and the package's own copies set aside. prism-code still fetches nothing.
     const env = { ...process.env, PRISM_HOME: join(where, 'home'), PRISM_CODE_BUNDLED: '0', PRISM_IPFS_GATEWAYS: ipfs.origin };
     delete env.PRISM_KERNEL_DIR;
     delete env.PRISM_MODEL_KERNEL_DIR;
@@ -75,38 +74,32 @@ test('init, check, build and verify fetch Lean and LexLean from IPFS alone, with
     for (const verb of ['check', 'build', 'verify']) {
       const ran = await cli([verb, '--json'], { cwd: app, env });
       runs.push(ran);
-      assert.equal(ran.code, 0, `${verb}: ${ran.stdout.slice(-2000)}${ran.stderr.slice(-2000)}`);
-      assert.equal(JSON.parse(ran.stdout).ok, true, verb);
+      assert.notEqual(ran.code, 0, `${verb} must refuse when the pinned files are not on this machine`);
     }
     const network = [init, ...runs].flatMap((r) => r.network);
     assert.deepEqual(network.filter((n) => n.blocked), [], 'nothing asked GitHub or npm');
-    const hosts = new Set(network.filter((n) => n.fetch).map((n) => new URL(n.fetch).origin));
-    assert.deepEqual([...hosts], [ipfs.origin], 'every fetch went to the IPFS gateway');
-    // Each pinned file was asked for once, by its label under the pinned objects, and kept by that label.
-    const objects = ipfs.asked.map((u) => u.slice(`/ipfs/${PINNED_OBJECTS_CID}/`.length).replace(/\?.*$/, ''));
-    assert.ok(objects.length > 0);
-    assert.equal(new Set(objects).size, objects.length, 'nothing was fetched twice');
-    for (const path of objects) assert.ok(existsSync(join(env.PRISM_HOME, 'kappa', 'pinned', ...path.split('/'))), path);
-    assert.ok(existsSync(join(app, 'app', '.prism', 'build', 'offline-app.holo')));
+    assert.deepEqual(network.filter((n) => n.fetch), [], 'the network is never asked for a pinned file');
+    assert.deepEqual(ipfs.asked, [], 'the IPFS gateway is never asked');
+    assert.equal(existsSync(join(app, 'app', '.prism', 'build', 'offline-app.holo')), false);
   } finally {
     await ipfs.close();
   }
 });
 
-test('a gateway that gives other bytes is skipped for the next one, and a pinned file is never kept from it', { timeout: 600000 }, async () => {
+test('a missing kernel is refused, and neither a lying gateway nor an honest one is asked', { timeout: 600000 }, async () => {
   const liar = await gateway({ [PINNED_OBJECTS_CID]: PINNED }, { lie: new Set(readdirSync(PINNED).flatMap((d) => readdirSync(join(PINNED, d)).map((f) => `${d}/${f}`))) });
   const honest = await gateway({ [PINNED_OBJECTS_CID]: PINNED });
   try {
     const { ensureKernel, hasKernel } = await import('../src/journey/kernel-store.mjs');
     const env = { PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-ipfs-liar-')), PRISM_CODE_BUNDLED: '0', PRISM_IPFS_GATEWAYS: `${liar.origin} ${honest.origin}` };
-    await ensureKernel({ env });
-    assert.equal(hasKernel({ env }), true);
-    assert.equal(liar.asked.length, 4);
-    assert.equal(honest.asked.length, 4);
-    // With the liar alone, nothing is kept.
+    await assert.rejects(ensureKernel({ env }), (e) => e.code === 'kernel.unavailable');
+    assert.equal(hasKernel({ env }), false);
+    assert.equal(liar.asked.length, 0);
+    assert.equal(honest.asked.length, 0);
     const alone = { PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-ipfs-liar-only-')), PRISM_CODE_BUNDLED: '0', PRISM_IPFS_GATEWAYS: liar.origin };
-    await assert.rejects(ensureKernel({ env: alone }), (e) => e.code === 'kernel.unavailable' && /not the pinned ones/.test(e.message));
+    await assert.rejects(ensureKernel({ env: alone }), (e) => e.code === 'kernel.unavailable');
     assert.equal(hasKernel({ env: alone }), false);
+    assert.equal(liar.asked.length, 0);
   } finally {
     await liar.close();
     await honest.close();
