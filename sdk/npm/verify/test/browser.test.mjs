@@ -16,6 +16,10 @@ test('browser.js is what scripts/build-browser.mjs makes from src/ today', () =>
   execFileSync(process.execPath, [here('../scripts/build-browser.mjs'), '--check'], { stdio: 'pipe' });
 });
 
+test('browser.js names no version, so a release that changes only package.json leaves it current', () => {
+  assert.doesNotMatch(text.split('\n')[0], /\d+\.\d+\.\d+/);
+});
+
 test('browser.js has no import, require, dynamic import or Node global', () => {
   const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(code, /^\s*import\b/m);

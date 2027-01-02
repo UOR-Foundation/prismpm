@@ -2,61 +2,63 @@
  * LexLean's front end as WebAssembly: the `lexlean` executable built for
  * `wasm32-wasip1` without its production data (LexLean SPEC §8.3 and §8.4,
  * `CL-25`, `CL-26`), run by Node's own `node:wasi`. It checks a model and
- * exports its semantic snapshot on this machine with no Docker, no toolchain
+ * exports its semantic snapshot on this machine with no container, no toolchain
  * and no server. It starts no process of its own and takes no lock, so it
  * runs `check` and `snapshot`, never `verify`: Lean is not in it.
  *
  * The bytes are named by their UOR κ-label (BLAKE3) and used only when they have it,
- * whether they were just fetched or read from disk. They are kept under
- * `$PRISM_HOME/lexlean/`, or read from `PRISM_LEXLEAN_WASM` when that names a
- * file. Where they are fetched from is `LEXLEAN_WASM.url`, read through the
- * serverless boundary (hosts.mjs), once; `PRISM_LEXLEAN_FETCH=0` fetches nothing.
+ * wherever they are read from. prism-code ships them (`wasm/pinned/`); the pinned store
+ * (`$PRISM_HOME/kappa/pinned/`, kappa-store.mjs) or `PRISM_LEXLEAN_WASM` may hold them instead.
+ * They are never fetched: `LEXLEAN_WASM.url` records where the release was published, nothing more.
  *
  * It runs in this process on wasi-memory.mjs, a WASI host over the project's
  * files held in memory: `node:wasi` lists no directory on Windows, and the
- * same host serves a browser. The module is compiled once per process, so
+ * same host serves a browser. What is run is lexlean-core.mjs, which reads no
+ * disk; this module is its Node side: the pinned file and the project's folder. The module is compiled once per process, so
  * every check after the first pays only for the run.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { gunzipSync } from 'node:zlib';
-import { prismHome } from '../agents.mjs';
-import { PrismCodeError } from '../errors.mjs';
 import { kappa } from '../blake3.mjs';
-import { buildFetch } from './hosts.mjs';
-import { runWasi } from './wasi-memory.mjs';
+import { PrismCodeError } from '../errors.mjs';
+import { admittedLabel, decoded, keptFile } from './kappa-store.mjs';
+import { withShippedLexicon } from './relock.mjs';
+import { shippedLexicon } from './template.mjs';
+import { heldToOneText } from './one-text.mjs';
+import { DECLARE_LIBRARY_PATH, lexleanCheck, lexleanDeclare, lexleanRun, lexleanSnapshot } from './lexlean-core.mjs';
 
 /**
  * The pinned executable: LexLean at `commit`, built with
- * `cargo build --locked --release --target wasm32-wasip1 -p lexlean --bin lexlean --no-default-features`.
+ * `cargo build --locked --release --target wasm32-wasip1 -p lexlean --bin lexlean --no-default-features`, linked to start
+ * with 256 MiB of memory (wasm/NOTICE.md has the whole recipe).
  * `kappa`, `sha256` and `bytes` are the uncompressed module's; `url` serves it gzipped, or is null while no public copy exists.
  */
 export const LEXLEAN_WASM = Object.freeze({
-  // UOR-Foundation/lexlean commit 9ba600d0 (draft PR #566: 0.4.3 with `lexlean snapshot`, CL-26). Two builds from clean
-  // target directories gave these same bytes.
+  // UOR-Foundation/lexlean commit 9ba600d0 (draft PR #566: 0.4.3 with `lexlean snapshot`, CL-26). Its memory starts at
+  // 4,096 pages, not 1,377, because WebKit at times compiles memory growth wrongly: a check that needs less never grows
+  // it. A larger one still does. Tested in WebKit on Linux, not proved, and not tested on an iPhone. A device that
+  // refuses the memory gives lexlean.wasm-memory (lexlean-core.mjs).
   commit: '9ba600d071b2bfa6ca990fd38d92a4c47fa9d39c',
   // The identity: the UOR κ-label of the module, BLAKE3. SHA-256 is a secondary digest, bound to it, never a key.
-  kappa: 'blake3:4f302c18e02a46b0d015c57bd389a0754b301ec876aa7a637f786c4562274ecb',
-  sha256: 'f76fa2aacdc96a0a977395b9889b0eb659942d0fbfe7af4d0aac62c18b25d6d5',
+  kappa: 'blake3:96290baea346f309cc243dd1f65a90d5504929a83b307077a6423973ca6b288a',
+  sha256: '8f5b213ee36dd90d74191512ffd6d8e5194b27e5fcef30414ac989798c87b1e5',
   bytes: 19133367,
-  gzipKappa: 'blake3:e79126591773b1f721af3ad911b73d46bceb4c4d6453e4dda04814efeee60f83',
-  gzipBytes: 4140342,
-  // The pre-release asset the user approved; fetched through the serverless boundary and held to `gzipKappa` and `kappa`.
-  url: 'https://github.com/UOR-Foundation/lexlean/releases/download/wasm-snapshot-9ba600d/lexlean-9ba600d.wasm.gz',
+  // Served and kept gzipped: 4.2 MB on disk in place of 19.1 MB. The label is that of the decoded module.
+  encoding: 'gzip',
+  encodedBytes: 4153217,
+  // Where the bytes are published, for provenance. prism-code ships these bytes and never fetches them.
+  url: 'https://uor.foundation/prism/objects/96/290baea346f309cc243dd1f65a90d5504929a83b307077a6423973ca6b288a',
 });
 
-
-/** The folder the executable is kept in. */
-export const lexleanDirectory = (env = process.env) => join(prismHome(env), 'lexlean');
 
 /** The pin to hold the bytes to: the package's, or the one a caller names (a test, or a build of LexLean being tried). */
 const pinOf = (pin) => pin ?? LEXLEAN_WASM;
 
-/** Files already found to have the pinned κ-label in this process, by path, size and change time: BLAKE3 in JavaScript takes about 0.7 s on these 19 MB. */
+/** Files already found to decode to the pinned κ-label in this process, by path, size and change time. */
 const verified = new Map();
 
-/** The file a κ-label is kept under. */
-const keptName = (label) => `${label.slice('blake3:'.length)}.wasm`;
+/** How a pin is served: what it names, else gzip when its URL is a `.gz`. */
+const encodingOf = (pin) => pin.encoding ?? (/\.gz$/.test(pin.url ?? '') ? 'gzip' : 'identity');
 
 /**
  * The executable's file, checked against its pin's κ-label, or null when it is
@@ -68,26 +70,28 @@ const keptName = (label) => `${label.slice('blake3:'.length)}.wasm`;
 export function lexleanWasmFile({ env = process.env, pin = null } = {}) {
   const want = pinOf(pin);
   if (!want.kappa) return null;
-  const file = env.PRISM_LEXLEAN_WASM ? resolve(env.PRISM_LEXLEAN_WASM) : join(lexleanDirectory(env), keptName(want.kappa));
+  // Kept or named, gzipped or not, a file is admitted when it decodes to the pinned label.
+  const label = want.kappa;
+  const file = env.PRISM_LEXLEAN_WASM ? resolve(env.PRISM_LEXLEAN_WASM) : keptFile(label, env);
   if (!existsSync(file)) return null;
   const stat = statSync(file);
-  const seen = `${want.kappa} ${stat.size} ${stat.mtimeMs}`;
+  const seen = `${label} ${stat.size} ${stat.mtimeMs}`;
   if (verified.get(file) === seen) return file;
-  const got = kappa(readFileSync(file));
-  if (got !== want.kappa) throw new PrismCodeError('lexlean.wasm-mismatch', `${file} is ${got}, not the pinned ${want.kappa}`);
+  const got = admittedLabel(readFileSync(file));
+  if (got !== label) throw new PrismCodeError('lexlean.wasm-mismatch', `${file} decodes to ${got ?? 'nothing'}, not the pinned ${label}`);
   verified.set(file, seen);
   return file;
 }
 
 /**
- * Whether LexLean as WebAssembly can run here, fetching it once when it is not
- * here yet. Never fetches for a user who opted in to the hosted verifier, and
- * never throws: a module that cannot be had leaves the other front ends.
+ * Whether LexLean as WebAssembly can run here: the package's own copy, the machine's pinned store or
+ * `PRISM_LEXLEAN_WASM`, each admitted only when it decodes to the pinned label. Nothing is fetched, and
+ * this never throws: a module that is not here leaves the step refused, never sent.
  */
-export async function lexleanReady({ env = process.env, fetch = globalThis.fetch, log = () => {}, pin = null } = {}) {
+export async function lexleanReady({ env = process.env, pin = null } = {}) {
   if (env.PRISM_CODE_TIER === 'hosted') return false;
   try {
-    await ensureLexleanWasm({ env, fetch, log, pin });
+    ensureLexleanWasm({ env, pin });
     return true;
   } catch {
     return false;
@@ -104,37 +108,20 @@ export function hasLexleanWasm(options = {}) {
 }
 
 /**
- * Make sure the executable is on this machine, fetching it once when the pin
- * names where. Resolves its file. Throws `lexlean.wasm-mismatch` for bytes
- * that are not the pinned ones, and `lexlean.wasm-unavailable` when there is
- * nowhere to fetch it from.
+ * The executable's file on this machine. prism-code ships it, so nothing is ever fetched. Throws
+ * `lexlean.wasm-mismatch` for bytes that are not the pinned ones, and `lexlean.wasm-unavailable` when
+ * neither the package, the pinned store nor `PRISM_LEXLEAN_WASM` holds it.
  */
-export async function ensureLexleanWasm({ env = process.env, pin = null, fetch = globalThis.fetch, log = () => {} } = {}) {
-  const want = pinOf(pin);
-  const kept = lexleanWasmFile({ env, pin: want });
+export function ensureLexleanWasm({ env = process.env, pin = null } = {}) {
+  const kept = lexleanWasmFile({ env, pin: pinOf(pin) });
   if (kept) return kept;
-  if (env.PRISM_LEXLEAN_FETCH === '0') throw new PrismCodeError('lexlean.wasm-unavailable', 'LexLean as WebAssembly is not on this machine, and PRISM_LEXLEAN_FETCH=0 says not to fetch it');
-  if (!want.url || !want.kappa) throw new PrismCodeError('lexlean.wasm-unavailable', 'no public copy of LexLean as WebAssembly is pinned in this prism-code yet, and PRISM_LEXLEAN_WASM names no file');
-  log(`Fetching LexLean's front end as WebAssembly once (about ${Math.round((want.gzipBytes ?? 4e6) / 1e6)} MB); it is checked against its κ-label.`);
-  const response = await buildFetch({ fetch })(want.url);
-  if (!response.ok) throw new PrismCodeError('lexlean.wasm-unavailable', `${want.url} answered HTTP ${response.status}`);
-  const gz = new Uint8Array(await response.arrayBuffer());
-  if (want.gzipKappa && kappa(gz) !== want.gzipKappa) throw new PrismCodeError('lexlean.wasm-mismatch', `${want.url} gave bytes that are ${kappa(gz)}, not the pinned ${want.gzipKappa}`);
-  const bytes = gunzipSync(gz);
-  const got = kappa(bytes);
-  if (got !== want.kappa) throw new PrismCodeError('lexlean.wasm-mismatch', `${want.url} gave a module that is ${got}, not the pinned ${want.kappa}`);
-  const directory = lexleanDirectory(env);
-  mkdirSync(directory, { recursive: true });
-  const partial = join(directory, `${keptName(want.kappa)}.${process.pid}.partial`);
-  writeFileSync(partial, bytes);
-  renameSync(partial, join(directory, keptName(want.kappa)));
-  return join(directory, keptName(want.kappa));
+  throw new PrismCodeError('lexlean.wasm-unavailable', 'LexLean as WebAssembly is not in this prism-code package or the pinned store, and prism-code fetches nothing; reinstall prism-code or name the file with PRISM_LEXLEAN_WASM');
 }
 
 /** Folders a check never reads: build outputs, caches and version control. */
 const SKIPPED = new Set(['.lexlean', '.lake', '.prism', '.git', 'target', 'node_modules']);
 
-/** The project's files as the instance sees them: `/`-rooted paths to bytes. */
+/** The project's files as the instance sees them: `/`-rooted paths to bytes, the shipped lexicon among them when only the lock names it. */
 export function projectFiles(projectDir) {
   const files = new Map();
   const visit = (dir, rel) => {
@@ -145,51 +132,95 @@ export function projectFiles(projectDir) {
     }
   };
   visit(resolve(projectDir), '');
-  return files;
+  return heldToOneText(projectDir, withShippedLexicon(files, shippedLexicon));
 }
 
 const compiled = new Map();
 
-/** The compiled module of the file, compiled once per process. */
+/** The compiled module of the file, inflated when it is kept gzipped, compiled once per process. */
 function moduleOf(file) {
-  if (!compiled.has(file)) compiled.set(file, WebAssembly.compile(readFileSync(file)));
+  if (!compiled.has(file)) compiled.set(file, WebAssembly.compile(decoded(readFileSync(file))));
   return compiled.get(file);
 }
 
 /**
+ * LexLean's front end as it is on this machine: `{ module, kappa }`, the compiled module and the κ-label it was
+ * admitted by, which is what `relex` takes (proof-record.mjs). Throws `lexlean.wasm-unavailable` when it is not here.
+ */
+export async function lexleanModule({ env = process.env, pin = null } = {}) {
+  const file = lexleanWasmFile({ env, pin });
+  if (!file) throw new PrismCodeError('lexlean.wasm-unavailable', 'LexLean as WebAssembly is not on this machine');
+  return { module: await moduleOf(file), kappa: pinOf(pin).kappa };
+}
+
+/** The admitted module and the project's files: what lexlean-core.mjs runs on. */
+async function here(projectDir, { env = process.env, pin = null } = {}) {
+  const file = lexleanWasmFile({ env, pin });
+  if (!file) throw new PrismCodeError('lexlean.wasm-unavailable', 'LexLean as WebAssembly is not on this machine');
+  return { module: await moduleOf(file), files: projectFiles(projectDir) };
+}
+
+/**
  * Run `lexlean <args>` on the project at `projectDir` as WebAssembly. Resolves
- * `{ exit, stdout, stderr, ms }`, stdout as bytes. Only `check` and `snapshot`
+ * `{ exit, stdout, stderr, ms }`, stdout as bytes. Only `check`, `snapshot` and `declare`
  * are run here: a command that changes the project is refused by LexLean on
  * WASI (`LLV7010`), and the file system it sees is read only.
  */
-export async function runLexleanWasm(projectDir, args, { env = process.env, pin = null } = {}) {
-  const file = lexleanWasmFile({ env, pin });
-  if (!file) throw new PrismCodeError('lexlean.wasm-unavailable', 'LexLean as WebAssembly is not on this machine');
+export async function runLexleanWasm(projectDir, args, { env = process.env, pin = null, files = null } = {}) {
   const started = performance.now();
-  const r = await runWasi(await moduleOf(file), { files: projectFiles(projectDir), args });
-  return { exit: r.exit, stdout: Buffer.from(r.stdout), stderr: Buffer.from(r.stderr).toString('utf8'), ms: Math.round(performance.now() - started) };
+  const { module, files: all } = await here(projectDir, { env, pin });
+  // `files` adds read-only files beside the project's own.
+  for (const [path, bytes] of files ?? []) all.set(path, bytes);
+  const r = await lexleanRun(module, all, args);
+  return { exit: r.exit, stdout: Buffer.from(r.stdout), stderr: r.stderr, ms: Math.round(performance.now() - started) };
 }
 
 /** `lexlean --diagnostic-format json check --all`: the command result, parsed. */
 export async function wasmCheck(projectDir, options = {}) {
-  const r = await runLexleanWasm(projectDir, ['--diagnostic-format', 'json', 'check', '--all'], options);
-  let result;
-  try {
-    result = JSON.parse(r.stdout.toString('utf8'));
-  } catch {
-    throw new PrismCodeError('lexlean.wasm-failed', `LexLean as WebAssembly gave no command result (exit ${r.exit}): ${r.stderr.slice(0, 400)}`);
-  }
-  return { ...result, ms: r.ms };
+  const { module, files } = await here(projectDir, options);
+  return lexleanCheck(module, files);
 }
 
 /**
  * `lexlean snapshot --all`: the model's `lexlean/semantic-snapshot/2`, with its
  * exact bytes. A model LexLean refuses
  * resolves `{ ok: false, check }` with the command result of `check`.
+ *
+ * A build asks for it several times over files that did not change between. The answer is a function of LexLean and
+ * of those files alone, so the last one is held in this process under the κ of both, and each caller is given its own
+ * copy, `held: true`. The files are read and hashed every time: one changed byte is another κ, and LexLean runs.
  */
 export async function wasmSnapshot(projectDir, options = {}) {
-  const r = await runLexleanWasm(projectDir, ['snapshot', '--all'], options);
-  if (r.exit !== 0) return { ok: false, check: await wasmCheck(projectDir, options), ms: r.ms };
-  // LexLean names the snapshot (its semantic_id); Prism derives no identity of its own for it.
-  return { ok: true, bytes: r.stdout, snapshot: JSON.parse(r.stdout.toString('utf8')), ms: r.ms };
+  const { module, files } = await here(projectDir, options);
+  const of = askedOf(options, files);
+  if (lastSnapshot?.of === of) return { ok: true, bytes: Buffer.from(lastSnapshot.bytes), snapshot: JSON.parse(lastSnapshot.bytes.toString('utf8')), ms: 0, retried: 0, held: true };
+  const taken = await lexleanSnapshot(module, files);
+  if (!taken.ok) return taken;
+  lastSnapshot = { of, bytes: Buffer.from(taken.bytes) };
+  return { ...taken, bytes: Buffer.from(taken.bytes) };
+}
+let lastSnapshot = null;
+
+/** The κ of what LexLean is asked about: its own label, and each file's path and label, in path order. */
+const askedOf = ({ pin = null }, files) => kappa(new TextEncoder().encode(JSON.stringify([pinOf(pin).kappa, [...files].map(([path, bytes]) => [path, kappa(bytes)]).sort((a, b) => (a[0] < b[0] ? -1 : 1))])));
+
+/** The labels of the LexLeans found in this process to have no `declare` command: a fact of the module, asked once. */
+const withoutDeclare = new Set();
+
+export { DECLARE_LIBRARY_PATH };
+
+/**
+ * `lexlean declare --all --library <base>` (LexLean CL-29): the project's kernel declarations, written by LexLean
+ * itself from the model with no Lean, as one `lexlean/kernel-declarations/2` document that continues `base`, the
+ * library export the kernel holds. Resolves `{ ok: true, document, ms }`; `{ ok: false, unsupported: true }` when the
+ * pinned LexLean has no `declare` command, so the caller keeps its own lowering; or `{ ok: false, check }` with the
+ * command result of `check` when LexLean refuses the model.
+ */
+export async function wasmDeclare(projectDir, base, options = {}) {
+  const label = pinOf(options.pin ?? null).kappa;
+  if (withoutDeclare.has(label)) return { ok: false, unsupported: true, ms: 0 };
+  const { module, files } = await here(projectDir, options);
+  const declared = await lexleanDeclare(module, files, base);
+  if (declared.unsupported) withoutDeclare.add(label);
+  return declared;
 }

@@ -252,7 +252,14 @@ test('usage errors exit 64', () => {
   assert.equal(run(['check', fixture, fixture]).code, 64);
   assert.match(run(['check', fixture, '--frobnicate']).err, /check has no option --frobnicate/);
   assert.equal(run(['check', fixture, '--policy']).code, 64);
-  assert.match(run(['--help']).out, /prism-code check <app\.holo> \[--policy <file>\] \[--json\]/);
+  assert.match(run(['--help', '--all']).out, /prism-code check <app\.holo> \[--policy <file>\] \[--json\]/);
+  // --theorem-ms takes a whole number of milliseconds, read after the flag: "--theorem-ms 5000" is no usage error.
+  const project = mkdtempSync(join(tmpdir(), 'theorem-ms-'));
+  assert.equal(run(['check', project, '--theorem-ms', 'soon']).code, 64);
+  assert.match(run(['check', project, '--theorem-ms', 'soon']).err, /--theorem-ms takes a whole number of milliseconds/);
+  const given = run(['check', project, '--theorem-ms', '5000']);
+  assert.notEqual(given.code, 64, given.err);
+  assert.doesNotMatch(given.err + given.out, /--theorem-ms takes/);
 });
 
 test('the text form names the human title of each reason, and the limits from P2 up', () => {
@@ -286,19 +293,16 @@ test('the committed verdict goldens are what check prints; the Rust CLI holds it
   }
 });
 
-test('check without a holo is a usage error naming build --check, which runs prismpm check (#584)', () => {
-  const project = mkdtempSync(join(tmpdir(), 'prism-code-lock-'));
-  writeFileSync(join(project, 'prismpm.lock'), JSON.stringify({ spec: 'prismpm/sdk-lock/2', sdk_image: IMAGE }));
-  const env = { PRISM_CODE_DRY_RUN: '1', PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-home-')) };
-  const old = run(['check', '--verbose'], { cwd: project, env });
-  assert.equal(old.code, 64, old.err);
-  assert.match(old.err, /check takes a holo; the model check is prism-code build --check/);
-  assert.doesNotMatch(old.err, /0\.4\.0/);
-  assert.equal(old.out, '');
-  const current = run(['build', '--check', '--verbose'], { cwd: project, env });
-  assert.equal(current.code, 0, current.err);
-  assert.equal(current.err, '');
-  assert.ok(current.out.includes(`${IMAGE} prismpm check --verbose`));
-  assert.doesNotMatch(current.out, /--volume \/var\/run\/docker\.sock/, 'check needs no Docker socket');
-  assert.ok(run(['build'], { cwd: project, env }).out.includes(`${IMAGE} prismpm build`));
+test('check without a holo judges the project: its model is checked and proved in this process, and a folder with none is refused', () => {
+  const empty = mkdtempSync(join(tmpdir(), 'prism-code-empty-'));
+  const env = { PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-home-')) };
+  const unknown = run(['check', '--verbose'], { cwd: empty, env });
+  assert.equal(unknown.code, 64, unknown.err);
+  assert.match(unknown.err, /^check has no option --verbose/);
+  const none = run(['check', '--json'], { cwd: empty, env });
+  assert.equal(none.code, 2, none.err);
+  const report = JSON.parse(none.out);
+  assert.deepEqual([report.schema, report.ok, report.command], ['prism/report/1', false, 'check']);
+  assert.equal(report.diagnostics[0].code, 'tier.project');
+  for (const removed of ['--local', '--hosted', '--remote=github']) assert.equal(run(['build', removed], { cwd: empty, env }).code, 64, removed);
 });

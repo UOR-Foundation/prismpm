@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readKernelFile } from './kernel-store.mjs';
+import { modelListing } from './model-files.mjs';
 import { ANSWER, RULE_APP_SCHEMA, admits, answerKind, greatestAt, kernelChecked, leastAt, pinnedHolo, rulesAt } from './rule-app.mjs';
 
 const SRC = fileURLToPath(new URL('../', import.meta.url));
@@ -38,6 +39,7 @@ const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&am
 function startScript() {
   return `// Written by prism-code. The record decides nothing here: the functions below do, and they are the package's own.
 import { loadArchive } from './prism-code/src/index.mjs';
+import { kappa } from './prism-code/src/blake3.mjs';
 import { HOLDS, KERNEL_AXIOMS, proofLines, readLibrary } from './prism-code/src/journey/kernel-terms.mjs';
 import { derivationKey, guaranteeStatement, proofKey, reuseAdmits } from './prism-code/src/journey/kappa-rules.mjs';
 import { judgedFacts, proved, termReusable } from './prism-code/src/journey/canonical-rules.mjs';
@@ -62,6 +64,8 @@ const dec = new TextDecoder();
 const hexWord = (n) => [0, 8, 16, 24].map((k) => ((n >>> k) & 255).toString(16).padStart(2, '0')).join('');
 const readWord = (hex) => parseInt(hex.match(/../g).reverse().join(''), 16);
 const sha256 = async (bytes) => 'sha256:' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+// A label as another is written: the UOR kappa-label (BLAKE3), or SHA-256 where a record written before 0.12 or the kernel's manifest names bytes so.
+const labelLike = async (like, bytes) => (like.startsWith('sha256:') ? sha256(bytes) : kappa(bytes));
 const $ = (id) => document.getElementById(id);
 // What this browser already fetched and proved, by κ-label. Every read re-derives the label.
 const store = await opfsStore();
@@ -71,7 +75,7 @@ async function named(label, fetchBytes) {
   const kept = await store.get(label);
   if (kept) return kept;
   const bytes = await fetchBytes();
-  if ((await sha256(bytes)) === label) await store.put(bytes);
+  if ((await labelLike(label, bytes)) === label) await store.put(bytes);
   return bytes;
 }
 const say = (id, text, state) => { $(id).textContent = text; if (state) $(id).dataset.state = state; };
@@ -92,7 +96,7 @@ async function open() {
   const facts = {
     schema: record.schema === ${JSON.stringify(RULE_APP_SCHEMA)} ? SCHEMA_ONE : 0,
     holoNamed: record.kernel.holo,
-    holoPinned: await sha256(holoBytes),
+    holoPinned: await labelLike(record.kernel.holo, holoBytes),
     holoVerified: verified,
     holoVectorsFailed: failed,
     fields,
@@ -103,7 +107,8 @@ async function open() {
     proofStatement: record.proof === null ? '' : record.proof.statement,
     recordStatement: await sha256(enc.encode(JSON.stringify(['prism/kernel-statement/1', record.words, record.guarantees]))),
   };
-  return { record, facts, kernel, address: await sha256(recordBytes) };
+  // The app's address is its UOR content address: the BLAKE3 kappa-label of the record's bytes.
+  return { record, facts, kernel, address: kappa(recordBytes) };
 }
 
 function form(record) {
@@ -319,8 +324,12 @@ button { cursor: pointer; justify-self: start; }
 /**
  * Write the page's folder for a record. The same record gives the same files.
  * Returns `{ directory, files }`, the files relative to the folder, sorted.
+ *
+ * Given the app's `model` (`modelFiles` of its folder), the folder also carries the model's source in `model/`, with
+ * `model/project.json` listing it, so the model can be opened and checked in a browser from the app's own address.
+ * The page itself does not read it.
  */
-export function writeRuleAppSite(directory, recordBytes, { holo = null } = {}) {
+export function writeRuleAppSite(directory, recordBytes, { holo = null, model = null, semanticId = null } = {}) {
   const record = JSON.parse(new TextDecoder().decode(recordBytes));
   rmSync(directory, { recursive: true, force: true });
   const files = new Map([
@@ -334,6 +343,10 @@ export function writeRuleAppSite(directory, recordBytes, { holo = null } = {}) {
   files.set('kernel/manifest.json', readFileSync(join(SRC, 'journey', 'kernel', 'manifest.json')));
   for (const name of ['lean-kernel.mjs.gz', 'lean-kernel.wasm.gz', 'library.ndjson.gz']) files.set(`kernel/${name}`, Buffer.from(readKernelFile(name)));
   files.set('index.html', Buffer.from(indexHtml(record, [...files.keys()].filter((path) => path.startsWith('prism-code/') && path.endsWith('.mjs')).sort())));
+  if (model) {
+    for (const [path, bytes] of model.files) files.set(`model/${path}`, Buffer.from(bytes));
+    files.set('model/project.json', modelListing(model, { semanticId }));
+  }
   for (const [path, bytes] of files) {
     const at = join(directory, path);
     mkdirSync(dirname(at), { recursive: true });

@@ -26,6 +26,11 @@ capability = "AL-07"
 statement = "The .holo archive header carries flags other than 0, which this version does not read."
 
 [[error]]
+code = "archive.identity"
+capability = "AL-07"
+statement = "The .holo archive has no application identity: it does not verify, or its layers have no AppManifest form, so no application κ is derived (ADR-019)."
+
+[[error]]
 code = "archive.input"
 capability = "AL-07"
 statement = "The archive was given as something other than bytes (a Uint8Array or an ArrayBuffer)."
@@ -59,6 +64,11 @@ statement = "The model document of the .holo archive is not JSON, or names no ap
 code = "archive.provenance"
 capability = "AL-07"
 statement = "The .holo archive has no model extension, or its model extension names no model_content_kappa, so the model cannot be bound to the archive."
+
+[[error]]
+code = "archive.sources"
+capability = "AL-07"
+statement = "The sources object of a holo v6 does not read, lists no file, names a file that does not decide the model, or holds other bytes than its index names."
 
 [[error]]
 code = "archive.version"
@@ -132,29 +142,134 @@ capability = "SE-09"
 statement = "prism.auth reads and writes Docker's credential stores, which this build of prism-code leaves out; use it in Node."
 
 [[error]]
-code = "axioms.probe"
-capability = "DK-41"
-statement = "Lean refused the axiom probe, said nothing about a declaration, or left no audit records."
+code = "brief.accept-unknown"
+capability = "DK-59"
+statement = "prism-code brief --accept named an ID that no row of model/ids.toml has."
 
 [[error]]
-code = "axioms.project"
+code = "brief.accept-unproved"
+capability = "DK-59"
+statement = "prism-code brief --accept named a row that no build of the model as it is now proved, or whose theorems that build kept no statement key for: there is no judged statement to accept."
+
+[[error]]
+code = "brief.defect-missed"
 capability = "DK-41"
-statement = "The project has no .lex.tex file under its source roots, so there is nothing to audit."
+statement = "A defect model/brief.toml names was planted in a copy of the workspace, and the model still checked and answered every stated example as before: the guarantee it names does not catch it."
+
+[[error]]
+code = "brief.defect-unplantable"
+capability = "DK-41"
+statement = "A defect model/brief.toml names cannot be planted: its file is not in the workspace, or its find text does not occur exactly once."
+
+[[error]]
+code = "brief.limit-untested"
+capability = "DK-41"
+statement = "A limit model/brief.toml names has no stated acceptance vector for its request below, at or above the threshold."
+
+[[error]]
+code = "brief.missing"
+capability = "DK-41"
+statement = "prism-code defects was run in a workspace with no model/brief.toml to read defects from."
+
+[[error]]
+code = "brief.page-decides"
+capability = "DK-41"
+statement = "The app page's scripts hold a limit or constant model/brief.toml names as a literal, with no page_may_show reason, so the page would decide what the model decides."
+
+[[error]]
+code = "brief.schema"
+capability = "DK-41"
+statement = "model/brief.toml cannot be read, is not prism/brief/1, or a row lacks a field it needs."
+
+[[error]]
+code = "brief.workspace"
+capability = "DK-41"
+statement = "prism-code brief or defects was run outside a Prism workspace: there is no model/ids.toml there or above."
+
+[[error]]
+code = "build.changed"
+capability = "DK-41"
+statement = "The project was saved while it was being built, so the build is of no one text: it is not recorded as the build of this project."
+
+[[error]]
+code = "build.failed"
+capability = "DK-41"
+statement = "A build did not produce an app it can stand behind, and the step that failed named no code of its own."
 
 [[error]]
 code = "build.frontend-unavailable"
 capability = "DK-46"
-statement = "LexLean's front end is not available: no SDK image on this machine and no PRISM_CODE_TIER=hosted. A Docker-free build waits for LexLean's front end as WebAssembly (Phase 3); the hosted verifier is never chosen for the user."
+statement = "LexLean's front end is not available: LexLean as WebAssembly is not on this machine and could not be fetched, or PRISM_CODE_TIER=offline fetches nothing. Nothing about the app is sent anywhere instead."
+
+[[error]]
+code = "build.guest-differs"
+capability = "DK-50"
+statement = "The app's holo is not built: its guest answered a request otherwise than the model's own definitions do. This is a fault of the builder and says nothing about the app."
+
+[[error]]
+code = "build.guest-uncovered"
+capability = "DK-50"
+statement = "The app's holo is not built: its model uses a construct, a profile or a capability the evaluator guest does not run yet, named in the message. Lean's kernel proved its theorems; this is a limit of the builder, not a verdict on the app."
 
 [[error]]
 code = "build.host-not-allowed"
 capability = "DK-45"
-statement = "A build asked a host outside its serverless boundary: not HTTPS, not GitHub's static hosts or the user's Pages site, or the hosted verifier without PRISM_CODE_TIER=hosted. Nothing was sent, and there is no fallback."
+statement = "A build asked a host outside its serverless boundary: not an /ipfs/ read on a named IPFS gateway, not HTTPS to GitHub's static hosts or the user's Pages site, or the hosted verifier, which is never asked. Nothing was sent, and there is no fallback."
 
 [[error]]
 code = "build.publish-unavailable"
 capability = "DK-46"
 statement = "Publishing an app to GitHub is not available until the template's ID rows, scenarios and tests are written from the model's semantic snapshot."
+
+[[error]]
+code = "build.thread"
+capability = "DK-41"
+statement = "The thread a build under run runs on ended before the build answered, so there is no verdict on the model."
+
+[[error]]
+code = "build.vectors"
+capability = "DK-50"
+statement = "The app's holo is not built: the model has no acceptance vectors, or one of them is not what the model's own rules answer."
+
+[[error]]
+code = "bundle.altered"
+capability = "DK-49"
+statement = "An object of a pulled app does not re-derive its κ-label (BLAKE3): it was altered, and nothing was written."
+
+[[error]]
+code = "bundle.exists"
+capability = "DK-49"
+statement = "A pulled model file would replace a file that holds other bytes; pull into an empty project."
+
+[[error]]
+code = "bundle.missing"
+capability = "DK-49"
+statement = "An object a pulled app's manifest names is not in the store the reference names."
+
+[[error]]
+code = "bundle.path"
+capability = "DK-49"
+statement = "A pulled app's manifest names a path outside the app."
+
+[[error]]
+code = "bundle.read-only"
+capability = "DK-49"
+statement = "An https:// store is read-only to a push; push to a dir:// folder and publish that folder with any static host."
+
+[[error]]
+code = "bundle.reference"
+capability = "DK-49"
+statement = "A reference is not a κ-label, dir://<folder>#<κ> or https://<site>#<κ>, or a pull names no app."
+
+[[error]]
+code = "bundle.schema"
+capability = "DK-49"
+statement = "A pulled manifest is not a prism/app-bundle/1 manifest."
+
+[[error]]
+code = "bundle.store-off"
+capability = "DK-49"
+statement = "This machine keeps no Prism store (PRISM_KAPPA=0), so an app is pushed only to a dir:// folder."
 
 [[error]]
 code = "canonical.algorithm"
@@ -181,6 +296,11 @@ code = "capability_denied"
 class = "CapabilityDeniedError"
 capability = "CT-12"
 statement = "The declared world exceeds the granted capabilities, or the runtime denied a guest import or a resource."
+
+[[error]]
+code = "check.changed"
+capability = "DK-41"
+statement = "The project was saved while check or verify was judging it, so there is no answer for it as it is now: neither a pass nor a failure is reported."
 
 [[error]]
 code = "checkpoint.address"
@@ -258,6 +378,86 @@ capability = "DK-43"
 statement = "The container store directory cannot be created or written; set PRISM_HOME to a directory that can be written."
 
 [[error]]
+code = "contract.artifact"
+capability = "DK-51"
+statement = "An authority in a template register names a committed artifact that is missing, is not regular files, or whose recomputed SHA-256 is not the checksum its row records."
+
+[[error]]
+code = "contract.authority"
+capability = "DK-41"
+statement = "A some-true claim cites an authority the workspace does not name, or an authority is realized by an ID that is not registered (R2)."
+
+[[error]]
+code = "contract.conformance"
+capability = "DK-41"
+statement = "The generated conformance document does not list an ID the register holds (R1)."
+
+[[error]]
+code = "contract.duplicate"
+capability = "DK-41"
+statement = "One ID is registered twice, in model/ids.toml or across it and model/ledger.toml (R2)."
+
+[[error]]
+code = "contract.level"
+capability = "DK-41"
+statement = "A level is not some-true, build or open, or a scenario is tagged with another level than its ID has (R2)."
+
+[[error]]
+code = "contract.negative"
+capability = "DK-51"
+statement = "A template/2 register row declares a failure whose negative is not a registered build ID, or whose failure is not the text of a refusal."
+
+[[error]]
+code = "contract.policy-drift"
+capability = "DK-51"
+statement = "A universal policy file of a template/2 workspace does not have the BLAKE3 label template.lock binds it to, or template.lock is missing or not uor/template-lock/2."
+
+[[error]]
+code = "contract.refusal-unreplayed"
+capability = "DK-51"
+statement = "A template/2 register row declares a failure that no acceptance vector of the model answers with exactly that refusal."
+
+[[error]]
+code = "contract.register"
+capability = "DK-41"
+statement = "A register of a template workspace cannot be read."
+
+[[error]]
+code = "contract.rejects-scenario"
+capability = "DK-51"
+statement = "A template/2 register row declares a failure and its scenario is not tagged @rejects."
+
+[[error]]
+code = "contract.spec"
+capability = "DK-51"
+statement = "The template register names a template spec this prism-code does not read; it reads template/1 and template/2."
+
+[[error]]
+code = "contract.theorem-unproved"
+capability = "DK-51"
+statement = "A template/2 build ID names a theorem Lean's kernel did not prove within its declared axioms in the same check."
+
+[[error]]
+code = "contract.theorem-unstated"
+capability = "DK-51"
+statement = "A template/2 build ID names a theorem, as Module.name, that the model does not state."
+
+[[error]]
+code = "contract.unregistered"
+capability = "DK-41"
+statement = "A scenario is tagged with an ID that model/ids.toml does not register (R3)."
+
+[[error]]
+code = "contract.unspecified"
+capability = "DK-41"
+statement = "A registered ID has no scenario under features/suites (R3)."
+
+[[error]]
+code = "contract.untested"
+capability = "DK-41"
+statement = "A registered ID has no test named for it (R3)."
+
+[[error]]
 code = "core.allocation"
 capability = "DK-41"
 statement = "The request is larger than the guest allocation maximum."
@@ -281,6 +481,71 @@ statement = "A request to the guest is not a Uint8Array."
 code = "core.response"
 capability = "DK-41"
 statement = "The guest response lies outside the guest's memory."
+
+[[error]]
+code = "demo.altered"
+capability = "DK-41"
+statement = "prism-code demo tamper was given a holo that is altered already, so there is no whole file to compare a changed copy with."
+
+[[error]]
+code = "design.class"
+capability = "DK-54"
+statement = "A class on an app's page that is not in the design system's vocabulary: an arbitrary value, a palette colour or a name that does not exist; check names the nearest utility."
+
+[[error]]
+code = "design.color"
+capability = "DK-54"
+statement = "An app's page writes a colour as a value (hex, rgb(), hsl(), oklch() or a named colour) in its HTML, CSS or script instead of a colour role."
+
+[[error]]
+code = "design.contrast"
+capability = "DK-54"
+statement = "A pair of text and surface the design system sets is under 4.5:1 in a mode of the app's theme; check names the roles to change."
+
+[[error]]
+code = "design.font"
+capability = "DK-54"
+statement = "An app's page names a font family outside its theme, declares @font-face or @import, or links a stylesheet from elsewhere."
+
+[[error]]
+code = "design.fork"
+capability = "DK-54"
+statement = "A rule of an app's own stylesheet targets a catalogue component's data-slot: a local copy of a component."
+
+[[error]]
+code = "design.icon"
+capability = "DK-54"
+statement = "A data-icon on an app's page names no icon of the catalogue (a pinned lucide subset); check names the nearest ones."
+
+[[error]]
+code = "design.import"
+capability = "DK-54"
+statement = "A script of an app's page imports another of its files, which a holospace cannot follow because it inlines each file."
+
+[[error]]
+code = "design.inline-style"
+capability = "DK-54"
+statement = "An app's page sets its look with a style attribute, a <style> element, or a script that sets a style to a raw value."
+
+[[error]]
+code = "design.slot"
+capability = "DK-54"
+statement = "A data-slot on an app's page is not a catalogue component, is put on an element the component is not made for, or names a variant the component does not have."
+
+[[error]]
+code = "design.system"
+capability = "DK-54"
+statement = "An app's page that uses the design system uses a component that needs prism-ui.js without loading it."
+
+[[error]]
+code = "design.theme"
+capability = "DK-54"
+statement = "An app's design/theme.json is not a prism/theme/1 theme: not JSON, an unknown role, radius or family, or a value of the wrong form."
+
+[[error]]
+code = "design.value"
+capability = "DK-54"
+statement = "An app's own stylesheet writes a size, space, radius or duration as a value, or var() of something that is not a token; check names the nearest token."
 
 [[error]]
 code = "determinism_violation"
@@ -310,14 +575,44 @@ capability = "CT-12"
 statement = "Bytes read from a registry or a remote build differ from the digest they were named by."
 
 [[error]]
-code = "docker.missing"
-capability = "DK-41"
-statement = "No Docker invocation could be resolved on this machine, from the config setup wrote or a fresh probe, so a delegated command cannot run."
+code = "edit.failed"
+capability = "DK-53"
+statement = "prism-code edit could not make an edit for a reason that is not the edit's, such as a file it could not write; the version before it stays the head."
 
 [[error]]
-code = "docker.mount"
-capability = "OC-11"
-statement = "The Docker mount style is not one of the styles prism-code knows, from an option or PRISM_DOCKER_MOUNT."
+code = "edit.model"
+capability = "DK-53"
+statement = "The model's sources changed since prism-code edit took the model, or LexLean refused them, so a page edit is kept as a version and not sealed until a build proves the model again."
+
+[[error]]
+code = "edit.no-page"
+capability = "DK-53"
+statement = "prism-code edit was given an app with no page of its own: view/index.html is not there."
+
+[[error]]
+code = "edit.port"
+capability = "DK-53"
+statement = "The port the editor or the app's page is served on is in use; the editor never moves to another port by itself, and leaves nothing running."
+
+[[error]]
+code = "edit.refused"
+capability = "DK-53"
+statement = "An edit the editor does not make: a request from another origin or not JSON, a value that is not a token the page defines or the editor's scale declares, a property or selector the editor does not write, or a file that is not the page's or is prism.js; nothing is written."
+
+[[error]]
+code = "edit.source"
+capability = "DK-53"
+statement = "An on-screen edit names an element whose text index.html does not hold as plain text, or a page that links no stylesheet of its own; nothing is written."
+
+[[error]]
+code = "edit.store"
+capability = "DK-53"
+statement = "A file kept by prism-code edit does not derive to the BLAKE3 label it is kept under, or a label is not a BLAKE3 label; the version is not written back."
+
+[[error]]
+code = "eval.model"
+capability = "DK-46"
+statement = "prism-code eval was asked for an answer from a model LexLean refuses, so the model has no program to run; nothing is answered, and check names what to fix."
 
 [[error]]
 code = "export.directory"
@@ -376,19 +671,19 @@ capability = "DK-41"
 statement = "The world has no WIT file, or the writer has no binding for it, such as a world with imports."
 
 [[error]]
-code = "hosted.coverage"
+code = "holo.identities"
 capability = "DK-41"
-statement = "The hosted verifier did not prove every declaration the project asks it to."
+statement = "The identities a holo states are not the identities of its bytes."
 
 [[error]]
-code = "hosted.layout"
-capability = "DK-41"
-statement = "lexlean.toml cannot be read or has a layout the hosted profile does not take."
+code = "holo.link"
+capability = "DK-57"
+statement = "A holo link is not holo://blake3:<64 hex digits> followed only by from=<store>, each store github:<owner>/<repo>[@<branch>] or an https address; nothing is fetched."
 
 [[error]]
-code = "hosted.unreachable"
-capability = "DK-41"
-statement = "The hosted verifier did not answer, or refused the call."
+code = "holo.unresolved"
+capability = "DK-57"
+statement = "No store a holo link names, and none this machine knows, serves bytes that are the label the link names; bytes that are not that label are never taken, and nothing is run."
 
 [[error]]
 code = "identity_mismatch"
@@ -437,6 +732,11 @@ capability = "OC-11"
 statement = "prism.images reads files and registries, which this build of prism-code leaves out; use it in Node."
 
 [[error]]
+code = "init.exists"
+capability = "DK-51"
+statement = "init was asked to start an app in a folder that already holds prism.toml, so nothing was written; it prints the command that starts in a new folder beside it."
+
+[[error]]
 code = "init.template"
 capability = "DK-41"
 statement = "init was asked for a template it does not have, or the template already holds a generated file."
@@ -450,6 +750,11 @@ statement = "inspect was given a directory or a closure, which has no section ta
 code = "inspect.selector"
 capability = "OC-11"
 statement = "The inspect selector is malformed; it is a dotted path such as sections[0].digest.sha256."
+
+[[error]]
+code = "kernel.unavailable"
+capability = "DK-41"
+statement = "Lean's kernel, or the files it needs, could not be had or run on this machine, so there is no verdict on the model or the holo."
 
 [[error]]
 code = "lean-prover.axiom-policy"
@@ -517,6 +822,11 @@ capability = "DK-47"
 statement = "LexLean as WebAssembly gave no command result."
 
 [[error]]
+code = "lexlean.wasm-memory"
+capability = "DK-47"
+statement = "The device refused LexLean as WebAssembly the memory it needs, so there is no verdict on the model."
+
+[[error]]
 code = "lexlean.wasm-mismatch"
 capability = "DK-47"
 statement = "The bytes of LexLean as WebAssembly, kept, fetched or named by PRISM_LEXLEAN_WASM, are not the pinned ones."
@@ -545,6 +855,21 @@ statement = "load or images.push was given a source that is not bytes, a Blob, a
 code = "lock.image"
 capability = "OC-11"
 statement = "prismpm.lock does not select an immutable SDK image, or the image named is not immutable."
+
+[[error]]
+code = "lock.refused"
+capability = "DK-46"
+statement = "LexLean does not accept, as the lock it would have written, the lexlean.lock that prism-code lock proposes for the project, so nothing was written."
+
+[[error]]
+code = "lock.stale"
+capability = "DK-46"
+statement = "lexlean.lock is not the lock of the project as it is: lexlean.toml, a workspace file or a lexicon changed since it was written, and prism-code lock --check only says so."
+
+[[error]]
+code = "lock.unresolved"
+capability = "DK-46"
+statement = "prism-code lock cannot write the lock from the project's files: an embedded package the lock does not hold, a Git package, a source package or a PDF provider, or a lexicon folder with no lexicon.toml; or Prism IDE cannot move a project to the Lean toolchain LexLean pins: no reference lock for that toolchain, another LexLean language, or no lexlean.toml, lean_toolchain or lock to move."
 
 [[error]]
 code = "manifest.env"
@@ -609,6 +934,11 @@ capability = "CT-12"
 statement = "A middleware on the stack threw something that is not a PrismError."
 
 [[error]]
+code = "model.unchecked"
+capability = "DK-41"
+statement = "The model does not check, and the check named no code of its own."
+
+[[error]]
 code = "mount.environment"
 capability = "DK-41"
 statement = "mount() needs a DOM, which this host does not have."
@@ -644,44 +974,39 @@ capability = "DK-39"
 statement = "The call needs host effects (#216, #217), which this version does not have; nothing changed and no traffic can flow."
 
 [[error]]
-code = "open.agent"
-capability = "DK-41"
-statement = "The holo:// link names no agent and none is preferred, or names an agent prism-code does not open."
+code = "page.bounds"
+capability = "DK-52"
+statement = "An app's page under view/ holds more files or bytes than a HOLOVIEW bundle carries, less prism.js; nothing is built."
 
 [[error]]
-code = "open.clipboard"
-capability = "DK-41"
-statement = "The clipboard command could not set the clipboard."
+code = "page.entry"
+capability = "DK-52"
+statement = "An app's view/ holds files and no index.html, the page's entry; nothing is built."
 
 [[error]]
-code = "open.host"
-capability = "DK-41"
-statement = "The holo:// link names a host other than build."
+code = "page.missing"
+capability = "DK-61"
+statement = "An app's page names a script or a stylesheet that is not among its files, so a browser goes on without it; the file, the line and a file of nearly that name are said."
 
 [[error]]
-code = "open.parameter"
-capability = "DK-41"
-statement = "The holo:// link has a parameter other than agent and q, or one given twice."
+code = "page.path"
+capability = "DK-52"
+statement = "A file of an app's page has a path that is not portable (a parent step, a backslash, a drive, a control character, or past 1024 bytes), or two differ only by case; nothing is built."
 
 [[error]]
-code = "open.sentence"
-capability = "DK-41"
-statement = "The holo:// link carries no sentence, one too long, or one with a control or bidirectional character."
+code = "page.reserved"
+capability = "DK-52"
+statement = "An app's page holds its own prism.js, the file build writes as the page's way to the model; nothing is built."
 
 [[error]]
-code = "open.terminal"
-capability = "DK-41"
-statement = "No terminal was found to open the agent in; set TERMINAL or install one."
+code = "page.syntax"
+capability = "DK-52"
+statement = "A script of an app's page cannot be read as JavaScript, so a browser would run none of it; the file and line are named."
 
 [[error]]
-code = "open.ticket"
-capability = "DK-41"
-statement = "The open ticket cannot be read, is not JSON, or has the wrong schema."
-
-[[error]]
-code = "open.url"
-capability = "DK-41"
-statement = "The link is not a holo:// URL, or carries a user, password, port or fragment."
+code = "page.unnamed"
+capability = "DK-61"
+statement = "A script among an app's page files is named by no file of the page, so nothing loads it; a warning, which fails no check."
 
 [[error]]
 code = "policy_denied"
@@ -706,6 +1031,16 @@ code = "prism_error"
 class = "PrismError"
 capability = "CT-12"
 statement = "The base class of every error prism-code throws; a code of its own is set only where no subclass fits."
+
+[[error]]
+code = "proof.not-judged"
+capability = "DK-41"
+statement = "The prover does not cover a form the model uses, so the model was not put to Lean's kernel and no theorem was judged; this says nothing about the app."
+
+[[error]]
+code = "proof.rejected"
+capability = "DK-41"
+statement = "Lean's kernel did not accept a proof of a theorem of the model."
 
 [[error]]
 code = "proof_mismatch"
@@ -763,10 +1098,65 @@ capability = "CT-12"
 statement = "The provider service answered with a reply of the wrong shape."
 
 [[error]]
+code = "publish-model.identity"
+capability = "DK-46"
+statement = "The holo names no model identity in its provenance, so a model published beside it could be held to nothing; publish-model writes nothing."
+
+[[error]]
+code = "publish-model.model"
+capability = "DK-46"
+statement = "The folder given to publish-model is not a LexLean project that can be published: it is absent, or its lexlean.toml names no entrypoint that is in it; publish-model writes nothing."
+
+[[error]]
 code = "pull_verification_failed"
 class = "PullVerificationError"
 capability = "CT-12"
 statement = "A pulled image failed verification, so nothing was written."
+
+[[error]]
+code = "push.github"
+capability = "OC-11"
+statement = "GitHub refused to read or write the repository a push to github:<owner>/<repo> names, or answered otherwise than its API states; nothing is published."
+
+[[error]]
+code = "push.github-auth"
+capability = "OC-11"
+statement = "A push to github:<owner>/<repo> has no GitHub token (GH_TOKEN, GITHUB_TOKEN or gh auth token), or the token cannot write to that repository; nothing is published."
+
+[[error]]
+code = "push.github-private"
+capability = "OC-11"
+statement = "A push to github:<owner>/<repo> names a repository that is not public, so a browser that is not the author's could not read the holo; nothing is published."
+
+[[error]]
+code = "push.github-repo"
+capability = "OC-11"
+statement = "A push to github:<owner>/<repo> names a repository the token cannot see; nothing is published, and the message says how to make it, public."
+
+[[error]]
+code = "push.ipfs"
+capability = "OC-11"
+statement = "The IPFS node a push to ipfs adds to (PRISM_IPFS_API, default this machine's kubo) could not be reached, refused the add, or named no directory for the store; nothing is shared."
+
+[[error]]
+code = "push.reference"
+capability = "OC-11"
+statement = "A push target is not github:<owner>/<repo>[@<branch>] with a valid owner, repository and branch name."
+
+[[error]]
+code = "push.source"
+capability = "OC-11"
+statement = "A push to GitHub was given something other than the bytes of a holo."
+
+[[error]]
+code = "push.too-large"
+capability = "OC-11"
+statement = "The holo a push to GitHub would publish is larger than GitHub takes as one file (100 MiB); nothing is published."
+
+[[error]]
+code = "push.unconfirmed"
+capability = "OC-11"
+statement = "The holo pushed to GitHub could not be read back as the bytes of its label within the wait, so no link is given; the file may still be served later."
 
 [[error]]
 code = "reference_invalid"
@@ -793,100 +1183,15 @@ capability = "CT-12"
 statement = "The registry did not answer, or answered with an error."
 
 [[error]]
-code = "remote.api"
-capability = "DK-41"
-statement = "The GitHub API did not answer or answered with an HTTP error."
-
-[[error]]
-code = "remote.artifact"
-capability = "DK-41"
-statement = "The artifact of the remote build is not a zip archive, or lacks the files a build leaves."
-
-[[error]]
-code = "remote.attestation"
-capability = "DK-41"
-statement = "The provenance signature of the remote build cannot be checked here, or the check refused it."
-
-[[error]]
-code = "remote.auth"
-capability = "DK-41"
-statement = "No GitHub token was found for the remote build."
-
-[[error]]
-code = "remote.commit"
-capability = "DK-41"
-statement = "The remote build was made from a commit other than the one asked for."
-
-[[error]]
-code = "remote.digest"
-capability = "DK-41"
-statement = "The holo's SHA-256 differs from the one the runner recorded: the bytes changed in transit."
-
-[[error]]
-code = "remote.dirty"
-capability = "DK-41"
-statement = "The working tree has uncommitted changes, which a remote build cannot see."
-
-[[error]]
-code = "remote.fingerprint"
-capability = "DK-41"
-statement = "The holo of the remote build has a fingerprint other than the one the runner recorded."
-
-[[error]]
-code = "remote.permission"
-capability = "DK-41"
-statement = "The GitHub token cannot push to the repository, which starting a remote build needs."
-
-[[error]]
-code = "remote.provenance"
-capability = "DK-41"
-statement = "The provenance of the remote build is not a Sigstore bundle with a DSSE envelope holding a SLSA statement."
-
-[[error]]
-code = "remote.push"
-capability = "DK-41"
-statement = "The commit could not be pushed to the remote build ref."
-
-[[error]]
-code = "remote.ref"
-capability = "DK-41"
-statement = "The ref given to the remote build is not a commit of the repository."
-
-[[error]]
-code = "remote.repository"
-capability = "DK-41"
-statement = "The repository for the remote build cannot be named: --repo is malformed, or origin is missing or not on github.com."
-
-[[error]]
-code = "remote.run"
-capability = "DK-41"
-statement = "No run of the build workflow started for the commit within two minutes of the push."
-
-[[error]]
-code = "remote.signer"
-capability = "DK-41"
-statement = "The remote build was made in a repository other than the one asked for."
-
-[[error]]
-code = "remote.subject"
-capability = "DK-41"
-statement = "The provenance of the remote build is about bytes other than the holo."
-
-[[error]]
-code = "remote.timeout"
-capability = "DK-41"
-statement = "The run of the remote build did not end in time; it goes on, and --ref picks it up later."
-
-[[error]]
-code = "remote.workflow"
-capability = "DK-41"
-statement = "The commit holds no build workflow, so no remote build can start."
-
-[[error]]
 code = "replay_failed"
 class = "ReplayError"
 capability = "CT-12"
 statement = "A replay could not be carried out or its statement failed."
+
+[[error]]
+code = "report.uncoded"
+capability = "DK-41"
+statement = "A diagnostic of a check, build or verify report whose source named no code."
 
 [[error]]
 code = "rule-table.index"
@@ -944,16 +1249,6 @@ capability = "HO-45"
 statement = "open was called on an application whose guest is the stateless world hologram:guest/core-wasm@1, which has no sessions."
 
 [[error]]
-code = "setup.agent"
-capability = "DK-41"
-statement = "setup was asked for an agent it does not know."
-
-[[error]]
-code = "setup.command"
-capability = "DK-41"
-statement = "A setup step's command failed."
-
-[[error]]
 code = "signature_invalid"
 class = "SignatureInvalidError"
 capability = "CT-12"
@@ -964,6 +1259,16 @@ code = "signing_failed"
 class = "SigningError"
 capability = "CT-12"
 statement = "Attest could not produce a signature."
+
+[[error]]
+code = "skill.missing"
+capability = "DK-41"
+statement = "The folder skill verify was given holds no SKILL.md."
+
+[[error]]
+code = "skill.unproved"
+capability = "DK-41"
+statement = "Lean's kernel could not judge the skill gate, so no skill is installed."
 
 [[error]]
 code = "start.exists"
@@ -1002,6 +1307,16 @@ capability = "DK-41"
 statement = "prism.system was given options that are not a plain object, an option it does not have, or a time that is not a Date, an ISO 8601 time or milliseconds."
 
 [[error]]
+code = "template.altered"
+capability = "DK-51"
+statement = "A file of the canonical template this package carries is not the bytes its BLAKE3 label names, or the template's index is not the one its label names, so nothing was written."
+
+[[error]]
+code = "template.exists"
+capability = "DK-51"
+statement = "The folder already holds a file of the canonical template with other bytes, so init wrote nothing; it prints the command that starts in a new folder beside it."
+
+[[error]]
 code = "tier.project"
 capability = "DK-41"
 statement = "The LexLean project of a build tier cannot be found: --project is outside the root or has no project file, or more than one project is there."
@@ -1024,10 +1339,40 @@ capability = "DK-46"
 statement = "No app is built yet, so no request is answered; Prism answers only from a built app."
 
 [[error]]
+code = "vectors.failed"
+capability = "DK-41"
+statement = "An acceptance vector answers otherwise than the model states."
+
+[[error]]
+code = "vectors.none"
+capability = "DK-41"
+statement = "An artifact carries no acceptance vector, so verify replayed nothing."
+
+[[error]]
 code = "verification_failed"
 class = "VerificationError"
 capability = "CT-12"
 statement = "No verdict could be reached, or the holo failed a check about the archive itself, its documents or its provenance."
+
+[[error]]
+code = "verify.reproved"
+capability = "DK-50"
+statement = "A holo carries a proof record, its semantic snapshot or its kernel-proof statement, and Lean's kernel, run again on that snapshot from the holo alone, does not bear it out: the holo does not verify, the snapshot or the statement is not this holo's, or the kernel does not accept a proof of every theorem the snapshot states."
+
+[[error]]
+code = "verify.sources"
+capability = "DK-50"
+statement = "A holo carries its model's sources, and LexLean, reading them and nothing else, does not write the snapshot the holo carries."
+
+[[error]]
+code = "verify.stale"
+capability = "DK-41"
+statement = "What is built is the build of an earlier model or page: the sources or the files under view/ changed since, so verify refuses it until it is built again."
+
+[[error]]
+code = "verify.unbuilt"
+capability = "DK-41"
+statement = "The model checks and is proved, and nothing is built from it yet, so verify has nothing to replay."
 
 [[error]]
 code = "view.bounds"
@@ -1053,6 +1398,36 @@ statement = "The files of the HOLOVIEW bundle are not in strict lexical order, o
 code = "view.version"
 capability = "OC-11"
 statement = "The HOLOVIEW bundle has a version other than the one this version reads."
+
+[[error]]
+code = "webgpu.plan-refused"
+capability = "DK-48"
+statement = "A WebGPU plan breaks a rule of model/webgpu-bridge: its WGSL is not the text its BLAKE3 address names, a binding has no buffer or an empty one, no binding is read_write, a buffer or the workgroup count is past the device's limits, or WebGPU refused the kernel. Nothing was dispatched."
+
+[[error]]
+code = "webgpu.readback-refused"
+capability = "DK-48"
+statement = "A read_write buffer came back from the GPU as other than its own number of whole u32 words, so its words are not compared."
+
+[[error]]
+code = "webgpu.unavailable"
+capability = "DK-48"
+statement = "This host has no WebGPU or no adapter, so the kernel did not run; the CPU result stands alone and is never reported as agreement."
+
+[[error]]
+code = "workspace.origin"
+capability = "DK-56"
+statement = "A save of the template workspace came from another origin than the run server that serves it, or named a host that is not that server on a loopback address, so nothing is written."
+
+[[error]]
+code = "workspace.policy"
+capability = "DK-56"
+statement = "A save of the template workspace named a universal policy file template.lock binds, or the lock itself, which stay byte for byte the template release's, so nothing is written."
+
+[[error]]
+code = "workspace.write"
+capability = "DK-56"
+statement = "A save of the template workspace named no text file the workspace carries: a path outside the project, with a . or .. segment, through a link, left out of the workspace, missing or not text, or a body that is not { path, text } as JSON, so nothing is written."
 
 [[error]]
 code = "world_mismatch"

@@ -1,19 +1,14 @@
 /**
- * Where LexLean's front end runs for an app: the program that checks the
- * model, exports its semantic snapshot, and has Lean prove it.
+ * Where each step of an app runs: on this machine, always. Prism is serverless; nothing about an app is sent anywhere.
  *
- * - `wasm`: LexLean as WebAssembly on this machine (lexlean-wasm.mjs), with
- *   no Docker, no toolchain and no server. It checks and takes the snapshot;
- *   it has no Lean in it, so it proves nothing by itself. A rule app needs
- *   nothing more: Lean's kernel judges its guarantees in this process.
- * - `local`: the SDK image on this machine, which needs Docker. It is where
- *   `lexlean verify` proves an app's theorems.
- * - `hosted`: the hosted verifier at mcp.uor.foundation, only when the user
- *   sets PRISM_CODE_TIER=hosted. It stores the model unlisted, not privately.
- *   Prism never picks it on the user's behalf.
+ * - `wasm`: LexLean as WebAssembly (lexlean-wasm.mjs). It checks the model and takes its semantic snapshot; it has
+ *   no Lean in it. A rule app needs nothing more: Lean's kernel judges its guarantees in this process.
+ * - `kernel`: any other app's theorems, proved in this process from the semantic snapshot by the kernel path
+ *   (model-prove.mjs): the model lowered to Lean kernel declarations, a proof found for each theorem, and Lean's own
+ *   kernel judging all of it.
  *
- * With none, a step fails with `build.frontend-unavailable`. There is no
- * fallback.
+ * The same LexLean and the same kernel run in a browser tab (sdk/npm/lean-prover/web/sealed.html). There is no hosted
+ * route and no download: when LexLean as WebAssembly is not here, the step is refused, never sent.
  */
 import { PrismCodeError } from '../errors.mjs';
 
@@ -22,29 +17,21 @@ export const PHASE_3 = 'docs/proposals/canonical-serverless-build.md, Phase 3: L
 /** The phase that proves an app's own theorems with no Lean toolchain: kernel terms produced in-process. */
 export const PHASE_4 = 'docs/proposals/canonical-serverless-build.md, Phase 4: in-process proof producers';
 
-/** What runs with no Docker, said wherever the state matters. */
-export const NO_DOCKER_FREE_BUILD = `Without Docker, LexLean runs as WebAssembly on this machine (${PHASE_3}) from its pinned copy, fetched once (about 4 MB) and checked against its κ-label: it checks every app and takes its semantic snapshot, and a rule app is then proved by Lean's kernel in this process and built with no server. Proving any other app's theorems needs Lean, the SDK image (Docker) or the hosted verifier when you set PRISM_CODE_TIER=hosted, until in-process proof producers land (${PHASE_4}).`;
+/** Where each step runs, said wherever the state matters. */
+export const NO_SERVER_BUILD = `No step needs a container, an image or a server. LexLean runs as WebAssembly on this machine (${PHASE_3}), shipped in this package and checked against its BLAKE3 label; it checks every app. Every app's theorems are then proved by Lean's own kernel, as WebAssembly, in this process (${PHASE_4}), shipped and checked the same way. Nothing is fetched, and nothing about the app is sent anywhere.`;
 
 /** No place to run the step. `code` is `build.frontend-unavailable`. */
 export function frontendUnavailable(why) {
-  return new PrismCodeError('build.frontend-unavailable', `${why}. ${NO_DOCKER_FREE_BUILD} Prism does not choose the hosted verifier for you: it sends the model to mcp.uor.foundation and stores it unlisted.`);
+  return new PrismCodeError('build.frontend-unavailable', `${why}. ${NO_SERVER_BUILD}`);
 }
 
-/**
- * Where the front end runs: `hosted` when the user opted in, else `wasm` when
- * LexLean as WebAssembly is here, else `local` when the SDK image can run
- * here. Throws `build.frontend-unavailable` otherwise.
- */
-export function frontendWhere({ env = process.env, hasWasm = () => false, hasLocal = () => false } = {}) {
-  if (env.PRISM_CODE_TIER === 'hosted') return 'hosted';
+/** Where the front end runs: `wasm`, on this machine. With LexLean as WebAssembly missing the step is refused, never sent. */
+export function frontendWhere({ env = process.env, hasWasm = () => false } = {}) {
   if (hasWasm()) return 'wasm';
-  if (hasLocal()) return 'local';
-  throw frontendUnavailable('LexLean as WebAssembly is not on this machine, there is no SDK image, and PRISM_CODE_TIER=hosted is not set');
+  throw frontendUnavailable('LexLean as WebAssembly is not in this prism-code package or the pinned store; prism-code fetches nothing and nothing was sent anywhere');
 }
 
-/** Where `lexlean verify` proves an app's theorems: the user's hosted opt-in, else the SDK image. Throws when neither is here. */
-export function proverWhere({ env = process.env, hasLocal = () => false } = {}) {
-  if (env.PRISM_CODE_TIER === 'hosted') return 'hosted';
-  if (hasLocal()) return 'local';
-  throw frontendUnavailable("Proving this app's theorems needs Lean, and there is no SDK image and PRISM_CODE_TIER=hosted is not set");
+/** Where an app's theorems are proved: Lean's kernel, in this process. */
+export function proverWhere() {
+  return 'kernel';
 }

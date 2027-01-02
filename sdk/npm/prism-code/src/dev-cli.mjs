@@ -23,8 +23,7 @@ export const DEV_USAGE = `Usage: dev [<dir>] [--port <n>] [--no-open] [--policy 
   --port <n>          the studio's port; default ${STUDIO_PORT}. A port in use is an error, not a move
   --no-open           do not open the studio in a browser
   --policy <file>     the policy the Check tab judges by, a file or a shipped name, as for check; an edit to a file re-checks
-  --build <command>   the build to run, in a shell; default [model].build of prism.toml, then prism-code build --update,
-                      which rewrites the model's pins in prismpm.lock
+  --build <command>   the build to run, in a shell; default [model].build of prism.toml, then prism-code build
   --image <path>      the file the build writes; default the one the build reports
 `;
 
@@ -61,8 +60,9 @@ export function buildCommand(flag, manifest) {
   return command;
 }
 
-function openBrowser(url) {
-  const [command, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+/** Open `url` in the default browser. On Windows not through cmd, whose `&` would cut a link with more than one parameter. */
+export function openBrowser(url) {
+  const [command, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
   const child = spawn(command, args, { stdio: 'ignore', detached: true });
   // No opener is no failure: the address is already on the terminal.
   child.on('error', () => {});
@@ -96,7 +96,7 @@ export async function runDev(argv) {
   const directory = resolve(positional[0] ?? '.');
   if (!(await stat(directory).catch(() => null))?.isDirectory()) fail('dev.path', `${directory} is not a directory`);
   const project = await describeProject(directory);
-  if (!project.isProject && options.build === undefined) fail('dev.project', `${directory} has no prism.toml or prismpm.toml, so there is nothing to build; run prism-code init, or pass --build <command>`);
+  if (!project.isProject && options.build === undefined) fail('dev.project', `${directory} has no prism.toml or prismpm.toml, so there is nothing to build; run npx prism-code@latest init, or pass --build <command>`);
 
   const name = project.name ?? 'application';
   const port = Number(options.port ?? STUDIO_PORT);
@@ -120,7 +120,7 @@ export async function runDev(argv) {
     }),
     judge: (holo) => judgeHolo({ directory, holo, policy: options.policy, hasManifest: project.hasManifest }),
     replay: ({ holo, verdict }) => readReplay({ holo, directory, verdict }),
-    initial: { project: { name, directory, watch: patterns, build: command ?? 'prism-code build --update', policy: options.policy ?? null } },
+    initial: { project: { name, directory, watch: patterns, build: command ?? 'prism-code build', policy: options.policy ?? null } },
     onState: (state) => {
       studio?.publish(state);
       if (state.phase === 'building') process.stdout.write(state.cycle.files.length > 0 ? `Changed ${state.cycle.files.join(', ')}; rebuilding\n` : 'Building\n');
@@ -144,7 +144,6 @@ export async function runDev(argv) {
 
   process.stdout.write(`Watching ${patterns.join(', ')}\n`);
   process.stdout.write(`Studio at ${studio.url}  tabs: Check, Replay\n`);
-  if (command === null) process.stdout.write('Building with --update: prismpm.lock follows the model, so commit it with your source\n');
   if (!options['no-open'] && !process.env.CI) openBrowser(studio.url);
   const first = loop.trigger({ reason: 'start' });
 

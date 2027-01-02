@@ -82,23 +82,25 @@ The gate packs these packages (`gate/npm-pack.sh`) and holds each tarball to the
 
 ## In a browser
 
-`web/` holds a page and a worker that run the same engine in a tab. The worker fetches the manifest, admits every blob by the BLAKE3 label of its decoded bytes, and caches blobs in the tab's private store (OPFS). The page then elaborates the gate's corpus and compares each module with native Lean, declaration by declaration, with timings.
+`web/sealed.html` proves a whole LexLean project in a tab with no Lean elaborator, no server and no install. It runs the kernel path (`kernel-path/`), in a worker:
 
-CI's gate job keeps the two folders the page needs, as artifacts:
-- `lean-prover-library`: the manifest and its blobs;
-- `lean-prover-browser-corpus`: the rendered modules, their order, and native Lean's answers.
+1. LexLean's WASI build checks the project and gives its semantic model (`lexlean snapshot --all`).
+2. `kernel-path/src/lower.mjs` lowers the model to Lean kernel declarations: structures, inductives, definitions (structural recursion through the kernel's own recursors) and each theorem's statement.
+3. `kernel-path/src/emit.mjs` finds a proof of each theorem (proof kinds `linear_arithmetic`, `decide`, `reflexivity`; any other is refused by name).
+4. Lean 4.32.2's kernel (WebAssembly, 2.2 MB) judges every declaration and proof over a small base library (`kernel-path/library/base.ndjson.gz`, 1.2 MB), and reports each theorem's axioms.
+
+The project is accepted only if every theorem is proved and uses only axioms it declared, all among Lean's three standard ones. A proof found here may use fewer axioms than LexLean's own Lean text (an arithmetic proof without `Classical.choice`); that is accepted and shown.
+
+Every byte is named by the seal, `web/seal.json` (`lean-prover-seal/2`, written by `scripts/make-seal.mjs`): code, kernel, base library and LexLean, by BLAKE3 label (Hologram's WebAssembly BLAKE3), and the hasher itself by SHA-256. `?seal=LABEL` pins it. A verdict is kept in the origin's private storage (the file system, or IndexedDB where that does not work) under the label of the seal and every project file, and a returning visit is answered from it after re-hashing.
+
+A kernel that has read the base library is kept as an image of its memory, filed under its label, and later kernels resume from it in tens of milliseconds. The image only saves time: a kernel resumed from it must answer before it judges anything, and when it does not, or the image cannot be laid over a fresh kernel's memory, the image is set aside (the judge says why) and the library is read again. `kernel-path/test/model/sealed-browsers.mjs` plants an image 16 MiB larger than a fresh kernel's memory, which must resume, and a labelled image with its first 8 MiB cleared, which must be set aside.
 
 ```sh
-node web/serve.mjs path/to/lean-prover-library path/to/lean-prover-browser-corpus
+node scripts/make-seal.mjs --lexlean path/to/lexlean.wasm --lexlean-url /corpus/lexlean.wasm
+node web/serve.mjs LIBDIR CORPUSDIR 8794 path/to/project     # then open /sealed.html?seal=LABEL
 ```
 
-## Every browser: the 32-bit build
-
-Why: the engine is 64-bit WebAssembly (memory64), which Chrome and Edge 133, Firefox 134 and Node 22 run, but Safari only from 27.3 (in beta on 2026-11-19), and so no iOS browser today. A second build of the same objects, 32-bit, runs everywhere WebAssembly exceptions and `DecompressionStream("gzip")` do (Safari 16.4 and later).
-
-How: an `.olean` is a heap image with the writer's pointer width, so a 32-bit engine cannot read the release's Init. `build/build-engine32.sh` links the 32-bit engine and `lean32`, Lean's own command line under Node, from the same pinned objects; `lean32` compiles Init with the release's Lake (`build/build-init32.sh`), as upstream's 32-bit WebAssembly build did. Big numbers use Lean's own code there, not GMP. The gate (`WIDTH=32 gate/run-gate.sh`) admits that Init only when every Init declaration has the release's kind, type hash, value hash and axioms and a fresh kernel replays it (`gate/init-check.mjs`), then runs the corpus as for 64-bit.
-
-What: each build has its own manifest, pin and gate; a manifest carries `width: 32` for the 32-bit one. `chooseBuild` and `openFor` take both and open the 64-bit build where the host has 64-bit memory and its gate admits it, else the 32-bit one (`spec/src/InTabProver.lex.tex`, `chosenWidth`). Blobs are shared exactly when their labels are equal: LexLean's WASI build is shared, while the engines and Init differ by width. Because WebAssembly memory never shrinks, the prover restarts its engine when memory passes a budget after a request (3 GiB for 32-bit, 6 GiB for 64-bit, or `budgetBytes`); the module store answers what the restart dropped, checked on read. In a tab, `web/index.html?width=auto|64|32` picks the same way, and `gate/browsers.mjs` and `gate/safari.mjs` record each browser engine's result, cold and warm time and peak memory.
+Measured in Chromium, Firefox and WebKit (Playwright, Windows): a loan app and a seat-booking app built with the Prism SDK, and verdant-engine (1,031 declarations, 72 theorems), each proved on a first visit in 2 to 6 s with at most 111 MiB of kernel memory, and answered from the store in under 0.1 s of work on a returning visit. The elaborator in a tab overflowed the stack on the last two in every browser.
 
 ## Building the engine
 
@@ -139,6 +141,6 @@ The corpus is fixed in `engine.lock.json`:
 The engine runs the corpus three ways, and each run must agree with native Lean on every declaration:
 - **cold:** an empty module store, under Node 24;
 - **warm:** the store the cold run filled, so each module is checked again by the kernel instead of elaborated;
-- **cold under Node 22, inside a 4 GiB memory cap:** a cgroup on the CI runner, the cloud-sandbox profile.
+- **cold inside a 4 GiB memory cap:** a cgroup on the CI runner, the cloud-sandbox profile, under Node 24. The engine restarts before every module there. Node 22 cannot instantiate the 64-bit engine.
 
 `speed.json` records total, open and per-module time and peak memory for native Lean and each engine run. Times are recorded, never compared.

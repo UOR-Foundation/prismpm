@@ -8,6 +8,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { receipt as mnistReceipt, summary as mnistSummary } from './mnist-example-qualify.mjs';
 import { parts as vvParts } from './vv-assemble.mjs';
 import {sessionFixture} from './vv-sdk-session-fixture.mjs';
 import { imageVerificationArguments, platformIndex, publicationPolicy, workspaceVersion, releaseSbomRecord, requirePrerequisites, verifyReproducibility, verifyExistingRelease } from './release-phases.mjs';
@@ -60,6 +61,8 @@ const prerequisites = (names, route = 'establish') => Object.fromEntries(names.m
   name === 'factory' ? {result: 'success', outputs: {'build-route': route}}
     : {result: route === 'proved' && buildStages.includes(name) ? 'skipped' : 'success'}]));
 const ociNeeds = ['gate', 'factory', ...buildStages];
+// The Buildx the release jobs install on the runner.
+const runnerBuildx = 'v0.28.0';
 const buildkit = 'moby/buildkit@sha256:de10faf919fc71ba4eb1dd7bd6449566d012b0c9436b1c61bfee21d621b009aa';
 const workspace = workspaceVersion();
 const workspaceMinor = workspace.split('.').slice(0, 2).join('.');
@@ -119,7 +122,7 @@ function validateWorkflow(value) {
   // without the secret or the trusted-publishing switch (#214).
   assert.ok(cargoPublication.indexOf('return 0', cargoPublication.indexOf('if [ "$UPLOAD" != true ]; then'))
     < cargoPublication.indexOf('cargo publish --locked --manifest-path'), 'the skip must return before the upload');
-  assert.match(cargoPublication, /if \[ "\$UPLOAD" = true \]; then\n\s+wait_for_crate lexlean 0\.4\.0\n\s+fi/);
+  assert.match(cargoPublication, /if \[ "\$UPLOAD" = true \]; then\n\s+wait_for_crate lexlean 0\.4\.4\n\s+fi/);
   assert.match(cargoPublication, /release_cargo\(\) \{\n\s+name=\$1\n\s+shift\n\s+if \[ "\$UPLOAD" = true \]; then\n\s+cargo "\$@"\n\s+elif \[ "\$name" = prod-codegen \]/);
   for (const dependency of ['lexlean', 'prod-ir', 'prod-codegen', 'prism-stdlib']) {
     assert.ok(cargoPublication.includes(`--config "patch.crates-io.${dependency}.path=`), `${dependency} must resolve from the reviewed copy before upload`);
@@ -271,7 +274,7 @@ function validateWorkflow(value) {
   }
   for (const name of ['image-platforms', 'images', 'native', 'reproducibility', 'installed-sdk', 'release']) {
     const builder = value.jobs[name].steps.find(step => step.uses?.startsWith('docker/setup-buildx-action'));
-    assert.equal(builder.with.version, 'v0.28.0');
+    assert.equal(builder.with.version, runnerBuildx);
     assert.equal(builder.with['driver-opts'], `image=${buildkit}`);
   }
   assert.ok(!value.jobs.images.steps.some(step => step.uses?.startsWith('actions/attest-sbom')),
@@ -342,7 +345,7 @@ test('publication phases preserve all gates and decouple OCI/native from optiona
       run => run.replace('test "$(sha256sum "$archive" | cut -d" " -f1)" = "$local_checksum"\n', ''),
       run => run.replace('./scripts/crate-metadata-check.sh "$archive"\n', ''),
       run => run.replace('if [ "$UPLOAD" != true ]; then', 'if false; then'),
-      run => run.replace(/if \[ "\$UPLOAD" = true \]; then\s+wait_for_crate lexlean 0\.4\.3\s+fi/, 'wait_for_crate lexlean 0.4.3'),
+      run => run.replace(/if \[ "\$UPLOAD" = true \]; then\s+wait_for_crate lexlean 0\.4\.4\s+fi/, 'wait_for_crate lexlean 0.4.4'),
       run => run.replace(/\s*--config "patch\.crates-io\.lexlean\.path=[^\n]*\n/, '\n'),
     ].map(mutate => value => {
       const step = value.jobs.crates.steps.find(step => step.run?.includes('publish_exact()'));
@@ -439,14 +442,23 @@ test('Cargo publication target selection binds the exact package and version arc
   }
 });
 
-test('a tag dispatch publishes, a branch dispatch rehearses, and foreign refs are refused', () => {
+test('a tag dispatch publishes, a branch dispatch rehearses or publishes only OCI/native verification assets on main, and foreign refs are refused', () => {
   assert.deepEqual(publicationPolicy(policy()), {version: '0.5.0', publishCrates: false, rehearsal: false});
   assert.equal(publicationPolicy({...policy(), publishCrates: true}).publishCrates, true);
   assert.deepEqual(publicationPolicy(rehearsal()), {version: '0.5.0', publishCrates: false, rehearsal: true});
   assert.equal(publicationPolicy({...rehearsal(), ref: 'refs/heads/release/v0.5'}).rehearsal, true);
   assert.throws(() => publicationPolicy({...rehearsal(), publishCrates: true}), /rehearsal cannot publish/);
-  assert.throws(() => publicationPolicy({...rehearsal(), rehearsal: false}), /only the tag publishes/);
-  assert.throws(() => publicationPolicy({...policy(), rehearsal: true}), /only the tag publishes/);
+  assert.throws(() => publicationPolicy({...policy(), rehearsal: true}), /a tag run is never a rehearsal/);
+  // The OCI/native verification publication: main, dispatched, not a rehearsal, never crates.
+  const verification = {...rehearsal(), rehearsal: false};
+  assert.deepEqual(publicationPolicy(verification), {version: '0.5.0', publishCrates: false, rehearsal: false});
+  assert.throws(() => publicationPolicy({...verification, publishCrates: true}), /only the tag publishes crates/);
+  assert.throws(() => publicationPolicy({...verification, ref: 'refs/heads/release/v0.5'}), /a release branch run is a rehearsal/);
+  assert.throws(() => publicationPolicy({...verification, ref: 'refs/heads/release/v0.5', publishCrates: true}),
+    /only the tag publishes crates/);
+  assert.throws(() => publicationPolicy({...verification, event: 'push', publishCrates: null, rehearsal: null}),
+    /main rehearses only by dispatch/);
+  assert.throws(() => publicationPolicy({...verification, ref: 'refs/heads/feature'}));
   assert.throws(() => publicationPolicy({...policy(), rehearsal: 'true'}));
   assert.throws(() => publicationPolicy({...policy(), rehearsal: null}));
   assert.throws(() => publicationPolicy({...policy(), event: 'push', publishCrates: null, rehearsal: true}));
@@ -474,6 +486,24 @@ test('release branch pushes force rehearsal, main rehearses only by dispatch, an
   assert.equal(output, `version=${workspace}\npublish-crates=false\nrehearsal=true\n`);
   assert.throws(() => execFileSync(process.execPath, [helper, 'policy'], {stdio: 'pipe',
     env: {...process.env, ...environment(), DISPATCH_VERSION: '9.9.9'}}), /workspace version/);
+});
+
+test('MNIST receipts and summaries identify the exact release signer for both SDK routes', () => {
+  const published = 'ghcr.io/uor-foundation/prismpm-sdk@sha256:2fe53e71b6b6238b2c1d4dcc5a235fabee537fdcac32cb20338b440590190aa7';
+  const source = '5a36dc03a8d61f2ddd580bdc9af771c36d40cff7';
+  for (const [image, ref, event] of [
+    [published, 'refs/heads/release/v0.5', 'push'],
+    [`ghcr.io/uor-foundation/prismpm-sdk@sha256:${'a'.repeat(64)}`, 'refs/heads/main', 'workflow_dispatch'],
+  ]) {
+    const record = mnistReceipt({mode: 'render', sdk_image: image, sdk_revision: source, signature_verified: false});
+    const args = imageVerificationArguments(image, source, ref, record.sdk.trusted_root, event);
+    const identity = 'https://github.com/UOR-Foundation/prismpm/.github/workflows/release.yml@' + ref;
+    assert.equal(record.sdk.signer, identity);
+    assert.equal(record.sdk.signer_event, event);
+    assert.ok(args.includes('--certificate-identity'));
+    assert.equal(args[args.indexOf('--certificate-identity') + 1], identity);
+    assert.ok(mnistSummary(record).includes(`release.yml on ${ref.slice('refs/heads/'.length)}, source \`${source}\`): not verified`));
+  }
 });
 
 test('image-index signatures require the exact current source, ref, trigger, name, issuer and repository', () => {
@@ -841,7 +871,15 @@ test('pinned Buildx pushes each platform by digest and the assembled two-platfor
   const docker = args => execFileSync('docker', args, {encoding: 'utf8', timeout: 90_000, maxBuffer: 8 * 1024 * 1024});
   let registryCreated = false, builderCreated = false;
   try {
-    assert.match(docker(['buildx', 'version']), /github\.com\/docker\/buildx v0\.28\.0 /);
+    // This exercise runs under two pinned Docker clients and no other: the one
+    // of the image this commit builds (tools.lock docker_buildx, shared by the
+    // devcontainer and the SDK image), and the one of the golden development
+    // SDK the delegation factory pins, which carries the Buildx the release
+    // jobs pin on the runner (asserted above).
+    const lockedBuildx = readFileSync(new URL('../tools.lock', import.meta.url), 'utf8')
+      .match(/^docker_buildx = "(\d+\.\d+\.\d+)"$/m)[1];
+    const clientBuildx = docker(['buildx', 'version']).match(/^github\.com\/docker\/buildx (v\d+\.\d+\.\d+) /)?.[1];
+    assert.ok([`v${lockedBuildx}`, runnerBuildx].includes(clientBuildx), `unpinned Buildx client: ${clientBuildx}`);
     const cached = JSON.parse(docker(['image', 'inspect', buildkit]))[0].RepoDigests;
     assert.ok(cached.includes(`docker.io/${buildkit}`) || cached.includes(buildkit),
     'run scripts/fetch.sh before offline exporter verification');

@@ -308,7 +308,7 @@ export function errorFromVerdict(verdict, ranks) {
  *
  * `check` reports a verdict, not an error, so its own contract stays 0, 1, 2.
  * 1 to 3 keep the meanings the command line already gave them. 10 to 13 are
- * new. 64 to 78 are the BSD sysexits and 125 and above are Docker's and the
+ * new. 64 to 78 are the BSD sysexits and 125 and above are the container tool's and the
  * shell's, so no typed error takes those, apart from `lock.*` as usage (64).
  */
 export const EXIT_CODES = Object.freeze(
@@ -359,7 +359,9 @@ const classNamed = (name) => (name === 'PrismError' ? PrismError : name === 'Pri
  */
 export function exitCodeFor(error) {
   if (error === null || error === undefined) return 0;
-  if (!(error instanceof PrismError)) return 70;
+  // A build whose thread died, a kernel or a LexLean that did not open or ran out of memory: nothing was judged. It is
+  // prism-code's own failure, never a passed or a refused model.
+  if (!(error instanceof PrismError) || ['build.thread', 'kernel.unavailable', 'lexlean.wasm-memory'].includes(error.code)) return 70;
   if (error instanceof PrismCodeError && error.code.startsWith('lock.')) return 64;
   if (error.code === 'attest.unavailable') return 3;
   return EXIT_CODES.find((row) => {

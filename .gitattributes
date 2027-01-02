@@ -1,5 +1,9 @@
 # Fixtures whose exact bytes are hashed by a test: never convert line endings (#268).
 sdk/npm/prism-code/test/fixtures/Calculator.provenance-min.bundle.jsonl text eol=lf
+# Rust signs a holo from these bundle lines and compares it byte for byte with the JavaScript output.
+sdk/npm/prism-code/test/fixtures/attestation/*.jsonl text eol=lf
+# A rendered kernel's BLAKE3 address is over the printer's exact bytes.
+sdk/npm/prism-code/test/fixtures/webgpu/*.wgsl text eol=lf
 sdk/npm/spec/test/fixtures/documents/sdk-lock-v3/calculator.json text eol=lf
 # The npm packages are size-capped on bytes; a CRLF checkout on Windows must not change what is packed.
 # The spec digest of an authoring fixture is over its exact bytes (#325).
@@ -17,6 +21,8 @@ sdk/npm/**/*.tex text eol=lf
 sdk/npm/**/*.sh text eol=lf
 sdk/npm/**/*.wit text eol=lf
 sdk/npm/**/*.lock text eol=lf
+sdk/npm/**/lean-toolchain text eol=lf
+sdk/npm/prism-code/LICENSE text eol=lf
 schemas/**/*.json text eol=lf
 # The matrix is generated and compared byte for byte; the corpus is hashed (#287).
 COMPLIANCE.md text eol=lf
@@ -27,3 +33,24 @@ crates/prismpm/src/generate/core-wasm.wit text eol=lf
 # The rule app model is locked and verified over its exact bytes (#692): a CRLF checkout must not change them.
 sdk/npm/prism-code/model/rule-app/lean-toolchain text eol=lf
 sdk/npm/prism-code/model/rule-judge/lean-toolchain text eol=lf
+# The skill gate is pinned by its exact bytes (skill/skills.json) and LexLean refuses CRLF: a CRLF checkout must not change them.
+skills/gate/** text eol=lf
+sdk/npm/prism-code/skill/gate/lean-toolchain text eol=lf
+
+# The IDE kernels are locked and verified over their exact bytes, and LexLean refuses CRLF.
+sdk/npm/prism-code/model/ide-*/** text eol=lf
+# The files prism-code pins and ships: each is admitted by the BLAKE3 label of its exact bytes, so none is text.
+sdk/npm/prism-code/wasm/pinned/** -text
+# The canonical template prism-code carries: every file is named by the BLAKE3 label of its exact bytes, so no checkout
+# may convert one. The template keeps `* -text` for the same reason.
+sdk/npm/prism-code/templates/canonical/** -text
+# The design system's tokens are labelled by the brand kit file's exact bytes, and two files are generated and compared byte for byte (DK-54).
+sdk/npm/prism-code/design-source/hologram-tokens.json text eol=lf
+sdk/npm/prism-code/src/design/tokens.mjs text eol=lf
+sdk/npm/prism-code/skill/references/design.md text eol=lf
+skills/prism/references/design.md text eol=lf
+sdk/npm/prism-code/design-source/lucide-icons.json text eol=lf
+sdk/npm/prism-code/src/design/icons.mjs text eol=lf
+# shadcn/ui's sources are held to their labels, and the styles compiled from them are compared byte for byte (DK-54).
+sdk/npm/prism-code/design-source/shadcn-ui/** text eol=lf
+sdk/npm/prism-code/src/design/shadcn.mjs text eol=lf

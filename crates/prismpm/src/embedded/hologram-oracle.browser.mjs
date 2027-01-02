@@ -308,22 +308,25 @@ function frame(vector) {
 }
 // Failure-only observations, never a substitute for the correlated network
 // body or an acceptance predicate. No document text or exception escapes.
-async function failedClientState(target, expectedDisplay) {
+async function failedClientState(target, expectedDisplay, {form: formSelector, button: buttonSelector} =
+  {form: '#application-form', button: '#submit'}) {
   let timer;
   try {
     if (target.isClosed()) return {state: 'closed'};
     const expected = expectedDisplay();
     return await Promise.race([
-      target.evaluate(({expected, responseError}) => {
+      target.evaluate(({expected, responseError, formSelector, buttonSelector, statusRegion}) => {
         const output = document.querySelector('#result');
-        const form = document.querySelector('#application-form');
-        const button = document.querySelector('#submit');
+        const form = document.querySelector(formSelector);
+        const button = document.querySelector(buttonSelector);
+        const status = statusRegion ? document.querySelector('#status') : output;
         return {state: 'observed', outputPresent: output !== null,
           expectedResult: output !== null && output.textContent === expected,
-          responseError: output !== null && output.textContent === responseError,
+          responseError: status !== null && status.textContent === responseError,
           busy: form !== null && form.hasAttribute('aria-busy') === true,
           disabled: button === null || button.disabled === true};
-      }, {expected, responseError: workbench ? view.statuses.response_error : text ? view.response_error : view.input_error}),
+      }, {expected, responseError: workbench ? view.statuses.response_error : text ? view.response_error : view.input_error,
+        formSelector, buttonSelector, statusRegion: workbench}),
       new Promise(resolve => {timer = setTimeout(() => resolve({state: 'unavailable'}), 250);}),
     ]);
   } catch { return {state: 'unavailable'}; }
@@ -395,7 +398,13 @@ function applicable(vector) {
     }
     return true;
   }
-  if (text) return vector.request.length <= app.request_maximum;
+  if (text) {
+    if (vector.request.length > app.request_maximum) return false;
+    // A textarea's API value turns CR and CRLF into LF, so the rendered View
+    // cannot carry these request bytes. They take an exact invocation instead.
+    if (request.includes('\r')) { textareaNormalizedIndexes.push(app.acceptance_vectors.indexOf(vector)); return false; }
+    return true;
+  }
   const fields = request.split('\t');
   const canonical = value => {
     if (!/^-?(0|[1-9][0-9]*)$/.test(value)) return false;
@@ -552,7 +561,8 @@ async function submit(vector, target = page, keyboard = false, {fillInputs = tru
     check = 'main-frame-navigation';
     assert.equal(navigated, false, 'submission must not navigate the main frame');
   } catch (error) {
-    const client = await failedClientState(target, () => displayed(vector));
+    const client = await failedClientState(target, () => displayed(vector),
+      {form: prepared.form, button: triggerSelector ?? prepared.button});
     emitDiagnostic({schema: 'prismpm/browser-submission-diagnostic/2',
       journey: activeJourney, vectorIndex: app.acceptance_vectors.indexOf(vector),
       phase, check, keyboard, events, eventsTruncated, invocationCount, navigated, client, network: network.summary(), failure: failureKind(error)});
@@ -611,6 +621,22 @@ async function journey(name, work) {
     }
     await submit(recovery, page, true);
   });
+  if (text && !workbench) {
+    await journey('text-textarea-normalized-vectors', async () => {
+      for (const index of textareaNormalizedIndexes) {
+        const vector = app.acceptance_vectors[index];
+        const payload = decode.decode(Uint8Array.from(vector.request));
+        await page.locator('#request').fill(payload);
+        assert.notEqual(await page.locator('#request').inputValue(), payload,
+          'a normalization exception must actually change the rendered input');
+        const reply = await fetch(`${origin}/_hologram/intent`, {method: 'POST', headers: {'content-type': 'application/json', origin},
+          body: JSON.stringify({version: 1, name: 'application.invoke', payload})});
+        assert.equal(reply.status, 200);
+        assert.deepEqual(await reply.json(), {version: 1, outputs: [decode.decode(Uint8Array.from(vector.response))]});
+        directVectorIndexes.push(index);
+      }
+    });
+  }
   if (workbench) {
     await journey('workbench-direct-vectors', async () => {
       for (const [index, vector] of app.acceptance_vectors.entries()) {
@@ -950,7 +976,8 @@ async function journey(name, work) {
   process.stdout.write(`${JSON.stringify({schema: 'prismpm/portable-browser-oracle/1', profile,
     engine: browser.browserType().name(), browser_version: browser.version(), playwright: '1.62.1', cases, vector_indexes: vectorIndexes,
     ...(workbench ? {direct_vector_indexes: directVectorIndexes, ui_transport_rejected_indexes: transportRejectedIndexes,
-      textarea_normalized_vector_indexes: textareaNormalizedIndexes, unrepresentable_frame_vector_indexes: unrepresentableFrameIndexes} : {}),
+      textarea_normalized_vector_indexes: textareaNormalizedIndexes, unrepresentable_frame_vector_indexes: unrepresentableFrameIndexes}
+      : text ? {direct_vector_indexes: directVectorIndexes, textarea_normalized_vector_indexes: textareaNormalizedIndexes} : {}),
     browser_timing: browserTimings,
     skipped: 0, retries: 0, status: 'passed'})}\n`);
 } catch (error) {

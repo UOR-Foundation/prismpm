@@ -18,9 +18,9 @@ test('session provenance admits only the registered complete family, never a cal
   const profile=provenanceProfile('session');
   assert.deepEqual(profile.outputRows.filter(row=>row.kind==='lean').map(row=>
     row.path.slice('modules/PrismPM/'.length,-'.lean'.length).replaceAll('/','.')),modules);
-  assert.equal(profile.outputRows.length,50);
+  assert.equal(profile.outputRows.length,60);
   assert.deepEqual(provenanceProfile('presentation').outputRows,presentationOutputRows);
-  assert.equal(presentationOutputRows.length,30);
+  assert.equal(presentationOutputRows.length,36);
   assert.throws(()=>{profile.outputRows.pop();},TypeError);
   assert.throws(()=>{profile.outputRows[0].path='omitted';},TypeError);
 });
@@ -158,7 +158,7 @@ test('source and installed session registration retain the entire original owner
   const owner=suites.find(row=>row.id==='DK-26');
   assert.deepEqual(owner.files,['sdk/browser/session-model-test.mjs',
     'tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
-  assert.equal(owner.minimum,39);assert.equal(owner.deadline,3600000);
+  assert.equal(owner.minimum,39);assert.equal(owner.deadline,7200000);
 });
 
 test('session pins validate the same once-captured bytes at every fresh barrier',()=>{

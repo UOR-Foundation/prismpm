@@ -36,10 +36,9 @@ const SUDO_BMITCH_OPENPGP_ROOT: &[u8] =
     include_bytes!("../standards/trust/github-sudo-bmitch-openpgp-6e0ff28c767a8bee.asc");
 const AKIHIROSUDA_OPENPGP_ROOT: &[u8] =
     include_bytes!("../standards/trust/github-akihirosuda-openpgp-49524c6f9f638f1a.asc");
-const HAYDEN_IO_SSH_ROOT: &[u8] =
-    include_bytes!("../standards/trust/github-hayden-io-ssh-zjmejzisa.pub");
-const SONGY23_SSH_ROOT: &[u8] =
-    include_bytes!("../standards/trust/github-songy23-ssh-sfmatr1d.pub");
+const STEIZA_SSH_ROOT: &[u8] = include_bytes!("../standards/trust/github-steiza-ssh-opqvdzqi.pub");
+const TYLERHELMUTH_OPENPGP_ROOT: &[u8] =
+    include_bytes!("../standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc");
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -264,8 +263,10 @@ fn signature_trust_root_bytes(path: &str) -> Option<&'static [u8]> {
         "standards/trust/github-akihirosuda-openpgp-49524c6f9f638f1a.asc" => {
             Some(AKIHIROSUDA_OPENPGP_ROOT)
         }
-        "standards/trust/github-hayden-io-ssh-zjmejzisa.pub" => Some(HAYDEN_IO_SSH_ROOT),
-        "standards/trust/github-songy23-ssh-sfmatr1d.pub" => Some(SONGY23_SSH_ROOT),
+        "standards/trust/github-steiza-ssh-opqvdzqi.pub" => Some(STEIZA_SSH_ROOT),
+        "standards/trust/github-tylerhelmuth-openpgp-54b26f9b36310be2.asc" => {
+            Some(TYLERHELMUTH_OPENPGP_ROOT)
+        }
         _ => None,
     }
 }
@@ -2228,10 +2229,10 @@ fn run_oracle_inner(
         "oidc-profile" => "oidc-core-1.0-profile",
         "in-toto" => "in-toto-statement-1.0",
         "spdx" => "spdx-3.0.1-model",
-        "cosign" => "sigstore-cosign-3.1.3",
+        "cosign" => "sigstore-cosign-3.1.7",
         "osv" => "osv-schema-snapshot",
         "slsa" => "slsa-provenance-1.2",
-        "otel" => "otel-collector-0.136.0",
+        "otel" => "otel-collector-0.167.0",
         "devcontainer" => "devcontainer-c95ffeed",
         "compose" => "compose-fee041b3",
         "kubernetes" => "kubernetes-1.36.4",
@@ -2421,8 +2422,8 @@ mod tests {
         resolved_lock, run_oracle, run_oracle_in_project, run_oracle_with_bindings_in_project,
         sandbox_arguments, validate_signature_evidence, verify_project_oracle_binding,
         verify_signature_evidence_set, SandboxInvocation, SandboxMount, AKIHIROSUDA_OPENPGP_ROOT,
-        HAYDEN_IO_SSH_ROOT, OPENAPI_SCHEMA, OSV_SCHEMA, SIGSTORE_TRUSTED_ROOT, SONGY23_SSH_ROOT,
-        SUDO_BMITCH_OPENPGP_ROOT,
+        OPENAPI_SCHEMA, OSV_SCHEMA, SIGSTORE_TRUSTED_ROOT, STEIZA_SSH_ROOT,
+        SUDO_BMITCH_OPENPGP_ROOT, TYLERHELMUTH_OPENPGP_ROOT,
     };
     use crate::contracts::CanonicalDocument;
     use crate::error::PrismError;
@@ -2465,17 +2466,17 @@ mod tests {
             "0eaca84ca040a452ebf87480b3f7bedf79d46f46" => include_bytes!(
                 "../standards/corpora/github-signed-tags/0eaca84ca040a452ebf87480b3f7bedf79d46f46.json"
             ),
-            "2f3a85b04907df5b770eb049d7e4d08d4b018d86" => include_bytes!(
-                "../standards/corpora/github-signed-tags/2f3a85b04907df5b770eb049d7e4d08d4b018d86.json"
-            ),
-            "36cf70a10c3a65106781469e0557cef6b56aa507" => include_bytes!(
-                "../standards/corpora/github-signed-tags/36cf70a10c3a65106781469e0557cef6b56aa507.json"
+            "5c623364e5588f928e0259bbcabeb8703939d20f" => include_bytes!(
+                "../standards/corpora/github-signed-tags/5c623364e5588f928e0259bbcabeb8703939d20f.json"
             ),
             "b5c693e819628420cc04ba7d9263628276d8ca0f" => include_bytes!(
                 "../standards/corpora/github-signed-tags/b5c693e819628420cc04ba7d9263628276d8ca0f.json"
             ),
             "de7a13cc5ce022e0486d22211e80eb36f9d4a218" => include_bytes!(
                 "../standards/corpora/github-signed-tags/de7a13cc5ce022e0486d22211e80eb36f9d4a218.json"
+            ),
+            "f45ba0e796bc66c5674e7195a099ec9cde2dae3a" => include_bytes!(
+                "../standards/corpora/github-signed-tags/f45ba0e796bc66c5674e7195a099ec9cde2dae3a.json"
             ),
             _ => panic!("missing signed-tag corpus for {tag}"),
         }
@@ -2609,15 +2610,15 @@ mod tests {
                 "ed46a8f1bf7925e077ac74fabcaf88511beafee694754cccba0277fcb489ccdd",
             ),
             (
-                include_bytes!("../standards/corpora/cosign-3.1.3/cosign_checksums.txt").as_slice(),
-                "aec2a6f68d307b09ae196e388dc691a146fa8bdba7fcce9ca4ca41b918adfa63",
+                include_bytes!("../standards/corpora/cosign-3.1.7/cosign_checksums.txt").as_slice(),
+                "a993a0ba9c9b2a0dbf20eef97d5a1cd29b969e606c9ba6488ba568025b553a61",
             ),
             (
                 include_bytes!(
-                    "../standards/corpora/cosign-3.1.3/cosign_checksums.txt.sigstore.json"
+                    "../standards/corpora/cosign-3.1.7/cosign_checksums.txt.sigstore.json"
                 )
                 .as_slice(),
-                "976bcb216e45ed0274e464e2e16d81e84cc85a69b3ed6e3488c1e7cda116379a",
+                "84315d6d9be1da6265460937f8c72dbc53f8dae18295859848015999bb3d0fd3",
             ),
             (
                 SIGSTORE_TRUSTED_ROOT,
@@ -2632,12 +2633,12 @@ mod tests {
                 "cf122ae443d3fcad8b90fe30277d3c37e008c60d56c9658a44848bdb6f2078d4",
             ),
             (
-                HAYDEN_IO_SSH_ROOT,
-                "929c5c98f56be683921c84a1ccd542d0d8df3e75657c3711d5557da35267b637",
+                STEIZA_SSH_ROOT,
+                "b8f6c342100cc4f0a12a03d1a931e43b9a120efe0ed44206ac881a5c1c5c7a2f",
             ),
             (
-                SONGY23_SSH_ROOT,
-                "c0f83ab885c007561550bda8d540e620b2ac4e36af0a4b48cd320854a3cf2ea4",
+                TYLERHELMUTH_OPENPGP_ROOT,
+                "a830536ac80eb86717a443d276c71aea6f28a9a2e264f4dcbcbd88ca2b9e20f3",
             ),
             (
                 include_bytes!(
@@ -2914,7 +2915,7 @@ mod tests {
         let oracle = catalog
             .oracle
             .iter()
-            .find(|oracle| oracle.id == "sigstore-cosign-3.1.3")
+            .find(|oracle| oracle.id == "sigstore-cosign-3.1.7")
             .unwrap();
         let input = tempfile::NamedTempFile::new().unwrap();
         let other = tempfile::NamedTempFile::new().unwrap();
@@ -2945,7 +2946,7 @@ mod tests {
         let oracle = catalog
             .oracle
             .iter()
-            .find(|oracle| oracle.id == "sigstore-cosign-3.1.3")
+            .find(|oracle| oracle.id == "sigstore-cosign-3.1.7")
             .unwrap();
         let subject = tempfile::NamedTempFile::new().unwrap();
         let bundle = tempfile::NamedTempFile::new().unwrap();
@@ -3357,12 +3358,12 @@ mod tests {
         let cosign_root = root.path().join("sigstore-trusted-root.json");
         std::fs::write(
             &cosign_subject,
-            include_bytes!("../standards/corpora/cosign-3.1.3/cosign_checksums.txt"),
+            include_bytes!("../standards/corpora/cosign-3.1.7/cosign_checksums.txt"),
         )
         .unwrap();
         std::fs::write(
             &cosign_bundle,
-            include_bytes!("../standards/corpora/cosign-3.1.3/cosign_checksums.txt.sigstore.json"),
+            include_bytes!("../standards/corpora/cosign-3.1.7/cosign_checksums.txt.sigstore.json"),
         )
         .unwrap();
         std::fs::write(&cosign_root, SIGSTORE_TRUSTED_ROOT).unwrap();
