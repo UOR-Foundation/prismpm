@@ -53,4 +53,4 @@ R4 and R6 are the model check's: no stub, no undeclared axiom, locked imports.
 1. Register the identifier, then write its scenario, then change the model; name the theorem that proves it in the row.
 2. Register each refusal with the exact response the app gives, and state an acceptance vector the app answers with it.
 3. Keep each claim in the register of its tier. Never move a *built* claim to *open* to pass a gate.
-4. Run `npx prism-code check --json` after every edit to the model or a register, and `npx prism-code build` to write the app and `CONFORMANCE.md`.
+4. Run `npx prism-code@<version> check --json` after every edit to the model or a register, and `npx prism-code@<version> build` to write the app and `CONFORMANCE.md`.

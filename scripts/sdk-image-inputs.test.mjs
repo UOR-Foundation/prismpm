@@ -239,12 +239,17 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
     const acquisition = commands.filter(command => command.includes('apt-get '));
     assert.equal(acquisition.length, 1, 'one signed snapshot acquisition owner');
     const command = acquisition[0].replace(/\s+/g, ' ');
-    assert.equal(hash(command), 'd13c607f216c5a4ff0c67c7bb8e7af9a1448771dd73a601bae036b95df987b3c',
+    assert.equal(hash(command), '219c37d36936cb62644b51df17369278d23109dc0d6b9919e660bab7d9cda3c1',
       'the complete signed snapshot acquisition and cleanup instruction must remain unchanged');
     const update = 'apt-get --error-on=any -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz update';
     const install = 'apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz install --no-install-recommends --yes "build-essential=${build_essential}" "pkg-config=${pkg_config}"';
-    assert.deepEqual(command.split(' && ').filter(segment => segment.includes('apt-get')), [update, install],
-      'the exact update and install must execute unconditionally in that order without overrides');
+    const upgrade = 'DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade --with-new-pkgs --no-install-recommends --yes';
+    const complete = 'apt-get --simulate --no-install-recommends dist-upgrade > /tmp/prismpm-runtime-upgrade-check';
+    const current = 'test "$(grep -c \'^Inst \' /tmp/prismpm-runtime-upgrade-check)" = 0';
+    assert.deepEqual(command.split(' && ').filter(segment => segment.includes('apt-get')), [update, upgrade, install, complete],
+      'the exact update, upgrade, install and completeness check must execute unconditionally in that order without overrides');
+    assert.equal(command.split(` && ${complete} && ${current} && dpkg-query -W `).length, 2,
+      'the package lock is written only after no installed package remains behind the snapshot');
     assert(command.includes('test "$(find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name ubuntu.sources -print -quit)" = ""'));
     const admission = phase => `/usr/bin/python3 -I -B /opt/prismpm/runtime-sources/configure.py ${phase} --architecture "$TARGETARCH" --snapshot "${'${snapshot}'}"`;
     assert.equal(command.split(admission('prepare')).length, 2);
@@ -271,6 +276,11 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
     [' install --no-install-recommends', ' install --allow-unauthenticated --no-install-recommends'],
     ['&& apt-get --error-on=any', '&& true # apt-get --error-on=any'],
     ['&& apt-get -o Acquire::Retries=3', '&& true # apt-get -o Acquire::Retries=3'],
+    ['&& DEBIAN_FRONTEND=noninteractive apt-get', '&& true # DEBIAN_FRONTEND=noninteractive apt-get'],
+    [' upgrade --with-new-pkgs', ' upgrade --allow-unauthenticated --with-new-pkgs'],
+    [' upgrade --with-new-pkgs', ' upgrade'],
+    ['&& apt-get --simulate --no-install-recommends dist-upgrade', '&& true # apt-get --simulate --no-install-recommends dist-upgrade'],
+    ['/tmp/prismpm-runtime-upgrade-check)" = 0', '/tmp/prismpm-runtime-upgrade-check)" != x'],
     ['Acquire::CompressionTypes::Order=xz update', 'Acquire::CompressionTypes::Order=xz -o Acquire::Retries=0 update'],
     ['Acquire::CompressionTypes::Order=xz update', 'Acquire::CompressionTypes::Order=xz -o Acquire::CompressionTypes::Order=gz update'],
     [' install --no-install-recommends', ' -o Acquire::Retries=0 install --no-install-recommends'],
@@ -298,8 +308,9 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
     assert.notEqual(changed, option);
     assert.throws(() => check(recipe.slice(0, at) + changed + recipe.slice(at + option.length)));
   }
-  for (const operation of ['update', 'install']) {
-    const expression = operation === 'update' ? /apt-get --error-on=any[^\n]+update/ : /apt-get -o[^\n]+install --no-install-recommends --yes/;
+  for (const expression of [/apt-get --error-on=any[^\n]+update/, /apt-get -o[^\n]+upgrade --with-new-pkgs --no-install-recommends --yes/,
+    /apt-get -o[^\n]+install --no-install-recommends --yes/, /apt-get --simulate[^\n]+dist-upgrade/]) {
+    assert(expression.test(recipe), `runtime operation anchor missing: ${expression}`);
     assert.throws(() => check(recipe.replace(expression, 'true')));
   }
   for (const phase of ['prepare', 'verify']) {
@@ -314,7 +325,7 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
   assert.equal(readFileSync(new URL('../sdk/runtime-os.lock', import.meta.url), 'utf8'),
     '# Runtime packages added to the digest-pinned Playwright base image.\n'
     + '# The snapshot URI makes transitive apt resolution immutable.\n'
-    + 'snapshot=https://snapshot.ubuntu.com/ubuntu/20260901T000000Z/\n'
+    + 'snapshot=https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/\n'
     + 'build-essential=12.10ubuntu1\n'
     + 'pkg-config=1.8.1-2build1\n');
   const configured = spawnSync('apt-config', options.flatMap(option => ['-o', option]).concat('dump'),
@@ -788,6 +799,54 @@ test('all SDK targets preserve accepted flags and reject conflicting source/cont
     assert.throws(() => dockerArguments('/fixture/source', revision, 'runtime', '/fixture/inputs', args), JSON.stringify(args));
   }
   assert.throws(() => dockerArguments('/fixture/source', revision, 'unregistered', '/fixture/inputs', []));
+});
+
+test('GHA cache transport preserves the pinned build and rejects alternate services or overrides', () => {
+  const revision = '1'.repeat(40);
+  const flags = ['--cache-from', 'type=gha,version=2,scope=sdk-linux-amd64',
+    '--cache-to', 'type=gha,version=2,scope=sdk-linux-amd64,mode=max'];
+  const result = dockerArguments('/fixture/source', revision, 'runtime', '/fixture/inputs', flags);
+  assert.deepEqual(result.slice(-5, -1), flags);
+  assert.equal(result[result.indexOf('--build-arg') + 1], `SDK_SOURCE_REVISION=${revision}`);
+  assert.equal(result[result.indexOf('--build-context') + 1], 'vv-inputs=/fixture/inputs');
+  for (const invalid of [
+    ['--no-cache', ...flags], [...flags, '--no-cache'],
+    [flags[0], flags[1], flags[0], flags[1]],
+    [flags[2], flags[3], flags[2], flags[3]],
+    ['--cache-from'], ['--cache-to', ''],
+    ['--cache-from', 'type=gha,version=2,scope=x\n'],
+    ['--cache-from', 'type=gha,version=2,scope=x\u2028'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=max\u2029'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=max\r'],
+    ['--cache-from', 'type=gha,version=2,scope=' + 'a'.repeat(129)],
+    ['--cache-from', 'type=registry,ref=elsewhere'],
+    ['--cache-from', 'type=local,src=/tmp/cache'],
+    ['--cache-from', 'type=gha,version=2,scope=x,url=https://elsewhere'],
+    ['--cache-from', 'type=gha,version=2,scope=x,token=override'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=max,ignore-error=true'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=other'],
+    ['--cache-to', 'type=gha,version=2,scope=x\n,mode=max'],
+  ]) assert.throws(() => dockerArguments('/fixture/source', revision, 'runtime', '/fixture/inputs', invalid));
+});
+
+test('cache transport still seals the real recipe and refuses cold-root cache before acquisition', t => {
+  const f = fixture(t), record = recordingDocker(t, f.work);
+  const flags = ['--cache-from', 'type=gha,version=2,scope=sdk-linux-amd64',
+    '--cache-to', 'type=gha,version=2,scope=sdk-linux-amd64,mode=max'];
+  let calls = 0;
+  const prepare = (_source, _revision, destination) => { calls++; return f.capture(destination); };
+  assert.throws(() => buildImage(f.source, f.revision, 'runtime', ['--no-cache', ...flags], prepare),
+    /cold builds refuse cache transport/);
+  assert.equal(calls, 0);
+  assert(!existsSync(record));
+  assert.equal(buildImage(f.source, f.revision, 'runtime', flags, prepare), 0);
+  assert.equal(calls, 1);
+  const [observed] = records(record);
+  assert.deepEqual(observed.args.slice(-5, -1), flags);
+  assert.deepEqual(observed.files.sort(), ['advisory.pack', 'bootstrap.tar.gz', 'manifest.json', 'source.pack']);
+  for (const [path, digest] of Object.entries(observed.recipeInputs))
+    assert.equal(digest, hash(readFileSync(join(f.source, path))));
+  assert(!existsSync(observed.args.at(-1)));
 });
 
 test('inventory binds actual sealed data and source policy/helpers without mutable checkout metadata', t => {

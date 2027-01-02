@@ -10,7 +10,7 @@ This guide shows you how `dev` keeps a verdict next to your editor: what it watc
 Run `dev` in a project directory. It builds once, then rebuilds on every save:
 
 ```bash
-npx prism-code dev
+npx prism-code@latest dev
 ```
 
 ```text

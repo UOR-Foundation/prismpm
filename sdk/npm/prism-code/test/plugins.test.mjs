@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,7 +107,7 @@ test('a built-in verb wins over a plugin of the same name', () => {
   const vectors = run(['vectors'], env);
   assert.equal(vectors.code, 64);
   assert.match(vectors.err, /vectors takes one artifact/);
-  const help = run(['--help'], env);
+  const help = run(['--help', '--all'], env);
   assert.equal(help.code, 0);
   assert.doesNotMatch(help.out, /Plugins/);
 });
@@ -124,12 +124,12 @@ test('arguments and the exit code pass through to the plugin untouched', () => {
   assert.equal(run(['echo', 'exit', '0'], env).code, 0);
 });
 
-test('--help lists plugins under their own heading, and an invalid plugin is named but never runs', () => {
+test('--help --all lists plugins under their own heading, and an invalid plugin is named but never runs', () => {
   const dir = pathDir();
   plugin(dir, 'echo', ECHO);
   plugin(dir, 'broken', 'process.stdout.write("not json");');
   const env = withPath([dir]);
-  const help = run(['--help'], env);
+  const help = run(['--help', '--all'], env);
   assert.equal(help.code, 0);
   const [, plugins] = help.out.split(/^Plugins .*:$/m);
   assert.match(plugins, /^ {2}echo {4}Print the arguments \(test, 1\.0\.0\)$/m);
@@ -140,7 +140,7 @@ test('--help lists plugins under their own heading, and an invalid plugin is nam
   const broken = run(['broken'], env);
   assert.equal(broken.code, 64);
   assert.match(broken.err, /prism-broken is not a valid plugin: prism-cli-plugin-metadata did not print JSON/);
-  assert.equal(run(['nothing-here'], env).code, 64);
+  assert.equal(run(['nothing-here'], env).code, 2);
 });
 
 test('error hooks run after a hooked verb fails, and only then', () => {
@@ -177,4 +177,101 @@ test('prism-doctor is a valid plugin, hooks no verb, and checks only what prism-
   assert.match(report.out, /^ok {4}node \d+/m);
   assert.doesNotMatch(report.out, /docker|prismpm\.lock/i);
   assert.equal(run(['doctor', 'extra'], env, { cwd: empty }).code, 64);
+});
+
+// Doctor is a standalone Node entry point. Use exact copies of its source and
+// package manifest in a disposable package so module resolution cannot borrow
+// installed optional dependencies from the checkout.
+const SIGSTORE = ['@sigstore/sign', '@sigstore/verify', '@sigstore/tuf',
+  '@sigstore/bundle', '@sigstore/protobuf-specs'];
+
+function doctorPackage(t, { missing, broken, importOnly = false, nodeVersion, command = [], input } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'prism-doctor-readiness-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'bin'));
+  mkdirSync(join(root, 'src'));
+  copyFileSync(doctor, join(root, 'bin/prism-doctor.mjs'));
+  copyFileSync(fileURLToPath(new URL('../src/plugins.mjs', import.meta.url)), join(root, 'src/plugins.mjs'));
+  copyFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), join(root, 'package.json'));
+  for (const name of SIGSTORE) {
+    if (name === missing) continue;
+    const dir = join(root, 'node_modules', name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({
+      name, type: 'module', exports: importOnly ? { import: './index.mjs' } : './index.mjs',
+    }));
+    writeFileSync(join(dir, 'index.mjs'), name === broken ?
+      'throw new Error("planted module initialization failure");' : 'export const fixture = true;');
+  }
+  const args = [];
+  if (nodeVersion) {
+    // Simulate version metadata only; these are not executions on old Node.
+    const preload = join(root, 'version.mjs');
+    writeFileSync(preload, `Object.defineProperty(process.versions, 'node', { value: ${JSON.stringify(nodeVersion)} });`);
+    args.push('--import', preload);
+  }
+  const result = spawnSync(process.execPath, [...args, join(root, 'bin/prism-doctor.mjs'), ...command], {
+    cwd: root, encoding: 'utf8', timeout: 10000, input,
+  });
+  assert.ifError(result.error);
+  return result;
+}
+
+test('doctor readiness: all five ESM packages load and report no signature acceptance', t => {
+  const r = doctorPackage(t, { importOnly: true });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^ok +sigstore packages loadable \(signing and verification not tested\)$/m);
+});
+
+for (const name of SIGSTORE) {
+  test(`doctor readiness: absent ${name} is a nonfatal warning`, t => {
+    const r = doctorPackage(t, { missing: name });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^ok +node /m);
+    assert.ok(r.stdout.includes(`warn  optional sigstore package ${name} could not be loaded`), r.stdout);
+    assert.doesNotMatch(r.stdout, /^ok +sigstore/m);
+  });
+}
+
+test('doctor readiness: resolvable but unloadable dependency is not ready', t => {
+  const r = doctorPackage(t, { broken: '@sigstore/tuf' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^warn +optional sigstore package @sigstore\/tuf could not be loaded/m);
+  assert.doesNotMatch(r.stdout, /^ok +sigstore/m);
+});
+
+test('doctor readiness: the base floor stays 22, optional floor is 22.22.2', t => {
+  for (const version of ['22.0.0', '22.22.1']) {
+    const r = doctorPackage(t, { nodeVersion: version });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^ok +node /m);
+    assert.match(r.stdout, /^warn +attest and verify-attestation need Node 22.22.2 or newer/m);
+  }
+  const admitted = doctorPackage(t, { nodeVersion: '22.22.2' });
+  assert.equal(admitted.status, 0, admitted.stderr);
+  assert.match(admitted.stdout, /^ok +sigstore packages loadable/m);
+  const old = doctorPackage(t, { nodeVersion: '20.19.5' });
+  assert.equal(old.status, 1, old.stderr);
+  assert.match(old.stdout, /^fail +node 20.19.5; prism-code needs 22 or later/m);
+  assert.match(old.stdout, /^warn +attest and verify-attestation need Node 22.22.2 or newer/m);
+});
+
+test('doctor readiness: package fixture covers the exact declared optional dependencies', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual([...SIGSTORE].sort(), Object.keys(manifest.optionalDependencies).sort());
+});
+
+test('doctor readiness: plugin protocol and help do not load optional packages', t => {
+  const bad = { broken: '@sigstore/sign' };
+  const meta = doctorPackage(t, { ...bad, command: ['prism-cli-plugin-metadata'] });
+  assert.equal(meta.status, 0, meta.stderr);
+  assert.equal(JSON.parse(meta.stdout).vendor, 'UOR Foundation');
+  const hook = doctorPackage(t, { ...bad, command: ['prism-cli-plugin-hooks'], input: '{}' });
+  assert.equal(hook.status, 0, hook.stderr);
+  assert.deepEqual(JSON.parse(hook.stdout), { messages: [] });
+  const help = doctorPackage(t, { ...bad, command: ['--help'] });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /^Usage: prism-code doctor/m);
+  const refused = doctorPackage(t, { ...bad, command: ['extra'] });
+  assert.equal(refused.status, 64, refused.stderr);
 });

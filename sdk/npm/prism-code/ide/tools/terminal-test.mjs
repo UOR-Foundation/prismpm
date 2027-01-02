@@ -248,7 +248,7 @@ function fakeDirectory(files = new Map(), dirs = new Map()) {
 }
 
 await test('each finite table as a lookup table answers every request as its rules do', async () => {
-  assert.deepEqual(Object.keys(made).sort(), ['audit', 'commands', 'effects', 'reach']);
+  assert.deepEqual(Object.keys(made).sort(), ['audit', 'commands', 'effects', 'reach', 'titlebar']);
   let requests = 0;
   for (const [name, lut] of Object.entries(made)) {
     assert.equal(lut.kappa, luts[name], `${name} has the label the site is built with`);
@@ -262,7 +262,8 @@ await test('each finite table as a lookup table answers every request as its rul
       if (f < 0) break;
     }
   }
-  assert.equal(requests, 888 + 296 + 108 + 108);
+  // The title bar's table: ten items, each with a project or not and an agent or not.
+  assert.equal(requests, 888 + 296 + 108 + 108 + 10 * 2 * 2);
   // A table with a number in it has no finite list of requests, and is judged rule by rule.
   assert.equal(materialize(tables.flow, judgeTable, kappa), null);
   assert.equal(judge('flow', { pending: 100000, paused: 'no' }), 'hold');
@@ -803,6 +804,10 @@ await test('build says what was proved and what was tested, and verify what was 
   // A build that stops gives no holo and is not said to be built; its status is a failure.
   const stopped = createPrograms({ rules, build: async () => ({ ok: false, stage: 'prove', message: '1 of 2 theorems are not proved.' }), verify: async () => ({ why: 'Nothing is built to verify. Type build first.' }) });
   assert.deepEqual(await stopped.build({}), { text: 'Not built (stopped at prove): 1 of 2 theorems are not proved.', keep: false });
+  // A theorem that is not proved is named with where it is stated and what to do about it, as the package gave them.
+  const hinted = createPrograms({ rules, build: async () => ({ ok: false, stage: 'prove', message: '1 of 2 theorems are not proved.',
+    unproved: [{ theorem: 'never_two', status: 'not proved: no certificate found', file: '/src/App.lex.tex', line: 41, remedy: 'Repair the definition or the theorem in the model.' }, { theorem: 'unplaced', status: 'not settled', file: null, line: null, remedy: null }] }) });
+  assert.deepEqual(await hinted.build({}), { keep: false, text: 'Not built (stopped at prove): 1 of 2 theorems are not proved.\nsrc/App.lex.tex:41 never_two: not proved: no certificate found\n  Repair the definition or the theorem in the model.\nunplaced: not settled' });
   assert.deepEqual(await stopped.verify({}), { text: 'Nothing is built to verify. Type build first.', keep: false });
   // A holo judged anything but verified is not called verified.
   const bad = createPrograms({ rules, verify: async () => ({ label: holo.label, bytes: 1, verdict: 'refused', error: 'seal' }) });
@@ -810,6 +815,16 @@ await test('build says what was proved and what was tested, and verify what was 
   // A page with no build of its own says so, and builds nothing.
   assert.equal((await bad.build({})).keep, false);
   assert.match((await bad.build({})).text, /cannot build/);
+});
+
+await test('a check that met no memory says nothing of the model: not that it does not check, not that it is no rule table', async () => {
+  const error = 'LexLean was refused the memory it needs, so there is no verdict on the model.';
+  const rules = { ruleTable: () => { throw new Error('unused'); }, tableWords: () => ({}), judgeTable, OPS: [] };
+  const refused = createPrograms({ rules, check: async () => ({ error }), snapshotOf: async () => ({ error }) });
+  for (const word of ['check', 'snapshot', 'prove', 'audit']) assert.deepEqual(await refused[word]({}), { text: 'LexLean did not answer: ' + error, keep: false }, word);
+  // A model LexLean does refuse is still said to be refused.
+  const bad = createPrograms({ rules, snapshotOf: async () => ({ snapshot: null }) });
+  for (const word of ['snapshot', 'prove', 'audit']) assert.match((await bad[word]({})).text, /^The model does not check/, word);
 });
 
 console.log(`${passed} tests passed` + (failed ? `, ${failed} FAILED` : ''));

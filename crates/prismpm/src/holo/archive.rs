@@ -23,11 +23,8 @@ pub const PRISM_EXTENSION: &str = "https://uor.foundation/extension/prismpm-mode
 pub struct ApplicationArchiveInput {
     /// Human product name, used only by generated metadata.
     pub application_name: String,
-    /// The guest's bytes.
+    /// Core-Wasm v1 guest bytes.
     pub guest_wasm: Vec<u8>,
-    /// The guest contract the wasm layer declares and is entered by: the
-    /// stateless world, the session world (#629) or the checkpoint world (HO-47).
-    pub core_contract: String,
     /// Canonical HOLOVIEW v1 payload.
     pub view_bundle: Vec<u8>,
     /// Canonical non-Holo Prism model document.
@@ -84,9 +81,8 @@ pub struct ArchiveProvenance {
     pub cargo_crate_sha256: String,
     /// Typed View-model identity.
     pub view_model_id: String,
-    /// SHA-256 of the generated browser projection; `None` for a static View
-    /// that runs nothing (a binary application, #630 decision 2a).
-    pub browser_projection_sha256: Option<String>,
+    /// SHA-256 of the generated browser projection.
+    pub browser_projection_sha256: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -271,13 +267,19 @@ fn revision_is_valid(value: &str) -> bool {
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
-fn validate_provenance(value: &ArchiveProvenance) -> Result<(), PrismError> {
+// Legacy archives use bare SHA-256 throughout. A v6 projection can also
+// carry a complete LexLean 0.4.4 identity tuple. The standard library's
+// semantic identity is LexLean's too, so it belongs to the tuple: a record has
+// one representation, and a mixed one is refused. PrismPM's own identities
+// and artifact digests stay bare SHA-256.
+fn compiler_ids_valid(ids: [&str; 5], format: v5::Format) -> bool {
+    ids.iter().all(|id| digest_is_valid(id))
+        || (matches!(format, v5::Format::V6)
+            && ids.iter().all(|id| lexlean::Kappa::parse(id).is_ok()))
+}
+
+fn validate_provenance(value: &ArchiveProvenance, format: v5::Format) -> Result<(), PrismError> {
     let digests = [
-        &value.source_id,
-        &value.semantic_id,
-        &value.compiler_semantics_id,
-        &value.snapshot_id,
-        &value.stdlib_semantics_id,
         &value.prism_stdlib_crate_sha256,
         &value.lexlean_package_sha256,
         &value.target_profile_id,
@@ -286,12 +288,18 @@ fn validate_provenance(value: &ArchiveProvenance) -> Result<(), PrismError> {
         &value.generated_core_sha256,
         &value.cargo_crate_sha256,
         &value.view_model_id,
+        &value.browser_projection_sha256,
     ];
-    if digests.into_iter().any(|digest| !digest_is_valid(digest))
-        || value
-            .browser_projection_sha256
-            .as_deref()
-            .is_some_and(|digest| !digest_is_valid(digest))
+    if !compiler_ids_valid(
+        [
+            &value.source_id,
+            &value.semantic_id,
+            &value.compiler_semantics_id,
+            &value.snapshot_id,
+            &value.stdlib_semantics_id,
+        ],
+        format,
+    ) || digests.into_iter().any(|digest| !digest_is_valid(digest))
         || !revision_is_valid(&value.lexlean_commit)
         || !revision_is_valid(&value.lean4_prod_commit)
         || !revision_is_valid(&value.hologram_live_commit)
@@ -314,14 +322,8 @@ pub(crate) fn compose_application_v4(
     input: &ApplicationArchiveInput,
 ) -> Result<GeneratedHolo, PrismError> {
     let content_kappa = v4_label;
-    validate_provenance(&input.provenance)?;
-    let browser_projection_sha256 = input
-        .provenance
-        .browser_projection_sha256
-        .clone()
-        .ok_or_else(|| PrismError::new("PP3010", "a v4 archive binds a browser projection"))?;
+    validate_provenance(&input.provenance, v5::Format::V5)?;
     if input.application_name.is_empty()
-        || input.core_contract != wire::contractName()
         || !input.guest_wasm.starts_with(b"\0asm")
         || !input.view_bundle.starts_with(b"HOLOVIEW\0\x01")
         || input.model_document.first() != Some(&b'{')
@@ -402,7 +404,7 @@ pub(crate) fn compose_application_v4(
             view_model_id: provenance.view_model_id.clone(),
             view_content_kappa: view_kappa.to_string(),
             browser_projection: BrowserProjection::Present {
-                sha256: browser_projection_sha256,
+                sha256: provenance.browser_projection_sha256.clone(),
             },
         },
         application_kappa: application_kappa.to_string(),
@@ -504,10 +506,12 @@ pub fn read_attestations(bytes: &[u8]) -> Result<Vec<Attestation>, PrismError> {
     }
 }
 
-/// A new holo v5 with `bundles` added to its attestation object, creating it
-/// as the last object when absent. Every other object keeps its bytes and the
-/// seal is recomputed. A legacy v4 holo is refused: v4 is never written. The input must already
-/// validate, and every bundle must be a well-formed line of its own.
+/// A new holo with `bundles` added to its attestation section, creating it
+/// when absent: as the last object of a holo v5 or v6, and in key order among
+/// the extensions of a canonical v4 holo (ADR-016 §4.2, ADR-019). Every other
+/// section keeps its bytes and the seal or footer is recomputed. A legacy v4
+/// holo is refused: it is read-only. The input must already validate, and
+/// every bundle must be a well-formed line of its own.
 pub fn attach_attestations(bytes: &[u8], bundles: &[Vec<u8>]) -> Result<Vec<u8>, PrismError> {
     if bundles.is_empty() {
         return Err(PrismError::new(
@@ -515,14 +519,18 @@ pub fn attach_attestations(bytes: &[u8], bundles: &[Vec<u8>]) -> Result<Vec<u8>,
             "attaching attestations takes at least one bundle",
         ));
     }
-    if !v5::is_uorc(bytes) {
+    let canonical = canonical_v4_sections(bytes)?;
+    if canonical.is_none() && !v5::is_uorc(bytes) {
         return Err(PrismError::new(
             "PP3001",
-            "a physical-v4 holo is read-only; rebuild it as a holo v5 or v6 before signing (ADR-017, ADR-018)",
+            "a legacy physical-v4 holo is read-only; re-emit it as canonical v4 (ADR-019), or rebuild it, before signing",
         ));
     }
     let parsed = parse_application(bytes)?;
-    let (mut objects, payload) = split_v5(bytes)?;
+    let payload = match &canonical {
+        Some(sections) => canonical_attestation_payload(sections),
+        None => split_v5(bytes)?.1,
+    };
     let mut lines: Vec<Vec<u8>> = match payload {
         None => Vec::new(),
         Some(payload) => attestation::decode_section(&payload, &parsed.blobs)?
@@ -540,10 +548,17 @@ pub fn attach_attestations(bytes: &[u8], bundles: &[Vec<u8>]) -> Result<Vec<u8>,
         }
         lines.push(line.clone());
     }
-    objects.push(attestation::join_lines(&lines));
-    // Signing keeps the holo's format: a v6 stays sealed by BLAKE3 (ADR-018).
-    let format = v5::format_of(bytes).unwrap_or(v5::Format::V5);
-    let signed = v5::write_objects_as(format, &objects);
+    let joined = attestation::join_lines(&lines);
+    let signed = match canonical {
+        Some(sections) => canonical_v4_with_attestations(sections, Some(joined))?,
+        None => {
+            let (mut objects, _) = split_v5(bytes)?;
+            objects.push(joined);
+            // Signing keeps the holo's format: a v6 stays sealed by BLAKE3 (ADR-018).
+            let format = v5::format_of(bytes).unwrap_or(v5::Format::V5);
+            v5::write_objects_as(format, &objects)
+        }
+    };
     validate_application(&signed)?;
     Ok(signed)
 }
@@ -553,6 +568,13 @@ pub fn attach_attestations(bytes: &[u8], bundles: &[Vec<u8>]) -> Result<Vec<u8>,
 /// original, so reproducibility checks compare it rather than the signed file.
 /// An archive without the section is returned unchanged.
 pub fn strip_attestations(bytes: &[u8]) -> Result<Vec<u8>, PrismError> {
+    if let Some(sections) = canonical_v4_sections(bytes)? {
+        validate_application(bytes)?;
+        if canonical_attestation_payload(&sections).is_none() {
+            return Ok(bytes.to_vec());
+        }
+        return canonical_v4_with_attestations(sections, None);
+    }
     if v5::is_uorc(bytes) {
         return match split_v5(bytes)? {
             (_, None) => Ok(bytes.to_vec()),
@@ -685,9 +707,92 @@ fn decode_wire_archive(bytes: &[u8]) -> Result<DecodedWireArchive, PrismError> {
 pub(crate) fn parse_application(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismError> {
     if v5::is_uorc(bytes) {
         parse_application_v5(bytes)
+    } else if let Some(sections) = canonical_v4_sections(bytes)? {
+        parse_application_canonical_v4(bytes, sections)
     } else {
         parse_application_v4(bytes)
     }
+}
+
+/// The application's identity (ADR-019 §1): the κ of its canonical AppManifest
+/// realization (`https://hologram.foundation/realization/app-manifest`), the
+/// same in every container. A legacy v4 holo carries that manifest. For a v5
+/// or v6 holo it is derived from the JSON manifest: `requires` names the
+/// capability set, the wasm layer the guest and the view layer the view, each
+/// by the `blake3:` κ of its bytes. Only a holo `parse_application` accepts is
+/// named, and only a layer shape the modeled AppManifest writes.
+pub fn application_identity(bytes: &[u8]) -> Result<String, PrismError> {
+    Ok(v4_label(&application_manifest(bytes)?))
+}
+
+/// The canonical AppManifest bytes whose κ [`application_identity`] returns.
+pub(crate) fn application_manifest(bytes: &[u8]) -> Result<Vec<u8>, PrismError> {
+    let parsed = parse_application(bytes)?;
+    if !v5::is_uorc(bytes) {
+        return Ok(parsed.application_manifest);
+    }
+    let manifest: ManifestV5 = serde_json::from_slice(&parsed.application_manifest)
+        .map_err(|error| PrismError::new("PP3012", format!("holo manifest: {error}")))?;
+    let blob = |kappa: &str| {
+        parsed.blobs.get(kappa).ok_or_else(|| {
+            PrismError::new(
+                "PP3011",
+                format!("the manifest names {kappa}, which is not an object of the holo"),
+            )
+        })
+    };
+    app_manifest_of(
+        &manifest.layers,
+        blob(&parsed.capability_kappa)?,
+        blob(&parsed.identities.guest_content_kappa)?,
+        blob(&parsed.identities.view_content_kappa)?,
+    )
+}
+
+/// The modeled AppManifest of an application whose `layers` are a core-Wasm v1
+/// guest entered at `holo_run` then a portable view entered at `index.html`:
+/// the one layer shape `Foundation.Holo.V1.Wire.appManifest` writes. Any other
+/// shape has no AppManifest form yet and is refused.
+pub(crate) fn app_manifest_of(
+    layers: &[LayerV5],
+    capabilities: &[u8],
+    guest: &[u8],
+    view: &[u8],
+) -> Result<Vec<u8>, PrismError> {
+    let (wasm_layer, view_layer) = match layers {
+        [wasm, view] if wasm.kind == "wasm" && view.kind == "view" => (wasm, view),
+        _ => {
+            return Err(PrismError::new(
+                "PP3011",
+                "the manifest does not hold one wasm layer then one view layer, the AppManifest layer shape",
+            ))
+        }
+    };
+    let contract = wasm_layer.contract.as_deref().unwrap_or("");
+    if contract != V5_GUEST_CONTRACTS[0].0 || wasm_layer.entry != V5_GUEST_CONTRACTS[0].1 {
+        return Err(PrismError::new(
+            "PP3011",
+            format!(
+                "a {contract} guest entered at {} has no AppManifest form yet; only {} entered at {} does",
+                wasm_layer.entry, V5_GUEST_CONTRACTS[0].0, V5_GUEST_CONTRACTS[0].1
+            ),
+        ));
+    }
+    if view_layer.entry != "index.html" || view_layer.surface.as_deref() != Some("portable") {
+        return Err(PrismError::new(
+            "PP3011",
+            "only a view entered at index.html on the portable surface has an AppManifest form",
+        ));
+    }
+    required(
+        wire::appManifest(
+            v4_label(capabilities).into_bytes(),
+            v4_label(guest).into_bytes(),
+            v4_label(view).into_bytes(),
+        ),
+        "PP3011",
+        "modeled application manifest rejected its references",
+    )
 }
 
 fn parse_application_v4(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismError> {
@@ -1322,9 +1427,8 @@ pub fn compose_application_as(
 ) -> Result<GeneratedHolo, PrismError> {
     let content_kappa = |bytes: &[u8]| v5::label(format, bytes);
     let (manifest_schema, provenance_schema) = schemas_of(format);
-    validate_provenance(&input.provenance)?;
+    validate_provenance(&input.provenance, format)?;
     if input.application_name.is_empty()
-        || v5_entry(&input.core_contract).is_none()
         || !input.guest_wasm.starts_with(b"\0asm")
         || !input.view_bundle.starts_with(b"HOLOVIEW\0\x01")
         || input.model_document.first() != Some(&b'{')
@@ -1363,7 +1467,7 @@ pub fn compose_application_as(
         name: input.application_name.clone(),
         basis: input.basis.clone(),
         requires: capability_kappa.clone(),
-        layers: layers_v5(&guest_kappa, &view_kappa, &input.core_contract),
+        layers: layers_v5(&guest_kappa, &view_kappa, &wire::contractName()),
         objects,
     })?;
     let application_kappa = content_kappa(&manifest);
@@ -1384,7 +1488,7 @@ pub fn compose_application_as(
         hologram_live_commit: provenance.hologram_live_commit.clone(),
         uor_hologram_commit: provenance.uor_hologram_commit.clone(),
         target_profile_id: provenance.target_profile_id.clone(),
-        core_wasm_contract: input.core_contract.clone(),
+        core_wasm_contract: wire::contractName(),
         lean_manifest_sha256: provenance.lean_manifest_sha256.clone(),
         lcnf_manifest_sha256: provenance.lcnf_manifest_sha256.clone(),
         generated_core_sha256: provenance.generated_core_sha256.clone(),
@@ -1395,11 +1499,8 @@ pub fn compose_application_as(
         view_binding: ViewBinding::Present {
             view_model_id: provenance.view_model_id.clone(),
             view_content_kappa: view_kappa.clone(),
-            browser_projection: match &provenance.browser_projection_sha256 {
-                Some(sha256) => BrowserProjection::Present {
-                    sha256: sha256.clone(),
-                },
-                None => BrowserProjection::None,
+            browser_projection: BrowserProjection::Present {
+                sha256: provenance.browser_projection_sha256.clone(),
             },
         },
         application_kappa: application_kappa.clone(),
@@ -1544,24 +1645,12 @@ fn parse_application_v5(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismE
     } else {
         let provenance: ModelProvenanceV1 = serde_json::from_slice(objects[2])
             .map_err(|error| PrismError::new("PP3015", format!("model provenance: {error}")))?;
-        // A session or checkpoint guest's View is static: it runs nothing, so it
-        // binds no browser projection (#630 decision 2a). A stateless View must.
-        let static_view = declared_contract(&manifest.layers) != wire::contractName();
         let (view_model_id, browser_sha256) = match &provenance.view_binding {
             ViewBinding::Present {
                 view_model_id,
                 view_content_kappa,
-                browser_projection,
-            } if *view_content_kappa == view_kappa => match browser_projection {
-                BrowserProjection::Present { sha256 } => (view_model_id, Some(sha256)),
-                BrowserProjection::None if static_view => (view_model_id, None),
-                _ => {
-                    return Err(PrismError::new(
-                        "PP3015",
-                        "a stateless View application requires a bound browser projection",
-                    ));
-                }
-            },
+                browser_projection: BrowserProjection::Present { sha256 },
+            } if *view_content_kappa == view_kappa => (view_model_id, sha256),
             _ => {
                 return Err(PrismError::new(
                     "PP3015",
@@ -1571,11 +1660,6 @@ fn parse_application_v5(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismE
         };
         let digest_fields = [
             &provenance.model_id,
-            &provenance.source_id,
-            &provenance.semantic_id,
-            &provenance.compiler_semantics_id,
-            &provenance.snapshot_id,
-            &provenance.stdlib_semantics_id,
             &provenance.prism_stdlib_crate_sha256,
             &provenance.lexlean_package_sha256,
             &provenance.target_profile_id,
@@ -1584,6 +1668,7 @@ fn parse_application_v5(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismE
             &provenance.generated_core_sha256,
             &provenance.cargo_crate_sha256,
             view_model_id,
+            browser_sha256,
         ];
         if provenance.schema != provenance_schema
             || provenance.core_wasm_contract != declared_contract(&manifest.layers)
@@ -1593,9 +1678,18 @@ fn parse_application_v5(bytes: &[u8]) -> Result<ParsedApplicationArchive, PrismE
             || !guest.starts_with(b"\0asm")
             || !view.starts_with(b"HOLOVIEW\0\x01")
             || content_id(model) != provenance.model_id
+            || !compiler_ids_valid(
+                [
+                    &provenance.source_id,
+                    &provenance.semantic_id,
+                    &provenance.compiler_semantics_id,
+                    &provenance.snapshot_id,
+                    &provenance.stdlib_semantics_id,
+                ],
+                format,
+            )
             || digest_fields
                 .into_iter()
-                .chain(browser_sha256)
                 .any(|digest| !digest_is_valid(digest))
             || !revision_is_valid(&provenance.lexlean_commit)
             || !revision_is_valid(&provenance.lean4_prod_commit)
@@ -1709,7 +1803,6 @@ pub fn upgrade_application(bytes: &[u8]) -> Result<Vec<u8>, PrismError> {
     let input = ApplicationArchiveInput {
         application_name,
         guest_wasm: blob(&identities.guest_content_kappa)?,
-        core_contract: wire::contractName(),
         view_bundle: blob(&identities.view_content_kappa)?,
         model_document,
         source_manifest: parsed.metadata.clone(),
@@ -1733,7 +1826,7 @@ pub fn upgrade_application(bytes: &[u8]) -> Result<Vec<u8>, PrismError> {
             cargo_version: provenance.cargo_version,
             cargo_crate_sha256: provenance.cargo_crate_sha256,
             view_model_id,
-            browser_projection_sha256: Some(browser_projection_sha256),
+            browser_projection_sha256,
         },
         basis: None,
     };
@@ -1823,6 +1916,418 @@ pub fn upgrade_application_v6(bytes: &[u8]) -> Result<Vec<u8>, PrismError> {
     );
     validate_application(&upgraded)?;
     Ok(upgraded)
+}
+
+/// A canonical v4 holo's JSON manifest, the `prism/holo/6` object byte for byte
+/// (ADR-019, decided for step 2).
+pub const HOLO_MANIFEST_EXTENSION: &str = "https://uor.foundation/extension/prism-holo-manifest/v1";
+const ATTESTATION_EXTENSION: &str = "https://uor.foundation/extension/attestation-bundle/v1";
+
+/// The wire kind codes of a canonical v4 application holo (`Foundation.Holo.V1.Format`).
+const KIND_METADATA: u8 = 8;
+const KIND_EXTENSION: u8 = 14;
+const KIND_APP_MANIFEST: u8 = 15;
+const KIND_CONTENT_BLOB: u8 = 16;
+
+/// A canonical v4 holo's sections, as `(wire kind, body)` in archive order.
+type CanonicalSections = Vec<(u8, Vec<u8>)>;
+
+/// The sections of a canonical v4 holo that embeds its JSON manifest, as
+/// `(wire kind, body)` in archive order, or `None` for any other holo: a
+/// legacy v4 holo, which keeps its closed reader, or bytes no canonical frame
+/// admits. The frame (`Foundation.Holo.V1.Wire.validCanonicalArchiveFrame`)
+/// and the BLAKE3 footer are checked before any section is returned.
+fn canonical_v4_sections(bytes: &[u8]) -> Result<Option<CanonicalSections>, PrismError> {
+    if !bytes.starts_with(b"HOLO") || !modeled(wire::validCanonicalArchiveFrame(bytes))? {
+        return Ok(None);
+    }
+    let mut sections = Vec::new();
+    for index in 0.. {
+        let Some(kind) = modeled(wire::canonicalArchiveSectionKind(bytes.to_vec(), index))? else {
+            break;
+        };
+        let body = required(
+            modeled(wire::canonicalArchiveSection(bytes.to_vec(), index))?,
+            "PP3003",
+            "canonical archive omits a section its table names",
+        )?;
+        sections.push((kind.first().copied().unwrap_or(0), body));
+    }
+    let embeds = sections.iter().any(|(kind, body)| {
+        *kind == KIND_EXTENSION && extension_key(body) == Some(HOLO_MANIFEST_EXTENSION.as_bytes())
+    });
+    if !embeds {
+        return Ok(None);
+    }
+    let footer = bytes.len() - 32;
+    if blake3::hash(&bytes[..footer]).as_bytes().as_slice() != &bytes[footer..] {
+        return Err(PrismError::new(
+            "PP3004",
+            "archive footer does not match its body",
+        ));
+    }
+    Ok(Some(sections))
+}
+
+/// The key of an extension section body (`u16` length, then the key).
+fn extension_key(body: &[u8]) -> Option<&[u8]> {
+    let length = usize::from(u16::from_le_bytes([*body.first()?, *body.get(1)?]));
+    body.get(2..2 + length)
+}
+
+fn extension_body(key: &str, payload: &[u8]) -> Result<Vec<u8>, PrismError> {
+    let length = u16::try_from(key.len())
+        .map_err(|_| PrismError::new("PP3013", "an extension key is longer than 65535 bytes"))?;
+    let mut body = length.to_le_bytes().to_vec();
+    body.extend_from_slice(key.as_bytes());
+    body.extend_from_slice(payload);
+    Ok(body)
+}
+
+/// The attestation payload of a canonical v4 holo's sections, if it carries one.
+fn canonical_attestation_payload(sections: &CanonicalSections) -> Option<Vec<u8>> {
+    sections.iter().find_map(|(kind, body)| {
+        let key = extension_key(body)?;
+        (*kind == KIND_EXTENSION && key == ATTESTATION_EXTENSION.as_bytes())
+            .then(|| body[2 + key.len()..].to_vec())
+    })
+}
+
+/// The canonical v4 holo of `sections` with its attestation section replaced
+/// by `payload`, or removed when `payload` is `None`. The generated canonical
+/// encoder puts every row in ADR-016 §2.5 order.
+fn canonical_v4_with_attestations(
+    sections: CanonicalSections,
+    payload: Option<Vec<u8>>,
+) -> Result<Vec<u8>, PrismError> {
+    let mut rows = Vec::with_capacity(sections.len() + 1);
+    for (kind, body) in sections {
+        let attestation = kind == KIND_EXTENSION
+            && extension_key(&body) == Some(ATTESTATION_EXTENSION.as_bytes());
+        if !attestation {
+            rows.push(wire::CanonicalSection {
+                kind: wire_kind(kind)?,
+                payload: body,
+            });
+        }
+    }
+    if let Some(payload) = payload {
+        rows.push(wire::CanonicalSection {
+            kind: wire::SectionKind::Extension,
+            payload: extension_body(ATTESTATION_EXTENSION, &payload)?,
+        });
+    }
+    frame_canonical_v4(&rows)
+}
+
+/// The generated section kind of a canonical v4 application row's wire code.
+fn wire_kind(kind: u8) -> Result<wire::SectionKind, PrismError> {
+    match kind {
+        KIND_APP_MANIFEST => Ok(wire::SectionKind::AppManifest),
+        KIND_METADATA => Ok(wire::SectionKind::Metadata),
+        KIND_EXTENSION => Ok(wire::SectionKind::Extension),
+        KIND_CONTENT_BLOB => Ok(wire::SectionKind::ContentBlob),
+        _ => Err(PrismError::new(
+            "PP3003",
+            "a canonical v4 application holo holds a section of another kind",
+        )),
+    }
+}
+
+/// Frame `rows` as a canonical v4 holo: the generated encoder orders and
+/// checks them, then the BLAKE3 footer seals the body.
+fn frame_canonical_v4(rows: &[wire::CanonicalSection]) -> Result<Vec<u8>, PrismError> {
+    let body = required(
+        modeled(wire::canonicalArchiveBody(rows))?,
+        "PP3003",
+        "the canonical encoder refused the application's sections",
+    )?;
+    let footer = blake3::hash(&body).as_bytes().to_vec();
+    required(
+        modeled(wire::canonicalFrameArchive(body, footer))?,
+        "PP3003",
+        "the canonical encoder refused the application's frame",
+    )
+}
+
+/// The application directory a canonical v4 holo carries: the legacy v4
+/// directory, field for field, naming the manifest's layers and every blob.
+fn canonical_directory(
+    manifest: &ManifestV5,
+    blobs: &BTreeMap<String, Vec<u8>>,
+) -> Result<Vec<u8>, PrismError> {
+    let (wasm, view) = match manifest.layers.as_slice() {
+        [wasm, view] => (wasm, view),
+        _ => {
+            return Err(PrismError::new(
+                "PP3011",
+                "the manifest does not hold one wasm layer then one view layer, the AppManifest layer shape",
+            ))
+        }
+    };
+    let directory = Directory {
+        schema_version: 1,
+        primary_layer: Some(0),
+        requires_kappa: manifest.requires.clone(),
+        layers: vec![
+            DirectoryLayer {
+                position: 0,
+                kind: "wasm".to_owned(),
+                content_kappa: wasm.kappa.clone(),
+                entry: wasm.entry.clone(),
+                contract: wasm.contract.clone(),
+                architecture: None,
+                surface: None,
+                engine: None,
+            },
+            DirectoryLayer {
+                position: 1,
+                kind: "view".to_owned(),
+                content_kappa: view.kappa.clone(),
+                entry: view.entry.clone(),
+                contract: None,
+                architecture: None,
+                surface: view.surface.clone(),
+                engine: None,
+            },
+        ],
+        children: Vec::new(),
+        blobs: blobs
+            .iter()
+            .map(|(kappa, content)| DirectoryBlob {
+                kappa: kappa.clone(),
+                byte_length: content.len() as u64,
+            })
+            .collect(),
+    };
+    serde_json::to_vec(&directory).map_err(|error| PrismError::new("PP9001", error.to_string()))
+}
+
+/// `provenance` with its `application_kappa` set to `kappa`, canonically encoded.
+fn provenance_naming(provenance: &[u8], kappa: &str) -> Result<Vec<u8>, PrismError> {
+    let mut value: serde_json::Value = serde_json::from_slice(provenance)
+        .map_err(|error| PrismError::new("PP3015", format!("model provenance: {error}")))?;
+    let object = value
+        .as_object_mut()
+        .ok_or_else(|| PrismError::new("PP3015", "model provenance is not a JSON object"))?;
+    object.insert(
+        "application_kappa".to_owned(),
+        serde_json::Value::String(kappa.to_owned()),
+    );
+    encode_value(&value)
+}
+
+/// Re-emit a verified, unsigned holo v5 or v6 as canonical v4 (ADR-019 §3,
+/// §4). Every content object keeps its bytes, so the application κ, the κ of
+/// its AppManifest, is unchanged. The rows, in ADR-016 §2.5 order: the
+/// AppManifest; the source manifest as metadata; the application directory,
+/// the JSON manifest byte for byte and the provenance naming the AppManifest,
+/// as extensions in key order; then every content object, snapshot and sources
+/// included, as a blob in κ order. A session-world guest has no AppManifest
+/// form yet and stays v6, and a signed holo is refused: its statements name the
+/// old container. `prism-code`'s `upgradeToV4` writes the same bytes.
+pub fn upgrade_application_v4(bytes: &[u8]) -> Result<Vec<u8>, PrismError> {
+    let v6 = match v5::format_of(bytes) {
+        Some(v5::Format::V6) => bytes.to_vec(),
+        Some(v5::Format::V5) => upgrade_application_v6(bytes)?,
+        None => {
+            return Err(PrismError::new(
+                "PP3001",
+                "only a holo v5 or v6 is upgraded to canonical v4; this one is already v4",
+            ))
+        }
+    };
+    let parsed = parse_application_v5(&v6)?;
+    let objects = v5::read_objects(&v6, v5::APPLICATION_BUDGET)?;
+    if objects.len() != ROLES_V5.len() + optional_roles(v5::Format::V6, objects[0]).len() {
+        return Err(PrismError::new(
+            "PP3016",
+            "a signed holo is not upgraded: its statements name the v6 container; strip them, upgrade, and sign the canonical v4 holo",
+        ));
+    }
+    let app_manifest = application_manifest(&v6)?;
+    let manifest: ManifestV5 = serde_json::from_slice(objects[0])
+        .map_err(|error| PrismError::new("PP3012", format!("holo manifest: {error}")))?;
+    let provenance = provenance_naming(objects[2], &v4_label(&app_manifest))?;
+    let section = |kind, payload| wire::CanonicalSection { kind, payload };
+    let mut sections = vec![
+        section(wire::SectionKind::AppManifest, app_manifest),
+        section(wire::SectionKind::Metadata, objects[1].to_vec()),
+        section(
+            wire::SectionKind::Extension,
+            extension_body(
+                DIRECTORY_EXTENSION,
+                &canonical_directory(&manifest, &parsed.blobs)?,
+            )?,
+        ),
+        section(
+            wire::SectionKind::Extension,
+            extension_body(HOLO_MANIFEST_EXTENSION, objects[0])?,
+        ),
+        section(
+            wire::SectionKind::Extension,
+            extension_body(PRISM_EXTENSION, &provenance)?,
+        ),
+    ];
+    for (label, content) in &parsed.blobs {
+        let mut payload = label.as_bytes().to_vec();
+        payload.extend_from_slice(content);
+        sections.push(section(wire::SectionKind::ContentBlob, payload));
+    }
+    let archive = frame_canonical_v4(&sections)?;
+    parse_application(&archive)?;
+    Ok(archive)
+}
+
+/// Read a canonical v4 holo (ADR-019): rebuild the holo v6 its embedded
+/// manifest describes and hold it to every v6 rule, then hold the v4 rows to
+/// it: blob labels are their contents' κ, the AppManifest section is the one
+/// derived from the manifest, the provenance names that AppManifest, the
+/// directory is the one the manifest and blobs give, and no blob is unnamed.
+fn parse_application_canonical_v4(
+    bytes: &[u8],
+    sections: CanonicalSections,
+) -> Result<ParsedApplicationArchive, PrismError> {
+    let mut app_manifest = None;
+    let mut metadata = None;
+    let mut extensions = BTreeMap::new();
+    let mut blobs = BTreeMap::new();
+    for (kind, body) in sections {
+        match kind {
+            KIND_APP_MANIFEST => app_manifest = Some(body),
+            KIND_METADATA => metadata = Some(body),
+            KIND_EXTENSION => {
+                let key = extension_key(&body)
+                    .ok_or_else(|| PrismError::new("PP3013", "an extension has no key"))?
+                    .to_vec();
+                let payload = body[2 + key.len()..].to_vec();
+                extensions.insert(key, payload);
+            }
+            KIND_CONTENT_BLOB if body.len() >= 71 => {
+                let (label, content) = body.split_at(71);
+                let label = String::from_utf8(label.to_vec())
+                    .map_err(|_| PrismError::new("PP3008", "a content blob label is not UTF-8"))?;
+                if label != v4_label(content) {
+                    return Err(PrismError::new(
+                        "PP3008",
+                        format!("content blob {label} is not the κ of its bytes"),
+                    ));
+                }
+                blobs.insert(label, content.to_vec());
+            }
+            _ => {
+                return Err(PrismError::new(
+                    "PP3003",
+                    "a canonical v4 application holo holds a section of another kind",
+                ))
+            }
+        }
+    }
+    let missing =
+        |what: &str| PrismError::new("PP3003", format!("the canonical v4 holo has no {what}"));
+    let app_manifest = app_manifest.ok_or_else(|| missing("AppManifest"))?;
+    let metadata = metadata.ok_or_else(|| missing("source manifest"))?;
+    let extension = |key: &str| {
+        extensions
+            .get(key.as_bytes())
+            .cloned()
+            .ok_or_else(|| missing(key))
+    };
+    let directory = extension(DIRECTORY_EXTENSION)?;
+    let manifest_bytes = extension(HOLO_MANIFEST_EXTENSION)?;
+    let provenance = extension(PRISM_EXTENSION)?;
+    let allowed = [
+        DIRECTORY_EXTENSION,
+        HOLO_MANIFEST_EXTENSION,
+        PRISM_EXTENSION,
+        ATTESTATION_EXTENSION,
+    ];
+    if extensions
+        .keys()
+        .any(|key| !allowed.iter().any(|name| name.as_bytes() == key.as_slice()))
+    {
+        return Err(PrismError::new(
+            "PP3013",
+            "the canonical v4 holo carries an unknown extension",
+        ));
+    }
+    let manifest: ManifestV5 = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| PrismError::new("PP3012", format!("holo manifest: {error}")))?;
+    let object = |role: &str| -> Result<&Vec<u8>, PrismError> {
+        let row = manifest
+            .objects
+            .iter()
+            .find(|row| row.role == role)
+            .ok_or_else(|| {
+                PrismError::new("PP3012", format!("the embedded manifest lists no {role}"))
+            })?;
+        blobs.get(&row.kappa).ok_or_else(|| {
+            PrismError::new(
+                "PP3012",
+                format!(
+                    "the embedded manifest's {role} {} is not a blob of the holo",
+                    row.kappa
+                ),
+            )
+        })
+    };
+    let optional = optional_roles(v5::Format::V6, &manifest_bytes);
+    let mut v6_objects: Vec<Vec<u8>> = vec![
+        manifest_bytes.clone(),
+        metadata.clone(),
+        provenance_naming(&provenance, &v5::label(v5::Format::V6, &manifest_bytes))?,
+    ];
+    for role in ROLES_V5[CONTENT_OBJECTS].iter().chain(optional.iter()) {
+        v6_objects.push(object(role)?.clone());
+    }
+    if v6_objects.len() - 3 != blobs.len() {
+        return Err(PrismError::new(
+            "PP3012",
+            "the canonical v4 holo holds a blob its embedded manifest does not name",
+        ));
+    }
+    if let Some(attestations) = extensions.get(ATTESTATION_EXTENSION.as_bytes()) {
+        v6_objects.push(attestations.clone());
+    }
+    let v6 = parse_application_v5(&v5::write_objects_as(v5::Format::V6, &v6_objects))?;
+    let derived = app_manifest_of(
+        &manifest.layers,
+        object("capabilities")?,
+        object("guest")?,
+        object("view")?,
+    )?;
+    if derived != app_manifest {
+        return Err(PrismError::new(
+            "PP3011",
+            "the AppManifest derived from the embedded manifest is not the AppManifest section",
+        ));
+    }
+    let application_kappa = v4_label(&app_manifest);
+    if provenance != provenance_naming(&provenance, &application_kappa)? {
+        return Err(PrismError::new(
+            "PP3015",
+            "the provenance does not name the AppManifest's κ, or is not canonical",
+        ));
+    }
+    if directory != canonical_directory(&manifest, &blobs)? {
+        return Err(PrismError::new(
+            "PP3012",
+            "the application directory is not the one the embedded manifest and blobs give",
+        ));
+    }
+    Ok(ParsedApplicationArchive {
+        application_manifest: app_manifest,
+        metadata,
+        prism_extension: provenance,
+        blobs,
+        identities: HoloIdentities {
+            application_kappa,
+            archive_fingerprint: seal_hex(bytes),
+            archive_kappa: v4_label(bytes),
+            ..v6.identities
+        },
+        capability_kappa: v6.capability_kappa,
+    })
 }
 
 /// The unsigned objects of a validated v5 holo and its attestation payload.

@@ -3,8 +3,8 @@
 The files below ship in this package under `wasm/pinned/`, each named by the
 BLAKE3 label of its decoded bytes, and are used only when their bytes have that
 label. They are the bytes of UOR-Foundation/foundry at commit
-`7755331b8d1cba879d89a1956c0703b749868abd`; a package without them fetches each
-once from there (`kernel-store.mjs`). `manifest.json`, which
+`7755331b8d1cba879d89a1956c0703b749868abd`; prism-code never fetches them
+(`kernel-store.mjs`). `manifest.json`, which
 is in this package, names what the unpacked files must be and records that this
 kernel judged this library whole.
 

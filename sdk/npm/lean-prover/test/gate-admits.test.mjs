@@ -36,3 +36,36 @@ test("prove refuses an engine its gate attestation does not name with lean-prove
   assert.throws(() => checkAdmission({ ...other, gate: gateLabel(a) }, { gate: a, official }), (e) => e.code === "lean-prover.engine-ungated");
   assert.throws(() => checkAdmission(manifest, { gate: a, official }), (e) => e.code === "lean-prover.engine-ungated");
 });
+
+test("gate admission preserves legacy and explicit 64-bit width combinations", () => {
+  const { manifest } = fixture();
+  for (const m of [manifest, { ...manifest, width: 64 }]) {
+    const a = attestFor(m);
+    for (const g of [a, { ...a, width: 64 }]) {
+      assert.deepEqual(gateAdmits({ ...m, gate: gateLabel(g) }, g), { admitted: true });
+    }
+  }
+});
+
+test("a gate cannot admit unsupported manifest width even when its label matches", () => {
+  const { manifest } = fixture();
+  const a = attestFor(manifest);
+  for (const width of [32, 48, 0, null, "64", "", {}, []]) {
+    const m = { ...manifest, width, gate: gateLabel(a) };
+    assert.match(gateAdmits(m, a).why, /manifest.*supported 64-bit build/);
+    assert.throws(() => checkAdmission(m, { gate: a, official: officialOf(m) }),
+      (e) => e.code === "lean-prover.engine-ungated" && /manifest.*supported 64-bit build/.test(e.message));
+  }
+});
+
+test("a re-labeled gate with unsupported width cannot admit a 64-bit manifest", () => {
+  const { manifest } = fixture();
+  const a = attestFor(manifest);
+  for (const width of [32, 48, 0, null, "64", "", {}, []]) {
+    const g = { ...a, width };
+    const m = { ...manifest, width: 64, gate: gateLabel(g) };
+    assert.match(gateAdmits(m, g).why, /gate.*supported 64-bit build/);
+    assert.throws(() => checkAdmission(m, { gate: g, official: officialOf(m) }),
+      (e) => e.code === "lean-prover.engine-ungated" && /gate.*supported 64-bit build/.test(e.message));
+  }
+});

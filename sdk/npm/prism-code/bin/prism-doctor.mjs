@@ -31,18 +31,30 @@ function node() {
   return major >= 22 ? ['ok', `node ${process.versions.node}`] : ['fail', `node ${process.versions.node}; prism-code needs 22 or later`];
 }
 
-function sigstore() {
-  try {
-    require.resolve('@sigstore/sign');
-    require.resolve('@sigstore/verify');
-    return ['ok', 'sigstore packages installed'];
-  } catch {
-    return ['warn', 'the optional sigstore packages are not installed; attest and verify-attestation need them'];
+async function sigstore() {
+  // The base CLI supports Node 22+, but its pinned optional signing and
+  // verification packages require 22.22.2+. Do not lower the base floor.
+  const [major, minor, patch] = process.versions.node.split('.').map(Number);
+  if (major < 22 || (major === 22 && (minor < 22 || (minor === 22 && patch < 2)))) {
+    return ['warn', 'attest and verify-attestation need Node 22.22.2 or newer'];
   }
+  // Test the same ESM loading boundary used by signing/verification, not
+  // CommonJS resolution of two of the five dependencies. No signature or
+  // trust-root qualification is implied by loading the packages.
+  const packages = ['@sigstore/sign', '@sigstore/verify', '@sigstore/tuf',
+    '@sigstore/bundle', '@sigstore/protobuf-specs'];
+  for (const name of packages) {
+    try {
+      await import(name);
+    } catch {
+      return ['warn', `optional sigstore package ${name} could not be loaded; attest and verify-attestation need these packages`];
+    }
+  }
+  return ['ok', 'sigstore packages loadable (signing and verification not tested)'];
 }
 
-function doctor() {
-  const results = [node(), sigstore()];
+async function doctor() {
+  const results = [node(), await sigstore()];
   for (const [status, message] of results) process.stdout.write(`${status.padEnd(6)}${message}\n`);
   return results.some(([status]) => status === 'fail') ? 1 : 0;
 }
@@ -56,7 +68,7 @@ if (command === METADATA_COMMAND) {
 } else if (command === '--help' || command === '-h') {
   process.stdout.write('Usage: prism-code doctor\n\nCheck Node.js and the optional sigstore packages. Exits 1 when a check fails.\n');
 } else if (command === undefined) {
-  process.exitCode = doctor();
+  process.exitCode = await doctor();
 } else {
   process.stderr.write(`prism-code doctor takes no arguments; got ${command}\n`);
   process.exitCode = 64;

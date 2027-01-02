@@ -22,7 +22,7 @@ export function source() {
       [bytes(value.subarray(0, Math.floor(value.length / 2))), bytes(value.subarray(Math.floor(value.length / 2)))]}; return define('labelPart' + declarations.length, body); };
   const body = bytes(Buffer.from(literalLabels));
   define('workspaceViewLabelsBytes', body);
-  const model = {spec: 'lexlean/semantic-module/2', declarations};
+  const model = {spec: 'lexlean/semantic-module/3', declarations};
   const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
     ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
   return toNotation('\\begin{lexlean}{Foundation.View.Workspace.V1.Labels}\n\\useglossary{lexlean.std.bool@1.2.0}\n\\importmodule{Foundation.View.Workspace.V1.Corpus}\n\\title{Boolean}\n\\begin{semanticmodule}\n\\semanticdata{'

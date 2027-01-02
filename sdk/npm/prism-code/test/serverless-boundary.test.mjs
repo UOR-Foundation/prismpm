@@ -40,12 +40,24 @@ test('planted defect B1: a build that reaches a non-allowed host is refused befo
   await assert.rejects(guarded('https://example.com/telemetry'), (e) => e.name === 'PrismCodeError' && e.code === 'build.host-not-allowed' && e.url === 'https://example.com/telemetry');
   await assert.rejects(guarded('https://verifier.example.org/'), { code: 'build.host-not-allowed' });
   assert.equal(sent, 0);
-  // The pinned kernel is read through the same boundary, with no fallback.
+  // The pinned kernel is never fetched: with the package's copies set aside it is refused, and the network is not asked.
   const env = { PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-boundary-k-')), PRISM_CODE_BUNDLED: '0' };
   let asked = null;
   const spy = async (url) => ((asked = url), new Response('no', { status: 404 }));
   await assert.rejects(ensureKernel({ env, fetch: spy }), { code: 'kernel.unavailable' });
-  assert.match(asked, /^https:\/\/raw\.githubusercontent\.com\//);
+  assert.equal(asked, null);
+});
+
+test('the boundary admits /ipfs/ reads on the named gateways, a local kubo over http included, and no other path or gateway', () => {
+  const cid = 'bafybeibnuijnquh62jtpfmquqmzpkglswt7s53nw7bz37z65gq2vz2bzxu';
+  for (const url of [`http://127.0.0.1:8080/ipfs/${cid}/ab/cd`, `https://trustless-gateway.link/ipfs/${cid}/x?format=car`, `https://ipfs.filebase.io/ipfs/${cid}`]) assert.equal(refusal(url, { env: {} }), null, url);
+  // Only content addressed reads: no API, no IPNS, no gateway that is not named, no http off this machine.
+  for (const url of ['http://127.0.0.1:5001/api/v0/add', `http://127.0.0.1:8080/ipns/${cid}/`, `https://example.com/ipfs/${cid}/x`, `http://ipfs.filebase.io/ipfs/${cid}/x`, `https://dweb.link/ipfs/${cid}/x`, 'https://ipfs.filebase.io/ipfs/QmNotACidv1/x']) assert.notEqual(refusal(url, { env: {} }), null, url);
+  // PRISM_IPFS_GATEWAYS replaces the list: a gateway it names is admitted, and the default ones are not.
+  const env = { PRISM_IPFS_GATEWAYS: 'http://127.0.0.1:8088, https://gw.example.org' };
+  assert.equal(refusal(`http://127.0.0.1:8088/ipfs/${cid}/x`, { env }), null);
+  assert.equal(refusal(`https://gw.example.org/ipfs/${cid}/x`, { env }), null);
+  assert.notEqual(refusal(`https://trustless-gateway.link/ipfs/${cid}/x`, { env }), null);
 });
 
 test('planted defect B2: a redirect from an allowed host to one outside the boundary is refused before it is followed', async () => {
