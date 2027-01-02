@@ -37,6 +37,8 @@ const unpinned = (why) => new ProverError("lean-prover.manifest-unpinned", why);
 export function checkManifest(manifest) {
   const fail = (why) => { throw unpinned(why); };
   if (!manifest || manifest.schema !== MANIFEST_SCHEMA) fail(`the manifest is not ${MANIFEST_SCHEMA}`);
+  // Untagged manifests predate width metadata; only the 64-bit build is presently supported.
+  if (Object.hasOwn(manifest, "width") && manifest.width !== 64) fail("the manifest does not name a supported 64-bit build");
   if (manifest.lean !== LEAN.version || manifest.lean_commit !== LEAN.commit) {
     fail(`the manifest names Lean ${manifest.lean} at ${manifest.lean_commit}, not ${LEAN.version} at ${LEAN.commit}`);
   }

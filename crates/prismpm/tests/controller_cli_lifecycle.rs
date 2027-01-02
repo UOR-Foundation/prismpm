@@ -381,4 +381,14 @@ fn four_command_path_controller_check() {
         check_result.schema, "prismpm/check-result/1",
         "check result must match schema contract"
     );
+    // The exact machine line `prismpm --json check` writes, without its
+    // newline, must implement the registered contract and not only name it.
+    let line = encode_value(&serde_json::to_value(&check_result).expect("check result JSON"))
+        .expect("canonical encode");
+    let document = prismpm::contracts::CanonicalDocument::parse("prismpm/check-result/1", &line)
+        .expect("check result must implement its registered contract");
+    for field in ["semantic_id", "snapshot_id"] {
+        let id = document.value()[field].as_str().expect("compiler identity");
+        assert_eq!(lexlean::Kappa::parse(id).expect(field).as_str(), id);
+    }
 }

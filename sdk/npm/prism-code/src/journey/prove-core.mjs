@@ -11,11 +11,13 @@
 import { kappa } from '../blake3.mjs';
 import { emitter, loadLibrary } from '../vendor/kernel-path/emit.mjs';
 import { lower } from '../vendor/kernel-path/lower.mjs';
-import { COVERED } from '../vendor/kernel-path/plan.mjs';
+import { covers, proofOf } from '../vendor/kernel-path/plan.mjs';
 import { bindLines, inadmissible, numbering, proofsBundle, proofsKey, readBundle } from './proof-cache.mjs';
+import { readTerm, termBytes, termKey, termsOf } from './proof-term.mjs';
 import { judgeDeclarations } from '../vendor/kernel-path/declarations.mjs';
 import { lexleanDeclare } from './lexlean-core.mjs';
 import { admitBytes } from './toolchain.mjs';
+import { searchOpposites } from './refute.mjs';
 
 /** Lean's three standard axioms: no theorem may rest on any other. */
 export const STANDARD_AXIOMS = Object.freeze(['Classical.choice', 'Quot.sound', 'propext']);
@@ -30,6 +32,35 @@ export class ModelKernelMissing extends Error {
 }
 
 const enc = new TextEncoder();
+
+/** Add the time since `t0` to `step` of `times`, when the caller asked where the time goes. */
+export const spent = (times, step, t0) => { if (times) times[step] = (times[step] ?? 0) + performance.now() - t0; };
+
+/** Told in `times`, by name so that two passes of one build count a theorem once: proofs `kept`, `refused` and `searched` for. */
+const counted = (times, how, names) => {
+  if (!times) return;
+  times.proofs ??= { kept: new Set(), refused: new Set(), searched: new Set() };
+  for (const n of names) if (how !== 'kept' || !times.proofs.searched.has(n)) times.proofs[how].add(n);
+};
+
+/**
+ * The longest the kernel is given over `n` theorems of `all` when some of their proofs were kept and no limit was asked
+ * for: past it they are halved, and one alone is searched for again. A half has its share, and never under ten seconds
+ * for each theorem: passing it costs a search and says nothing of the theorem.
+ */
+export const keptLimit = (n, all) => Math.max(10_000 * n, Math.round((300_000 * n) / all));
+
+/**
+ * Which of the proofs `kept` in `group` the kernel's answer `r` is against: the one it names, by its own name or a
+ * part's, or those that rest on axioms their theorem does not declare. A kernel that ran out of its memory or its stack
+ * is against none until one stands alone; a refusal that names nothing is against them all.
+ */
+export function refusedKept(r, group, kept, declared) {
+  if (r.exit === 0) return kept.filter((n) => !verdictOf({ axioms: r.axioms[n] ?? null, declared: declared(n) }).startsWith('proved'));
+  if (trapped(r)) return group.length === 1 ? kept : [];
+  const refused = /declaration '([^']+)'/.exec(r.output)?.[1];
+  return refused ? kept.filter((n) => refused === n || refused.startsWith(`${n}.`)) : kept;
+}
 
 /**
  * Open Lean's kernel with the base library resident. `factory` is the default export of the kernel's loader
@@ -112,16 +143,25 @@ export async function openKernel({ factory, wasm, baseText, image = null, keepIm
     now.set(loaded);
     if (now.length > loaded.length) now.fill(0, loaded.length);
   };
-  return { library: loadLibrary(baseText), baseText, check: (text) => run('check_suffix', text), memory: () => heap().slice(), reset, resettable, resumed, ...(labels ? { labels } : {}), ...(setAside ? { setAside } : {}) };
+  // A check the kernel refuses can leave it unfit to judge the next (#964): a resettable kernel is laid back after one.
+  const check = (text) => { const r = run('check_suffix', text); if (r.exit !== 0 && loaded) reset(); return r; };
+  let library = null;
+  return { get library() { return (library ??= loadLibrary(baseText)); }, baseText, check, memory: () => heap().slice(), reset, resettable, resumed, ...(labels ? { labels } : {}), ...(setAside ? { setAside } : {}) };
 }
 
-/** A theorem's verdict from the axioms the kernel observed for its accepted proof: the same rule for both paths. */
+/** Refuse names outside the policy independently of the proof and any cached verdict. */
+function listedAxiomsProblem(declared) {
+  const listed = declared.filter((a) => !STANDARD_AXIOMS.includes(a));
+  return listed.length ? `not proved: it lists ${listed.join(', ')}, outside Lean's standard axioms` : null;
+}
+
+/** A theorem's verdict from listed and observed axioms, one for one with model/listed-axioms. */
 export function verdictOf(th) {
   const got = th.axioms;
-  return got === null ? 'not proved: the kernel reported nothing for it'
+  return listedAxiomsProblem(th.declared) ?? (got === null ? 'not proved: the kernel reported nothing for it'
     : got.some((a) => !STANDARD_AXIOMS.includes(a)) ? `not proved: it rests on ${got.filter((a) => !STANDARD_AXIOMS.includes(a)).join(', ')}, outside Lean's standard axioms`
     : got.some((a) => !th.declared.includes(a)) ? `not proved: it rests on ${got.filter((a) => !th.declared.includes(a)).join(', ')}, which it does not declare`
-    : got.length < th.declared.length ? 'proved, on fewer axioms than declared' : 'proved';
+    : got.length < th.declared.length ? 'proved, on fewer axioms than declared' : 'proved');
 }
 
 /** A kernel answer that is no verdict on any theorem: the kernel trapped, its stack or its memory exhausted. */
@@ -139,20 +179,24 @@ const trapped = (r) => r.exit === 3 || /^trap: |INTERNAL PANIC/m.test(r.output);
  *
  * A proof found here may rest on fewer axioms than the Lean text LexLean writes; that is proved, and said. When the
  * kernel refuses one theorem's proof, that theorem is set aside as not proved and the rest are judged again, so one
- * false theorem never hides the others.
+ * false theorem never hides the others. `times`, when given, is told how long finding (`find`) and judging (`judge`) took.
+ * `proofs.term(key)` and `proofs.keepTerm(key, bytes)`, when it has them, keep one theorem's proof under its own key
+ * (proof-term.mjs): after an edit only the theorems it reaches are searched for, and every proof is judged again.
+ * `broken(names)` is asked, before any proof is searched for, which of `names` the kernel has just refuted (refute.mjs).
  */
-export async function proveSnapshot(snapshot, k, { known = new Map(), keep = null, proofs = null } = {}) {
+export async function proveSnapshot(snapshot, k, { known = new Map(), keep = null, proofs = null, theoremMs = null, evaluate = false, log = () => {}, times = null, broken = null, stopAtBroken = false } = {}) {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   let p;
   try {
-    p = planOnce(snapshot, k.library, { hash: (s) => kappa(enc.encode(s)) });
+    p = planOf(snapshot, k.library, evaluate);
   } catch (error) {
     return { ok: false, theorems: [], declarations: 0, judged: 0, remembered: 0, given: 0, ms: elapsed(), refusal: error.message.replace(/^lower: /, '') };
   }
   const theorems = p.theorems.map((th) => {
-    const v = th.status ? null : known.get(th.key);
-    return { name: th.name, key: th.key, proof: th.proof, declared: th.declared, axioms: v?.axioms ?? null, status: th.status, remembered: !!v, given: false, ms: v?.ms ?? null };
+    const status = listedAxiomsProblem(th.declared) ?? th.status;
+    const v = status ? null : known.get(th.key);
+    return { name: th.name, key: th.key, proof: th.proof, declared: th.declared, axioms: v?.axioms ?? null, status, remembered: !!v, given: false, ms: v?.ms ?? null };
   });
   const named = (n) => theorems.find((t) => t.name === n);
   let todo = theorems.filter((t) => !t.status && !t.remembered).map((t) => t.name);
@@ -164,14 +208,59 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
   if (key && todo.length) {
     let bytes = null;
     try { bytes = await proofs.get(key); } catch { /* a store that cannot be read gives nothing */ }
+    const t0 = performance.now();
     const checked = await checkGiven(p, k, todo, bytes, key);
+    if (bytes) spent(times, 'judge', t0);
     // Under the bundle's proofs every theorem must be proved within its declared axioms, or the proofs are found here.
     const short = checked.ok ? todo.filter((n) => !verdictOf({ axioms: checked.axioms[n] ?? null, declared: named(n).declared }).startsWith('proved')) : [];
     if (checked.ok && short.length === 0) {
       for (const n of todo) Object.assign(named(n), { axioms: checked.axioms[n], ms: checked.ms, given: true });
       for (const n of todo) known.set(named(n).key, { axioms: checked.axioms[n], ms: checked.ms });
+      counted(times, 'kept', todo);
       todo = [];
     } else setAside = checked.ok ? `under the proofs kept for this model, ${short.length} theorems would rest on axioms they do not declare` : checked.reason;
+  }
+  // An input that breaks a theorem is found sooner than the search for its proof gives up. Only what the kernel confirmed
+  // is taken from `broken`; with `stopAtBroken` the others are then left without a verdict, and said to be.
+  if (broken && todo.length) {
+    const t0 = performance.now(), found = await broken(todo);
+    spent(times, 'break', t0);
+    for (const [n, search] of found) Object.assign(named(n), { status: 'not proved: an input breaks it', search });
+    todo = todo.filter((n) => !found.has(n));
+    if (stopAtBroken && found.size) {
+      for (const n of todo) Object.assign(named(n), { status: "not proved: Lean's kernel reported nothing for it", skipped: true });
+      todo = [];
+    }
+  }
+  // Each theorem whose own key has a proof kept is written with it, not searched for. The kernel judges it all the same.
+  const keyOf = (n) => (k.labels ? termKey({ name: n, theorem: named(n).key, kernel: k.labels.kernel, library: k.labels.library, lowering: LOWERING_LABEL }) : null);
+  if (typeof proofs?.term === 'function') {
+    const t0 = performance.now();
+    for (const n of todo) {
+      let bytes = null;
+      try { bytes = keyOf(n) && proofs.term(keyOf(n)); } catch { /* one that cannot be read is searched for */ }
+      if (bytes) p.give(n, keyOf(n), bytes);
+    }
+    spent(times, 'find', t0);
+  }
+  // --theorem-ms: each theorem's proof is found on its own, named before its search starts so a stall names itself,
+  // and timed; one whose search passed the bound is not proved, and the kernel's wait is bounded the same way below.
+  if (theoremMs) {
+    // One written by an earlier pass of this build stands, and is asked for with the others: left out, it would be found again.
+    const sought = todo.filter(p.written);
+    for (const n of todo.filter((x) => !sought.includes(x))) {
+      log(`finding the proof of ${n}`);
+      const t0 = performance.now();
+      // Asked for with those before it, so what is found stands and is not searched for twice.
+      const { missed, cut } = p.file([...sought, n], { withinMs: theoremMs });
+      spent(times, 'find', t0);
+      const t = named(n);
+      t.searchMs = Math.round(performance.now() - t0);
+      if (cut || t.searchMs > theoremMs) t.status = `not proved: the proof search passed ${theoremMs} ms (${t.searchMs} ms)`;
+      else if (missed.has(n)) t.status = missed.get(n);
+      else sought.push(n);
+    }
+    todo = todo.filter((n) => !named(n).status);
   }
   const asked = todo.length;
   // The theorems are judged together; a refusal that names its theorem sets that one aside and the rest are judged
@@ -181,13 +270,32 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
   while (groups.length) {
     let group = groups.shift();
     while (group.length) {
-      const file = p.file(group);
-      for (const [n, why] of file.missed) named(n).status = why;
+      const searching = performance.now();
+      const file = p.file(group, { withinMs: theoremMs && theoremMs * group.length, refused: new Set(theorems.filter((t) => t.status).map((t) => t.name)) });
+      spent(times, 'find', searching);
+      for (const [n, why] of file.missed) if (named(n)) named(n).status = why;
       group = group.filter((n) => !file.missed.has(n));
       if (!group.length) break;
-      const t0 = performance.now(), r = k.check(file.text), ms = Math.round((performance.now() - t0) / group.length);
+      const limit = theoremMs ? theoremMs * group.length : group.some(p.given) ? keptLimit(group.length, asked) : undefined;
+      const t0 = performance.now(), r = k.check(file.text, limit), ms = Math.round((performance.now() - t0) / group.length);
+      spent(times, 'judge', t0);
+      if (r.timedOut || r.ended) await k.restart();
+      if (r.timedOut && !theoremMs) log(`Lean's kernel passed ${Math.round(limit / 1000)} s ${group.length === 1 ? `on the proof kept for ${group[0]}: a proof is searched for again` : `on ${group.length} theorems, proofs kept among them: they are judged in halves`}.`);
+      // A proof kept that the kernel does not accept says nothing of its theorem: it alone is let go, and searched for.
+      const refusedNow = refusedKept(r, group, group.filter(p.given), (n) => named(n).declared);
+      if (refusedNow.length) {
+        counted(times, 'refused', refusedNow);
+        p.letGo(refusedNow, group);
+        continue;
+      }
       if (r.exit === 0) {
-        for (const n of group) { const t = named(n); t.axioms = r.axioms[n] ?? null; t.ms = ms; if (t.axioms) known.set(t.key, { axioms: t.axioms, ms }); }
+        for (const n of group) { const t = named(n); t.axioms = r.axioms[n] ?? null; t.ms = ms; if (p.given(n)) t.given = true; if (t.axioms) known.set(t.key, { axioms: t.axioms, ms }); }
+        counted(times, 'searched', group.filter((n) => !p.given(n) && !p.found(n)));
+        counted(times, 'kept', group.filter(p.given));
+        if (typeof proofs?.keepTerm === 'function') {
+          const fresh = group.filter((n) => !p.given(n) && keyOf(n) && verdictOf(named(n)).startsWith('proved'));
+          try { for (const [n, theorems] of p.terms(fresh)) proofs.keepTerm(keyOf(n), termBytes(keyOf(n), theorems)); } catch { /* not kept: searched for again */ }
+        }
         // A proof of every theorem the prover covers was found in this run and accepted: the model's whole bundle, kept by its key.
         const whole = group.length === asked && theorems.every((t) => t.status || group.includes(t.name));
         if (key && whole && typeof proofs.put === 'function') {
@@ -207,6 +315,7 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
       }
       if (!trapped(r)) return { ok: false, theorems, ...counts(), ms: elapsed(), refusal: `Lean's kernel refused the lowered model: ${r.output}` };
       if (group.length === 1) { named(group[0]).status = `not proved: Lean's kernel stopped judging the proof found (${last})`; break; }
+      p.hold(group);
       const half = Math.ceil(group.length / 2);
       groups.unshift(group.slice(0, half), group.slice(half));
       break;
@@ -219,6 +328,76 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
 }
 
 /**
+ * The plan of the model last put to the kernel, by the κ of its snapshot. One build asks for it more than once: to
+ * check the theorems, then for the record its holo carries. A proof found for the first is given again for the next,
+ * and the kernel judges it again each time. Only what was found is held here, never a verdict.
+ */
+let planned = null;
+function planOf(snapshot, library, evaluate) {
+  const hash = (s) => kappa(enc.encode(s));
+  if (evaluate) return planOnce(snapshot, library, { hash, evaluate });
+  const of = hash(JSON.stringify(snapshot));
+  if (planned?.of !== of || planned.library !== library) planned = { of, library, plan: planOnce(snapshot, library, { hash }) };
+  return planned.plan;
+}
+/** Let go of the plan held, and the proofs found in it. */
+export const forgetPlan = () => { planned = null; };
+
+/**
+ * The proofs written so far by the emitter `em`, each found by `find(name)` once. Asked for the proofs of `names`,
+ * those already written stand and only the others are found. When one written before is not asked for, as after the
+ * kernel refused it, the emitter goes back to where it stood before that proof, and what came after it is found again:
+ * what is written is then always what finding `names` one after another writes. When writing one fails, `letGo(name)`
+ * says whether a proof kept for it was let go: it is then found. `has(name)` of what is returned says whether one is written.
+ */
+export function foundOnce(em, find, letGo = () => false) {
+  const mark = em.checkpoint();
+  let written = [];
+  const ask = (names) => {
+    const asked = new Set(names);
+    const first = written.findIndex((w) => !asked.has(w.name));
+    if (first >= 0) {
+      em.rollback(written[first].before);
+      written = written.slice(0, first);
+    }
+    const have = new Set(written.map((w) => w.name)), missed = new Map();
+    for (const name of names) {
+      if (have.has(name)) continue;
+      const before = em.checkpoint();
+      for (let again = true; again;) {
+        again = false;
+        try {
+          em.write(find(name));
+          written.push({ name, before });
+        } catch (e) {
+          em.rollback(before);
+          again = letGo(name);
+          if (!again) missed.set(name, `not proved: no proof found (${e.message})`);
+        }
+      }
+    }
+    const lines = em.since(mark);
+    return { proofs: lines.length ? `${lines.join('\n')}\n` : '', missed };
+  };
+  ask.has = (name) => written.some((w) => w.name === name);
+  return ask;
+}
+
+/**
+ * `library` for a proof search that can be stopped: the search looks a declaration up at every step, and each look past
+ * the time `allow(ms)` gave throws. The search runs to its end without a pause, so nothing outside it could stop it.
+ */
+export function stoppableLibrary(library, clock = () => performance.now()) {
+  let until = Infinity, looks = 0, past = false, given = null;
+  const get = (name) => {
+    // Once past it every look throws, so a search that tries another way after a failure stops too.
+    if (past || (until !== Infinity && (looks += 1) % 64 === 0 && (past = clock() > until))) throw new Error(`the proof search passed ${given} ms`);
+    return library.decls.get(name);
+  };
+  return { library: { ...library, decls: { get, has: (name) => library.decls.has(name) } }, allow: (ms) => { past = false; given = ms; until = ms ? clock() + ms : Infinity; }, passed: () => past };
+}
+
+/**
  * A model lowered once, its declarations written once, and the proof of each theorem found only when it is asked
  * for, and then once: the planner of vendor/kernel-path/plan.mjs, whose `plan` finds every proof as it plans and
  * again as it writes them. Proofs a store gives are then never found at all.
@@ -226,28 +405,89 @@ export async function proveSnapshot(snapshot, k, { known = new Map(), keep = nul
  *   p.declarations  -> how many declarations the lowering wrote; p.text, their lines
  *   p.file(names)   -> { text, proofs, missed }: the declarations and the proofs of `names` (`proofs`, those lines
  *                      alone), and each name no proof was found for, with why
+ * With `evaluate`, each statement, a closed one, is proved by the kernel evaluating it whole, not by a proof found here.
  */
-export function planOnce(snapshot, library, { hash = null } = {}) {
-  const em = emitter(library);
+export function planOnce(snapshot, library, { hash = null, evaluate = false } = {}) {
+  const { library: stoppable, allow, passed } = stoppableLibrary(library);
+  const em = emitter(stoppable);
   const lowered = lower(snapshot, em, { hash });
-  const text = em.lines(), mark = em.checkpoint();
+  const text = em.lines();
   const byName = new Map(lowered.theorems.map((th) => [th.name, th]));
-  const script = (th) => ({ name: th.name, ns: th.name.slice(0, th.name.lastIndexOf('.')), script: [{ kind: COVERED[th.proof] }], binders: [], raw: '', text: '' });
   const theorems = lowered.theorems.map((th) => ({
     name: th.name, key: th.key, proof: th.proof, declared: [...th.axioms].sort(),
-    status: COVERED[th.proof] ? null : `not proved: the proof kind ${th.proof} is not covered here yet`,
+    status: covers(em, th.proof) ? null : `not proved: the proof kind ${th.proof} is not covered here yet`,
   }));
+  // Proofs kept (proof-term.mjs), by name: the theorems of one, its parts first, as finding it writes them.
+  // `held` are those found in this plan, held while the emitter goes back over them.
+  const given = new Map(), held = new Map(), saved = new Set();
+  const rewritten = (theorems) => {
+    for (const t of theorems.slice(0, -1)) { em.write(t); em.lib.decls.set(t.name, { levelParams: [], type: t.type }); }
+    return theorems.at(-1);
+  };
+  const depsOf = new Map();
+  const find = (n) => {
+    if (given.has(n) || held.has(n)) return rewritten(given.get(n) ?? held.get(n));
+    if (evaluate) return em.structured(n, { kind: 'decide' });
+    const proof = proofOf(em, byName.get(n));
+    depsOf.set(n, proof.deps ?? []);
+    return proof;
+  };
+  const proofsOf = foundOnce(em, find, (n) => given.delete(n) || held.delete(n));
+  let proofsNow = '';
+  const statusOf = (n) => theorems.find((t) => t.name === n)?.status;
   return {
     theorems, declarations: lowered.declared.length, text,
-    file(names) {
+    /** `refused`: theorems already not proved; a proof that applies one of them is not written. */
+    file(names, { withinMs = null, refused = new Set() } = {}) {
+      allow(withinMs);
       const missed = new Map();
-      for (const n of names) {
+      const learn = (n) => {
+        if (depsOf.has(n) || given.has(n) || held.has(n) || !byName.has(n)) return;
         const before = em.checkpoint();
-        try { em.write(em.theorem(script(byName.get(n)))); } catch (e) { em.rollback(before); missed.set(n, `not proved: no proof found (${e.message})`); }
-      }
-      const lines = em.since(mark), proofs = lines.length ? `${lines.join('\n')}\n` : '';
-      em.rollback(mark);
-      return { text: text + proofs, proofs, missed };
+        try { depsOf.set(n, find(n).deps ?? []); } catch (e) { depsOf.set(n, []); missed.set(n, `not proved: no proof found (${e.message})`); }
+        em.rollback(before);
+      };
+      const order = [], seen = new Set();
+      const visit = (n) => {
+        if (seen.has(n) || !byName.has(n)) return;
+        seen.add(n);
+        learn(n);
+        for (const d of depsOf.get(n) ?? []) visit(d);
+        if (missed.has(n)) return;
+        const dep = (depsOf.get(n) ?? []).find((d) => refused.has(d) || missed.has(d) || statusOf(d));
+        if (dep) { missed.set(n, `not proved: it applies ${dep}, which is not proved here`); return; }
+        order.push(n);
+      };
+      for (const n of names) visit(n);
+      const found = proofsOf(order), cut = passed();
+      allow(null);
+      proofsNow = found.proofs;
+      for (const [n, why] of found.missed) missed.set(n, why);
+      return { text: text + found.proofs, proofs: found.proofs, missed, cut };
+    },
+    // A proof kept for `name`, taken when it is of its statement as it is now; one already found or given here stands.
+    give(name, key, bytes) {
+      if (given.has(name) || saved.has(name)) return;
+      const theorems = readTerm(bytes, { key, name, statement: em.lib.decls.get(`LexStmt.${name}`)?.value });
+      if (theorems) given.set(name, theorems);
+    },
+    given: (name) => given.has(name),
+    written: (name) => proofsOf.has(name),
+    found: (name) => saved.has(name),
+    // `names` let go of the proofs kept for them: what was written from the first of them on is written again.
+    letGo(names, group) {
+      this.hold(group);
+      for (const n of names) given.delete(n);
+      proofsOf(group.filter((n) => !names.includes(n)));
+    },
+    hold(group) {
+      try { for (const [n, theorems] of termsOf(library, text + proofsNow, group.filter((x) => !given.has(x) && !held.has(x)))) held.set(n, theorems); } catch { /* found again */ }
+    },
+    // The proofs just written of `names`, to be kept, each once.
+    terms(names) {
+      const fresh = names.filter((n) => !saved.has(n));
+      for (const n of fresh) saved.add(n);
+      return fresh.length ? termsOf(library, text + proofsNow, fresh) : new Map();
     },
   };
 }
@@ -307,7 +547,7 @@ export async function proveDeclared(document, k) {
   const theorems = p.theorems.map((th) => ({
     name: th.name, proof: th.proof, declared: th.declared, produced: th.produced ?? null,
     axioms: th.produced ? (j.declarations.axioms?.[th.produced] ?? null) : null,
-    status: th.status, remembered: false, ms: null, ...(j.setAside.has(th.name) ? { setAside: j.setAside.get(th.name) } : {}),
+    status: listedAxiomsProblem(th.declared) ?? th.status, remembered: false, ms: null, ...(j.setAside.has(th.name) ? { setAside: j.setAside.get(th.name) } : {}),
   }));
   let todo = theorems.filter((t) => !t.status && !t.produced).map((t) => t.name);
   const judged = todo.length;
@@ -333,7 +573,7 @@ export async function proveDeclared(document, k) {
  * vendor/kernel-path's emit.mjs, lower.mjs and plan.mjs, in that order. Written here, since a page cannot read its
  * own modules' bytes; a test holds it to those files, so a change to them changes it.
  */
-export const LOWERING_LABEL = 'blake3:c4689e3c3c70221c5b155327c1e115ad25fbedefca4ea9129e7cd7b8a49e5037';
+export const LOWERING_LABEL = 'blake3:bfa15840f5ebb84de3f92f8967eb6b1bff3ebbd96bd7384a6e74f6e802fe59d8';
 
 /** A theorem's verdict as the kernel-proof predicate names it (`https://uor.foundation/prism/kernel-proof/v1`). */
 const recordedStatus = (status) => (status.startsWith('proved') ? 'proved' : /is not covered here yet|no proof found/.test(status) ? 'unsupported' : 'refused');
@@ -348,11 +588,13 @@ const recordedStatus = (status) => (status.startsWith('proved') ? 'proved' : /is
  * are then none. `kernel` and `library` are the labels the kernel was opened with, or null.
  *
  * `proofs` is as `proveSnapshot` takes it: proofs kept by the model's key are judged in place of finding them. A
- * bundle holds only proofs this prover finds, so the verdict is the same either way; only the time differs.
+ * bundle holds only proofs this prover finds, so the verdict is the same either way; only the time differs. `why`, a
+ * Map, is told the reason of each theorem not proved, which the record itself does not hold.
  */
-export async function kernelRecord(snapshot, k, { proofs = null } = {}) {
+export async function kernelRecord(snapshot, k, { proofs = null, times = null, theoremMs = null, log = () => {}, why = null } = {}) {
   if (k.resettable) k.reset();
-  const result = await proveSnapshot(snapshot, k, { proofs });
+  const result = await proveSnapshot(snapshot, k, { proofs, times, theoremMs, log });
+  for (const t of result.theorems) if (why && !t.status.startsWith('proved')) why.set(t.name, t.status.replace(/^not proved: /, ''));
   const theorems = result.theorems
     .map((t) => {
       const status = recordedStatus(t.status);
@@ -367,13 +609,15 @@ const short = (name) => name.slice(name.lastIndexOf('.') + 1);
 /**
  * One theorem as the build reports it: `{ theorem, name, proof, status, detail, axioms, remembered, ms }`. `status`
  * is one of three answers. `proved`: the kernel accepted a proof within the declared axioms. `not proved`: the
- * kernel accepted a proof, and it rests on axioms the theorem does not declare or Lean does not hold standard.
+ * kernel accepted a proof, and it rests on axioms the theorem does not declare or Lean does not hold standard, or the
+ * theorem lists a nonstandard axiom (a policy refusal, not evidence of kernel acceptance).
  * `not settled`: no proof was accepted, which says nothing about whether the statement is true. `detail` is the
- * full sentence.
+ * full sentence, and `search`, when set, what the search for a breaking input found (refute.mjs): the words an author
+ * reads, refuted among them, are told from both by verdict.mjs.
  */
 export function reported(th) {
-  const status = th.status.startsWith('proved') ? 'proved' : / rests on /.test(th.status) ? 'not proved' : 'not settled';
-  return { theorem: short(th.name), name: th.name, proof: th.proof, status, detail: th.status, axioms: th.axioms ?? null, remembered: th.remembered === true, ms: th.ms ?? null };
+  const status = th.status.startsWith('proved') ? 'proved' : / rests on |: it lists /.test(th.status) ? 'not proved' : 'not settled';
+  return { theorem: short(th.name), name: th.name, proof: th.proof, status, detail: th.status, axioms: th.axioms ?? null, remembered: th.remembered === true, ms: th.ms ?? null, ...(th.search ? { search: th.search } : {}) };
 }
 
 /**
@@ -397,7 +641,7 @@ export function kernelProver(k, { known = new Map(), keep = null, record = true,
     } else if (!declared.unsupported) {
       return { ok: false, theorems: [], via, message: 'LexLean refused the model, so it has no declarations.' };
     } else {
-      result = await proveSnapshot(snapshot, k, { known, keep, proofs });
+      result = await searchOpposites(snapshot, k, await proveSnapshot(snapshot, k, { known, keep, proofs }), proveSnapshot);
     }
     const theorems = result.theorems.map(reported);
     const common = { theorems, via, declarations: result.declarations, judged: result.judged, remembered: result.remembered, resumed: result.resumed === true, ms: result.ms };

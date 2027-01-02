@@ -21,8 +21,9 @@ import { Emitter } from '@codingame/monaco-vscode-api/vscode/vs/base/common/even
  * `host`, in a holospace that offers its shell (host-channel.mjs, terminal), makes the panel that shell's screen:
  * one terminal, the holospace's, with its commands, its files and its toolchain. Where it is refused, or there is no
  * holospace, the panel is the Prism command line as before.
+ * A direct machine ({ arch, terminal(listener) }) takes precedence: its TTY receives exact input/output, not Prism commands.
  */
-export function prismTerminal(makeLine, seen = [], host = null) {
+export function prismTerminal(makeLine, seen = [], host = null, machine = null) {
   let next = 0;
   class Process extends SimpleTerminalProcess {
     constructor(id, out) {
@@ -80,9 +81,48 @@ export function prismTerminal(makeLine, seen = [], host = null) {
     resize(cols, rows) { this.size = [cols, rows]; this.hosted?.resize(cols, rows); }
     clearBuffer() {}
   }
+  // The direct holospace machine is a separate, explicitly offered console. A refusal never becomes a Prism shell.
+  class MachineProcess extends SimpleTerminalProcess {
+    constructor(id, out) {
+      super(id, id, '/workspace', out.event);
+      this.out = out;
+      this.properties = new Emitter();
+      this.onDidChangeProperty = this.properties.event;
+      this.closed = false;
+      this.started = false;
+    }
+    async start() {
+      if (this.closed || this.started) return undefined;
+      this.started = true;
+      const session = await machine.terminal((text) => { if (!this.closed && text) this.out.fire(text); });
+      if (this.closed) { session?.close(); return undefined; }
+      if (!session || typeof session.write !== 'function' || typeof session.close !== 'function') {
+        session?.close?.();
+        this.closed = true;
+        throw new Error('The machine did not offer a terminal session');
+      }
+      this.session = session;
+      if (this.size) session.resize?.(...this.size);
+      seen.push(this);
+      setTimeout(() => { if (!this.closed) this.properties.fire({ type: 'title', value: `${machine.arch} Linux` }); }, 0);
+      return undefined;
+    }
+    input(data) { if (!this.closed) this.session?.write(data); }
+    acknowledgeDataEvent() {}
+    sendSignal() { this.input(String.fromCharCode(3)); }
+    shutdown() {
+      if (this.closed) return;
+      this.closed = true;
+      const session = this.session;
+      this.session = null;
+      session?.close();
+    }
+    resize(cols, rows) { this.size = [cols, rows]; if (!this.closed) this.session?.resize?.(cols, rows); }
+    clearBuffer() {}
+  }
   class Backend extends SimpleTerminalBackend {
-    getDefaultSystemShell = async () => 'prism';
-    createProcess = async () => new Process(++next, new Emitter());
+    getDefaultSystemShell = async () => machine ? 'sh' : 'prism';
+    createProcess = async () => machine ? new MachineProcess(++next, new Emitter()) : new Process(++next, new Emitter());
   }
   return getTerminalOverride(new Backend());
 }

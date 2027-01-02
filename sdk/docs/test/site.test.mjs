@@ -73,13 +73,16 @@ test('narrative tokens are filled from the spec and the executed examples', () =
   assert.throws(() => fill('{{example:nope}}', { spec, examples: {}, releases }), /unknown example nope/);
 });
 
-test('llms.txt lists every page, narrative pages included, at its site URL', () => {
+test('llms.txt lists every page, narrative pages included, as the Markdown main last wrote', () => {
   const llms = files.get('llms.txt');
-  const { site } = readPages();
-  assert.ok(llms.includes(`- [Prism docs](${site}/): `));
-  assert.ok(llms.includes(`- [Quickstart](${site}/get-started/quickstart): `));
-  assert.ok(llms.includes(`- [Policy reference](${site}/reference/policy): `));
-  assert.ok(llms.includes(`- [prism-code at a glance](${site}/api): `));
+  const { markdown, site } = readPages();
+  assert.ok(llms.includes(`- [Prism docs](${markdown}/index.md): `));
+  assert.ok(llms.includes(`- [Quickstart](${markdown}/get-started/quickstart.md): `));
+  assert.ok(llms.includes(`- [Policy reference](${markdown}/reference/policy.md): `));
+  assert.ok(llms.includes(`- [prism-code at a glance](${markdown}/api/index.md): `));
+  // Every link is a file the generator writes, and none is a hosted copy.
+  for (const [, path] of llms.matchAll(/\]\(https:\/\/raw[^)]*?\/docs-site\/([^)]+)\)/g)) assert.ok(files.has(path), path);
+  assert.ok(!llms.includes(site));
   assert.ok(llms.includes('## SDKs\n') && llms.includes('## Changelog\n'));
 });
 
@@ -164,7 +167,7 @@ test('a broken narrative page fails the build, named by the page', async () => {
     const edit = (rel, change) => writeFileSync(join(dir, rel), change(readFileSync(join(dir, rel), 'utf8')));
     edit('guides/ship.md', (t) => t.replace('available_in: "1.0-beta"\n', ''));
     edit('guides/audit.md', (t) => t.replace('(/docs/reference/attestations)', '(/docs/reference/attestation)'));
-    edit('guides/agents.md', (t) => t.replace('npx @prism-code/mcp', 'prism run calculator --sandbox\nnpx @prism-code/mcp'));
+    edit('guides/agents.md', (t) => t.replace('## Planned\n', '```bash\nprism run calculator --sandbox\n```\n\n## Planned\n'));
     edit('index.md', (t) => t.replace('Prism turns', '{{VERSION}} Prism turns'));
     writeFileSync(join(dir, 'reference', 'cli.md'), page('A hand-written copy.\n'));
     writeFileSync(join(dir, 'guides', 'extra.md'), page('Not listed.\n'));

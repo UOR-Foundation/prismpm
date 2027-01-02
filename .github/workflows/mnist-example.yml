@@ -1,0 +1,118 @@
+# Hand-written. Qualifies the in-tree MNIST example (examples/mnist) inside one
+# published, signed, digest-selected PrismPM SDK image, on both native
+# architectures. Dispatch only: nothing here runs on a push, a pull request or
+# a schedule. All logic is scripts/mnist-example-qualify.mjs; the two modes and
+# what they do not claim are described in scripts/release-phases.md.
+name: MNIST example qualification
+run-name: MNIST example ${{ inputs.mode }} in ${{ inputs.sdk_image }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdk_image:
+        description: "ghcr.io/uor-foundation/prismpm-sdk@sha256:<index digest>, from the publication's sdk-image.txt"
+        required: true
+        type: string
+      sdk_revision:
+        description: "Full prismpm commit that release.yml on main built and signed that image from"
+        required: true
+        type: string
+      mode:
+        description: "render proposes the lock files for review; check verifies the committed ones"
+        required: true
+        type: choice
+        options:
+          - render
+          - check
+
+permissions: {}
+
+concurrency:
+  group: mnist-example-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: ${{ inputs.mode }} / linux/${{ matrix.architecture }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            architecture: amd64
+          - runner: ubuntu-24.04-arm
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-devcontainer-runner
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22.23.2
+      - name: Install the pinned signature verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/sdk-candidate.sh install-cosign "$RUNNER_TEMP/verifier"
+          echo "$RUNNER_TEMP/verifier" >> "$GITHUB_PATH"
+      - name: Qualify the example inside the digest-selected SDK image
+        shell: bash
+        env:
+          SDK_IMAGE: ${{ inputs.sdk_image }}
+          SDK_REVISION: ${{ inputs.sdk_revision }}
+          QUALIFICATION_MODE: ${{ inputs.mode }}
+          QUALIFICATION_ARCHITECTURE: ${{ matrix.architecture }}
+          EVIDENCE_DIRECTORY: ${{ runner.temp }}/mnist-example-evidence
+        run: node scripts/mnist-example-qualify.mjs run
+      - name: Retain the receipt, the transcripts and any rendered files
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mnist-example-${{ inputs.mode }}-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/mnist-example-evidence
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  rendered:
+    name: render / both architectures agree
+    if: ${{ inputs.mode == 'render' }}
+    needs: qualify
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22.23.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: mnist-example-render-amd64
+          path: ${{ runner.temp }}/render-amd64
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: mnist-example-render-arm64
+          path: ${{ runner.temp }}/render-arm64
+      - name: Require one byte-identical proposal from both architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/mnist-example-qualify.mjs agree \
+            "$RUNNER_TEMP/render-amd64" "$RUNNER_TEMP/render-arm64" "$RUNNER_TEMP/mnist-example-rendered"
+      - name: Retain the files to commit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mnist-example-rendered
+          path: ${{ runner.temp }}/mnist-example-rendered
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

@@ -54,12 +54,11 @@ function cli(args, { cwd, env }) {
   });
 }
 
-test('init, check, build and verify fetch Lean and LexLean from IPFS alone, with GitHub and npm unreachable', { timeout: 600000 }, async () => {
+test('init, check, build and verify fetch nothing, even with GitHub, npm and the IPFS gateway reachable', { timeout: 600000 }, async () => {
   const ipfs = await gateway({ [PINNED_OBJECTS_CID]: PINNED });
   try {
     const where = mkdtempSync(join(tmpdir(), 'prism-ipfs-offline-'));
-    // A machine that holds nothing: an empty store, and the package's own copies set aside, so every pinned file is
-    // fetched; and the one gateway this machine's kubo would be.
+    // A machine that holds nothing: an empty store, and the package's own copies set aside. prism-code still fetches nothing.
     const env = { ...process.env, PRISM_HOME: join(where, 'home'), PRISM_CODE_BUNDLED: '0', PRISM_IPFS_GATEWAYS: ipfs.origin };
     delete env.PRISM_KERNEL_DIR;
     delete env.PRISM_MODEL_KERNEL_DIR;
@@ -67,7 +66,7 @@ test('init, check, build and verify fetch Lean and LexLean from IPFS alone, with
     mkdirSync(env.PRISM_HOME, { recursive: true });
     const init = await cli(['init', 'offline-app'], { cwd: where, env });
     assert.equal(init.code, 0, init.stderr);
-    assert.match(init.stdout, /the canonical template \d+ files of UOR-Foundation\/template, blake3:[0-9a-f]{64}/);
+    assert.match(init.stdout, /the canonical template \d+ files, each checked by its label, blake3:[0-9a-f]{64}/);
     assert.match(init.stdout, /push ipfs/);
     assert.deepEqual(init.network.filter((n) => n.fetch), [], 'init writes the template the package carries and fetches nothing');
     const app = join(where, 'offline-app');
@@ -75,38 +74,32 @@ test('init, check, build and verify fetch Lean and LexLean from IPFS alone, with
     for (const verb of ['check', 'build', 'verify']) {
       const ran = await cli([verb, '--json'], { cwd: app, env });
       runs.push(ran);
-      assert.equal(ran.code, 0, `${verb}: ${ran.stdout.slice(-2000)}${ran.stderr.slice(-2000)}`);
-      assert.equal(JSON.parse(ran.stdout).ok, true, verb);
+      assert.notEqual(ran.code, 0, `${verb} must refuse when the pinned files are not on this machine`);
     }
     const network = [init, ...runs].flatMap((r) => r.network);
     assert.deepEqual(network.filter((n) => n.blocked), [], 'nothing asked GitHub or npm');
-    const hosts = new Set(network.filter((n) => n.fetch).map((n) => new URL(n.fetch).origin));
-    assert.deepEqual([...hosts], [ipfs.origin], 'every fetch went to the IPFS gateway');
-    // Each pinned file was asked for once, by its label under the pinned objects, and kept by that label.
-    const objects = ipfs.asked.map((u) => u.slice(`/ipfs/${PINNED_OBJECTS_CID}/`.length).replace(/\?.*$/, ''));
-    assert.ok(objects.length > 0);
-    assert.equal(new Set(objects).size, objects.length, 'nothing was fetched twice');
-    for (const path of objects) assert.ok(existsSync(join(env.PRISM_HOME, 'kappa', 'pinned', ...path.split('/'))), path);
-    assert.ok(existsSync(join(app, 'app', '.prism', 'build', 'offline-app.holo')));
+    assert.deepEqual(network.filter((n) => n.fetch), [], 'the network is never asked for a pinned file');
+    assert.deepEqual(ipfs.asked, [], 'the IPFS gateway is never asked');
+    assert.equal(existsSync(join(app, 'app', '.prism', 'build', 'offline-app.holo')), false);
   } finally {
     await ipfs.close();
   }
 });
 
-test('a gateway that gives other bytes is skipped for the next one, and a pinned file is never kept from it', { timeout: 600000 }, async () => {
+test('a missing kernel is refused, and neither a lying gateway nor an honest one is asked', { timeout: 600000 }, async () => {
   const liar = await gateway({ [PINNED_OBJECTS_CID]: PINNED }, { lie: new Set(readdirSync(PINNED).flatMap((d) => readdirSync(join(PINNED, d)).map((f) => `${d}/${f}`))) });
   const honest = await gateway({ [PINNED_OBJECTS_CID]: PINNED });
   try {
     const { ensureKernel, hasKernel } = await import('../src/journey/kernel-store.mjs');
     const env = { PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-ipfs-liar-')), PRISM_CODE_BUNDLED: '0', PRISM_IPFS_GATEWAYS: `${liar.origin} ${honest.origin}` };
-    await ensureKernel({ env });
-    assert.equal(hasKernel({ env }), true);
-    assert.equal(liar.asked.length, 4);
-    assert.equal(honest.asked.length, 4);
-    // With the liar alone, nothing is kept.
+    await assert.rejects(ensureKernel({ env }), (e) => e.code === 'kernel.unavailable');
+    assert.equal(hasKernel({ env }), false);
+    assert.equal(liar.asked.length, 0);
+    assert.equal(honest.asked.length, 0);
     const alone = { PRISM_HOME: mkdtempSync(join(tmpdir(), 'prism-ipfs-liar-only-')), PRISM_CODE_BUNDLED: '0', PRISM_IPFS_GATEWAYS: liar.origin };
-    await assert.rejects(ensureKernel({ env: alone }), (e) => e.code === 'kernel.unavailable' && /not the pinned ones/.test(e.message));
+    await assert.rejects(ensureKernel({ env: alone }), (e) => e.code === 'kernel.unavailable');
     assert.equal(hasKernel({ env: alone }), false);
+    assert.equal(liar.asked.length, 0);
   } finally {
     await liar.close();
     await honest.close();
@@ -151,6 +144,50 @@ test('run opens the app in the pinned holospace release from IPFS, each file adm
     await served.close();
     await ipfs.close();
   }
+});
+
+test('a damaged release.json costs no download while the files it names are here, and a missing file is the only one fetched', { timeout: 60000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'prism-release-'));
+  const dir = mkdtempSync(join(tmpdir(), 'prism-shell-'));
+  const pages = { 'index.html': '<!doctype html><p>page</p>', 'space.html': '<!doctype html><p>space</p>' };
+  for (const [name, text] of Object.entries(pages)) writeFileSync(join(root, name), text);
+  const CID = 'bafybeiebrb53uttgzq6twewhebhs4r6yhiqi4knknnogsvqutnvcaiab5y';
+  const ipfs = await gateway({ [CID]: root });
+  const { fromFile } = await import('../src/node.mjs');
+  const file = fileURLToPath(new URL('../fixtures/Calculator.holo', import.meta.url));
+  const pin = { version: 'r1', cid: CID, files: Object.entries(pages).map(([path, text]) => ({ path, bytes: Buffer.byteLength(text), blake3: kappa(new TextEncoder().encode(text)) })) };
+  const told = [];
+  const start = async () => {
+    const running = await serve(await fromFile(file), { holo: new Uint8Array(readFileSync(file)), shell: { pin, dir, env: { PRISM_IPFS_GATEWAYS: ipfs.origin }, fetching: (bytes) => told.push(bytes) } });
+    const page = await (await fetch(`${running.url.replace(/\/$/, '')}/holospace/space.html`)).text();
+    await running.close();
+    assert.equal(page, pages['space.html']);
+  };
+  try {
+    await start();
+    assert.deepEqual(told, [pin.files[0].bytes + pin.files[1].bytes], 'the first run says what it fetches');
+    const first = ipfs.asked.length;
+    writeFileSync(join(dir, 'release.json'), 'CORRUPTED');
+    await start();
+    assert.equal(ipfs.asked.length, first, 'nothing was asked for');
+    assert.equal(JSON.parse(readFileSync(join(dir, 'release.json'), 'utf8')).version, 'r1', 'the record is written again');
+    // One file damaged as well: it alone is fetched, and never served as it was.
+    writeFileSync(join(dir, 'release.json'), 'CORRUPTED');
+    writeFileSync(join(dir, 'releases', 'r1', 'space.html'), 'CORRUPTED');
+    await start();
+    assert.deepEqual(told.slice(1), [pin.files[1].bytes]);
+    assert.ok(ipfs.asked.slice(first).every((url) => url.includes('/space.html')), `only the missing file is asked for, never the whole release: ${JSON.stringify(ipfs.asked)}`);
+  } finally {
+    await ipfs.close();
+  }
+});
+
+test('a build whose disk fills leaves no part of a holo behind, and says why', async () => {
+  const { writeAside } = await import('../src/journey/engine.mjs');
+  const path = join(mkdtempSync(join(tmpdir(), 'prism-full-')), 'app.holo.partial');
+  const full = (at, bytes) => { writeFileSync(at, bytes.subarray(0, 2)); throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
+  assert.throws(() => writeAside(path, Buffer.from('a holo'), { write: full }), (error) => error.code === 'ENOSPC');
+  assert.equal(existsSync(path), false);
 });
 
 test('a holo shared on IPFS resolves from a holo link naming its store, taken only as its label', async () => {

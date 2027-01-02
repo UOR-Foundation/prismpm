@@ -20,11 +20,15 @@ const TEMPLATES_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'templ
 /**
  * The templates. Each is a copy of a reviewed fixture; a test keeps the copy
  * byte for byte equal to its origin, and `scripts/sync-templates.mjs`
- * refreshes it.
+ * refreshes it. `ownFormat` names LexLean's own two files, which are written
+ * for the LexLean this package pins while the fixture's are written for the
+ * SDK's: the settings may differ in their `spec` line only, and the pinned
+ * LexLean reads both (test/lexlean-wasm.test.mjs).
  */
 export const TEMPLATES = Object.freeze({
   'text-request': Object.freeze({
     origin: 'tests/fixtures/holo/ho-11-text-application/project',
+    ownFormat: Object.freeze({ settings: 'lexlean.toml', lock: 'lexlean.lock' }),
     description: 'A text application: a UTF-8 request in, a response out, six acceptance vectors (language 1.2).',
     model: 'src',
     watch: Object.freeze(['src/**/*.lex.tex', 'language/**/*.toml', 'lexlean.toml']),
@@ -78,19 +82,24 @@ export function manifestText(name, template = DEFAULT_TEMPLATE) {
   return text;
 }
 
-/** A project name from a directory name: lower case, `-` for anything else, starting with a letter. */
+/**
+ * A project name from a directory name: lower case, `-` for anything else, starting with a letter. The model's project
+ * is named `prism-<name>` (template.mjs, `appNames`) and LexLean takes 63 characters, so a name has at most 57.
+ */
 export function nameFromDirectory(directory) {
   const base = directory.split(/[\\/]/).filter(Boolean).pop() ?? '';
-  const name = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').replace(/-+$/, '').slice(0, 63);
+  const name = base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+/, '').slice(0, 57).replace(/-+$/, '');
   return name || 'app';
 }
 
 /**
  * A new project's `.gitattributes`. LexLean refuses a source with CRLF
  * (`LLC0101`), and Git on Windows writes CRLF unless told not to, so every
- * project keeps its text LF from its first commit.
+ * project keeps its text LF from its first commit. `text=auto` lets Git leave
+ * a binary file, such as a `.holo`, byte for byte: a bare `text` would turn
+ * every CRLF byte pair inside it into LF on commit.
  */
-export const GITATTRIBUTES = '* text eol=lf\n';
+export const GITATTRIBUTES = '* text=auto eol=lf\n';
 
 /**
  * Everything `init` writes before binding an SDK: the template's files,

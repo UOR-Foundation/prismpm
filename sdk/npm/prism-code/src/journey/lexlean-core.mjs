@@ -8,7 +8,7 @@
  * keeps one instance and answers many requests on it.
  */
 import { PrismCodeError } from '../errors.mjs';
-import { openWasi, runWasi } from './wasi-memory.mjs';
+import { WasiMemoryRefused, openWasi, runWasi } from './wasi-memory.mjs';
 import { kappa } from '../blake3.mjs';
 import { rememberSource, sourceOf } from './module-source.mjs';
 
@@ -34,6 +34,28 @@ const FRESH_MODULE_TRIES = 3;
  */
 const replaced = new WeakMap();
 
+/** The codes LexLean gives a file it could not read. In each such message the system's reason comes last, after the path. */
+const READ_CODES = ['LLS8001', 'LLC0101', 'LLC0102', 'LLC0108', 'LLR3001', 'LLR3007'];
+const NO_MEMORY = /: out of memory(?:; run `lexlean lock`)?$/;
+const READ_LINE = new RegExp(`^error\\[(?:${READ_CODES.join('|')})\\]: (.*)$`, 'gm');
+
+/**
+ * What a finished run says when LexLean could not read a file for want of memory, or null. It finishes then as if
+ * the model were at fault: a command result that names the file, or one line of text on stderr.
+ */
+function unreadForMemory(exit, stdout, stderr) {
+  if (exit === 0) return null;
+  const messages = [...stderr.matchAll(READ_LINE)].map((line) => line[1].trimEnd());
+  try {
+    for (const d of JSON.parse(dec.decode(stdout)).diagnostics ?? []) if (READ_CODES.includes(d.code)) messages.push(String(d.message));
+  } catch {
+    // No command result on stdout: stderr alone says what happened.
+  }
+  return messages.find((message) => NO_MEMORY.test(message)) ?? null;
+}
+
+const refusedMemory = (args, said) => new PrismCodeError('lexlean.wasm-memory', `LexLean was refused the memory it needs to run \`${args.join(' ')}\` (${said}), so there is no verdict on the model. Close other programs or tabs and try again.`);
+
 /**
  * Run `lexlean <args>`. Resolves `{ exit, stdout, stderr, ms, retried }`: stdout as bytes, stderr as text, and
  * how many runs trapped before this one answered.
@@ -42,7 +64,9 @@ const replaced = new WeakMap();
  * run is a new instance with new memory over the same read-only files, so running again is the same request and
  * cannot change what LexLean answers. A trapped run is run again on the same module, then on the same admitted
  * bytes compiled again (when toolchain.mjs admitted the module), and the trap is thrown only after both are spent.
- * Any other error is thrown at once.
+ * Refused memory is neither an answer nor a fault to try again here, where the same memory would be met:
+ * `lexlean.wasm-memory` is thrown at once, whether the engine refused it at the start, LexLean trapped for want of it,
+ * or LexLean finished saying it could not read a file. Any other error is thrown at once.
  */
 export async function lexleanRun(module, files, args) {
   const started = performance.now();
@@ -52,8 +76,12 @@ export async function lexleanRun(module, files, args) {
   for (;;) {
     try {
       const r = await runWasi(current, { files, args });
-      return { exit: r.exit, stdout: new Uint8Array(r.stdout), stderr: dec.decode(new Uint8Array(r.stderr)), ms: Math.round(performance.now() - started), retried };
+      const stderr = dec.decode(new Uint8Array(r.stderr));
+      const unread = unreadForMemory(r.exit, r.stdout, stderr);
+      if (unread) throw refusedMemory(args, unread);
+      return { exit: r.exit, stdout: new Uint8Array(r.stdout), stderr, ms: Math.round(performance.now() - started), retried };
     } catch (error) {
+      if (error instanceof WasiMemoryRefused) throw refusedMemory(args, error.message);
       if (!(error instanceof WebAssembly.RuntimeError)) throw error;
       retried += 1;
       const source = sourceOf(current);
@@ -126,9 +154,10 @@ export const PRODUCTION_PROJECTION = 'application/vnd.lexlean.production-project
  * check or a projection costs a call, not a process. Resolves `{ ask, setFiles, pages }`.
  *
  * `ask({ media_types, params, timing })` sends one `lexlean/serve-request/1` over the files given last when it is called, each named
- * by its BLAKE3 label (computed here from the bytes, so the compiler finds no mismatch), and resolves the answer as
+ * by its BLAKE3 label (computed over a private copy when supplied, so the compiler finds no mismatch), and resolves the answer as
  * LexLean wrote it, parsed, with `ms` and `retried` beside it. `setFiles(files)` replaces the project the next request
- * is asked of. An answer is a function of the request and the files alone (CL-30's history independence), which is
+ * is asked of, taking a private copy of the supplied bytes. The request is serialized when ask is called.
+ * An answer is a function of the request and the files alone (CL-30's history independence), which is
  * what makes the rest sound:
  *   - a request asked again on a new instance is the same request, so a trap is answered as lexleanRun answers it:
  *     the instance is dropped, and the request is asked of a new one, on the same module, then on the admitted bytes
@@ -137,17 +166,24 @@ export const PRODUCTION_PROJECTION = 'application/vnd.lexlean.production-project
  * A refusal is an answer (`refused`, or a facet's `refused`), not an error.
  */
 export async function lexleanServe(module, files) {
-  let given = files;
+  // Take custody of the bytes once per supplied project, not once per ask. Never retain caller-owned maps or buffers.
+  // Derive labels from the same private copies the WASI host will read.
+  const snapshot = (map) => {
+    const files = new Map();
+    const names = {};
+    for (const [path, bytes] of map) {
+      if (typeof bytes !== 'string' && !(bytes instanceof Uint8Array)) throw new TypeError('serve files must be strings or Uint8Array bytes');
+      const owned = typeof bytes === 'string' ? enc.encode(bytes) : new Uint8Array(bytes);
+      files.set(path, owned);
+      names[path.replace(/^\/+/, '')] = kappa(owned);
+    }
+    return { files, names };
+  };
+  let given = snapshot(files);
   let instance = null;
   let current = replaced.get(module) ?? module;
   let fresh = false;
   let next = 0;
-  const labels = (map) => {
-    const named = {};
-    for (const [path, bytes] of map) named[path.replace(/^\/+/, '')] = kappa(typeof bytes === 'string' ? enc.encode(bytes) : bytes);
-    return named;
-  };
-  let named = labels(given);
   // What the instance holds: the files it was opened on or given last. A request is asked over the files and labels
   // that were current when `ask` was called, and the instance is given those files before it is asked, so the labels
   // a request names and the bytes the instance reads are always the same snapshot.
@@ -165,10 +201,8 @@ export async function lexleanServe(module, files) {
     }
     return instance;
   };
-  const asked = async ({ media_types, params = {}, timing = false }, files, names) => {
+  const asked = async (line, files) => {
     const started = performance.now();
-    const id = String(++next);
-    const line = enc.encode(JSON.stringify({ spec: SERVE_REQUEST, files: names, media_types, params, id, ...(timing ? { timing: true } : {}) }) + '\n');
     let retried = 0;
     for (;;) {
       try {
@@ -179,6 +213,7 @@ export async function lexleanServe(module, files) {
         if (answer.mismatches?.length) throw new PrismCodeError('lexlean.wasm-failed', `lexlean serve read ${answer.mismatches.map((m) => m.path).join(', ')} as other bytes than the ones named`);
         return { ...answer, ms: Math.round(performance.now() - started), retried };
       } catch (error) {
+        if (error instanceof WasiMemoryRefused) throw refusedMemory(['serve'], error.message);
         if (!(error instanceof WebAssembly.RuntimeError)) throw error;
         instance = null;
         retried += 1;
@@ -197,14 +232,15 @@ export async function lexleanServe(module, files) {
   };
   return Object.freeze({
     setFiles(files2) {
-      given = files2;
-      named = labels(given);
+      given = snapshot(files2);
     },
     pages: () => instance?.pages() ?? 0,
-    ask(request) {
-      const files = given;
-      const names = named;
-      const answer = turn.then(() => asked(request, files, names));
+    async ask({ media_types, params = {}, timing = false }) {
+      const { files, names } = given;
+      const id = String(++next);
+      // Serialize now, before the queued turn can be delayed by another request or caller edits.
+      const line = enc.encode(JSON.stringify({ spec: SERVE_REQUEST, files: names, media_types, params, id, ...(timing ? { timing: true } : {}) }) + '\n');
+      const answer = turn.then(() => asked(line, files));
       turn = answer.catch(() => {});
       return answer;
     },

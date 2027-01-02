@@ -2,7 +2,7 @@
 
 `@prism-code/verify` checks a holo without running it. It ships no runtime, no WebAssembly engine and no network code. Use it in a browser, a service worker or Node. Confirm a holo first, then decide whether to fetch the runtime.
 
-This is 0.1.0 and Experimental (see [STABILITY.md](../../../STABILITY.md)). It checks everything a holo carries today. Signed statements, and with them levels above P0, arrive with the attestation bundle.
+This package is Experimental (see [STABILITY.md](../../../STABILITY.md)). It checks everything a holo carries today. Signed statements, and with them levels above P0, arrive with the attestation bundle.
 
 ## Install
 
@@ -156,7 +156,7 @@ const result = await verifyTransparency(bundle, trustedRoot);
 | Option | Meaning |
 |---|---|
 | `entries` | The least number of log entries that must verify. Default 1. |
-| `timestamps` | The least number of RFC 3161 timestamps that must verify. Default 1. A Rekor v2 entry has no integrated time, so the timestamp is the clock. |
+| `timestamps` | The least number of RFC 3161 timestamps that must verify. Default 1. A Rekor v2 entry has no integrated time. A verified Rekor v1 signed entry timestamp can place a certificate in time when no RFC 3161 timestamp verifies, but cannot satisfy this count. |
 | `crypto` | Where WebCrypto comes from. Default `globalThis.crypto`. |
 
 Every check runs. A failed one is a reason with the shape of a verdict reason (`check`, `withholds`, `message`):
@@ -169,12 +169,13 @@ Every check runs. A failed one is a reason with the shape of a verdict reason (`
 | `tlog.body` | The logged body is not this bundle's digest, signature or certificate. |
 | `tlog.inclusion` | The proof is missing, is for another index, or does not recompute the root hash. |
 | `tlog.checkpoint` | The checkpoint is malformed, disagrees with the proof, or carries no valid signature from the pinned log key. |
+| `tlog.set` | A Rekor v1 signed entry timestamp is missing when needed, malformed, outside the pinned key or certificate validity, or fails the pinned log's signature check. It binds the canonicalized body, integrated time, log ID and global log index. |
 | `timestamp.count`, `tlog.count` | Fewer verified than `timestamps` or `entries`. |
 | `crypto.unavailable` | WebCrypto is missing. |
 
 It rejects with `VerifyError` code `trustedroot.invalid` for a root that is not usable, and `input` for a bundle that is not an object.
 
-Not checked: the DSSE signature, the signing identity, revocation and checkpoint witnesses. Those belong to `prism verify` (issue #272). A Rekor v1 `dsse` entry is checked by its inclusion proof and signed checkpoint; its signed entry timestamp is not used.
+Not checked: the DSSE signature, the signing identity, revocation and checkpoint witnesses. Those belong to `prism verify` (issue #272). A Rekor v1 `dsse` entry must still pass signed checkpoint, Merkle inclusion, and logged-body binding checks. With `{ timestamps: 0 }`, a valid signed entry timestamp can supply the certificate's signed time; an unsigned integrated time or invalid promise cannot. The default requires an RFC 3161 timestamp, as before.
 
 ## Proof statement checks
 

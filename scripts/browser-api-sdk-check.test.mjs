@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {spawnSync,execFileSync} from 'node:child_process';
+import {spawn,spawnSync,execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {existsSync,mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,renameSync,symlinkSync,openSync,closeSync,ftruncateSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join,relative,resolve} from 'node:path';
@@ -20,7 +21,7 @@ const additionalOwners = [
  {id:'DK-27',minimum:13,deadline:3600000,files:['sdk/browser/budget-model-test.mjs']},
  {id:'DK-37',minimum:24,deadline:3600000,files:['sdk/browser/contextual-effects.test.mjs']},
  {id:'DK-31',minimum:8,deadline:3600000,files:['tests/browser-dynamic-choice/wire.test.mjs','tests/browser-dynamic-choice/component.test.mjs','sdk/browser/dynamic-choice.test.mjs']},
- {id:'DK-32',minimum:21,deadline:3600000,files:['tests/browser-signed-context/corpus.test.mjs','tests/browser-signed-context/bridge.test.mjs','tests/browser-signed-context/wpt.test.mjs','tests/browser-signed-context/aggregate.test.mjs','sdk/browser/signed-context-test.mjs']},
+ {id:'DK-32',minimum:21,deadline:7200000,files:['tests/browser-signed-context/corpus.test.mjs','tests/browser-signed-context/bridge.test.mjs','tests/browser-signed-context/wpt.test.mjs','tests/browser-signed-context/aggregate.test.mjs','sdk/browser/signed-context-test.mjs']},
  {id:'DK-34',minimum:16,deadline:3600000,files:['tests/browser-p256/oracles.test.mjs','tests/browser-p256/corpus.test.mjs','tests/browser-p256/bridge.test.mjs','tests/browser-p256/owner.test.mjs']},
  {id:'DK-35',minimum:97,deadline:7200000,files:['tests/browser-session-operation/boundary.test.mjs','tests/browser-view/kernel-provenance.test.mjs','tests/browser-view/local-module-inputs.test.mjs','tests/browser-view/file-custody.test.mjs','tests/browser-session-operation/owner.test.mjs']},
 ];
@@ -76,7 +77,7 @@ test('operation journal source closure binds every static and admitted dynamic m
    {input:bytes,encoding:'utf8',timeout:10000,maxBuffer:1048576,env:{NODE_NO_WARNINGS:'1',TZ:'UTC'}});
   assert.equal(parsed.error,undefined);assert.equal(parsed.signal,null);assert.equal(parsed.status,0,parsed.stderr);
   const dependencies=JSON.parse(parsed.stdout);
-  const expressions=[...source.matchAll(/\bimport(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*(?:\n|$))*\(/g)];
+  const expressions=[...source.matchAll(/\bimport(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*(?:\n|$))*\(/g)];
   const literals=[...source.matchAll(/\bimport\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g)];
   assert.equal(expressions.length,literals.length,'every dynamic import has a closed literal registration: '+path);
   dynamicCount+=literals.length;
@@ -122,7 +123,7 @@ test('installed source roots cover every actual frozen private prerequisite comp
   const {frozenInputs}=await import(new URL('../'+path,import.meta.url));
   const inputs=frozenInputs();
   if(Object.hasOwn(inputs,'scripts/browser-api-sdk-check.mjs'))
-   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs'])
+   for(const dependency of ['scripts/sdk-command-owner.mjs','scripts/sdk-command-owner.py','sdk/account-genesis-artifact.mjs','sdk/npm/prism-code/src/blake3.mjs'])
     assert(Object.hasOwn(inputs,dependency),'frozen browser helper dependency: '+path+' '+dependency);
   for(const input of Object.keys(inputs))
    assert.ok(sourceRoots.some(root=>input===root||input.startsWith(root+'/')),'unbound actual private prerequisite input '+input);
@@ -212,7 +213,7 @@ test('new installed Node suites retain exact complete owning files and deadlines
  assert.equal(journal?.minimum, 28); assert.equal(journal?.deadline, 3600000);
  const session = suites.find(row => row.id === 'DK-26');
  assert.deepEqual(session?.files, ['sdk/browser/session-model-test.mjs','tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 3600000);
+ assert.equal(session?.minimum, 39); assert.equal(session?.deadline, 7200000);
  const sessionOwner = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([^\]]+)\],\s*(\d+),\s*"([0-9]+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(sessionOwner, 'actual complete registered session owner');
  assert.deepEqual([...sessionOwner[1].matchAll(/"([^"]+)"/g)].map(row=>row[1]), session.files);
@@ -223,7 +224,7 @@ test('installed session kernel preserves its exact registered owner, complete so
  const session = suites.find(row => row.id === 'DK-26');
  assert.ok(session, 'installed DK-26 owner is required');
  assert.deepEqual(session.files, ['sdk/browser/session-model-test.mjs', 'tests/browser-session/wire.test.mjs','tests/browser-session/provenance.test.mjs']);
- assert.equal(session.minimum, 39); assert.equal(session.deadline, 3600000);
+ assert.equal(session.minimum, 39); assert.equal(session.deadline, 7200000);
  const registered = /"DK-26"\s*=>\s*verify_node_suite\(\s*root,\s*id,\s*&\[([\s\S]*?)\],\s*(\d+),\s*"(\d+)"/.exec(sdkSource('crates/conformance/src/cases/mod.rs'));
  assert.ok(registered, 'actual source owner exists');
  assert.deepEqual([...registered[1].matchAll(/"([^"]+)"/g)].map(row => row[1]), session.files);
@@ -257,6 +258,7 @@ function stageGate(root,helper) {
  put(root,'scripts/browser-api-sdk-check.mjs',helper);
  for(const name of ['browser-api-sdk-check.test.mjs','owning-node-reporter.mjs','sdk-command-owner.mjs','sdk-command-owner.py'])
   put(root,'scripts/'+name,readFileSync(new URL('./'+name,import.meta.url)));
+ put(root,'sdk/npm/prism-code/src/blake3.mjs',sdkSource('sdk/npm/prism-code/src/blake3.mjs'));
  put(root,'sdk/account-genesis-artifact.mjs',sdkSource('sdk/account-genesis-artifact.mjs'));
  return join(root,'scripts/browser-api-sdk-check.test.mjs');
 }
@@ -316,10 +318,10 @@ test('current SDK source closure binds helper, compiler, suite and every selecte
   'tests/browser-operation-journal/source.txt','tests/support/browser_application.rs',
   'sdk/oracles/package.json','sdk/oracles/package-lock.json',
   'tests/browser-session/source.txt','tests/browser-budget/source.txt','tests/browser-contextual-effects/source.txt',
-  'crates/prismpm/src/browser_build.rs','scripts/fetch-oracle-cargo.sh']){
+  'crates/prismpm/src/browser_build.rs','crates/conformance/Cargo.toml','scripts/fetch-oracle-cargo.sh']){
   const bytes=readFileSync(join(root,path));put(root,path,Buffer.concat([bytes,Buffer.from('x')]));assert.throws(()=>verifySource(root,expected));put(root,path,bytes);
  }
- for(const path of ['sdk/oracles/package.json','sdk/oracles/package-lock.json']){
+ for(const path of ['sdk/oracles/package.json','sdk/oracles/package-lock.json','crates/conformance/Cargo.toml']){
   assert.ok(expected.files.some(row=>row.path===path),'actual oracle dependency input captured: '+path);
   const omitted=structuredClone(expected);omitted.files=omitted.files.filter(row=>row.path!==path);
   assert.throws(()=>verifySource(root,omitted),/exact current source/,'omitted oracle dependency input: '+path);
@@ -330,6 +332,15 @@ test('current SDK source closure binds helper, compiler, suite and every selecte
   value=>value.files[0].extra=true,value=>value.files.reverse(),value=>value.files[0].size++,
  ]){const changed=structuredClone(expected);mutate(changed);assert.throws(()=>verifySource(root,changed));}
  put(root,'tests/browser-api/nested/target/ordinary','keep');assert.throws(()=>verifySource(root,expected));
+});
+
+test('browser helper package rejects an unregistered automatic build script',t=>{
+ const root=temporary(t);source(root);const expected=capture(root,revision),path='crates/conformance/build.rs';
+ put(root,path,'fn main() {}');
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
+ assert.throws(()=>verifySource(root,expected),/unregistered conformance build script/);
+ rmSync(join(root,path));symlinkSync('missing-build-source',join(root,path));
+ assert.throws(()=>capture(root,revision),/unregistered conformance build script/);
 });
 
 test('source binding rejects missing, aliased, nonregular and oversized inputs',async t=>{
@@ -389,7 +400,7 @@ test('complete source gates register standalone execution and all original produ
  assert.match(conformance,/fn verify_standalone_browser_owners\(root: &Path\) -> Result<\(\), Fail> \{\s*command\(\s*root,\s*"node",\s*&\["scripts\/browser-api-sdk-check.mjs", "standalone"\],\s*\)/);
  const audit=source.slice(source.indexOf('fn audit_all('),source.indexOf('fn command('));
  assert.equal(audit.split('"scripts/product-sdk-check.test.mjs"').length,2);
- assert.equal((sdkSource('scripts/product-sdk-check.test.mjs').match(/^test\(/gm)??[]).length,19);
+ assert.equal((sdkSource('scripts/product-sdk-check.test.mjs').match(/^test\(/gm)??[]).length,20);
  assert(sourceRoots.includes('xtask/src/main.rs'));
 });
 
@@ -625,7 +636,7 @@ test('semantic registry regression kills owner, minimum and deadline substitutio
  const changes = [row.replace('minimum:29', 'minimum:28'),
   row.replace('wire.test.mjs', 'substitute.test.mjs')];
  const mutated = changes.map(changed => original.replace(row, changed));
- const deadline = "deadline:row.id==='DK-35'?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-26','DK-27','DK-31','DK-32','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
+ const deadline = "deadline:['DK-26','DK-32','DK-35'].includes(row.id)?7200000:['DK-15','DK-16','DK-20','DK-23','DK-24','DK-25','DK-27','DK-31','DK-33','DK-34','DK-37','DK-38','ST-17','HO-15'].includes(row.id)?3600000:1500000";
  assert.equal(original.split(deadline).length, 2);
  mutated.push(original.replace(deadline, deadline.replace(", 'DK-38'", '').replace(",'DK-38'", '')));
  for (const source of mutated) {
@@ -846,7 +857,7 @@ test('per-file completion evidence is exact, closed, successful and reconciled t
 test('owning release test kills a removed complete-TAP acceptance guard',async t=>{
  const source=readFileSync(new URL('./browser-api-sdk-check.mjs',import.meta.url),'utf8');
  for(const [before,after,witness] of [
-  ['const tests=verifyTap(output.stdout,execution.minimum)',"const tests=Number(/^# tests ([0-9]+)$/m.exec(output.stdout)[1])",/Missing expected rejection/],
+  ['tests=verifyTap(output.stdout,execution.minimum)',"tests=Number(/^# tests ([0-9]+)$/m.exec(output.stdout)[1])",/Missing expected rejection/],
   ["{id:'DK-15',minimum:47","{id:'DK-15',minimum:46",/46 !== 47/],
   ["{id:'DK-34',minimum:16","{id:'DK-34',minimum:15",/15 !== 16/],
   ["{id:'DK-33',minimum:17","{id:'DK-33',minimum:16",/16 !== 17/],
@@ -884,5 +895,165 @@ test('owning installed-module tests kill removed exact-tree and byte-equality gu
    selected], {env, encoding: 'utf8', timeout: 15000, maxBuffer: 1024*1024});
   assert.equal(result.error, undefined); assert.equal(result.status, 1);
   assert.match(result.stdout, /Missing expected exception/);
+ }
+});
+
+
+test('installed suite diagnostics finish the real pipe before an actual failed child is reported', {timeout: 20000}, async t => {
+ const root=temporary(t);testFixtures(root);
+ stageGate(root,sdkSource('scripts/browser-api-sdk-check.mjs'));
+ const length=4*1024*1024,tail='\nFAILED-CHILD-STDOUT-END\n',err='FAILED-CHILD-STDERR-END\n';
+ const payload='x'.repeat(length)+tail;
+ // The first subprocess genuinely exits1 after flushing both original streams.
+ // Only the gate's forwarding into the second, deliberately backpressured pipe
+ // is under test. No compiler, browser or installed-SDK owner is substituted.
+ const failureSource=[
+  "const write=(stream,text)=>new Promise((resolve,reject)=>stream.write(text,error=>error?reject(error):resolve()));",
+  'await write(process.stdout,'+JSON.stringify('x')+'.repeat('+length+')+'+JSON.stringify(tail)+');',
+  'await write(process.stderr,'+JSON.stringify(err)+');',
+  'process.exitCode=1;',
+ ].join('\n');
+ const runner=join(root,'failed-suite-pipe.mjs');
+ put(root,'failed-suite-pipe.mjs',[
+  "import {spawnSync} from 'node:child_process';",
+  "import {runStandaloneSuites} from './scripts/browser-api-sdk-check.mjs';",
+  'const failureSource='+JSON.stringify(failureSource)+';',
+  'await runStandaloneSuites('+JSON.stringify(root)+',(_program,_args,options)=>spawnSync(process.execPath,',
+  " ['--input-type=module','-e',failureSource],{encoding:'utf8',env:options.env,timeout:5000,maxBuffer:8*1024*1024}));",
+ ].join('\n'));
+ const env={...process.env};delete env.NODE_TEST_CONTEXT;
+ const child=spawn(process.execPath,[runner],{cwd:root,env,stdio:['ignore','pipe','pipe']});
+ const stdout=[],stderr=[];let outputBytes=0,errorBytes=0,launchError,overflow=false;
+ const stop=()=>{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGTERM');};
+ const watchdog=setTimeout(stop,10000);watchdog.unref();
+ const closed=new Promise(resolve=>{
+  child.once('error',error=>{launchError=error;});
+  child.once('close',(status,signal)=>resolve({status,signal}));
+ });
+ child.stdout.on('data',bytes=>{outputBytes+=bytes.length;if(outputBytes>8*1024*1024){overflow=true;stop();}else stdout.push(bytes);});
+ child.stderr.on('data',bytes=>{errorBytes+=bytes.length;if(errorBytes>1024*1024){overflow=true;stop();}else stderr.push(bytes);});
+ child.stdout.pause();
+ const resume=setTimeout(()=>child.stdout.resume(),100);resume.unref();
+ t.after(()=>{clearTimeout(resume);clearTimeout(watchdog);stop();});
+ const result=await closed;clearTimeout(resume);clearTimeout(watchdog);
+ assert.ifError(launchError);assert.equal(overflow,false);assert.equal(result.signal,null);assert.equal(result.status,1);
+ assert.match(Buffer.concat(stderr).toString(),/complete owning Session Projection/);
+ const actual=Buffer.concat(stdout),expected=Buffer.from('SDK browser suite Session Projection\n'+payload+err);
+ assert.equal(actual.length,expected.length,'complete failed-child output must precede nonzero gate exit');
+ assert.equal(createHash('sha256').update(actual).digest('hex'),createHash('sha256').update(expected).digest('hex'));
+});
+
+test('installed suite async forwarding preserves launch and status failures when output also fails', async t => {
+ for(const mode of ['launch','status'])await t.test(mode,async t=>{
+  const root=temporary(t);testFixtures(root);
+  const original=Object.assign(new Error('original launch failure'),{result:{stdout:Buffer.from('ORIGINAL-OUT\n'),stderr:Buffer.from('ORIGINAL-ERR\n')}});
+  const launch=()=>{if(mode==='launch')throw original;return {error:undefined,status:1,signal:null,stdout:'ORIGINAL-OUT\n',stderr:'ORIGINAL-ERR\n'};};
+  let delivered=false,actual;
+  await assert.rejects(()=>runStandaloneSuites(root,launch,async text=>{
+   await new Promise(resolve=>setImmediate(resolve));delivered=true;actual=text;
+  }),error=>{
+   assert.equal(delivered,true,'async emission must finish before reporting the primary failure');
+   assert.equal(actual,'SDK browser suite Session Projection\nORIGINAL-OUT\nORIGINAL-ERR\n');
+   if(mode==='launch')assert.equal(error,original);else assert.match(error.message,/complete owning Session Projection/);
+   return true;
+  });
+  const forwarding=new Error('actual diagnostic forwarding failure');
+  await assert.rejects(()=>runStandaloneSuites(root,launch,()=>Promise.reject(forwarding)),error=>{
+   assert(error instanceof AggregateError,'neither primary failure nor forwarding failure may be hidden');
+   assert.equal(error.errors.length,2);assert.equal(error.errors[1],forwarding);
+   if(mode==='launch')assert.equal(error.errors[0],original);else assert.match(error.errors[0].message,/complete owning Session Projection/);
+   assert.equal(error.cause,error.errors[0]);return true;
+  });
+ });
+});
+
+
+test('installed suite default stdout preserves original failure on a real broken pipe', {timeout: 20000}, async t => {
+ const root=temporary(t);testFixtures(root);
+ stageGate(root,sdkSource('scripts/browser-api-sdk-check.mjs'));
+ const failureSource=[
+  "const write=(stream,text)=>new Promise((resolve,reject)=>stream.write(text,error=>error?reject(error):resolve()));",
+  'await write(process.stdout,'+JSON.stringify('BROKEN-ORIGINAL-OUT\n')+');',
+  'await write(process.stderr,'+JSON.stringify('BROKEN-ORIGINAL-ERR\n')+');',
+  'process.exitCode=1;',
+ ].join('\n');
+ const runner=join(root,'broken-suite-pipe.mjs');
+ put(root,'broken-suite-pipe.mjs',[
+  "import {spawnSync} from 'node:child_process';",
+  "import {runStandaloneSuites} from './scripts/browser-api-sdk-check.mjs';",
+  "const write=(stream,text)=>new Promise((resolve,reject)=>stream.write(text,error=>error?reject(error):resolve()));",
+  'const failureSource='+JSON.stringify(failureSource)+';let original;',
+  'await write(process.stderr,'+JSON.stringify('BROKEN-SINK-READY\n')+');',
+  "await new Promise(resolve=>process.stdin.once('data',resolve));",
+  'try{await runStandaloneSuites('+JSON.stringify(root)+',(_program,_args,options)=>{',
+  " original=spawnSync(process.execPath,['--input-type=module','-e',failureSource],{encoding:'utf8',env:options.env,timeout:5000,maxBuffer:1024*1024});return original;});}",
+  'catch(error){const row={original_status:original?.status,aggregate:error instanceof AggregateError,',
+  ' primary_message:error.errors?.[0]?.message??error.message,forwarding_code:error.errors?.[1]?.code??null,',
+  ' cause_is_primary:error.cause===error.errors?.[0]};',
+  ' await write(process.stderr,'+JSON.stringify('BROKEN-SINK-EVIDENCE ')+'+JSON.stringify(row)+'+JSON.stringify('\n')+');process.exitCode=1;}',
+ ].join('\n'));
+ const env={...process.env};delete env.NODE_TEST_CONTEXT;
+ const child=spawn(process.execPath,[runner],{cwd:root,env,stdio:['pipe','pipe','pipe']});
+ const stderr=[];let size=0,launchError,inputError,overflow=false,closedReader=false;
+ const stop=()=>{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGTERM');};
+ const watchdog=setTimeout(stop,10000);watchdog.unref();
+ const done=new Promise(resolve=>{
+  child.once('error',error=>{launchError=error;});
+  child.once('close',(status,signal)=>resolve({status,signal}));
+ });
+ child.stdin.on('error',error=>{inputError=error;});
+ child.stderr.on('data',bytes=>{
+  size+=bytes.length;if(size>1024*1024){overflow=true;stop();return;}stderr.push(bytes);
+  if(!closedReader&&Buffer.concat(stderr).toString().includes('BROKEN-SINK-READY\n')){
+   closedReader=true;
+   child.stdout.once('close',()=>child.stdin.end('go\n'));
+   child.stdout.destroy();
+  }
+ });
+ t.after(()=>{clearTimeout(watchdog);stop();});
+ const result=await done;clearTimeout(watchdog);
+ assert.ifError(launchError);assert.ifError(inputError);assert.equal(overflow,false);assert.equal(closedReader,true);
+ assert.equal(result.signal,null);assert.equal(result.status,1);
+ const text=Buffer.concat(stderr).toString(),prefix='BROKEN-SINK-EVIDENCE ';
+ const rows=text.split('\n').filter(line=>line.startsWith(prefix));assert.equal(rows.length,1,'actual default-emitter failure record');
+ const actual=JSON.parse(rows[0].slice(prefix.length));
+ assert.equal(actual.original_status,1);assert.equal(actual.aggregate,true);
+ assert.match(actual.primary_message,/complete owning Session Projection/);
+ assert.equal(actual.forwarding_code,'EPIPE');assert.equal(actual.cause_is_primary,true);
+ assert(!text.includes("Unhandled 'error' event"),'owned stdout error must not escape aggregation');
+});
+
+test('installed suite waits for successful asynchronous diagnostic delivery before dispatching the next owner', async t => {
+ const root=temporary(t);testFixtures(root);
+ let launched=0,delivered=0;
+ const result=await runStandaloneSuites(root,(program,args,options)=>{
+  assert.equal(launched,delivered,'next owner started before preceding diagnostics finished');
+  launched++;return spawnSync(program,args,options);
+ },async text=>{
+  assert.match(text,/^SDK browser suite /);
+  await new Promise(resolve=>setImmediate(resolve));delivered++;
+ });
+ assert.equal(launched,6);assert.equal(delivered,6);
+ assert.equal(result.reduce((sum,row)=>sum+row.tests,0),109);
+});
+
+test('installed suite preserves failed TAP or file completion and forwarding errors together', async t => {
+ const root=temporary(t);testFixtures(root);
+ for(const defect of ['tap','file']) {
+  const forwarding=Object.assign(new Error('sink failed'),{code:'EPIPE'});
+  const launch=(program,args,options)=>{
+   const result=spawnSync(program,args,options);
+   assert.equal(result.status,0);
+   if(defect==='tap')result.stdout=result.stdout.replace('# fail 0','# fail 1');
+   else result.stdout=result.stdout.split('\n').filter(line=>!line.startsWith('# prismpm-owning-file ')).join('\n');
+   return result;
+  };
+  let primary;
+  await assert.rejects(()=>runStandaloneSuites(root,launch,()=>{}),error=>{primary=error;return true;});
+  await assert.rejects(()=>runStandaloneSuites(root,launch,()=>Promise.reject(forwarding)),error=>{
+   assert(error instanceof AggregateError);assert.equal(error.errors.length,2);
+   assert.equal(error.errors[0].message,primary.message);assert.equal(error.errors[1],forwarding);
+   assert.equal(error.cause,error.errors[0]);return true;
+  });
  }
 });

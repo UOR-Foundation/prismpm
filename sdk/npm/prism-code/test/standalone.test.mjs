@@ -103,10 +103,10 @@ test('setup, mcp and open are not verbs, and the model verbs refuse the flags th
   const cwd = scratch();
   for (const verb of ['setup', 'mcp', 'open', 'axioms', 'conformance']) {
     const r = run([verb], { cwd });
-    assert.equal(r.code, 64, verb);
+    assert.equal(r.code, 2, verb);
     assert.match(r.err, new RegExp(`^unknown command ${verb}`), verb);
   }
-  const help = run(['--help'], { cwd }).out;
+  const help = run(['--help', '--all'], { cwd }).out;
   for (const verb of ['init', 'manifest', 'check', 'build', 'verify', 'vectors', 'generate', 'skill']) assert.match(help, new RegExp(`^  prism-code ${verb} `, 'm'), verb);
   assert.doesNotMatch(help, /prism-code (setup|mcp|open) /);
   for (const flag of ['--local', '--hosted', '--remote=github']) {
@@ -271,6 +271,21 @@ test('in a template workspace, check runs the contract ratchet: a kept contract 
 
 test('a standalone app goes from init to a verified build in this process, fetching nothing', { timeout: 600000 }, (t) => journey(t));
 
+test('the commands a new project tells an agent to run, run in the order it gives them, on the app it was given', { timeout: 600000 }, () => {
+  const root = scratch();
+  assert.equal(run(['init', root, '--no-skill']).code, 0);
+  const told = [...readFileSync(join(root, 'AGENTS.md'), 'utf8').matchAll(/^npx prism-code@<version> (.*?)\s+# (.*)$/gm)].map(([, command, why]) => [command, why]);
+  assert.deepEqual(told.map(([command]) => command.split(' ')[0]), ['check', 'eval', 'build', 'verify', 'run']);
+  for (const [command, why] of told) {
+    // `run` alone keeps the app open, so it is run as the page says it answers once.
+    const args = command === 'run' ? ['run', ...why.match(/With (--input) /).slice(1), 'ada'] : command.replace('"<request>"', 'ada').split(' ');
+    const r = run(args, { cwd: root, env: OFFLINE });
+    assert.equal(r.code, 0, `${args.join(' ')}: ${r.err || r.out}`);
+    if (command.endsWith('--json')) assert.equal(JSON.parse(r.out).ok, true, command);
+    else assert.match(r.out, /accepted/, command);
+  }
+});
+
 test('a rule app does the same: its guarantees are proved, and its vectors pass through the rule judge', { timeout: 600000 }, (t) => journey(t, { starter: 'rule-app', model: '.' }));
 
 test('a workspace whose model is in app/ is found from its root and does the same', { timeout: 600000 }, (t) => journey(t, { starter: 'stateful-app', model: 'app' }));
@@ -341,10 +356,9 @@ test('init gives each project an ID of its own, keeps it, and no build reads it'
   }
   // Two projects of one name, from the one template: two IDs.
   assert.ok(idOf(one) && idOf(two) && idOf(one) !== idOf(two));
-  // The ID is kept by a second init, and by --force, which writes the template again.
+  // The ID is kept by a second init.
   const first = idOf(one);
   assert.match(run(['init', one], { cwd: one }).out, /prism\.project +the project ID, kept/);
-  assert.equal(run(['init', one, '--force'], { cwd: one }).code, 0);
   assert.equal(idOf(one), first);
   // No build reads it: the two projects build the same bytes, and so the same address, and neither holo holds an ID.
   const built = [one, two].map((root) => {
@@ -467,6 +481,7 @@ test('a theorem the kernel does not prove is reported where the model states it,
   assert.equal(check.code, 1, check.out);
   const rejected = JSON.parse(check.out).diagnostics.filter((d) => d.code === 'proof.rejected');
   assert.equal(rejected.length, 1, check.out);
+  assert.match(rejected[0].message, /^inv001Holds is refuted\./, 'the search runs in the shipped command');
   const stated = source.split(/\r?\n/).findIndex((l) => /^\s*name: inv001Holds,/.test(l)) + 1;
   assert.deepEqual([rejected[0].file, rejected[0].line], ['src/ParkingFeeTierProofs.lex.tex', stated]);
   assert.match(rejected[0].remediation, /never weaken the theorem/);
@@ -474,6 +489,64 @@ test('a theorem the kernel does not prove is reported where the model states it,
   const ran = run(['run', '--input', '0 car', '--rm'], { cwd: root, env: OFFLINE });
   assert.equal(ran.code, 1, ran.err);
   assert.match(ran.err, /run refused: the project did not build/);
+});
+
+test("Lean's kernel proves the models the four answers and the lock follow", { timeout: 600000 }, () => {
+  for (const [name, theorems] of [['verdict', 20], ['lock-rule', 7]]) {
+    const r = run(['check', join(PACKAGE, 'model', name), '--json'], { cwd: scratch(), env: OFFLINE });
+    assert.equal(r.code, 0, `${name}: ${r.out}${r.err}`);
+    const { summary } = JSON.parse(r.out);
+    assert.deepEqual([summary.theoremsVerified, summary.theoremsDeclared], [theorems, theorems], name);
+  }
+});
+
+test('a build says what it judged and what it kept, and a changed rule shows its examples beside the failed proof', { timeout: 600000 }, () => {
+  const root = scratch();
+  startApp(root, 'decision-app');
+  const built = (verb = 'build') => { const r = run([verb, '--json'], { cwd: root, env: OFFLINE }); return { code: r.code, ...JSON.parse(r.out) }; };
+  const first = built();
+  assert.equal(first.code, 0, JSON.stringify(first.diagnostics));
+  // A branch no example reaches is told, and fails nothing.
+  const branches = first.diagnostics.filter((d) => d.code === 'examples.branch');
+  assert.ok(branches.length > 0 && branches.every((d) => d.severity === 'warning'));
+  assert.deepEqual([first.summary.examples.run, first.summary.examples.passed], [first.summary.examples.total, first.summary.examples.total]);
+  // Nothing changed, so nothing was judged now, and no answer says it was.
+  const again = built();
+  assert.ok(again.summary.reused.build);
+  assert.equal(again.summary.theorems.length, 3);
+  for (const t of again.summary.theorems) assert.equal(t.when, 'kept from an earlier build', t.theorem);
+  // A rule changed so that a motorcycle is no longer free.
+  const file = join(root, 'src', 'ParkingFeeTier.lex.tex');
+  const source = readFileSync(file, 'utf8'), rule = 'body: ((project request vehicle) =? (vehicleMotorcycle))';
+  assert.equal(source.split(rule).length, 2);
+  writeFileSync(file, source.replace(rule, 'body: ((project request vehicle) =? 9)'));
+  const broken = built('check');
+  assert.equal(broken.code, 1);
+  assert.equal(broken.summary.verdicts.refuted, 1, JSON.stringify(broken.summary.verdicts));
+  const examples = broken.diagnostics.filter((d) => d.code === 'eval.vector');
+  assert.ok(examples.length > 0 && examples.every((d) => d.severity === 'error'));
+  assert.ok(examples.some((d) => d.message.includes('"1 motorcycle"') && d.message.includes('"free"') && d.message.includes('"standard"')), JSON.stringify(examples));
+});
+
+test('an example the rules answer otherwise fails check as it fails build, with every theorem proved', { timeout: 600000 }, () => {
+  const root = scratch();
+  assert.equal(run(['init', root], { cwd: root }).code, 0);
+  const judged = (verb) => { const r = run([verb, '--json'], { cwd: root, env: OFFLINE }); return { code: r.code, ...JSON.parse(r.out) }; };
+  const before = judged('check');
+  assert.deepEqual([before.code, before.ok], [0, true], JSON.stringify(before.diagnostics));
+  // Only an example is wrong: "ada" is stated to be refused, and the rule, which no theorem fails, accepts it.
+  const file = join(root, 'app', 'src', 'App.lex.tex');
+  const source = readFileSync(file, 'utf8'), example = 'request := (prim utf8_encode "ada" : Bytes), response := (prim utf8_encode "accepted" : Bytes)';
+  assert.equal(source.split(example).length, 2);
+  writeFileSync(file, source.replace(example, example.replace('"accepted"', '"refused"')));
+  const checked = judged('check');
+  assert.deepEqual([checked.code, checked.ok, checked.checked], [1, false, undefined]);
+  assert.equal(checked.summary.theoremsVerified, checked.summary.theoremsDeclared, 'every theorem is still proved');
+  const wrong = checked.diagnostics.filter((d) => d.code === 'eval.vector');
+  assert.deepEqual(wrong.map((d) => d.severity), ['error']);
+  assert.match(wrong[0].message, /"ada": the model states "refused", and its rules now answer "accepted"/);
+  const built = judged('build');
+  assert.deepEqual([built.code, built.diagnostics.at(-1).code], [1, 'build.vectors']);
 });
 
 test('a proof names each theorem as Module.theorem, and a build hands on the vectors it replayed, as bytes', { timeout: 600000 }, async () => {

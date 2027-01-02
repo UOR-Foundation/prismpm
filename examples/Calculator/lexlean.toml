@@ -1,4 +1,4 @@
-spec = "lexlean/project/1"
+spec = "lexlean/project/2"
 name = "prism-calculator"
 language = "1.1"
 module_prefix = "PrismCalculator"

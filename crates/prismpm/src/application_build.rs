@@ -38,6 +38,18 @@ struct StdlibRelease {
     crate_sha256: String,
 }
 
+/// The standard library's semantic identity is LexLean's: bare SHA-256 hex as
+/// LexLean 0.4.3 and earlier wrote it, or the `blake3:` κ-label LexLean 0.4.4
+/// writes. The archive holds it to the representation of the application's
+/// own LexLean identities, so a record never mixes the two.
+fn lexlean_identity_is_valid(value: &str) -> bool {
+    lexlean::Kappa::parse(value).is_ok()
+        || (value.len() == 64
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()))
+}
+
 #[derive(Debug, Deserialize)]
 struct DependencyRegister {
     dependency: Vec<Dependency>,
@@ -899,7 +911,7 @@ fn generate_in(
     let stdlib: StdlibRelease = serde_json::from_str(STDLIB_RELEASE_SOURCE)
         .map_err(|error| PrismError::new("PP4101", format!("stdlib release: {error}")))?;
     if stdlib.schema != "prismpm/stdlib-release/1"
-        || stdlib.semantic_id.len() != 64
+        || !lexlean_identity_is_valid(&stdlib.semantic_id)
         || stdlib.crate_sha256.len() != 64
     {
         return Err(PrismError::new(
@@ -964,7 +976,9 @@ fn generate_in(
             .map_err(|_| PrismError::new("PP4004", "LexLean Lean path is outside modules"))?;
         let bytes = std::fs::read(lex_root.join(path))
             .map_err(|error| PrismError::new("PP4002", format!("{path}: {error}")))?;
-        if row.get("sha256").and_then(Value::as_str) != Some(sha256(&bytes).as_str()) {
+        if row["kappa"] != lexlean::Kappa::of(&bytes).label()
+            || row["byte_length"].as_u64() != Some(bytes.len() as u64)
+        {
             return Err(PrismError::new(
                 "PP4001",
                 format!("generated Lean changed: {path}"),
@@ -1499,6 +1513,27 @@ fn generate_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stdlib_semantic_identity_is_a_lexlean_identity_in_one_representation() {
+        let digits = "0123456789abcdef".repeat(4);
+        assert!(lexlean_identity_is_valid(&digits));
+        assert!(lexlean_identity_is_valid(&format!("blake3:{digits}")));
+        for refused in [
+            digits.to_uppercase(),
+            format!("blake3:{}", digits.to_uppercase()),
+            format!("sha256:{digits}"),
+            format!("blake3:{}", &digits[1..]),
+            "z".repeat(64),
+            "0".repeat(71),
+            String::new(),
+        ] {
+            assert!(!lexlean_identity_is_valid(&refused), "{refused}");
+        }
+        // The release this binary embeds names its semantics in one of the two.
+        let stdlib: StdlibRelease = serde_json::from_str(STDLIB_RELEASE_SOURCE).unwrap();
+        assert!(lexlean_identity_is_valid(&stdlib.semantic_id));
+    }
 
     fn text_entry_module() -> prod_ir::Module {
         prod_ir::parser::parse_module(

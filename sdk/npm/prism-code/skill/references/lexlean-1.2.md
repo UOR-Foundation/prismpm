@@ -17,9 +17,9 @@ Function: definition{name: judge, parameters: [request : Request], result: Nat, 
 - Comparisons give Bool: =? <? <=?   Logic: && || (not x)   Branch: (if c then a else b)
 - Types: Nat, Int, Bool, Bytes, (Option Nat), (List Nat). Write Bool and Nat, never Boolean or Natural.
 - Every compound expression is parenthesized, once: ((a && b)) is refused. A definition uses only definitions above it.
-- Lists: (nil Nat), (cons head rest). Arithmetic: + and (prim multiply a b : Nat); (prim subtract a b : Nat), which stops at zero; (prim quotient a b 0 : Nat) and (prim remainder a b 0 : Nat), whose last argument is the answer for a zero divisor. There is no infix -, / or %: the first two are refused as terms, and a percent sign opens a TeX comment.
+- Lists: (nil Nat), (cons head rest). Arithmetic: + and (prim multiply a b : Nat); (prim subtract a b : Nat), which stops at zero; (prim quotient a b 0 : Nat) and (prim remainder a b 0 : Nat), whose last argument is the answer for a zero divisor. There is no infix -, / or %: the first two are refused as terms, and a percent sign is refused: a .lex.tex file has no comments.
 - A name for a value: (let name : Nat := (value); (body)). Chain them for several: (let a : Nat := (x + 1); (let b : Nat := (a + a); (b + 1))).
-- Recursion matches on one argument and names it: body: (match fuel | Nat.zero => base | Nat.succ rest => (step rest)), recursive_argument: fuel. A list matches | List.nil => … | List.cons head rest => …, an option | Option.none => … | Option.some value => ….
+- Recursion matches on one argument and names it: body: (match fuel | Nat.zero => base | Nat.succ rest => (step rest)), recursive_argument: fuel. A list matches | List.nil => … | List.cons head rest => …, an option | Option.none => … | Option.some value => …. Make one with (ctor Option.some [Nat] value) or (ctor Option.none [Nat]), the type it holds in the brackets.
 - Bytes: (prim utf8_encode "text" : Bytes), (prim append left right : Bytes), and a byte as a number, (prim to_nat byte : Nat). Read them with (prim length value : Nat), (prim index value offset : (Option UInt8)) and (prim slice value start count : (Option Bytes)); compare with (prim equal left right : Bool).
 - A number as text has no primitive: take each digit with (prim remainder n 10 0 : Nat) and (prim quotient n 10 0 : Nat), and its glyph with (prim slice (digitGlyphs) digit 1 : (Option Bytes)) from a constant "0123456789".
 - A state the app keeps travels in each request and comes back in the answer, as text: the page sends it, the model answers the next one.
@@ -38,9 +38,9 @@ theorem{
 - definitions lists every definition the proof unfolds, the breaks definition included, without repeats, sorted as text: App::… before breaksFreeShort.
 - A guarantee about every request bounds it: (((project request hours) <=? 24) && …) inside the breaks body.
 - A guarantee of an app that keeps state is an invariant: one theorem that it holds in the initial state, and one per action that the action keeps it, given it held before.
-- Declare axioms: [Quot.sound, propext]. A proof that needs fewer is still proved, and said.
+- Declare axioms: [Quot.sound, propext]. A proof that needs fewer is still proved, and said. Any name but these and Classical.choice is refused.
 - Lean's kernel proves linear_arithmetic, decide, reflexivity and simplify proofs here; any other proof kind is reported not proved.
 - The proof search covers Nat parameters and records of them: where a theorem would take a Bool, give it a Nat, 1 or 0.
 
-After every edit: npx prism-code check --json. It returns the first problem with the exact fix, or how many theorems Lean proved.
+After every edit: npx prism-code@<version> check --json, the version prism.project names. It returns the first problem with the exact fix, or how many theorems Lean proved.
 ~~~
