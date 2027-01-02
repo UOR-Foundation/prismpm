@@ -109,7 +109,7 @@ fn multi_platform_sdk_lock_schema_validation_and_falsification() {
     );
 
     // CanonicalDocument parsing must succeed
-    let parsed = CanonicalDocument::from_value("prismpm/sdk-lock/2", lock.clone())
+    let parsed = prismpm::sdk::contract_from_value("prismpm/sdk-lock/2", lock.clone())
         .expect("canonical document from value");
     assert_eq!(parsed.schema(), "prismpm/sdk-lock/2");
 
@@ -117,7 +117,7 @@ fn multi_platform_sdk_lock_schema_validation_and_falsification() {
     let mut single_platform = lock.clone();
     single_platform["platforms"].as_array_mut().unwrap().pop();
     assert!(
-        CanonicalDocument::from_value("prismpm/sdk-lock/2", single_platform).is_err(),
+        prismpm::sdk::contract_from_value("prismpm/sdk-lock/2", single_platform).is_err(),
         "single-platform lock must be rejected; both amd64 and arm64 are required"
     );
 
@@ -125,7 +125,7 @@ fn multi_platform_sdk_lock_schema_validation_and_falsification() {
     let mut swapped = lock.clone();
     swapped["platforms"][0]["manifest_digest"] = lock["platforms"][1]["manifest_digest"].clone();
     assert!(
-        CanonicalDocument::from_value("prismpm/sdk-lock/2", swapped).is_err(),
+        prismpm::sdk::contract_from_value("prismpm/sdk-lock/2", swapped).is_err(),
         "swapped manifest digest must be rejected"
     );
 
@@ -133,7 +133,7 @@ fn multi_platform_sdk_lock_schema_validation_and_falsification() {
     let mut non_canonical_index = lock.clone();
     non_canonical_index["sdk_index"] = json!(format!("{} ", lock["sdk_index"].as_str().unwrap()));
     assert!(
-        CanonicalDocument::from_value("prismpm/sdk-lock/2", non_canonical_index).is_err(),
+        prismpm::sdk::contract_from_value("prismpm/sdk-lock/2", non_canonical_index).is_err(),
         "non-canonical index formatting must be rejected"
     );
 }
@@ -141,7 +141,7 @@ fn multi_platform_sdk_lock_schema_validation_and_falsification() {
 #[test]
 fn sdk_running_inventory_verification_and_drift_rejection() {
     let (lock_val, inventories) = sample_sdk_lock_v2();
-    let lock = CanonicalDocument::from_value("prismpm/sdk-lock/2", lock_val).unwrap();
+    let lock = prismpm::sdk::contract_from_value("prismpm/sdk-lock/2", lock_val).unwrap();
 
     // Matching platform inventory passes
     prismpm::sdk::validate_running_inventory(&lock, "linux/amd64", &inventories[0])
@@ -189,7 +189,7 @@ fn sdk_lock_update_proposal_workflow_and_review_gate_enforcement() {
         "generated_output_diff": "required",
         "security_review": "required"
     });
-    CanonicalDocument::from_value("prismpm/sdk-lock-update/2", valid_proposal.clone())
+    prismpm::sdk::contract_from_value("prismpm/sdk-lock-update/2", valid_proposal.clone())
         .expect("valid lock update proposal must be accepted");
 
     // Unilateral premature approval ("passed") before review must be rejected
@@ -201,7 +201,7 @@ fn sdk_lock_update_proposal_workflow_and_review_gate_enforcement() {
         let mut premature = valid_proposal.clone();
         premature[review_field] = json!("passed");
         assert!(
-            CanonicalDocument::from_value("prismpm/sdk-lock-update/2", premature).is_err(),
+            prismpm::sdk::contract_from_value("prismpm/sdk-lock-update/2", premature).is_err(),
             "premature '{review_field}: passed' without review execution must be rejected"
         );
     }
@@ -215,7 +215,7 @@ fn sdk_lock_update_proposal_workflow_and_review_gate_enforcement() {
         let mut missing = valid_proposal.clone();
         missing.as_object_mut().unwrap().remove(review_field);
         assert!(
-            CanonicalDocument::from_value("prismpm/sdk-lock-update/2", missing).is_err(),
+            prismpm::sdk::contract_from_value("prismpm/sdk-lock-update/2", missing).is_err(),
             "omitting '{review_field}' must be rejected by schema"
         );
     }
@@ -277,8 +277,20 @@ fn bootstrap_evidence_contract_and_anti_cycle_verification() {
         })
     };
 
+    // The gate's record: the prior SDK wrote LexLean's identities as SHA-256
+    // and the current SDK writes them as kappa labels.
+    let mut current = identity('a');
+    for field in [
+        "compiler_semantics_id",
+        "semantic_id",
+        "snapshot_id",
+        "source_id",
+    ] {
+        current[field] = json!(format!("blake3:{}", "a".repeat(64)));
+    }
+
     let bootstrap_evidence = json!({
-        "schema": "prismpm/bootstrap-evidence/2",
+        "schema": "prismpm/bootstrap-evidence/3",
         "status": "passed",
         "bootstrap": {
             "archive_digest": "sha256:f3dd999f5618db154fa06222a06f9de95d86e1dbf683954426ea91c974cbe24c",
@@ -287,7 +299,12 @@ fn bootstrap_evidence_contract_and_anti_cycle_verification() {
             "version": "0.2.0"
         },
         "compatibility_projection": {
-            "current": identity('a'),
+            "current": current,
+            "identity_bridge": {
+                "digest": format!("sha256:{}", "9".repeat(64)),
+                "pairs": 83,
+                "rule": "common-preimage"
+            },
             "prior": identity('b'),
             "shared_content_digest": format!("sha256:{}", "c".repeat(64)),
             "shared_model_digest": format!("sha256:{}", "d".repeat(64))
@@ -296,8 +313,8 @@ fn bootstrap_evidence_contract_and_anti_cycle_verification() {
             "schema": "prismpm/check-result/1",
             "model_id": "1".repeat(64),
             "result_digest": format!("sha256:{}", "1".repeat(64)),
-            "semantic_id": "2".repeat(64),
-            "snapshot_id": "3".repeat(64),
+            "semantic_id": format!("blake3:{}", "2".repeat(64)),
+            "snapshot_id": format!("blake3:{}", "3".repeat(64)),
             "entity_count": 18
         },
         "source_manifest": {
@@ -306,8 +323,16 @@ fn bootstrap_evidence_contract_and_anti_cycle_verification() {
         }
     });
 
-    CanonicalDocument::from_value("prismpm/bootstrap-evidence/2", bootstrap_evidence.clone())
+    CanonicalDocument::from_value("prismpm/bootstrap-evidence/3", bootstrap_evidence.clone())
         .expect("valid bootstrap evidence must pass schema and canonical contract");
+
+    // A record that mixes the two identity representations must fail
+    let mut mixed = bootstrap_evidence.clone();
+    mixed["compatibility_projection"]["current"]["snapshot_id"] = json!("a".repeat(64));
+    assert!(
+        CanonicalDocument::from_value("prismpm/bootstrap-evidence/3", mixed).is_err(),
+        "a mixed identity tuple in the compatibility projection must fail contract validation"
+    );
 
     // Cycle detection / missing lock digest in projection must fail
     let mut broken = bootstrap_evidence;
@@ -316,7 +341,7 @@ fn bootstrap_evidence_contract_and_anti_cycle_verification() {
         .unwrap()
         .remove("lock_digest");
     assert!(
-        CanonicalDocument::from_value("prismpm/bootstrap-evidence/2", broken).is_err(),
+        CanonicalDocument::from_value("prismpm/bootstrap-evidence/3", broken).is_err(),
         "missing lock_digest in compatibility projection must fail contract validation"
     );
 }

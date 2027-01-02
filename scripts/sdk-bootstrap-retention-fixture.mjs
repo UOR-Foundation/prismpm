@@ -7,13 +7,13 @@ export function bootstrapFixture(revision, unicode = false) {
     ['bootstrap-current-capture.json', Buffer.from(canonical({fixture: 'current capture'}))],
     ['bootstrap-source-manifest.json', Buffer.from(canonical({files: [{path: 'unit-only-source'}]}))],
   ]);
-  files.set('bootstrap-evidence.json', Buffer.from(canonical({schema: 'prismpm/bootstrap-evidence/2', status: 'passed',
+  files.set('bootstrap-evidence.json', Buffer.from(canonical({schema: 'prismpm/bootstrap-evidence/3', status: 'passed',
     source_manifest: {digest: 'sha256:' + hash(files.get('bootstrap-source-manifest.json')), file_count: 1},
     compatibility_projection: Object.fromEntries(['prior', 'current'].map(kind => [kind,
       {capture_digest: 'sha256:' + hash(files.get(`bootstrap-${kind}-capture.json`))}]))})));
-  const retained = new Map([1, 2].flatMap(run => [...files].map(([name, bytes]) => [`run-${run}-${name}`, bytes])));
+  const retained = new Map([...files].map(([name, bytes]) => [`run-1-${name}`, bytes]));
   const manifest = Buffer.from(canonical({schema: 'prismpm/bootstrap-retention/1', source_revision: revision,
-    runs: [1, 2].map(run => ({run, files: bootstrapNames.map(name => {
+    runs: [1].map(run => ({run, files: bootstrapNames.map(name => {
       const path = `run-${run}-${name}`, bytes = retained.get(path);
       return {path, byte_length: bytes.length, sha256: hash(bytes)};
     })}))}));

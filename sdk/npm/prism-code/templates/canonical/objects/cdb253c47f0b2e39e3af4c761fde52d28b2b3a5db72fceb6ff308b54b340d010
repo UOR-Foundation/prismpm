@@ -1,0 +1,11 @@
+Feature: app
+
+  The app in app/: it accepts a name of 3 to 20 bytes. Replace
+  it with your own model, registering each capability here first.
+
+  @APP-01 @build @rejects
+  Scenario: A name is accepted only when it is 3 to 20 bytes long
+    Given the model in app/src/App.lex.tex
+    When prism-code check has Lean's kernel prove App.accepts_only_allowed_lengths and App.every_answer_follows_the_rule
+    Then no length outside 3 to 20 is accepted, and none inside it is refused
+    And prism-code build replays names of 2, 3, 20 and 21 bytes, and one of 2 letters that are 3 bytes

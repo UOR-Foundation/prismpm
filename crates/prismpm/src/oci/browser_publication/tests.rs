@@ -352,7 +352,7 @@ fn receipt_contract_rejects_inconsistent_identities_profiles_and_targets() {
         "requests":7, "redirects":0, "files":files,
     });
     let schema = "prismpm/browser-publication-integrity/1";
-    CanonicalDocument::from_value(schema, value.clone()).unwrap();
+    crate::oci::contract_from_value(schema, value.clone()).unwrap();
     for (field, replacement) in [
         (
             "release_digest",
@@ -370,7 +370,7 @@ fn receipt_contract_rejects_inconsistent_identities_profiles_and_targets() {
         let mut changed = value.clone();
         changed[field] = replacement;
         assert!(
-            CanonicalDocument::from_value(schema, changed).is_err(),
+            crate::oci::contract_from_value(schema, changed).is_err(),
             "{field}"
         );
     }
@@ -401,7 +401,7 @@ fn receipt_contract_rejects_inconsistent_identities_profiles_and_targets() {
             changed["tree_digest"] = json!(sha(&encode_value(&changed["files"]).unwrap()));
         }
         assert!(
-            CanonicalDocument::from_value(schema, changed).is_err(),
+            crate::oci::contract_from_value(schema, changed).is_err(),
             "mutation {mutation}"
         );
     }
@@ -487,7 +487,10 @@ fn source_free_release_binds_complete_observation_and_rejects_graph_mutation() {
     assert_eq!(result["build_digest"], sha(&capture.build_manifest));
     assert_eq!(result["url"], BASE);
     assert_eq!(result["scope"], "browser-byte-integrity-only");
-    assert_eq!(server.requests().len(), 7);
+    // Closure v2: the six-file page and the ten brand files, each fetched once,
+    // and the directory URL itself.
+    assert_eq!(files.len(), 16);
+    assert_eq!(server.requests().len(), files.len() + 1);
     let exported = browser_export::export(receiver.path(), &reference, Path::new("site")).unwrap();
     assert_eq!(result["files"], exported["files"]);
     assert_eq!(result["tree_digest"], exported["tree_digest"]);
@@ -509,10 +512,11 @@ fn source_free_release_binds_complete_observation_and_rejects_graph_mutation() {
             }
             _ => unreachable!(),
         }
-        assert!(
-            CanonicalDocument::from_value("prismpm/browser-publication-integrity/1", changed)
-                .is_err()
-        );
+        assert!(crate::oci::contract_from_value(
+            "prismpm/browser-publication-integrity/1",
+            changed
+        )
+        .is_err());
     }
     // The root document and every build/browser edge are reverified, not an
     // unsigned receipt or previously exported directory supplied by the caller.

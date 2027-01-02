@@ -6,30 +6,28 @@
  * everything here works on either. `pull` holds everything in memory until every
  * check has passed, and only then writes.
  *
+ * This file fetches and writes; it decides nothing about trust (#449). Every
+ * check of what was fetched, and of what is about to leave, is `verify`'s, in
+ * `verify-closure.mjs`, and every signature is an `auth` identity's.
+ *
  * Experimental until the v0.6 freeze, hence the `experimental_` prefix.
  */
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { parseArchive, asBytes } from './archive.mjs';
+import { asBytes } from './archive.mjs';
 import { blake3Hex } from './blake3.mjs';
-import { readAttestations, OCI_MANIFEST_SUBJECT, DSSE_PAYLOAD_TYPE, BUNDLE_MEDIA_TYPE } from './attestations.mjs';
-import { checkSubjects, experimental_verifyAttestations, experimental_verifyBundle, signStatement } from './attest.mjs';
-import { check, policyOf } from './check.mjs';
-import { MINIMUM_LEVEL_ENV } from './verify.mjs';
-import { errorFromVerdict, AttestationNotFoundError, DigestMismatchError, PrismCodeError, PrismError, PullVerificationError, ReferenceInvalidError, VerificationError } from './errors.mjs';
-import { ASSURANCE } from './vendor/verify.mjs';
+import { BUNDLE_MEDIA_TYPE } from './attestations.mjs';
+import { auth } from './auth.mjs';
+import { verifyHoloClaims, verifyPullClosure } from './verify-closure.mjs';
+import { PUSH_SCHEMA, pushHolo, writeReferrers } from './push-core.mjs';
+import { PrismCodeError, PullVerificationError, ReferenceInvalidError } from './errors.mjs';
 import {
   ANNOTATION,
   EMPTY_BYTES,
   EMPTY_DESCRIPTOR,
   HOLO_MEDIA_TYPE,
-  MANIFEST_MEDIA_TYPE,
-  fingerprintTag,
   hexOf,
   holoLayerOf,
-  holoManifest,
-  referrerManifest,
-  registryStatements,
 } from './oci-manifest.mjs';
 import { formatReference, parseReference } from './oci-reference.mjs';
 import { createRegistryClient, MAX_MANIFEST_BYTES } from './oci-registry.mjs';
@@ -42,11 +40,10 @@ export const MAX_HOLO_BYTES = 1024 * 1024 * 1024;
 const MAX_BUNDLE_BYTES = 16 * 1024 * 1024;
 /** A registry chooses what it lists; a pull reads this many referrers at most. */
 const MAX_REFERRERS = 256;
-export const PUSH_SCHEMA = 'prism/push-result/1';
+export { PUSH_SCHEMA };
 export const PULL_SCHEMA = 'prism/pull-result/1';
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
-const encoder = new TextEncoder();
 const short = (digest) => hexOf(digest).slice(0, 12);
 
 /** The endpoint a reference names. */
@@ -112,130 +109,14 @@ async function fetchReferrers(endpoint, subject) {
   return out;
 }
 
-/** Steps 4 and 5 of the proposal: the archive verifies and every BLAKE3 claim equals what its bytes give. */
-function verifyHolo(closure, reference) {
-  let parsed;
-  try {
-    parsed = parseArchive(closure.holo);
-  } catch (cause) {
-    if (!(cause instanceof PrismCodeError)) throw cause;
-    throw new DigestMismatchError(`the pulled bytes are not a holo: ${cause.message}`, { check: 'pull.archive', cause });
-  }
-  if (!parsed.verification.footer) throw new DigestMismatchError(`the holo's footer ${parsed.footer} is not the BLAKE3 of its body, ${parsed.fingerprint}`, { check: 'pull.archive' });
-  if (!parsed.verification.labels) throw new DigestMismatchError(`a content blob of the holo does not match its label: ${parsed.verification.labelMismatches.map((m) => m.label).join(', ')}`, { check: 'pull.archive' });
-  const fingerprint = `blake3:${parsed.footer}`;
-  if (reference.fingerprint && reference.fingerprint !== fingerprint) {
-    throw new DigestMismatchError(`asked for the holo ${reference.fingerprint}, and the registry sent ${fingerprint}`, { check: 'digest.fingerprint' });
-  }
-  const claimed = closure.manifest.annotations?.[ANNOTATION.FINGERPRINT];
-  if (claimed !== undefined && claimed !== fingerprint) throw new DigestMismatchError(`the manifest says the holo is ${claimed}, its footer says ${fingerprint}`, { check: 'digest.annotation' });
-  const file = closure.layer.annotations?.[ANNOTATION.BLAKE3];
-  if (file !== undefined && file !== blake3Hex(closure.holo)) throw new DigestMismatchError(`the layer says its BLAKE3 is ${file}, its bytes say ${blake3Hex(closure.holo)}`, { check: 'digest.annotation' });
-  return { parsed, fingerprint };
-}
-
-/**
- * Step 7: the verdict, which is `check`'s, so one holo and one signer have one
- * verdict. The signed statements in the holo count when the signer named here
- * vouches for them. Bundles in the registry do not raise the level: they are about
- * the manifest, and step 8 judges them.
- */
-async function judge(parsed, options) {
-  const env = options.env ?? process.env;
-  const policy = await policyOf(options.policy === undefined ? { name: 'pull-default', minimum: env[MINIMUM_LEVEL_ENV] || 'P0' } : options.policy);
-  const { type, ...signer } = signerOptions(options);
-  let verdict;
-  try {
-    verdict = await check(parsed.bytes, { policy, env, signer: SIGNER_OPTIONS.some((name) => signer[name] !== undefined) ? signer : undefined });
-  } catch (cause) {
-    if (!(cause instanceof VerificationError)) throw cause;
-    if (cause.check === 'policy.invalid' || cause.check === 'policy.unreadable') throw cause;
-    throw new PullVerificationError(`the holo has no verdict: ${cause.message}`, { check: 'pull.verdict', cause });
-  }
-  if (!verdict.passed) {
-    const why = errorFromVerdict(verdict, ASSURANCE.RANK);
-    throw new PullVerificationError(`the holo failed policy ${verdict.policy.name}: level ${verdict.level}, requires ${verdict.policy.minimum}; ${why?.check ?? 'policy.level'}: ${why?.message ?? ''}`, { check: 'pull.verdict', verdict, reasons: verdict.reasons, cause: why ?? undefined });
-  }
-  return verdict;
-}
-
-/** Step 6: every line decodes, and every subject is a blob of this holo with both digests equal. The verdict reads these lines, so they come first. */
-function checkAttestations(parsed) {
-  let attestations;
-  try {
-    attestations = readAttestations(parsed);
-    for (const attestation of attestations) checkSubjects(parsed, attestation);
-  } catch (cause) {
-    if (!(cause instanceof PrismError)) throw cause;
-    throw new PullVerificationError(`an attestation in the holo does not hold: ${cause.message}`, { check: 'pull.attestation', cause });
-  }
-  return attestations;
-}
-
-/** What a registry bundle says about itself, or null when it is not a DSSE statement. */
-function readStatement(line) {
-  try {
-    const bundle = JSON.parse(decoder.decode(line));
-    const envelope = bundle?.dsseEnvelope;
-    if (envelope?.payloadType !== DSSE_PAYLOAD_TYPE || typeof envelope.payload !== 'string') return null;
-    const statement = JSON.parse(decoder.decode(Uint8Array.from(atob(envelope.payload), (c) => c.charCodeAt(0))));
-    return Array.isArray(statement?.subject) ? { bundle, statement } : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * A referrer's statement must be about this holo: a subject's `sha256` is the
- * manifest digest, and any subject that claims `blake3` is a blob of this holo;
- * or every subject is a blob of this holo, which is an in-holo line pushed as is.
- */
-function aboutThisHolo(parsed, statement, manifestDigest) {
-  const hex = hexOf(manifestDigest);
-  const labels = new Set(parsed.blobs.map((blob) => blob.label));
-  const blobs = statement.subject.filter((subject) => typeof subject?.digest?.blake3 === 'string');
-  if (blobs.some((subject) => !labels.has(`blake3:${subject.digest.blake3}`))) return false;
-  try {
-    checkSubjects(parsed, { subjects: blobs.map((subject) => ({ name: subject.name, digest: subject.digest, blob: `blake3:${subject.digest.blake3}` })) });
-  } catch {
-    return false;
-  }
-  return statement.subject.some((subject) => subject?.digest?.sha256 === hex) || (blobs.length > 0 && blobs.length === statement.subject.length);
-}
-
-const SIGNER_OPTIONS = ['key', 'certificateIdentity', 'certificateIdentityRegexp', 'certificateOidcIssuer'];
-const signerOptions = (options) => Object.fromEntries(['type', ...SIGNER_OPTIONS, 'trustedRoot', 'entries', 'timestamps', 'tufMirrorUrl', 'tufRoot', 'tufCache'].filter((name) => options[name] !== undefined).map((name) => [name, options[name]]));
-
-/** Step 8: with a signer policy, at least one bundle of the holo or of the registry passes it. */
-async function checkSigner(parsed, closure, options) {
-  if (!SIGNER_OPTIONS.some((name) => options[name] !== undefined)) return null;
-  const policy = signerOptions(options);
-  const inHolo = await experimental_verifyAttestations(parsed.bytes, policy);
-  const passing = inHolo.results.filter((r) => r.passed).map((r) => ({ source: 'holo', predicateType: r.predicateType, signer: r.signer, time: r.time }));
-  // A failed signature explains more than a holo with no attestation, so it is what gets reported.
-  let first = inHolo.error instanceof AttestationNotFoundError ? null : inHolo.error;
-  const { type, ...rest } = policy;
-  const judged = new Set(readAttestations(parsed).map((a) => Buffer.from(a.bytes).toString('latin1')));
-  for (const referrer of closure.referrers) {
-    // A line of the holo pushed as is was judged above; it counts once.
-    if (judged.has(Buffer.from(referrer.line).toString('latin1'))) continue;
-    const read = readStatement(referrer.line);
-    if (!read || (type !== undefined && read.statement.predicateType !== type)) continue;
-    if (!aboutThisHolo(parsed, read.statement, closure.digest)) continue;
-    try {
-      const outcome = await experimental_verifyBundle(read.bundle, rest);
-      passing.push({ source: 'referrer', digest: referrer.digest, predicateType: read.statement.predicateType, signer: { identity: outcome.identity, issuer: outcome.issuer, keyId: outcome.keyId }, time: outcome.time });
-    } catch (cause) {
-      if (!(cause instanceof PrismError)) throw cause;
-      first ??= cause;
-    }
-  }
-  first ??= inHolo.error;
-  if (passing.length === 0) {
-    throw new PullVerificationError(`no attestation of this holo passes the signer policy${first ? `: ${first.code}: ${first.message}` : ''}`, { check: 'pull.signer', cause: first ?? undefined, details: { cause: first?.code ?? null } });
-  }
-  return passing;
-}
+/** What `verify` judges of a fetched closure: the bytes, and what the manifest and the caller claim about them. */
+const factsOf = (closure, reference) => ({
+  holo: closure.holo,
+  manifestDigest: closure.digest,
+  claims: { fingerprint: closure.manifest.annotations?.[ANNOTATION.FINGERPRINT], blake3: closure.layer.annotations?.[ANNOTATION.BLAKE3] },
+  asked: { fingerprint: reference.fingerprint },
+  referrers: closure.referrers.map(({ digest, line }) => ({ digest, line })),
+});
 
 /** Write a closure to an endpoint: blobs first, then referrers, then the tag, so a tag never names something half there. */
 async function writeClosure(endpoint, closure, tag) {
@@ -244,18 +125,6 @@ async function writeClosure(endpoint, closure, tag) {
   await endpoint.putManifest(closure.digest, closure.manifestBytes);
   await writeReferrers(endpoint, closure.digest, closure.referrers);
   if (tag) await endpoint.tagManifest(tag, closure.manifestBytes);
-}
-
-/** Put referrers and record, in the tag schema's index, any the endpoint did not index. Their bytes do not change. */
-async function writeReferrers(endpoint, subject, referrers) {
-  const unindexed = [];
-  for (const referrer of referrers) {
-    await endpoint.putBlob(EMPTY_DESCRIPTOR.digest, EMPTY_BYTES);
-    await endpoint.putBlob(referrer.layer.digest, referrer.line);
-    const { indexed } = await endpoint.putManifest(referrer.digest, referrer.manifestBytes);
-    if (!indexed) unindexed.push(referrer.descriptor);
-  }
-  await endpoint.attachReferrers(subject, unindexed);
 }
 
 async function atomicWrite(target, bytes) {
@@ -287,10 +156,8 @@ export async function experimental_pull(source, options = {}) {
   const reference = referenceOf(source, options);
   const endpoint = openEndpoint(reference, options);
   const closure = await fetchClosure(endpoint, reference, options);
-  const { parsed, fingerprint } = verifyHolo(closure, reference);
-  const attestations = checkAttestations(parsed);
-  const verdict = await judge(parsed, options);
-  const signers = await checkSigner(parsed, closure, options);
+  // Steps 4 to 8 are verify's; nothing is written unless every one passed.
+  const { fingerprint, attestations, verdict, signers } = await verifyPullClosure(factsOf(closure, reference), options);
 
   let output = null;
   if (typeof options.output === 'string' && options.output.startsWith('dir://')) {
@@ -322,7 +189,7 @@ async function readSource(source, options) {
   if (typeof source === 'string' && source.startsWith('dir://')) {
     const reference = parseReference(source);
     const closure = await fetchClosure(openEndpoint(reference), reference, options);
-    verifyHolo(closure, reference);
+    verifyHoloClaims(factsOf(closure, reference));
     return { holo: closure.holo, carried: closure.referrers, carriedFor: closure.digest };
   }
   if (typeof source === 'string') {
@@ -351,82 +218,18 @@ export async function experimental_push(source, target, options = {}) {
   const reference = referenceOf(target, options);
   if (reference.fingerprint) throw new ReferenceInvalidError('a push cannot name a BLAKE3 fingerprint: the fingerprint comes from the holo', { check: 'reference.digest' });
   const { holo, carried, carriedFor } = await readSource(source, options);
-  const progress = options.onProgress ?? (() => {});
-
-  // Step 1: nothing corrupt leaves this machine.
-  const parsed = parseArchive(holo);
-  if (!parsed.verification.footer || !parsed.verification.labels) {
-    throw new VerificationError('the holo does not verify: its footer or a content label differs from the bytes', { check: 'holo.integrity' });
-  }
-  const attestations = readAttestations(parsed);
-  for (const attestation of attestations) checkSubjects(parsed, attestation);
-
-  const built = await holoManifest(parsed);
-  const { digest, bytes: manifestBytes, descriptor, layer, fingerprint } = built;
-  if (reference.digest && reference.digest !== digest) {
-    throw new DigestMismatchError(`the reference names ${reference.digest}, and this holo's manifest is ${digest}`, { check: 'digest.push' });
-  }
-
-  const endpoint = openEndpoint(reference, options);
-  // Step 2 and 3: the blobs, then the manifest by digest.
-  await endpoint.putBlob(EMPTY_DESCRIPTOR.digest, EMPTY_BYTES);
-  const uploaded = await endpoint.putBlob(layer.digest, holo);
-  progress({ action: uploaded ? 'Pushed' : 'Layer already exists', digest: layer.digest });
-  await endpoint.putManifest(digest, manifestBytes);
-
-  // Step 4: the referrers.
-  const referrers = [];
-  const pending = [];
-  if (!options.noAttestations) {
-    for (const attestation of attestations) {
-      const { manifest, bytes, digest: referrerDigest, layer: bundleLayer, descriptor: bundleDescriptor } = await referrerManifest(attestation.bytes, descriptor, attestation.predicateType);
-      pending.push({ manifest, manifestBytes: bytes, digest: referrerDigest, layer: bundleLayer, line: attestation.bytes, descriptor: bundleDescriptor });
-      referrers.push({ digest: referrerDigest, predicateType: attestation.predicateType, source: 'holo', signed: attestation.signed });
-    }
-    if (options.key !== undefined || options.keyless) {
-      for (const statement of registryStatements(attestations, digest)) {
-        const signed = await signStatement(encoder.encode(JSON.stringify(statement)), { key: options.key, identityToken: options.identityToken ?? options.env?.SIGSTORE_ID_TOKEN, signingConfig: options.signingConfig, tufMirrorUrl: options.tufMirrorUrl, tufRoot: options.tufRoot, tufCache: options.tufCache });
-        const line = encoder.encode(JSON.stringify(signed));
-        const { manifest, bytes, digest: referrerDigest, layer: bundleLayer, descriptor: bundleDescriptor } = await referrerManifest(line, descriptor, statement.predicateType);
-        pending.push({ manifest, manifestBytes: bytes, digest: referrerDigest, layer: bundleLayer, line, descriptor: bundleDescriptor });
-        referrers.push({ digest: referrerDigest, predicateType: statement.predicateType, source: 'push', signed: true });
-      }
-    }
-    // What a store already held for this manifest travels with it, bytes unchanged.
-    const known = new Set(pending.map((p) => p.digest));
-    if (carriedFor === digest) {
-      for (const referrer of carried) {
-        if (known.has(referrer.digest)) continue;
-        known.add(referrer.digest);
-        pending.push(referrer);
-        referrers.push({ digest: referrer.digest, predicateType: referrer.manifest.annotations?.[ANNOTATION.BUNDLE_PREDICATE] ?? null, source: 'store', signed: true });
-      }
-    }
-    await writeReferrers(endpoint, digest, pending);
-    for (const { digest: referrerDigest, predicateType, source: from } of referrers) progress({ action: from === 'push' ? 'Signed' : 'Attached', digest: referrerDigest, predicateType });
-  }
-
-  // Step 5: the tags, last, so a tag never names a holo whose attestations are on the way.
-  const tags = [];
-  if (reference.tag && !reference.digest) tags.push(reference.tag);
-  if (reference.kind === 'registry') tags.push(fingerprintTag(fingerprint));
-  for (const tag of tags) await endpoint.tagManifest(tag, manifestBytes);
-
-  return {
-    schema: PUSH_SCHEMA,
-    reference: formatReference(reference, digest),
-    repository: reference.kind === 'registry' ? `${reference.registry}/${reference.repository}` : reference.repository ?? `dir://${reference.path}`,
-    tag: reference.digest ? null : reference.tag,
-    digest,
-    mediaType: MANIFEST_MEDIA_TYPE,
-    size: manifestBytes.length,
-    layer: { digest: layer.digest, size: layer.size, uploaded },
-    fingerprint,
-    sha256: hexOf(layer.digest),
-    blake3: blake3Hex(holo),
-    tags,
-    referrers,
-  };
+  // The steps are `pushHolo`'s (push-core.mjs), which a page calls too. What is Node's stays here: the source was
+  // read above, the endpoint is opened and the signer made only when the steps reach them, as before.
+  return pushHolo(holo, () => openEndpoint(reference, options), {
+    reference,
+    carried,
+    carriedFor,
+    noAttestations: options.noAttestations,
+    onProgress: options.onProgress,
+    signer: options.key !== undefined || options.keyless
+      ? () => auth.identities.from({ key: options.key, identityToken: options.identityToken ?? (options.env?.SIGSTORE_ID_TOKEN || undefined), signingConfig: options.signingConfig, tufMirrorUrl: options.tufMirrorUrl, tufRoot: options.tufRoot, tufCache: options.tufCache })
+      : null,
+  });
 }
 
 export { short as shortDigest };

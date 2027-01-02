@@ -1,6 +1,7 @@
 {
   "$comment": "The page list, in site order. A generated page has an id, a path, its title, description, available_in, next steps and the status line it shows where its example cannot run yet; everything else on it comes from the sources. A narrative page has its path and narrative: true; its title, description and available_in are its own frontmatter, in docs/site/<path>.md.",
   "site": "https://universal-coordinate-foundation.lovable.app/docs",
+  "markdown": "https://raw.githubusercontent.com/UOR-Foundation/prismpm/docs-site",
   "name": "Prism",
   "summary": "Prism builds your application into a holo, a content-addressed package that carries its own proof and provenance, and checks them before anything runs.",
   "versions": [
@@ -109,7 +110,7 @@
       "title": "Guides",
       "pages": [
         {
-          "path": "guides/write-from-examples",
+          "path": "guides/write-the-model",
           "narrative": true
         },
         {
@@ -122,6 +123,10 @@
         },
         {
           "path": "guides/run-a-holo",
+          "narrative": true
+        },
+        {
+          "path": "guides/local-images",
           "narrative": true
         },
         {
@@ -150,10 +155,6 @@
         },
         {
           "path": "guides/audit",
-          "narrative": true
-        },
-        {
-          "path": "guides/write-the-model",
           "narrative": true
         }
       ]

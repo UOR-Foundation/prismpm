@@ -179,7 +179,9 @@ class NativeRuntimeSources(unittest.TestCase):
         node = self.parts/"nodesource.list"; original = node.read_bytes()
         node.unlink(); self.refuse(); node.write_bytes(b"deb https://example.invalid/ nodistro main\n")
         self.refuse(); node.write_bytes(original)
-        self.lock.write_bytes(self.lock.read_bytes().replace(b"20260901", b"20260902")); self.refuse()
+        pinned = self.lock.read_bytes(); changed = pinned.replace(b"20261223", b"20261224")
+        self.assertNotEqual(changed, pinned, "the runtime lock mutant must differ from the pinned lock")
+        self.lock.write_bytes(changed); self.refuse()
 
     def test_symlinks_hardlinks_and_fifo_inputs_are_refused(self):
         self.install_fixture("amd64")

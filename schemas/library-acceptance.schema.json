@@ -85,7 +85,7 @@
     },
     "lexlean_attestation_id": {
       "type": "string",
-      "pattern": "^[0-9a-f]{64}$"
+      "pattern": "^(blake3:)?[0-9a-f]{64}$"
     },
     "model_id": {
       "type": "string",

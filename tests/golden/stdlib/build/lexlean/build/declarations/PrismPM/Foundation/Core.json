@@ -1,0 +1,1 @@
+{"declarations":[{"id":"blake3:ca57788fe429db257310b8619683adb7d7425cb17778439c2bc37217d515b03f","kind":"inductive","name":"UnitValue","references":[]},{"id":"blake3:3be95f72ddb833574231f2ab21a762af4a49e857ebf74435f9952f17f5447532","kind":"definition","name":"portableTrue","references":[]}],"module":"Foundation.Core","spec":"lexlean/declarations/2"}

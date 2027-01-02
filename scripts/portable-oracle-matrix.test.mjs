@@ -1091,7 +1091,7 @@ test('diagnostics retain exact independently measured subjects and drivers incre
  assert.throws(()=>bundle.bytes('late',Buffer.alloc(0)));
  const matrixSource=read('scripts/portable-oracle-matrix.mjs');assert(matrixSource.includes("'scripts/portable-oracle-diagnostics.mjs'"));
  assert(matrixSource.indexOf('original_receipt_sha256')<matrixSource.indexOf('assert.ifError(result.error)'));
- for(const path of ['.github/workflows/vv.yml','.github/workflows/bootstrap.yml'])assert(read(path).includes('target/ci-diagnostics/'));
+ for(const path of ['.github/workflows/bootstrap.yml'])assert(read(path).includes('target/ci-diagnostics/'));
 });
 test('diagnostic custody rejects aliases, hard links, substituted hashes and unowned destinations without acceptance',t=>{
  const root=diagnosticRoot(t),source=join(root,'source');writeFileSync(source,'source');const bundle=new PortableDiagnosticBundle(root);
@@ -1589,7 +1589,8 @@ test('portable oracle owns the complete two-profile and two-trigger boundary inv
   const common = ['attachment-assets', 'modeled-vectors', 'input-validation-recovery',
     'transport-failure-recovery', 'pre-init-privacy', 'delayed-init', 'intent-boundaries'];
   assert.deepEqual(matrix.profiles[0].journeys, [...common, 'detached-session']);
-  assert.deepEqual(matrix.profiles[1].journeys, [...common, 'text-response-bounds', 'text-safe-rendering', 'detached-session']);
+  assert.deepEqual(matrix.profiles[1].journeys, [...common.slice(0, 2), 'text-textarea-normalized-vectors', ...common.slice(2),
+    'text-response-bounds', 'text-safe-rendering', 'detached-session']);
 });
 
 test('the existing interoperability binary owns both complete acceptances and one fresh matrix', () => {
@@ -1599,6 +1600,10 @@ test('the existing interoperability binary owns both complete acceptances and on
     assert.equal(rust.split(`fn ${name}()`).length, 2);
     assert.equal(rust.split(`= ${name}();`).length, 2);
   }
+  // The only browser execution of a non-empty textarea-normalized vector list.
+  assert.equal(rust.split('fn text_carriage_return_vector_hologram_oracle_acceptance()').length, 2);
+  assert.equal(rust.split('\n    text_carriage_return_vector_hologram_oracle_acceptance();\n').length, 2);
+  assert.match(rust, /assert_eq!\(browser\["textarea_normalized_vector_indexes"\], json!\(\[6\]\)\);/);
   assert.equal(rust.split('scripts/portable-oracle-matrix.mjs').length, 2);
   assert.equal(rust.split('#[test]').length - 1, 3, 'source pin, report negatives and both-profile matrix owners remain unconditional');
   assert.equal(/#\[(?:ignore|cfg|cfg_attr)/.test(rust), false);

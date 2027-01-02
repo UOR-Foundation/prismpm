@@ -8,6 +8,7 @@ import { artifactManifest, describeSpdx, digest, emptyConfig, handleSbom, issuer
   manifestType, repository, sbomRecord, signingArguments, trustRootDigest,
   releaseTransportPolicy, validateArtifact, verificationArguments, workflow } from './sdk-candidate-sbom.mjs';
 import { releaseSbomRecord } from './release-phases.mjs';
+import { workspaceVersion } from './workspace-version.mjs';
 
 const revision = 'a'.repeat(40);
 const encode = value => Buffer.from(`${JSON.stringify(value)}\n`);
@@ -30,12 +31,12 @@ function fixture(sbom = rawSpdx()) {
   return {candidate, child, sbom, record, manifest};
 }
 
-function releaseFixture(sbom = rawSpdx(), architecture = 'amd64', imageName = 'sdk', ref = 'refs/heads/main', event) {
+function releaseFixture(sbom = rawSpdx(), architecture = 'amd64', imageName = 'sdk', ref = 'refs/heads/release/v0.4', event) {
   const config = encode({architecture, os: 'linux', config: {Labels: {
     'org.opencontainers.image.created': '1970-01-01T00:00:00Z',
     'org.opencontainers.image.revision': revision,
-    'org.opencontainers.image.source': 'https://github.com/UOR-Foundation/PrismPM',
-    'org.opencontainers.image.version': '0.4.0'}}});
+    'org.opencontainers.image.source': 'https://github.com/UOR-Foundation/prismpm',
+    'org.opencontainers.image.version': workspaceVersion()}}});
   const child = encode({schemaVersion: 2, mediaType: manifestType,
     config: {mediaType: 'application/vnd.oci.image.config.v1+json', digest: digest(config), size: config.length}, layers: []});
   const subject = {mediaType: manifestType, digest: digest(child), size: child.length};
@@ -49,17 +50,17 @@ function releaseFixture(sbom = rawSpdx(), architecture = 'amd64', imageName = 's
 }
 
 test('release transport has exact repository/ref/signer policies without pretending candidate or SDK acceptance', () => {
-  for (const [ref, event] of [['refs/heads/main', 'workflow_dispatch'],
-    ['refs/heads/release/v0.4', 'workflow_dispatch'], ['refs/heads/release/v0.4', 'push'], ['refs/tags/v0.4.0', 'push']]) {
-    for (const name of ['sdk', 'runtime', 'adapter-compose', 'adapter-kubernetes', 'adapter-github-pages', 'oracles']) {
+  for (const [ref, event] of [['refs/heads/release/v0.4', 'workflow_dispatch'], ['refs/heads/main', 'workflow_dispatch'],
+    ['refs/heads/release/v0.4', 'push'], ['refs/tags/v0.4.0', 'push'], ['refs/tags/v0.5.0', 'workflow_dispatch']]) {
+    for (const name of ['sdk', 'runtime', 'adapter-compose', 'adapter-kubernetes', 'adapter-github-pages', 'oracles', 'sdk-build']) {
       for (const architecture of ['amd64', 'arm64']) {
         const {record, sbom, manifest, options} = releaseFixture(rawSpdx(), architecture, name, ref, event);
         validateArtifact(manifest, digest(manifest), record, sbom, options);
         const subject = `ghcr.io/uor-foundation/prismpm-${name}@${digest(manifest)}`;
         const args = verificationArguments(record, digest(manifest), '/trusted-root', options);
         assert.deepEqual(args, ['verify', '--trusted-root', '/trusted-root', '--certificate-identity',
-          `https://github.com/UOR-Foundation/PrismPM/.github/workflows/release.yml@${ref}`,
-          '--certificate-oidc-issuer', issuer, '--certificate-github-workflow-repository', 'UOR-Foundation/PrismPM',
+          `https://github.com/UOR-Foundation/prismpm/.github/workflows/release.yml@${ref}`,
+          '--certificate-oidc-issuer', issuer, '--certificate-github-workflow-repository', 'UOR-Foundation/prismpm',
           '--certificate-github-workflow-ref', ref, '--certificate-github-workflow-sha', revision,
           '--certificate-github-workflow-trigger', event,
           '--certificate-github-workflow-name', 'PrismPM OCI/native and Cargo publication', subject]);
@@ -75,10 +76,9 @@ test('release transport has exact repository/ref/signer policies without pretend
   }
   const {record, manifest, options, sbom} = releaseFixture();
   for (const bad of [{...options, repository: 'registry.attacker.test/sdk'}, {...options, ref: 'refs/heads/feature'},
-    {...options, event: 'push'}, {...options, event: 'pull_request'},
-    {...options, ref: 'refs/heads/release/v0.4', event: 'push|workflow_dispatch'},
-    {...options, ref: 'refs/tags/v0.4.0', event: 'workflow_dispatch'}, {...options, event: null},
-    {...options, kind: 'candidate'}, {...options, skipTransparency: true}, {...options, ref: 'refs/tags/v0.3.0'}]) {
+    {...options, event: 'pull_request'}, {...options, event: 'push|workflow_dispatch'},
+    {...options, ref: 'refs/heads/main', event: 'push'}, {...options, event: null}, {...options, ref: 'refs/heads/release/v04'},
+    {...options, kind: 'candidate'}, {...options, skipTransparency: true}, {...options, ref: 'refs/tags/v0.3'}, {...options, ref: 'refs/tags/0.3.0'}]) {
     assert.throws(() => artifactManifest(record, bad));
     assert.throws(() => verificationArguments(record, digest(manifest), '/root', bad));
     assert.throws(() => signingArguments(digest(manifest), '/root', '/bundle', bad));
@@ -214,7 +214,7 @@ test('candidate signature policy is exact and never disables identity or transpa
   const args = verificationArguments(record, digest(manifest), '/trusted-root.json');
   assert.deepEqual(args, ['verify', '--trusted-root', '/trusted-root.json',
     '--certificate-identity', workflow, '--certificate-oidc-issuer', issuer,
-    '--certificate-github-workflow-repository', 'UOR-Foundation/PrismPM',
+    '--certificate-github-workflow-repository', 'UOR-Foundation/prismpm',
     '--certificate-github-workflow-ref', 'refs/heads/main',
     '--certificate-github-workflow-sha', revision,
     '--certificate-github-workflow-trigger', 'workflow_dispatch',
@@ -223,9 +223,9 @@ test('candidate signature policy is exact and never disables identity or transpa
   assert.throws(() => verificationArguments(record, 'latest', '/root'));
   const shell = readFileSync(new URL('./sdk-candidate.sh', import.meta.url), 'utf8');
   const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
-  const checksums = readFileSync(new URL('../standards/corpora/cosign-3.1.3/cosign_checksums.txt', import.meta.url), 'utf8');
-  for (const [architecture, hash] of [['amd64', '4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71'],
-    ['arm64', 'c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a']]) {
+  const checksums = readFileSync(new URL('../standards/corpora/cosign-3.1.7/cosign_checksums.txt', import.meta.url), 'utf8');
+  for (const [architecture, hash] of [['amd64', '51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe'],
+    ['arm64', 'c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977']]) {
     assert.ok(shell.includes(`architecture=${architecture}; checksum=${hash}`));
     assert.ok(recipe.includes(`cosign_sha=${hash};`));
     assert.ok(checksums.includes(`${hash}  cosign-linux-${architecture}\n`));
@@ -245,7 +245,7 @@ test('pinned real Sigstore verification rejects wrong identity, issuer, digest a
   // separately exercised only by the actual protected publication workflow.
   const directory = mkdtempSync(join(tmpdir(), 'prismpm-sbom-signature-'));
   try {
-    const corpus = new URL('../standards/corpora/cosign-3.1.3/', import.meta.url);
+    const corpus = new URL('../standards/corpora/cosign-3.1.7/', import.meta.url);
     const root = new URL('../standards/trust/sigstore-trusted-root-cosign-3.1.3.json', import.meta.url).pathname;
     assert.equal(digest(readFileSync(root)), trustRootDigest);
     const blob = new URL('cosign_checksums.txt', corpus).pathname;
@@ -255,7 +255,7 @@ test('pinned real Sigstore verification rejects wrong identity, issuer, digest a
     const verify = value => execFileSync('cosign', value, {stdio: 'pipe'});
     verify(args);
     for (const [key, value] of [['--certificate-identity', workflow],
-      ['--certificate-identity', 'https://github.com/UOR-Foundation/PrismPM/.github/workflows/release.yml@refs/heads/main'],
+      ['--certificate-identity', 'https://github.com/UOR-Foundation/prismpm/.github/workflows/release.yml@refs/heads/main'],
       ['--certificate-oidc-issuer', issuer],
       ['--bundle', join(directory, 'missing.sigstore.json')]]) {
       const changed = [...args]; changed[changed.indexOf(key) + 1] = value;

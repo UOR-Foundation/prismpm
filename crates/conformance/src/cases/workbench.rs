@@ -12,10 +12,7 @@ fn rust(root: &Path, target: Option<&str>, expected: usize) {
     }
     command
         .args(["workbench_", "--", "--nocapture"])
-        .env(
-            "CARGO_TARGET_DIR",
-            root.join("target/conformance-text-workbench"),
-        )
+        .env("CARGO_TARGET_DIR", root.join("target/conformance-nested"))
         .current_dir(root);
     let output = command.output().expect("HO-19 executes real Rust owners");
     assert!(
@@ -35,8 +32,8 @@ fn rust(root: &Path, target: Option<&str>, expected: usize) {
 }
 
 pub(super) fn verify(root: &Path) {
-    rust(root, Some("workbench_application"), 4);
-    rust(root, None, 2);
+    rust(root, Some("workbench_application"), 6);
+    rust(root, None, 3);
     super::node_suite::verify_exact(
         root,
         "HO-19",

@@ -7,17 +7,28 @@
  */
 import { fail } from './errors.mjs';
 import { NO_CAPABILITIES } from './capabilities.mjs';
+import { CHECKPOINT_CONTRACT, CHECKPOINT_EXPORTS, SESSION_CONTRACT, SESSION_EXPORTS } from './session.mjs';
 
 export const CORE_CONTRACT = 'hologram:guest/core-wasm@1';
-const REQUIRED_EXPORTS = ['memory', 'holo_alloc', 'holo_run'];
+/** The exports each guest contract requires, exactly (issues #278, #629, HO-47). */
+// Target/2 text guests still use the Core-Wasm @1 world. The native
+// build/verification path establishes actual memory and global bounds; here
+// only the runtime export shape is admitted.
+const STACK_EXPORTS = ['__stack_high', '__stack_low'];
+const REQUIRED_EXPORTS = Object.freeze({
+  [CORE_CONTRACT]: ['memory', 'holo_alloc', 'holo_run'],
+  [SESSION_CONTRACT]: [...SESSION_EXPORTS],
+  [CHECKPOINT_CONTRACT]: [...CHECKPOINT_EXPORTS],
+});
 
 /**
  * Compile the guest and link its imports against `grant` (issue #279). Deny
  * by default: with no grant, or a grant that does not link an import, the
  * first import fails with `CapabilityDeniedError` (`capabilities.import`)
- * before any instance exists.
+ * before any instance exists. `contract` names the exports the guest must
+ * have; a contract this runtime has no world for is held to `@1`'s.
  */
-export async function compileGuest(wasmBytes, grant = NO_CAPABILITIES) {
+export async function compileGuest(wasmBytes, grant = NO_CAPABILITIES, contract = CORE_CONTRACT) {
   let module;
   try {
     module = await WebAssembly.compile(wasmBytes);
@@ -25,8 +36,11 @@ export async function compileGuest(wasmBytes, grant = NO_CAPABILITIES) {
     fail('core.compile', `guest does not compile: ${error.message}`);
   }
   for (const entry of WebAssembly.Module.imports(module)) grant.linkImport(entry);
-  const exportNames = WebAssembly.Module.exports(module).map((e) => e.name).sort();
-  const expected = [...REQUIRED_EXPORTS].sort();
+  const exports = WebAssembly.Module.exports(module);
+  const exportNames = exports.map((e) => e.name).sort();
+  const stack = exports.filter((e) => STACK_EXPORTS.includes(e.name));
+  const v2 = contract === CORE_CONTRACT && stack.length === STACK_EXPORTS.length && stack.every((e) => e.kind === 'global');
+  const expected = [...(REQUIRED_EXPORTS[contract] ?? REQUIRED_EXPORTS[CORE_CONTRACT]), ...(v2 ? STACK_EXPORTS : [])].sort();
   if (exportNames.length !== expected.length || exportNames.some((n, i) => n !== expected[i])) {
     fail('core.exports', `guest exports ${JSON.stringify(exportNames)}, expected ${JSON.stringify(expected)}`);
   }

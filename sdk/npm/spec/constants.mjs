@@ -96,6 +96,34 @@ export const CORE_WASM = freeze({
 });
 
 /**
+ * The Core-Wasm session contract (issue #629, docs/proposals/629-session-world.md).
+ * One instance is one session: the state stays inside the guest and each
+ * `holo_step` answers one request with zero or more responses.
+ */
+export const CORE_WASM_SESSION = freeze({
+  CONTRACT: 'hologram:guest/core-wasm@2',
+  EXPORTS: freeze(['holo_alloc', 'holo_step', 'memory']),
+  ALLOCATOR: 'holo_alloc',
+  ENTRY: 'holo_step',
+  WORLD: 'worlds/core-wasm-2.wit',
+});
+
+/**
+ * The Core-Wasm checkpoint contract (HO-47): the session contract with the
+ * state made addressable. `holo_state` locates the resident state's bytes and
+ * `holo_restore` installs a state in a fresh instance.
+ */
+export const CORE_WASM_CHECKPOINT = freeze({
+  CONTRACT: 'hologram:guest/core-wasm@3',
+  EXPORTS: freeze(['holo_alloc', 'holo_restore', 'holo_state', 'holo_step', 'memory']),
+  ALLOCATOR: 'holo_alloc',
+  ENTRY: 'holo_step',
+  STATE: 'holo_state',
+  RESTORE: 'holo_restore',
+  WORLD: 'worlds/core-wasm-3.wit',
+});
+
+/**
  * The worlds a guest can target, by guest contract (issue #278,
  * docs/proposals/278-wit-world.md). A holo declares its world by naming its
  * contract; the world's hash is a function of that name through this table.
@@ -122,6 +150,40 @@ export const WORLDS = freeze({
     exports: freeze([
       freeze({ name: 'holo_alloc', kind: 'func', params: freeze(['i32']), results: freeze(['i32']) }),
       freeze({ name: 'holo_run', kind: 'func', params: freeze(['i32', 'i32']), results: freeze(['i64']) }),
+      freeze({ name: 'memory', kind: 'memory' }),
+    ]),
+  }),
+  [CORE_WASM_SESSION.CONTRACT]: freeze({
+    version: 1,
+    package: 'hologram:guest@2.0.0',
+    world: 'core-wasm',
+    file: CORE_WASM_SESSION.WORLD,
+    digest: freeze({
+      blake3: '2e286db1e21243c244f807d7bbf21f158bac0f5c413d4e46007de7dbe9204a4d',
+      sha256: 'e5ee38e4f472f7616a291c83c17f272078cdf114e0106e39d71590aa1ac960f4',
+    }),
+    imports: freeze([]),
+    exports: freeze([
+      freeze({ name: 'holo_alloc', kind: 'func', params: freeze(['i32']), results: freeze(['i32']) }),
+      freeze({ name: 'holo_step', kind: 'func', params: freeze(['i32', 'i32']), results: freeze(['i64']) }),
+      freeze({ name: 'memory', kind: 'memory' }),
+    ]),
+  }),
+  [CORE_WASM_CHECKPOINT.CONTRACT]: freeze({
+    version: 1,
+    package: 'hologram:guest@3.0.0',
+    world: 'core-wasm',
+    file: CORE_WASM_CHECKPOINT.WORLD,
+    digest: freeze({
+      blake3: '9f7f378fbcc5e1877352f1b0dcd5ed9d325eb9dab6b909ac07e0c8fde49357fa',
+      sha256: 'ff78688d4d0523ff98c8b4b9e9422abe5435242aaf97beae1dd10c06398a1c8c',
+    }),
+    imports: freeze([]),
+    exports: freeze([
+      freeze({ name: 'holo_alloc', kind: 'func', params: freeze(['i32']), results: freeze(['i32']) }),
+      freeze({ name: 'holo_restore', kind: 'func', params: freeze(['i32']), results: freeze(['i32']) }),
+      freeze({ name: 'holo_state', kind: 'func', params: freeze([]), results: freeze(['i64']) }),
+      freeze({ name: 'holo_step', kind: 'func', params: freeze(['i32', 'i32']), results: freeze(['i64']) }),
       freeze({ name: 'memory', kind: 'memory' }),
     ]),
   }),
@@ -201,12 +263,15 @@ export const OCI = freeze({
  */
 export const FORMAT_REVISIONS = freeze({
   '2026-10-23': freeze({
+    /** The holo versions that carry this revision: v4 (Holo/1), v5 (UORC, ADR-017) and v6 (UORC sealed by BLAKE3, ADR-018). */
+    holoVersions: freeze([4, 5, 6]),
     physicalVersion: PHYSICAL_VERSION,
     flags: FLAGS,
     sectionOrder: SECTION_ORDER,
     appManifestUri: APP_MANIFEST.URI,
     extensions: freeze([EXTENSION.APPLICATION_DIRECTORY, EXTENSION.PRISMPM_MODEL]),
-    coreWasmContract: CORE_WASM.CONTRACT,
+    /** The guest contracts a holo of this revision may name, in its directory and its provenance. */
+    coreWasmContracts: freeze([CORE_WASM.CONTRACT]),
     holoviewVersion: HOLOVIEW.VERSION,
     sourceManifestVersion: 4,
     provenanceSchema: 'prismpm/model-provenance/1',
@@ -217,6 +282,91 @@ export const FORMAT_REVISIONS = freeze({
       'prismpm/model-document/5',
       'prismpm/model-document/6',
     ]),
+  }),
+  /**
+   * 2026-10-23 and the session worlds (#629, HO-47): a holo may also name the
+   * session or the checkpoint contract, whose wasm layer is entered at
+   * `holo_step`, and pack the binary application document (#630). Every v5
+   * archive of 2026-10-23 is an archive of this revision too; a reader names
+   * the first revision an archive matches, so those keep their date.
+   */
+  '2026-11-18': freeze({
+    /** Holo v5 and v6 only: a v4 application manifest is a fixed 356-byte suffix naming @1 and holo_run. */
+    holoVersions: freeze([5, 6]),
+    physicalVersion: PHYSICAL_VERSION,
+    flags: FLAGS,
+    sectionOrder: SECTION_ORDER,
+    appManifestUri: APP_MANIFEST.URI,
+    extensions: freeze([EXTENSION.APPLICATION_DIRECTORY, EXTENSION.PRISMPM_MODEL]),
+    coreWasmContracts: freeze([CORE_WASM.CONTRACT, CORE_WASM_SESSION.CONTRACT, CORE_WASM_CHECKPOINT.CONTRACT]),
+    holoviewVersion: HOLOVIEW.VERSION,
+    sourceManifestVersion: 4,
+    provenanceSchema: 'prismpm/model-provenance/1',
+    modelDocumentSchemas: freeze([
+      'prismpm/model-document/1',
+      'prismpm/model-document/2',
+      'prismpm/model-document/5',
+      'prismpm/model-document/6',
+      'prismpm/model-document/9',
+    ]),
+  }),
+});
+
+/**
+ * Holo v5 (ADR-017): a raw self-contained UORC archive of ordered objects,
+ * sealed by UORC-SHA256-CHAIN-v1. Every identity is a κ-label, `sha256:` and
+ * the hex SHA-256 of the bytes it names; the κ of the file is its OCI digest.
+ */
+export const HOLO_V5 = freeze({
+  /** "UORC", format 2, profile 1, scope 0 (self-contained), representation 0 (raw). */
+  MAGIC_HEX: '554f52430201',
+  MANIFEST_SCHEMA: 'prism/holo/5',
+  PROVENANCE_SCHEMA: 'prismpm/model-provenance/2',
+  /** The objects in archive order; `attestations` follows only when the holo is signed. */
+  ROLES: freeze(['manifest', 'source-manifest', 'provenance', 'capabilities', 'guest', 'view', 'model']),
+  ROLE_ATTESTATIONS: 'attestations',
+  KAPPA_PREFIX: 'sha256:',
+});
+
+/**
+ * Holo v6 (ADR-018): holo v5's objects and roles in a UORC archive of profile 2,
+ * sealed by plain BLAKE3 of every byte before the seal. Every identity is a
+ * κ-label, `blake3:` and the hex unkeyed BLAKE3 of the bytes it names; the κ of
+ * the file is its address. Its OCI layer digest is still the file's sha256.
+ */
+export const HOLO_V6 = freeze({
+  /** "UORC", format 2, profile 2, scope 0 (self-contained), representation 0 (raw). */
+  MAGIC_HEX: '554f52430202',
+  MANIFEST_SCHEMA: 'prism/holo/6',
+  PROVENANCE_SCHEMA: 'prismpm/model-provenance/3',
+  /**
+   * The provenance of a holo built with nothing compiled, whose guest is the evaluator guest with the model's
+   * program: it names what built it, since such a build has none of the SDK image's crates, commits or manifests.
+   * A holo with this provenance has the source manifest of `HOLO_SCHEMAS.EVALUATOR_SOURCE_MANIFEST`. A reader
+   * accepts either provenance in a holo v6, and checks each document against its own schema.
+   */
+  EVALUATOR_PROVENANCE_SCHEMA: 'prismpm/evaluator-provenance/1',
+  ROLES: HOLO_V5.ROLES,
+  /**
+   * The optional objects after `model`, in this order, each present only when the manifest's `objects` rows list
+   * it: the model's LexLean semantic snapshot, and its sources. The attestations object, when any statement is
+   * present, comes after them, always last. A reader takes the layout from the manifest's rows, not the count.
+   */
+  OPTIONAL_ROLES: freeze(['snapshot', 'sources']),
+  ROLE_ATTESTATIONS: 'attestations',
+  KAPPA_PREFIX: 'blake3:',
+  /** The source manifest's row that names the snapshot; its sha256 must equal the snapshot object's. */
+  SNAPSHOT_SOURCE_KIND: 'lexlean-semantic-snapshot',
+  /**
+   * The sources object: a nested holo v6 container (same magic, BLAKE3 seal) whose object 0 is the canonical JSON
+   * index `{ schema, files: [{ path, kappa, length }] }`, paths unique and sorted by their bytes, and whose objects
+   * 1..n are the files' bytes in index order. Only the files that decide the model, as `PATHS` states them; a
+   * project file outside them is left out by a writer and refused by a reader. An empty index is not a sources object.
+   */
+  SOURCES: freeze({
+    SCHEMA: 'prism/model-sources/1',
+    /** Exact paths and path patterns, forward-slashed: `**` is any number of path segments, `*` any part of one. */
+    PATHS: freeze(['prism.toml', 'lexlean.toml', 'lexlean.lock', 'lakefile.toml', 'lean-toolchain', 'lake-manifest.json', 'src/**/*.lex.tex', 'language/**']),
   }),
 });
 /**

@@ -93,6 +93,16 @@ function imageStages(recipe) {
   return stages;
 }
 
+test('downloaded tool archives install root-owned, never with the archive owner', () => {
+  // GNU tar as root restores the archive's numeric owner (uid 1001 for Node.js
+  // and several release tarballs). Installed compiler custody requires every
+  // member, /usr/local/bin and node included, to be root-owned.
+  const dockerfile = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
+  const extractions = [...dockerfile.matchAll(/tar --extract[^\n]*--directory \/usr\/local[^\n]*/g)].map(match => match[0]);
+  assert.equal(extractions.length, 6);
+  for (const line of extractions) assert(line.startsWith('tar --extract --no-same-owner '), line);
+});
+
 test('read-only helper copies retain searchable SDK ancestors for unprivileged consumers', () => {
   const recipe = readFileSync(new URL('../sdk/Dockerfile', import.meta.url), 'utf8');
   const check = text => {
@@ -229,12 +239,17 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
     const acquisition = commands.filter(command => command.includes('apt-get '));
     assert.equal(acquisition.length, 1, 'one signed snapshot acquisition owner');
     const command = acquisition[0].replace(/\s+/g, ' ');
-    assert.equal(hash(command), 'd13c607f216c5a4ff0c67c7bb8e7af9a1448771dd73a601bae036b95df987b3c',
+    assert.equal(hash(command), '219c37d36936cb62644b51df17369278d23109dc0d6b9919e660bab7d9cda3c1',
       'the complete signed snapshot acquisition and cleanup instruction must remain unchanged');
     const update = 'apt-get --error-on=any -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz update';
     const install = 'apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz install --no-install-recommends --yes "build-essential=${build_essential}" "pkg-config=${pkg_config}"';
-    assert.deepEqual(command.split(' && ').filter(segment => segment.includes('apt-get')), [update, install],
-      'the exact update and install must execute unconditionally in that order without overrides');
+    const upgrade = 'DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 -o Acquire::CompressionTypes::Order=xz -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade --with-new-pkgs --no-install-recommends --yes';
+    const complete = 'apt-get --simulate --no-install-recommends dist-upgrade > /tmp/prismpm-runtime-upgrade-check';
+    const current = 'test "$(grep -c \'^Inst \' /tmp/prismpm-runtime-upgrade-check)" = 0';
+    assert.deepEqual(command.split(' && ').filter(segment => segment.includes('apt-get')), [update, upgrade, install, complete],
+      'the exact update, upgrade, install and completeness check must execute unconditionally in that order without overrides');
+    assert.equal(command.split(` && ${complete} && ${current} && dpkg-query -W `).length, 2,
+      'the package lock is written only after no installed package remains behind the snapshot');
     assert(command.includes('test "$(find /etc/apt/sources.list.d -maxdepth 1 -type f ! -name ubuntu.sources -print -quit)" = ""'));
     const admission = phase => `/usr/bin/python3 -I -B /opt/prismpm/runtime-sources/configure.py ${phase} --architecture "$TARGETARCH" --snapshot "${'${snapshot}'}"`;
     assert.equal(command.split(admission('prepare')).length, 2);
@@ -261,6 +276,11 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
     [' install --no-install-recommends', ' install --allow-unauthenticated --no-install-recommends'],
     ['&& apt-get --error-on=any', '&& true # apt-get --error-on=any'],
     ['&& apt-get -o Acquire::Retries=3', '&& true # apt-get -o Acquire::Retries=3'],
+    ['&& DEBIAN_FRONTEND=noninteractive apt-get', '&& true # DEBIAN_FRONTEND=noninteractive apt-get'],
+    [' upgrade --with-new-pkgs', ' upgrade --allow-unauthenticated --with-new-pkgs'],
+    [' upgrade --with-new-pkgs', ' upgrade'],
+    ['&& apt-get --simulate --no-install-recommends dist-upgrade', '&& true # apt-get --simulate --no-install-recommends dist-upgrade'],
+    ['/tmp/prismpm-runtime-upgrade-check)" = 0', '/tmp/prismpm-runtime-upgrade-check)" != x'],
     ['Acquire::CompressionTypes::Order=xz update', 'Acquire::CompressionTypes::Order=xz -o Acquire::Retries=0 update'],
     ['Acquire::CompressionTypes::Order=xz update', 'Acquire::CompressionTypes::Order=xz -o Acquire::CompressionTypes::Order=gz update'],
     [' install --no-install-recommends', ' -o Acquire::Retries=0 install --no-install-recommends'],
@@ -288,8 +308,9 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
     assert.notEqual(changed, option);
     assert.throws(() => check(recipe.slice(0, at) + changed + recipe.slice(at + option.length)));
   }
-  for (const operation of ['update', 'install']) {
-    const expression = operation === 'update' ? /apt-get --error-on=any[^\n]+update/ : /apt-get -o[^\n]+install --no-install-recommends --yes/;
+  for (const expression of [/apt-get --error-on=any[^\n]+update/, /apt-get -o[^\n]+upgrade --with-new-pkgs --no-install-recommends --yes/,
+    /apt-get -o[^\n]+install --no-install-recommends --yes/, /apt-get --simulate[^\n]+dist-upgrade/]) {
+    assert(expression.test(recipe), `runtime operation anchor missing: ${expression}`);
     assert.throws(() => check(recipe.replace(expression, 'true')));
   }
   for (const phase of ['prepare', 'verify']) {
@@ -304,7 +325,7 @@ test('pinned runtime package acquisition is bounded and refuses incomplete index
   assert.equal(readFileSync(new URL('../sdk/runtime-os.lock', import.meta.url), 'utf8'),
     '# Runtime packages added to the digest-pinned Playwright base image.\n'
     + '# The snapshot URI makes transitive apt resolution immutable.\n'
-    + 'snapshot=https://snapshot.ubuntu.com/ubuntu/20260901T000000Z/\n'
+    + 'snapshot=https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/\n'
     + 'build-essential=12.10ubuntu1\n'
     + 'pkg-config=1.8.1-2build1\n');
   const configured = spawnSync('apt-config', options.flatMap(option => ['-o', option]).concat('dump'),
@@ -423,8 +444,8 @@ test('development and SDK recipes share the exact isolated pinned Rust tool cons
 });
 
 test('both recipes normalize the complete pinned Lean toolchain before unprivileged use', () => {
-  const pin = 'leanprover/lean4:v4.32.1';
-  const root = '/usr/local/elan/toolchains/leanprover--lean4---v4.32.1';
+  const pin = 'leanprover/lean4:v4.32.2';
+  const root = '/usr/local/elan/toolchains/leanprover--lean4---v4.32.2';
   const check = recipe => {
     const commands = [...imageStages(recipe).values()].flatMap(stage => stage.instructions);
     const installs = commands.filter(command => command.includes(`elan toolchain install ${pin}`));
@@ -765,7 +786,7 @@ test('a planted successful Docker omission is caught by the executable wrapper c
 
 test('all SDK targets preserve accepted flags and reject conflicting source/context/file/target overrides', () => {
   const revision = '1'.repeat(40);
-  for (const target of ['runtime', 'adapter-compose', 'adapter-kubernetes', 'adapter-github-pages', 'oracles', 'cli-archive']) {
+  for (const target of ['runtime', 'adapter-compose', 'adapter-kubernetes', 'adapter-github-pages', 'oracles', 'sdk-build', 'cli-archive']) {
     const result = dockerArguments('/fixture/source', revision, target, '/fixture/inputs', ['--load', '--tag', 'fixture:only']);
     assert.equal(result[result.indexOf('--target') + 1], target);
     assert.equal(result[result.indexOf('--build-arg') + 1], `SDK_SOURCE_REVISION=${revision}`);
@@ -778,6 +799,54 @@ test('all SDK targets preserve accepted flags and reject conflicting source/cont
     assert.throws(() => dockerArguments('/fixture/source', revision, 'runtime', '/fixture/inputs', args), JSON.stringify(args));
   }
   assert.throws(() => dockerArguments('/fixture/source', revision, 'unregistered', '/fixture/inputs', []));
+});
+
+test('GHA cache transport preserves the pinned build and rejects alternate services or overrides', () => {
+  const revision = '1'.repeat(40);
+  const flags = ['--cache-from', 'type=gha,version=2,scope=sdk-linux-amd64',
+    '--cache-to', 'type=gha,version=2,scope=sdk-linux-amd64,mode=max'];
+  const result = dockerArguments('/fixture/source', revision, 'runtime', '/fixture/inputs', flags);
+  assert.deepEqual(result.slice(-5, -1), flags);
+  assert.equal(result[result.indexOf('--build-arg') + 1], `SDK_SOURCE_REVISION=${revision}`);
+  assert.equal(result[result.indexOf('--build-context') + 1], 'vv-inputs=/fixture/inputs');
+  for (const invalid of [
+    ['--no-cache', ...flags], [...flags, '--no-cache'],
+    [flags[0], flags[1], flags[0], flags[1]],
+    [flags[2], flags[3], flags[2], flags[3]],
+    ['--cache-from'], ['--cache-to', ''],
+    ['--cache-from', 'type=gha,version=2,scope=x\n'],
+    ['--cache-from', 'type=gha,version=2,scope=x\u2028'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=max\u2029'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=max\r'],
+    ['--cache-from', 'type=gha,version=2,scope=' + 'a'.repeat(129)],
+    ['--cache-from', 'type=registry,ref=elsewhere'],
+    ['--cache-from', 'type=local,src=/tmp/cache'],
+    ['--cache-from', 'type=gha,version=2,scope=x,url=https://elsewhere'],
+    ['--cache-from', 'type=gha,version=2,scope=x,token=override'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=max,ignore-error=true'],
+    ['--cache-to', 'type=gha,version=2,scope=x,mode=other'],
+    ['--cache-to', 'type=gha,version=2,scope=x\n,mode=max'],
+  ]) assert.throws(() => dockerArguments('/fixture/source', revision, 'runtime', '/fixture/inputs', invalid));
+});
+
+test('cache transport still seals the real recipe and refuses cold-root cache before acquisition', t => {
+  const f = fixture(t), record = recordingDocker(t, f.work);
+  const flags = ['--cache-from', 'type=gha,version=2,scope=sdk-linux-amd64',
+    '--cache-to', 'type=gha,version=2,scope=sdk-linux-amd64,mode=max'];
+  let calls = 0;
+  const prepare = (_source, _revision, destination) => { calls++; return f.capture(destination); };
+  assert.throws(() => buildImage(f.source, f.revision, 'runtime', ['--no-cache', ...flags], prepare),
+    /cold builds refuse cache transport/);
+  assert.equal(calls, 0);
+  assert(!existsSync(record));
+  assert.equal(buildImage(f.source, f.revision, 'runtime', flags, prepare), 0);
+  assert.equal(calls, 1);
+  const [observed] = records(record);
+  assert.deepEqual(observed.args.slice(-5, -1), flags);
+  assert.deepEqual(observed.files.sort(), ['advisory.pack', 'bootstrap.tar.gz', 'manifest.json', 'source.pack']);
+  for (const [path, digest] of Object.entries(observed.recipeInputs))
+    assert.equal(digest, hash(readFileSync(join(f.source, path))));
+  assert(!existsSync(observed.args.at(-1)));
 });
 
 test('inventory binds actual sealed data and source policy/helpers without mutable checkout metadata', t => {
@@ -845,8 +914,8 @@ else throw Error('unexpected caller invocation');\n`;
   writeFileSync(join(bin, 'node-shim.mjs'), shim);
   writeFileSync(join(bin, 'node'), `#!/bin/sh\nexec '${process.execPath}' '${join(bin, 'node-shim.mjs')}' "$@"\n`, { mode: 0o755 });
   const output = join(f.work, 'github-output');
-  const environment = { ...env(), GITHUB_SHA: f.revision, GITHUB_REPOSITORY: 'UOR-Foundation/PrismPM',
-    RUNNER_TEMP: f.work, GITHUB_OUTPUT: output, ARCHITECTURE: 'amd64', PLATFORM: 'linux/amd64',
+  const environment = { ...env(), GITHUB_SHA: f.revision, GITHUB_REPOSITORY: 'UOR-Foundation/prismpm',
+    RUNNER_TEMP: f.work, GITHUB_OUTPUT: output, ARCH: 'amd64', ARCHITECTURE: 'amd64', PLATFORM: 'linux/amd64',
     TARGET: 'runtime', DOCKERFILE: 'sdk/Dockerfile', REPOSITORY: 'fixture-registry.invalid/sdk', VERSION: '0.3.0' };
   return { record, output, run: (script, cwd = f.source) => spawnSync('bash', ['-euo', 'pipefail', '-c', script], {
     cwd, env: environment, encoding: 'utf8', timeout: 180000, maxBuffer: 1024 * 1024 }) };
@@ -871,7 +940,8 @@ test('each real SDK workflow/local caller executes the checked wrapper and prese
     .split('\n  archive=')[0].split('\narchive=')[0];
   const rows = [
     ['candidate', runBlock(candidate, '      - name: Build the production image recipe'), 'runtime', 'type=oci,'],
-    ['release', runBlock(release, '      - id: build'), 'runtime', 'type=registry,'],
+    // The platform job builds every image; the SDK row is the wrapper caller.
+    ['release', runBlock(release, '      - id: build').replace(/^(?!sdk )[a-z-]+ sdk(?:\/runtime)?\/Dockerfile .*\n/gm, ''), 'runtime', 'type=registry,'],
     ['native', native, 'cli-archive', 'type=local,'],
     ['local-vv', local, 'runtime', null],
   ];
@@ -897,7 +967,10 @@ test('each real SDK workflow/local caller executes the checked wrapper and prese
       assert.match(secondTag, /^prismpm-vv-sdk:gate-[0-9]+-[0-9]+$/);
       assert.notEqual(secondTag, firstTag, 'separate sessions must not share a mutable SDK tag');
     }
-    if (name === 'release') assert.equal(readFileSync(transport.output, 'utf8'), `digest=sha256:${'a'.repeat(64)}\n`);
+    if (name === 'release') {
+      assert.equal(readFileSync(join(f.work, 'image-platforms/sdk-amd64.digest'), 'utf8'), `sha256:${'a'.repeat(64)}\n`);
+      rmSync(join(f.work, 'image-platforms'), {recursive: true});
+    }
     rmSync(transport.record);
     // A successful skipped command is not a successful test of the caller.
     const skipped = transport.run(`if false; then\n${command}\nfi`);
@@ -908,11 +981,14 @@ test('each real SDK workflow/local caller executes the checked wrapper and prese
     assert.notEqual(changed, command, name);
     assert.notEqual(transport.run(changed).status, 0); assert(!existsSync(transport.record));
   }
-  // Execute the unchanged build portion of the real two-root workflow loop.
+  // Execute the unchanged build portion of the real rebuild script in both of
+  // the roots the workflow gives it: root-b always, root-a on a failed comparison.
   const full = runBlock(release.slice(release.indexOf('  reproducibility:')), '      - shell: bash');
-  const start = full.indexOf('for root in root-a root-b; do');
-  const end = full.indexOf('\n  mkdir "$root.oci"', start); assert(start >= 0 && end > start);
-  const loop = full.slice(start, end) + '\ndone\n';
+  assert(full.includes('\nbash root-a/scripts/release-rebuild.sh root-b\n'));
+  const rebuild = readFileSync(new URL('./release-rebuild.sh', import.meta.url), 'utf8');
+  const start = rebuild.indexOf('context=()\n');
+  const end = rebuild.indexOf('\nmkdir "$root.oci"', start); assert(start >= 0 && end > start);
+  const loop = 'for root in root-a root-b; do\n' + rebuild.slice(start, end) + '\ndone\n';
   cpSync(f.source, join(f.work, 'root-a'), { recursive: true, verbatimSymlinks: true });
   cpSync(f.source, join(f.work, 'root-b'), { recursive: true, verbatimSymlinks: true });
   const result = transport.run(loop, f.work); assert.equal(result.status, 0, result.stderr);

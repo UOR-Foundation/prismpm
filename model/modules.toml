@@ -49,6 +49,10 @@ path = "crates/prismpm/src/application_build.rs"
 module = "images"
 
 [[owner]]
+path = "crates/prismpm/src/brand.rs"
+module = "images"
+
+[[owner]]
 path = "crates/prismpm/src/attest/"
 module = "verify"
 
@@ -79,6 +83,10 @@ module = "client"
 [[owner]]
 path = "crates/prismpm/src/config.rs"
 module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/contract_owners.rs"
+module = "client"
 
 [[owner]]
 path = "crates/prismpm/src/contracts.rs"
@@ -125,6 +133,10 @@ path = "crates/prismpm/src/features.rs"
 module = "images"
 
 [[owner]]
+path = "crates/prismpm/src/generate/"
+module = "client"
+
+[[owner]]
 path = "crates/prismpm/src/holo/"
 module = "images"
 
@@ -134,6 +146,10 @@ module = "verify"
 
 [[owner]]
 path = "crates/prismpm/src/holo/attestation.rs"
+module = "verify"
+
+[[owner]]
+path = "crates/prismpm/src/holo/v5.rs"
 module = "verify"
 
 [[owner]]
@@ -161,7 +177,15 @@ path = "crates/prismpm/src/library_build.rs"
 module = "images"
 
 [[owner]]
+path = "crates/prismpm/src/library_build/"
+module = "images"
+
+[[owner]]
 path = "crates/prismpm/src/library_verification.rs"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/library_verification/"
 module = "images"
 
 [[owner]]
@@ -177,6 +201,10 @@ path = "crates/prismpm/src/main.rs"
 module = "client"
 
 [[owner]]
+path = "crates/prismpm/src/model_contract.rs"
+module = "images"
+
+[[owner]]
 path = "crates/prismpm/src/oci.rs"
 module = "images"
 
@@ -189,7 +217,15 @@ path = "crates/prismpm/src/operations.rs"
 module = "containers"
 
 [[owner]]
+path = "crates/prismpm/src/package_contracts.rs"
+module = "images"
+
+[[owner]]
 path = "crates/prismpm/src/process_resources.rs"
+module = "verify"
+
+[[owner]]
+path = "crates/prismpm/src/reference.rs"
 module = "verify"
 
 [[owner]]
@@ -205,6 +241,10 @@ path = "crates/prismpm/src/replay/"
 module = "verify"
 
 [[owner]]
+path = "crates/prismpm/src/resource_adapter/"
+module = "images"
+
+[[owner]]
 path = "crates/prismpm/src/sdk.rs"
 module = "verify"
 
@@ -213,8 +253,28 @@ path = "crates/prismpm/src/sdk/"
 module = "verify"
 
 [[owner]]
-path = "crates/prismpm/src/source_authoring.rs"
-module = "client"
+path = "crates/prismpm/src/server_build.rs"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/server_host.rs"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/server_host/"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/server_release.rs"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/session_guest.rs"
+module = "images"
+
+[[owner]]
+path = "crates/prismpm/src/session_guest/"
+module = "images"
 
 [[owner]]
 path = "crates/prismpm/src/supply_chain.rs"
@@ -261,6 +321,10 @@ path = "crates/prismpm/src/verification.rs"
 module = "images"
 
 [[owner]]
+path = "crates/prismpm/src/verification/"
+module = "images"
+
+[[owner]]
 path = "crates/prismpm/src/workbench.rs"
 module = "images"
 
@@ -278,7 +342,7 @@ module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/bin/prism-doctor.mjs"
-module = "system"
+module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/bin/prism-provider-kv.mjs"
@@ -293,6 +357,10 @@ path = "sdk/npm/prism-code/src/attest-cli.mjs"
 module = "images"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/attest-write.mjs"
+module = "images"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/attest.mjs"
 module = "verify"
 
@@ -301,16 +369,48 @@ path = "sdk/npm/prism-code/src/attestations.mjs"
 module = "verify"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/home.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/launcher.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/mcp.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/lock.mjs"
+module = "errors"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/model-cli.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/holospace-link.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/uorc.mjs"
+module = "verify"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/auth.mjs"
 module = "auth"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/author/"
+path = "sdk/npm/prism-code/src/blake3.mjs"
+module = "verify"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/brief-cli.mjs"
 module = "client"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/blake3.mjs"
-module = "verify"
+path = "sdk/npm/prism-code/src/brief.mjs"
+module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/browser.mjs"
@@ -328,6 +428,11 @@ module = "verify"
 path = "sdk/npm/prism-code/src/check.mjs"
 module = "verify"
 
+# The `prism-code <module> <verb>` groups: the CLI composes the modules, as the client does.
+[[owner]]
+path = "sdk/npm/prism-code/src/cli/"
+module = "client"
+
 [[owner]]
 path = "sdk/npm/prism-code/src/closure.mjs"
 module = "images"
@@ -335,6 +440,14 @@ module = "images"
 [[owner]]
 path = "sdk/npm/prism-code/src/containers.mjs"
 module = "containers"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/contract-rules.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/contract.mjs"
+module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/core.mjs"
@@ -357,8 +470,20 @@ path = "sdk/npm/prism-code/src/dev.mjs"
 module = "client"
 
 [[owner]]
-path = "sdk/npm/prism-code/src/docker.mjs"
-module = "images"
+path = "sdk/npm/prism-code/src/developer-view.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/design/"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/edit-cli.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/edit/"
+module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/errors-namespace.mjs"
@@ -373,8 +498,20 @@ path = "sdk/npm/prism-code/src/export.mjs"
 module = "images"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/gaps.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/generate/"
 module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/image-store.mjs"
+module = "images"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/images-namespace.mjs"
+module = "images"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/index.mjs"
@@ -391,6 +528,10 @@ module = "client"
 [[owner]]
 path = "sdk/npm/prism-code/src/inspect.mjs"
 module = "images"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/journey/"
+module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/manifest.mjs"
@@ -429,6 +570,14 @@ path = "sdk/npm/prism-code/src/oci-store.mjs"
 module = "images"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/outgoing.mjs"
+module = "verify"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/page-syntax.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/plugins.mjs"
 module = "system"
 
@@ -438,6 +587,18 @@ module = "images"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/providers.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/push-core.mjs"
+module = "images"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/push-github.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/push-ipfs.mjs"
 module = "client"
 
 [[owner]]
@@ -457,11 +618,47 @@ path = "sdk/npm/prism-code/src/replay.mjs"
 module = "verify"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/self-label.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/session.mjs"
+module = "containers"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/sha256.mjs"
 module = "verify"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/signing.mjs"
+module = "auth"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/skills.mjs"
+module = "client"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/studio/"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/system.mjs"
+module = "system"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/tamper-demo.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/template-workspace.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/thrown.mjs"
+module = "client"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/tiers.mjs"
 module = "client"
 
 [[owner]]
@@ -473,11 +670,19 @@ path = "sdk/npm/prism-code/src/tracing.mjs"
 module = "client"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/vendor/kernel-path/"
+module = "verify"
+
+[[owner]]
 path = "sdk/npm/prism-code/src/vendor/spec/"
 module = "errors"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/vendor/verify.mjs"
+module = "verify"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/verify-closure.mjs"
 module = "verify"
 
 [[owner]]
@@ -487,6 +692,10 @@ module = "verify"
 [[owner]]
 path = "sdk/npm/prism-code/src/verify-namespace.mjs"
 module = "verify"
+
+[[owner]]
+path = "sdk/npm/prism-code/src/version-pin.mjs"
+module = "client"
 
 [[owner]]
 path = "sdk/npm/prism-code/src/version.mjs"
@@ -501,6 +710,10 @@ path = "sdk/npm/prism-code/src/volumes.mjs"
 module = "volumes"
 
 [[owner]]
+path = "sdk/npm/prism-code/src/webgpu.mjs"
+module = "verify"
+
+[[owner]]
 path = "sdk/npm/spec/"
 module = "errors"
 
@@ -508,89 +721,11 @@ module = "errors"
 path = "sdk/npm/verify/"
 module = "verify"
 
-[[pending]]
-from = "crates/prismpm/src/authority.rs"
-to = "crates/prismpm/src/oci.rs"
-cut = "Reference syntax moves to verify"
-
-[[pending]]
-from = "crates/prismpm/src/contracts.rs"
-to = "crates/prismpm/src/acceptance.rs"
-cut = "Semantic checks move to their owners"
-
-[[pending]]
-from = "crates/prismpm/src/contracts.rs"
-to = "crates/prismpm/src/exporter.rs"
-cut = "Semantic checks move to their owners"
-
-[[pending]]
-from = "crates/prismpm/src/contracts.rs"
-to = "crates/prismpm/src/holo/library.rs"
-cut = "Semantic checks move to their owners"
-
-[[pending]]
-from = "crates/prismpm/src/contracts.rs"
-to = "crates/prismpm/src/holo/validate.rs"
-cut = "Semantic checks move to their owners"
-
-[[pending]]
-from = "crates/prismpm/src/contracts.rs"
-to = "crates/prismpm/src/oci.rs"
-cut = "Semantic checks move to their owners"
-
-[[pending]]
-from = "crates/prismpm/src/contracts.rs"
-to = "crates/prismpm/src/release_verification.rs"
-cut = "Semantic checks move to their owners"
-
-[[pending]]
-from = "crates/prismpm/src/contracts.rs"
-to = "crates/prismpm/src/sdk.rs"
-cut = "Semantic checks move to their owners"
-
-[[pending]]
-from = "crates/prismpm/src/holo/canonical.rs"
-to = "crates/prismpm/src/holo/model_document.rs"
-cut = "encode_canonical and decode_canonical leave errors"
-
-[[pending]]
-from = "crates/prismpm/src/holo/canonical.rs"
-to = "crates/prismpm/src/holo/validate.rs"
-cut = "encode_canonical and decode_canonical leave errors"
-
-[[pending]]
-from = "crates/prismpm/src/replay/mod.rs"
-to = "crates/prismpm/src/verification.rs"
-cut = "Process helpers move to verify"
-
-[[pending]]
-from = "crates/prismpm/src/sdk.rs"
-to = "crates/prismpm/src/oci.rs"
-cut = "Reference syntax moves to verify"
-
-[[pending]]
-from = "crates/prismpm/src/sdk.rs"
-to = "crates/prismpm/src/supply_chain.rs"
-cut = "SDK bindings and advisory disposition move to verify"
-
-[[pending]]
-from = "crates/prismpm/src/sdk.rs"
-to = "crates/prismpm/src/verification.rs"
-cut = "Process helpers move to verify"
-
-[[pending]]
-from = "sdk/npm/prism-code/src/auth.mjs"
-to = "sdk/npm/prism-code/src/attest.mjs"
-cut = "Signing parts of attest move to auth"
-
 # One member per line, so that removing one merges cleanly.
 [legacy_cycle]
 members = [
     "acceptance",
     "application_build",
-    "authority",
-    "browser_oracle",
-    "contracts",
     "controller",
     "deployment",
     "exporter",
@@ -604,5 +739,4 @@ members = [
     "system",
     "text_cli",
     "verification",
-    "workbench",
 ]

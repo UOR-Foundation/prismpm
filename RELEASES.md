@@ -14,6 +14,8 @@ Each package has its own version and its own tag.
 | `@prism-code/verify` | `prism-code-verify-vX.Y.Z` |
 | `create-prism-code` | `create-prism-code-vX.Y.Z` |
 | `@prism-code/conformance` | `prism-code-conformance-vX.Y.Z` |
+| `@prism-code/testing` | `prism-code-testing-vX.Y.Z` |
+| `@prism-code/lean-prover` | `prism-code-lean-prover-vX.Y.Z` |
 
 ## How a release is cut
 
@@ -63,7 +65,7 @@ A major version ships only after three release candidates. The rules follow the 
 - Candidates are at least one week apart.
 - A breaking change restarts the count: three more candidates are needed after it. A number is never reused, so after `rc.3` the next one is `rc.4`, and it counts as the first.
 - A candidate is marked as a prerelease on GitHub and published under the `next` dist-tag on npm, so it never becomes `latest`.
-- The final version needs no open `priority/critical-urgent` issue, and meets the gates of [#305](https://github.com/UOR-Foundation/PrismPM/issues/305).
+- The final version needs no open `priority/critical-urgent` issue, and meets the gates of [#305](https://github.com/UOR-Foundation/prismpm/issues/305).
 - A minor or patch needs no candidate.
 
 The aim of the window is zero breaking changes. Work that can wait for the next minor should wait.

@@ -296,6 +296,272 @@ fn allocation_boundary(
     }
 }
 
+/// The digest of `parts` end to end on the pinned Hologram `axis` (`sha256` or
+/// `blake3`), so the harness reads UORC with no hasher of its own.
+fn digest(axis: &str, parts: &[&[u8]]) -> Result<[u8; 32], Box<dyn std::error::Error>> {
+    let label = hologram::space::address_bytes_axis(axis, &parts.concat())
+        .map_err(|error| format!("Hologram {axis} axis: {error:?}"))?;
+    let hex = std::str::from_utf8(&label)?
+        .strip_prefix(axis)
+        .and_then(|rest| rest.strip_prefix(':'))
+        .filter(|hex| hex.len() == 64)
+        .ok_or_else(|| format!("Hologram {axis} axis returned another label"))?;
+    let mut digest = [0u8; 32];
+    for (index, byte) in digest.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&hex[2 * index..2 * index + 2], 16)?;
+    }
+    Ok(digest)
+}
+
+fn sha256(parts: &[&[u8]]) -> Result<[u8; 32], Box<dyn std::error::Error>> {
+    digest("sha256", parts)
+}
+
+/// How a holo is sealed and named, from the profile byte of its UORC magic:
+/// profile 1 is a holo v5 (ADR-017), profile 2 a holo v6 (ADR-018).
+#[derive(Clone, Copy)]
+enum HoloFormat {
+    /// UORC-SHA256-CHAIN-v1 seal, `sha256:` κ-labels, manifest `prism/holo/5`.
+    V5,
+    /// Plain BLAKE3 seal, `blake3:` κ-labels, manifest `prism/holo/6`.
+    V6,
+}
+
+impl HoloFormat {
+    fn of(archive: &[u8]) -> Option<Self> {
+        if archive.starts_with(b"UORC\x02\x01") {
+            Some(Self::V5)
+        } else if archive.starts_with(b"UORC\x02\x02") {
+            Some(Self::V6)
+        } else {
+            None
+        }
+    }
+
+    /// The Hologram axis of every κ-label of the holo.
+    fn axis(self) -> &'static str {
+        match self {
+            Self::V5 => "sha256",
+            Self::V6 => "blake3",
+        }
+    }
+
+    fn manifest_schema(self) -> &'static str {
+        match self {
+            Self::V5 => "prism/holo/5",
+            Self::V6 => "prism/holo/6",
+        }
+    }
+
+    fn seal_name(self) -> &'static str {
+        match self {
+            Self::V5 => "UORC-SHA256-CHAIN-v1",
+            Self::V6 => "BLAKE3",
+        }
+    }
+
+    /// The seal of `preimage`, every byte of the archive before the seal.
+    fn seal(self, preimage: &[u8]) -> Result<[u8; 32], Box<dyn std::error::Error>> {
+        match self {
+            Self::V5 => uorc_chain(preimage),
+            Self::V6 => digest("blake3", &[preimage]),
+        }
+    }
+
+    /// The κ-label of `bytes`: `sha256:` for v5, `blake3:` for v6.
+    fn kappa(self, bytes: &[u8]) -> Result<String, Box<dyn std::error::Error>> {
+        let axis = self.axis();
+        Ok(format!("{axis}:{}", hex(&digest(axis, &[bytes])?)))
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// UORC-SHA256-CHAIN-v1 over `preimage` (ADR-017 §1).
+fn uorc_chain(preimage: &[u8]) -> Result<[u8; 32], Box<dyn std::error::Error>> {
+    const TAG: &[u8] = b"UORC-SHA256-CHAIN-v1\0";
+    let mut chain = sha256(&[TAG, &[0]])?;
+    let mut blocks = preimage.chunks_exact(64);
+    for block in &mut blocks {
+        chain = sha256(&[TAG, &[1], &chain, block])?;
+    }
+    let tail = blocks.remainder();
+    sha256(&[TAG, &[2], &chain, &[tail.len() as u8], tail])
+}
+
+/// A shortest-form ULEB128 at `at`, and the offset after it.
+fn uleb(data: &[u8], mut at: usize) -> Option<(u64, usize)> {
+    let start = at;
+    let mut value = 0u64;
+    for shift in (0..64).step_by(7) {
+        let byte = *data.get(at)?;
+        at += 1;
+        let part = u64::from(byte & 0x7F);
+        if shift == 63 && part > 1 {
+            return None;
+        }
+        value |= part << shift;
+        if byte < 0x80 {
+            return (byte != 0 || at - start == 1).then_some((value, at));
+        }
+    }
+    None
+}
+
+/// The format and the ordered objects of a sealed, self-contained raw UORC
+/// archive (format 2, profile 1 or 2) under the holo decode budget of 16
+/// objects and 2^30 body bytes. For profile 1 this is the "any UORC reader"
+/// ADR-017 names; profile 2 differs only in its seal (ADR-018 §2). It shares
+/// no code with Prism.
+fn uorc_objects(archive: &[u8]) -> Result<(HoloFormat, Vec<&[u8]>), Box<dyn std::error::Error>> {
+    let format = HoloFormat::of(archive)
+        .filter(|_| archive.len() >= 8 + 32)
+        .ok_or("archive is not a UORC format 2 archive of profile 1 or 2")?;
+    let (preimage, seal) = archive.split_at(archive.len() - 32);
+    if format.seal(preimage)? != seal {
+        return Err(format!("{} seal does not match the archive", format.seal_name()).into());
+    }
+    if preimage[6] != 0 || preimage[7] != 0 {
+        return Err("UORC archive is not self-contained and raw".into());
+    }
+    let (count, mut at) = uleb(preimage, 8).ok_or("UORC object count")?;
+    if count == 0 || count > 16 {
+        return Err("UORC archive exceeds the holo object budget".into());
+    }
+    let mut lengths = Vec::new();
+    let mut total = 0u64;
+    for _ in 0..count {
+        let (length, next) = uleb(preimage, at).ok_or("UORC object length")?;
+        total = total
+            .checked_add(length)
+            .filter(|total| *total <= 1 << 30)
+            .ok_or("UORC archive exceeds the holo byte budget")?;
+        lengths.push(usize::try_from(length)?);
+        at = next;
+    }
+    let (body, mut offset) = uleb(preimage, at).ok_or("UORC body length")?;
+    if body != total || (preimage.len() - offset) as u64 != total {
+        return Err("UORC body length disagrees with its objects".into());
+    }
+    let objects = lengths
+        .into_iter()
+        .map(|length| {
+            let object = &preimage[offset..offset + length];
+            offset += length;
+            object
+        })
+        .collect();
+    Ok((format, objects))
+}
+
+/// A holo v5 or v6 read by the UORC reader above, and the Hologram v4 archive
+/// that carries its capability set, guest, view and model byte for byte,
+/// written by the pinned upstream writer. Hologram Live admits only physical
+/// v4, so the harness hands it this projection; every check below runs against
+/// it, and the report names the file that was read, by the κ-labels of its
+/// own format.
+struct Holo {
+    application_kappa: String,
+    archive_kappa: String,
+    seal: String,
+    projection: Vec<u8>,
+}
+
+fn read_holo(archive: &[u8], name: &str) -> Result<Holo, Box<dyn std::error::Error>> {
+    const ROLES: [&str; 7] = [
+        "manifest",
+        "source-manifest",
+        "provenance",
+        "capabilities",
+        "guest",
+        "view",
+        "model",
+    ];
+    let (format, objects) = uorc_objects(archive)?;
+    let kappa = |bytes: &[u8]| format.kappa(bytes);
+    // The seven roles, and the attestation when signed. `prismpm build` writes
+    // neither of the optional snapshot and sources objects of a v6.
+    if objects.len() != ROLES.len() && objects.len() != ROLES.len() + 1 {
+        return Err("holo does not hold the application roles".into());
+    }
+    let manifest: Value = serde_json::from_slice(objects[0])?;
+    if manifest["schema"] != format.manifest_schema() || manifest["name"] != name {
+        return Err("holo manifest does not name this application".into());
+    }
+    let listed = manifest["objects"]
+        .as_array()
+        .ok_or("holo manifest lists no objects")?;
+    if listed.len() != 5 {
+        return Err("holo manifest does not list objects 1 and 3 to 6".into());
+    }
+    for (row, index) in listed.iter().zip([1usize, 3, 4, 5, 6]) {
+        if row["role"] != ROLES[index]
+            || row["kappa"] != kappa(objects[index])?.as_str()
+            || row["length"] != objects[index].len()
+        {
+            return Err(format!("holo manifest disagrees with its {} object", ROLES[index]).into());
+        }
+    }
+    let [capabilities, guest, view, model] = [objects[3], objects[4], objects[5], objects[6]];
+    let layers = &manifest["layers"];
+    if manifest["requires"] != kappa(capabilities)?.as_str()
+        || layers.as_array().map(Vec::len) != Some(2)
+        || layers[0]["kind"] != "wasm"
+        || layers[0]["kappa"] != kappa(guest)?.as_str()
+        || layers[0]["entry"] != "holo_run"
+        || layers[0]["contract"] != "hologram:guest/core-wasm@1"
+        || layers[1]["kind"] != "view"
+        || layers[1]["kappa"] != kappa(view)?.as_str()
+        || layers[1]["entry"] != "index.html"
+        || layers[1]["surface"] != "portable"
+    {
+        return Err("holo layers disagree with the application profile".into());
+    }
+
+    let app = AppManifest {
+        primary: Some(0),
+        requires: address_bytes(capabilities),
+        layers: vec![
+            Layer::wasm_with_contract(
+                address_bytes(guest),
+                "holo_run",
+                "hologram:guest/core-wasm@1",
+            ),
+            Layer {
+                entry: "index.html".to_owned(),
+                ..Layer::view(address_bytes(view), "portable")
+            },
+        ],
+        children: Vec::new(),
+    };
+    let addressed =
+        [capabilities, guest, view, model].map(|content| (address_bytes(content), content));
+    let directory = hologram_live::holo_directory::derive(
+        &app,
+        addressed
+            .iter()
+            .map(|(label, content)| (label.as_bytes(), *content)),
+    )?;
+    let mut writer = HoloWriter::new();
+    writer.set_app_manifest(app.canonicalize());
+    writer.set_metadata(objects[1].to_vec());
+    writer.add_extension(
+        hologram_live::holo_directory::DIRECTORY_EXTENSION_KEY,
+        hologram_live::holo_directory::encode(&directory)?,
+    );
+    for (label, content) in &addressed {
+        writer.add_content_blob(label.as_bytes(), *content);
+    }
+    Ok(Holo {
+        application_kappa: kappa(objects[0])?,
+        archive_kappa: kappa(archive)?,
+        seal: hex(&archive[archive.len() - 32..]),
+        projection: writer.finish()?,
+    })
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut arguments = std::env::args_os().skip(1);
@@ -352,6 +618,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = application["name"]
         .as_str()
         .ok_or("application name is required")?;
+    // A holo v5 (ADR-017) or v6 (ADR-018) is read here as UORC; Hologram Live
+    // runs its upstream-written v4 projection, which carries the same content
+    // bytes.
+    let holo = read_holo(&archive, name)?;
+    let archive = holo.projection.clone();
     let inspection = inspect_bytes("oracle", &format!("{name}.holo"), &archive)?;
     if inspection.format_version != 4 || !inspection.footer_verified {
         return Err("upstream inspection did not verify Hologram v4/footer".into());
@@ -405,7 +676,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .map(|asset| asset.path.as_str())
         .collect::<Vec<_>>();
-    if attachment.entry != "index.html" || paths != ["app.css", "app.js", "index.html"] {
+    // Closure v2 (#612) may attach the Hologram brand files beside the page.
+    const BRAND: [&str; 10] = [
+        "Archivo-SemiBold.woff2",
+        "Geist-Medium.woff2",
+        "Geist-Regular.woff2",
+        "Geist-SemiBold.woff2",
+        "GeistMono-Regular.woff2",
+        "OFL-Archivo.txt",
+        "OFL-Geist.txt",
+        "icon-512.png",
+        "icon.svg",
+        "manifest.webmanifest",
+    ];
+    let mut closure_v2 = ["app.css", "app.js", "index.html"]
+        .into_iter()
+        .chain(BRAND)
+        .collect::<Vec<_>>();
+    closure_v2.sort_unstable();
+    if attachment.entry != "index.html"
+        || (paths != ["app.css", "app.js", "index.html"] && paths != closure_v2)
+    {
         return Err("attached portable View asset closure/order is not canonical".into());
     }
 
@@ -565,9 +856,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{}",
         serde_json::to_string(&json!({
-            "application_kappa": inspection.application_kappa,
-            "archive_fingerprint": inspection.archive_fingerprint,
-            "archive_kappa": session.archive_kappa(),
+            "application_kappa": holo.application_kappa,
+            "archive_fingerprint": holo.seal,
+            "archive_kappa": holo.archive_kappa,
             "direct_vectors": vectors.len(),
             "footer_verified": true,
             "guest_allocation_boundary": "verified",

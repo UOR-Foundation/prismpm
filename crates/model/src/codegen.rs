@@ -31,7 +31,7 @@ pub fn render_spec_appendix(model: &Model) -> String {
             "security" => "§9",
             "authorities" => "§10",
             "system" => "§11",
-            "sdk" => "§12",
+            "sdk" | "lean-prover" => "§12",
             "oci" => "§13",
             "lifecycle" => "§14",
             "deployment" => "§15",
@@ -228,13 +228,18 @@ pub fn render_errors(model: &Model) -> String {
         let _ = writeln!(w, "| {} | `{}` |", row.byte, row.name);
     }
     let _ = writeln!(w, "\n## Prism SDK module diagnostics\n");
-    let _ = writeln!(w, "Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modules raise, in a namespace separate from the CLI PP codes.\n");
-    let _ = writeln!(w, "| Code | Owner | Meaning |\n|---|---|---|");
+    let _ = writeln!(w, "Registered in model/sdk-diagnostics.toml. These are the codes the Prism SDK modules raise, in a namespace separate from the CLI PP codes: the `code` of a `PrismCodeError`, `<module>.<name>`, and the snake_case code of each error class, named beside it. Every code prism-code raises is a row here.\n");
+    let _ = writeln!(w, "| Code | Class | Owner | Meaning |\n|---|---|---|---|");
     for row in &model.sdk_diagnostics.error {
+        let class = row
+            .class
+            .as_deref()
+            .map(|class| format!("`{class}`"))
+            .unwrap_or_default();
         let _ = writeln!(
             w,
-            "| `{}` | `{}` | {} |",
-            row.code, row.capability, row.statement
+            "| `{}` | {} | `{}` | {} |",
+            row.code, class, row.capability, row.statement
         );
     }
     out
@@ -255,7 +260,7 @@ pub fn render_contracts(model: &Model) -> String {
     let _ = writeln!(w);
     let _ = writeln!(w, "# PrismPM machine contracts");
     let _ = writeln!(w);
-    let _ = writeln!(w, "Contracts with identity `sha256-canonical-json` use UTF-8, sorted object keys, shortest canonical integers, no insignificant whitespace, and SHA-256 over the canonical bytes. Their CLI JSON adds one framing newline after those bytes. Only the two source-authoring envelopes use `sha256-source-authoring-json`: compact pinned serde_json values with recursively sorted object keys, finite JSON numbers and SHA-256 including the framing LF. Their transport budgets are explicitly configurable within target addressability; see SPEC §12.15 and docs/source-authoring.md.");
+    let _ = writeln!(w, "All JSON content uses UTF-8, sorted object keys, shortest canonical integers, no insignificant whitespace, and SHA-256 over the canonical bytes. CLI JSON adds one framing newline after those bytes.");
     let _ = writeln!(w);
     let _ = writeln!(w, "## Data contracts");
     let _ = writeln!(w);
@@ -301,6 +306,20 @@ pub fn render_contracts(model: &Model) -> String {
                 schemas.join("`, `")
             );
         }
+    }
+    let _ = writeln!(w);
+    let _ = writeln!(w, "## Command groups");
+    let _ = writeln!(w);
+    let _ = writeln!(w, "`prismpm <module> <verb>` runs the command beside it, with the same arguments, output and result schema (#441). The groups are named after the nine modules of `model/modules.toml`; the flat commands stay as aliases. A module that is also a command (`verify`) is a group only when the next word is one of its verbs.");
+    let _ = writeln!(w);
+    let _ = writeln!(w, "| Group verb | Command |");
+    let _ = writeln!(w, "| --- | --- |");
+    for row in &model.commands.group {
+        let _ = writeln!(
+            w,
+            "| `prismpm {} {}` | `prismpm {}` |",
+            row.module, row.verb, row.command
+        );
     }
     out
 }

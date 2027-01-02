@@ -28,10 +28,9 @@
 
 use super::{
     blake3_hex, hex, holoview_version, prefix_identifier, read_interface, sha256_hex, world_purity,
-    Export, Import, CORE_WASM_CONTRACT, CORE_WASM_WORLD_BLAKE3, CORE_WASM_WORLD_SHA256,
-    HOLOVIEW_VERSION, IMPURE_EFFECTS, KIND_APP_MANIFEST, KIND_CONTENT_BLOB, KIND_EXTENSION,
-    KIND_METADATA, MODEL_DOCUMENT_SCHEMAS, PROVENANCE_SCHEMA, REVISION_2026_10_23,
-    SOURCE_MANIFEST_VERSION, WORLD_EXPORTS,
+    Export, Import, BINARY_MODEL_DOCUMENT_SCHEMA, HOLOVIEW_VERSION, IMPURE_EFFECTS,
+    KIND_APP_MANIFEST, KIND_CONTENT_BLOB, KIND_EXTENSION, KIND_METADATA, MODEL_DOCUMENT_SCHEMAS,
+    PROVENANCE_SCHEMA, REVISION_2026_10_23, REVISION_2026_11_18, SOURCE_MANIFEST_VERSION,
 };
 use crate::error::PrismError;
 use crate::holo::attestation::{self, Attestation, ATTESTATION_EXTENSION};
@@ -403,6 +402,24 @@ fn invalid(message: impl Into<String>) -> NoVerdict {
 }
 
 impl Policy {
+    /// A policy given as one JSON object, as `holo.verify()` takes it: the
+    /// members of a policy file and `capabilities`. Any other member is refused.
+    pub fn from_json(value: &Value) -> Result<Self, NoVerdict> {
+        let object = value
+            .as_object()
+            .ok_or_else(|| invalid("the policy must be an object"))?;
+        if let Some(unknown) = object
+            .keys()
+            .find(|key| !POLICY_MEMBERS.contains(&key.as_str()) && *key != "capabilities")
+        {
+            return Err(invalid(format!(
+                "the policy has no member {unknown}; it has {}, capabilities",
+                POLICY_MEMBERS.join(", ")
+            )));
+        }
+        Self::from_value(value)
+    }
+
     /// The policy members of one JSON object, checked as `@prism-code/verify`
     /// checks them. The caller has already refused the members it does not admit.
     fn from_value(value: &Value) -> Result<Self, NoVerdict> {
@@ -768,6 +785,43 @@ struct ModelProvenanceV1 {
     application_kappa: String,
 }
 
+/// Hold a provenance's LexLean identity tuple to one representation.
+///
+/// The source, semantic, compiler and snapshot identities and the standard
+/// library's semantic identity are LexLean's. A record states all five as the
+/// bare SHA-256 LexLean 0.4.3 and earlier wrote or, where `labels` says its
+/// schema carries them, all five as the `blake3:` κ-labels LexLean 0.4.4
+/// writes. `holo::archive` composes and parses under the same rule. The
+/// closed shape alone admits any string, so a mixed tuple has the shape.
+fn lexlean_identity_tuple(provenance: &ModelProvenanceV1, labels: bool) -> Result<(), String> {
+    let tuple = [
+        provenance.source_id.as_str(),
+        provenance.semantic_id.as_str(),
+        provenance.compiler_semantics_id.as_str(),
+        provenance.snapshot_id.as_str(),
+        provenance.stdlib_semantics_id.as_str(),
+    ];
+    let bare = |value: &str| {
+        value.len() == 64
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    };
+    if tuple.iter().all(|value| bare(value)) {
+        return Ok(());
+    }
+    if !labels {
+        return Err("the model provenance does not state source_id, semantic_id, compiler_semantics_id, snapshot_id and stdlib_semantics_id as 64 lowercase hex".to_owned());
+    }
+    if tuple
+        .iter()
+        .all(|value| lexlean::Kappa::parse(value).is_ok())
+    {
+        return Ok(());
+    }
+    Err("the model provenance does not state source_id, semantic_id, compiler_semantics_id, snapshot_id and stdlib_semantics_id in one representation, all 64 lowercase hex or all blake3: labels".to_owned())
+}
+
 #[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(tag = "tag", rename_all = "lowercase", deny_unknown_fields)]
@@ -809,6 +863,22 @@ struct Row {
 impl Row {
     fn content_digests(&self) -> (String, String) {
         (sha256_hex(&self.content), blake3_hex(&self.content))
+    }
+
+    /// Whether an in-toto digest set names this row's content: its sha256,
+    /// the κ (ADR-017), is equal, and a blake3 beside it, which only
+    /// statements about a v4 holo carry (ADR-015), is equal too.
+    fn named_by(&self, digest: &Value) -> bool {
+        let Some(digest) = digest.as_object() else {
+            return false;
+        };
+        let (sha256, blake3) = self.content_digests();
+        let text = |name: &str| digest.get(name).and_then(Value::as_str);
+        digest.keys().all(|key| key == "sha256" || key == "blake3")
+            && text("sha256") == Some(&sha256)
+            && digest
+                .get("blake3")
+                .is_none_or(|_| text("blake3") == Some(&blake3))
     }
 }
 
@@ -912,6 +982,8 @@ struct Analysis {
     /// `capabilities`, `guest`, `view` and `model` to the label each names.
     roles: BTreeMap<&'static str, String>,
     contract: Option<String>,
+    /// The format revision the archive's identifiers name when they name one.
+    revision: &'static str,
     provenance: Option<ModelProvenanceV1>,
     /// The statements of the attestation section, or why they cannot be read.
     attestations: Result<Vec<Attestation>, String>,
@@ -1024,6 +1096,70 @@ fn structure(bytes: &[u8]) -> Result<Structure, NoVerdict> {
     Ok((body, footer, rows))
 }
 
+/// The closed schema of each model document a holo can carry, as
+/// `@prism-code/spec` ships it under `schemas/documents/`.
+const MODEL_DOCUMENT_SCHEMA_FILES: [(&str, &str, &[u8]); 5] = [
+    (
+        "prismpm/model-document/1",
+        "model-document-v1.schema.json",
+        include_bytes!("../../schemas/model-document.schema.json"),
+    ),
+    (
+        "prismpm/model-document/2",
+        "model-document-v2.schema.json",
+        include_bytes!("../../schemas/model-document-v2.schema.json"),
+    ),
+    (
+        "prismpm/model-document/5",
+        "model-document-v5.schema.json",
+        include_bytes!("../../schemas/model-document-v5.schema.json"),
+    ),
+    (
+        "prismpm/model-document/6",
+        "model-document-v6.schema.json",
+        include_bytes!("../../schemas/model-document-v6.schema.json"),
+    ),
+    (
+        "prismpm/model-document/9",
+        "model-document-v9.schema.json",
+        include_bytes!("../../schemas/model-document-v9.schema.json"),
+    ),
+];
+
+/// The model document against the closed schema it names, as
+/// `holo.verify()` checks it: every problem, or nothing when it matches.
+fn model_document_problems(value: &Value) -> Result<(), String> {
+    let name = value.get("schema").and_then(Value::as_str);
+    let Some((_, file, bytes)) = MODEL_DOCUMENT_SCHEMA_FILES
+        .iter()
+        .find(|(id, _, _)| Some(*id) == name)
+    else {
+        return Ok(());
+    };
+    let schema: Value = serde_json::from_slice(bytes)
+        .map_err(|error| format!("the schema {file} does not parse: {error}"))?;
+    let validator = jsonschema::validator_for(&schema)
+        .map_err(|error| format!("the schema {file} does not compile: {error}"))?;
+    let problems = validator
+        .iter_errors(value)
+        .take(8)
+        .map(|error| {
+            format!(
+                "${}: {error}",
+                error.instance_path().to_string().replace('/', ".")
+            )
+        })
+        .collect::<Vec<_>>();
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the model document does not match schemas/documents/{file}: {}",
+            problems.join("; ")
+        ))
+    }
+}
+
 /// The JSON object of one document section, or the problem.
 fn document_object(what: &str, row: Option<&Row>) -> Result<Value, String> {
     let row = row.ok_or_else(|| format!("{what} is missing"))?;
@@ -1040,7 +1176,7 @@ fn document_object(what: &str, row: Option<&Row>) -> Result<Value, String> {
 
 /// The problems of a guest module against the `hologram:guest/core-wasm@1`
 /// world, one clause each; empty when it conforms.
-fn world_problems(guest: &[u8]) -> Vec<String> {
+fn world_problems(guest: &[u8], exports: &[super::WorldExport]) -> Vec<String> {
     if !guest.starts_with(b"\0asm") {
         return vec!["the guest is not a WebAssembly module".to_owned()];
     }
@@ -1067,7 +1203,7 @@ fn world_problems(guest: &[u8]) -> Vec<String> {
     for export in &interface.exports {
         have.insert(export.field.as_str(), export);
     }
-    for (name, kind, parameters, results) in WORLD_EXPORTS {
+    for &(name, kind, parameters, results) in exports {
         match have.get(name) {
             None => problems.push(format!("the guest lacks the export {name}")),
             Some(actual) if actual.kind != kind => problems.push(format!(
@@ -1096,7 +1232,7 @@ fn world_problems(guest: &[u8]) -> Vec<String> {
             Some(_) => {}
         }
     }
-    let declared = WORLD_EXPORTS.map(|(name, ..)| name);
+    let declared = exports.iter().map(|(name, ..)| *name).collect::<Vec<_>>();
     for export in &interface.exports {
         if !declared.contains(&export.field.as_str()) {
             problems.push(format!(
@@ -1111,8 +1247,110 @@ fn world_problems(guest: &[u8]) -> Vec<String> {
     problems
 }
 
+/// model.schema: the model document is JSON under a schema a holo can carry.
+fn model_schema_finding(row: &Row) -> (bool, String) {
+    let decoded = serde_json::from_slice::<Value>(&row.content)
+        .map_err(|error| format!("the model document is not JSON: {error}"))
+        .and_then(|value| {
+            let schema = value.get("schema").and_then(Value::as_str);
+            if value.is_object() && schema.is_some_and(|schema| MODEL_DOCUMENT_SCHEMAS.contains(&schema)) {
+                model_document_problems(&value).map(|()| value)
+            } else {
+                Err(format!(
+                    "the model document names schema {}, which no known format revision packs into a holo",
+                    value.get("schema").cloned().unwrap_or(Value::Null)
+                ))
+            }
+        });
+    match decoded {
+        Ok(value) => (
+            true,
+            format!("the model document matches {}", value["schema"]),
+        ),
+        Err(problem) => (false, problem),
+    }
+}
+
+/// model.sha256: the provenance and the source manifest record the model
+/// document's sha256.
+fn model_sha256_finding(
+    provenance: &ModelProvenanceV1,
+    row: &Row,
+    source_manifest: &Result<Value, String>,
+) -> (bool, String) {
+    model_sha256_of(&provenance.model_id, row, source_manifest)
+}
+
+/// The model.sha256 finding for a provenance's `model_id`, whichever provenance names it.
+fn model_sha256_of(
+    model_id: &str,
+    row: &Row,
+    source_manifest: &Result<Value, String>,
+) -> (bool, String) {
+    let actual = sha256_hex(&row.content);
+    let mut problems = Vec::new();
+    if model_id != actual {
+        problems.push(format!(
+            "the provenance model_id {model_id} differs from the model document's sha256 {actual}"
+        ));
+    }
+    let listed = source_manifest
+        .as_ref()
+        .ok()
+        .and_then(|manifest| manifest.get("files")?.as_array())
+        .and_then(|files| {
+            files
+                .iter()
+                .find(|file| file.get("kind").and_then(Value::as_str) == Some("model-document"))
+        })
+        .and_then(|file| file.get("sha256").and_then(Value::as_str));
+    if let Some(listed) = listed {
+        if listed != actual {
+            problems.push(format!(
+                "the source manifest lists model-document sha256 {listed}, the blob hashes to {actual}"
+            ));
+        }
+    }
+    if problems.is_empty() {
+        (
+            true,
+            format!("the model document's sha256 {actual} equals the recorded model_id"),
+        )
+    } else {
+        (false, problems.join("; "))
+    }
+}
+
+/// world.contract: the guest has the imports and exports of its contract's
+/// world. `None` when there is no intact guest under the one known contract.
+fn world_finding(contract: Option<&str>, guest: Option<&Row>) -> Option<(bool, String)> {
+    let (contract, guest) = (contract?, guest?);
+    let world = super::world_of(contract)?;
+    if guest.problem.is_some() || !guest.label_matches {
+        return None;
+    }
+    let problems = world_problems(&guest.content, world.exports);
+    Some(if problems.is_empty() {
+        (
+            true,
+            format!("the guest has exactly the imports and exports of the {contract} world"),
+        )
+    } else {
+        (
+            false,
+            format!(
+                "the guest does not match the {contract} world: {}",
+                problems.join("; ")
+            ),
+        )
+    })
+}
+
 /// Every check on the archive and its documents, in verdict order.
 fn analyze(bytes: &[u8]) -> Result<Analysis, NoVerdict> {
+    if crate::holo::v5::is_uorc(bytes) {
+        return v5::analyze(bytes);
+    }
     let (body, footer, rows) = structure(bytes)?;
     let mut findings = Vec::new();
     let mut add =
@@ -1297,9 +1535,12 @@ fn analyze(bytes: &[u8]) -> Result<Analysis, NoVerdict> {
                 value.get("schema").cloned().unwrap_or(Value::Null)
             ));
         }
-        serde_json::from_value::<ModelProvenanceV1>(value).map_err(|error| {
+        let provenance = serde_json::from_value::<ModelProvenanceV1>(value).map_err(|error| {
             format!("the model provenance extension does not have the {PROVENANCE_SCHEMA} shape: {error}")
-        })
+        })?;
+        // No LexLean that named its identities by label wrote this revision.
+        lexlean_identity_tuple(&provenance, false)?;
+        Ok(provenance)
     });
     add(
         "provenance.schema",
@@ -1326,27 +1567,8 @@ fn analyze(bytes: &[u8]) -> Result<Analysis, NoVerdict> {
             ),
         ),
         (Ok(_), Some(row)) => {
-            let decoded = serde_json::from_slice::<Value>(&row.content)
-                .map_err(|error| format!("the model document is not JSON: {error}"))
-                .and_then(|value| {
-                    let schema = value.get("schema").and_then(Value::as_str);
-                    if value.is_object() && schema.is_some_and(|schema| MODEL_DOCUMENT_SCHEMAS.contains(&schema)) {
-                        Ok(value)
-                    } else {
-                        Err(format!(
-                            "the model document names schema {}, which no known format revision packs into a holo",
-                            value.get("schema").cloned().unwrap_or(Value::Null)
-                        ))
-                    }
-                });
-            add(
-                "model.schema",
-                decoded.is_ok(),
-                match &decoded {
-                    Ok(value) => format!("the model document matches {}", value["schema"]),
-                    Err(problem) => problem.clone(),
-                },
-            );
+            let (ok, detail) = model_schema_finding(row);
+            add("model.schema", ok, detail);
         }
     }
 
@@ -1456,62 +1678,16 @@ fn analyze(bytes: &[u8]) -> Result<Analysis, NoVerdict> {
 
     // model.sha256: the provenance records the model document's sha256 as model_id.
     if let (Ok(provenance), Some(row)) = (&provenance, model_row) {
-        let actual = sha256_hex(&row.content);
-        let mut problems = Vec::new();
-        if provenance.model_id != actual {
-            problems.push(format!(
-                "the provenance model_id {} differs from the model document's sha256 {actual}",
-                provenance.model_id
-            ));
-        }
-        let listed = source_manifest
-            .as_ref()
-            .ok()
-            .and_then(|manifest| manifest.get("files")?.as_array())
-            .and_then(|files| {
-                files
-                    .iter()
-                    .find(|file| file.get("kind").and_then(Value::as_str) == Some("model-document"))
-            })
-            .and_then(|file| file.get("sha256").and_then(Value::as_str));
-        if let Some(listed) = listed {
-            if listed != actual {
-                problems.push(format!(
-                    "the source manifest lists model-document sha256 {listed}, the blob hashes to {actual}"
-                ));
-            }
-        }
-        add(
-            "model.sha256",
-            problems.is_empty(),
-            if problems.is_empty() {
-                format!("the model document's sha256 {actual} equals the recorded model_id")
-            } else {
-                problems.join("; ")
-            },
-        );
+        let (ok, detail) = model_sha256_finding(provenance, row, &source_manifest);
+        add("model.sha256", ok, detail);
     }
 
     // world.contract: the guest has the imports and exports of its contract's world.
-    if let (Some(contract), Some(guest)) = (
+    if let Some((ok, detail)) = world_finding(
         contract.as_deref(),
         roles.get("guest").and_then(|label| blob_by_label(label)),
     ) {
-        if guest.problem.is_none() && guest.label_matches && contract == CORE_WASM_CONTRACT {
-            let problems = world_problems(&guest.content);
-            add(
-                "world.contract",
-                problems.is_empty(),
-                if problems.is_empty() {
-                    format!("the guest has exactly the imports and exports of the {contract} world")
-                } else {
-                    format!(
-                        "the guest does not match the {contract} world: {}",
-                        problems.join("; ")
-                    )
-                },
-            );
-        }
+        add("world.contract", ok, detail);
     }
 
     // format.revision: an archive carries no date; its identifiers name the revision.
@@ -1613,6 +1789,7 @@ fn analyze(bytes: &[u8]) -> Result<Analysis, NoVerdict> {
         rows,
         roles,
         contract,
+        revision: FORMAT_REVISION,
         provenance: provenance.ok(),
         attestations,
     })
@@ -1662,10 +1839,13 @@ struct ProofModel {
     modules: Vec<Value>,
 }
 
-#[derive(Deserialize)]
+/// A digest set: `sha256` alone, the κ, in a holo v5 statement (ADR-017);
+/// `blake3` beside it in a v4 one.
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct DigestSet {
-    blake3: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blake3: Option<String>,
     sha256: String,
 }
 
@@ -1825,35 +2005,27 @@ fn proof_reasons(statement: &Value, analysis: &Analysis, envelope: &Envelope) ->
     };
 
     let digest = &subject["digest"];
-    let subject_blake3 = digest
-        .get("blake3")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
     let subject_sha256 = digest
         .get("sha256")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let guest = analysis.role("guest").map(Row::content_digests);
-    if guest
-        .as_ref()
-        .is_none_or(|(sha256, blake3)| subject_blake3 != blake3 || subject_sha256 != sha256)
-    {
+    let guest = analysis.role("guest");
+    if guest.is_none_or(|guest| !guest.named_by(digest)) {
         reasons.push(proof_reason(
             "proof.subject",
             PROOF_SUBJECT,
             format!(
-                "The proof statement is about {} with blake3 {subject_blake3}, which is not this holo's guest{}.",
+                "The proof statement is about {} with sha256 {subject_sha256}, which is not this holo's guest{}.",
                 subject.get("name").and_then(Value::as_str).unwrap_or("an unnamed subject"),
-                guest.map(|(_, blake3)| format!(" (blake3 {blake3})")).unwrap_or_default()
+                guest.map(|guest| format!(" (sha256 {})", guest.content_digests().0)).unwrap_or_default()
             ),
         ));
     }
 
     let mut model = Vec::new();
-    let model_blob = analysis.role("model").map(Row::content_digests);
-    if model_blob.as_ref().is_none_or(|(sha256, blake3)| {
-        predicate.model.document.sha256 != *sha256 || predicate.model.document.blake3 != *blake3
-    }) {
+    let model_blob = analysis.role("model");
+    let document = serde_json::to_value(&predicate.model.document).unwrap_or(Value::Null);
+    if model_blob.is_none_or(|model| !model.named_by(&document)) {
         model.push("the model document digests are not those of the model blob".to_owned());
     }
     let provenance = analysis.provenance.as_ref();
@@ -2131,16 +2303,12 @@ fn provenance_reasons(
         .rows
         .iter()
         .filter(|row| row.kind == KIND_CONTENT_BLOB && row.label.is_some())
-        .map(Row::content_digests)
         .collect::<Vec<_>>();
     let unmatched = subjects
         .iter()
         .filter(|subject| {
-            let digest = subject.get("digest").and_then(Value::as_object);
-            let text = |name: &str| digest.and_then(|d| d.get(name)).and_then(Value::as_str);
-            !blobs.iter().any(|(sha256, blake3)| {
-                text("sha256") == Some(sha256) && text("blake3") == Some(blake3)
-            })
+            let digest = subject.get("digest").unwrap_or(&Value::Null);
+            !blobs.iter().any(|row| row.named_by(digest))
         })
         .map(|subject| {
             subject
@@ -2175,9 +2343,7 @@ struct WorldPolicy {
 }
 
 fn world_policy(contract: Option<&str>, _capabilities: Option<&Value>) -> Option<WorldPolicy> {
-    if contract != Some(CORE_WASM_CONTRACT) {
-        return None;
-    }
+    contract.and_then(super::world_of)?;
     let (_, effects) = world_purity(&[]);
     Some(WorldPolicy {
         within: true,
@@ -2208,10 +2374,8 @@ fn compare_world_pin(contract: &str, pin: Option<&WorldPin>) -> Vec<String> {
             ));
         }
     }
-    let known = (contract == CORE_WASM_CONTRACT).then_some([
-        ("blake3", CORE_WASM_WORLD_BLAKE3),
-        ("sha256", CORE_WASM_WORLD_SHA256),
-    ]);
+    let known =
+        super::world_of(contract).map(|world| [("blake3", world.blake3), ("sha256", world.sha256)]);
     for (algorithm, pinned) in [("blake3", &pin.blake3), ("sha256", &pin.sha256)] {
         let Some(pinned) = pinned else { continue };
         match known {
@@ -2297,6 +2461,20 @@ pub fn verify(bytes: &[u8], policy: &Policy) -> Result<Verdict, NoVerdict> {
     let minimum = policy.resolved_minimum();
 
     let mut passed = !outside_grant;
+    // A holo whose bytes do not hold together fails every policy, P0 included.
+    if reasons
+        .iter()
+        .any(|reason| reason.check == "holo.integrity")
+    {
+        passed = false;
+        reasons.push(Reason::new(
+            "policy.integrity",
+            None,
+            None,
+            "The holo is damaged, and an integrity failure fails every policy, whatever its minimum."
+                .to_owned(),
+        ));
+    }
     if level < minimum {
         passed = false;
         reasons.push(Reason::new(
@@ -2398,6 +2576,218 @@ pub fn verify(bytes: &[u8], policy: &Policy) -> Result<Verdict, NoVerdict> {
         reasons,
     })
 }
+
+/// The `prismpm/holo-inspection/1` object of a holo v5 (ADR-017), as the
+/// JavaScript verifier's `inspectionOfV5` gives it: every section is one object
+/// of the UORC archive, its kind name is the object's role, every digest is the
+/// object's κ alone, the footer is the UORC-SHA256-CHAIN-v1 seal and the
+/// manifest labels are the κ the holo manifest names. Unlike the verifier, the
+/// statements of the attestation object are listed, as for a v4 holo.
+pub(super) fn inspection_v5(bytes: &[u8]) -> Result<Value, PrismError> {
+    use crate::holo::v5 as uorc;
+    let analysis = v5::analyze(bytes).map_err(|refusal| {
+        PrismError::new(
+            if refusal.check == "archive.magic" {
+                "PP3001"
+            } else {
+                "PP3003"
+            },
+            refusal.message,
+        )
+    })?;
+    let (objects, _) = uorc::layout(bytes, uorc::APPLICATION_BUDGET)?;
+    // A holo v6 names its objects by blake3, with sha256 beside it (ADR-018 §4); a v5 by sha256 alone.
+    let format = uorc::format_of(bytes).unwrap_or(uorc::Format::V5);
+    let digest_of = |content: &[u8]| match format {
+        uorc::Format::V5 => json!({ "sha256": sha256_hex(content) }),
+        uorc::Format::V6 => {
+            json!({ "sha256": sha256_hex(content), "blake3": blake3::hash(content).to_hex().to_string() })
+        }
+    };
+    let kappa_of = |content: &[u8]| uorc::label(format, content);
+    let base = bytes.as_ptr() as usize;
+    let optional = objects
+        .first()
+        .map(|manifest| crate::holo::archive::optional_roles(format, manifest))
+        .unwrap_or_default();
+    let role_of = |index: usize| {
+        crate::holo::archive::ROLES_V5
+            .get(index)
+            .copied()
+            .or_else(|| {
+                optional
+                    .get(index - crate::holo::archive::ROLES_V5.len())
+                    .copied()
+            })
+            .unwrap_or(crate::holo::archive::ROLE_ATTESTATIONS)
+    };
+    let sections = objects
+        .iter()
+        .enumerate()
+        .map(|(index, object)| {
+            json!({
+                "index": index,
+                "kind": Value::Null,
+                "kind_name": role_of(index),
+                "role": role_of(index),
+                "offset": object.as_ptr() as usize - base,
+                "length": object.len(),
+                "digest": digest_of(object),
+                "label": kappa_of(object),
+            })
+        })
+        .collect::<Vec<_>>();
+    let known = analysis.layout_known;
+    let object = |index: usize| known.then(|| objects.get(index).copied()).flatten();
+    let document = |index: usize| {
+        object(index)
+            .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+            .unwrap_or(Value::Null)
+    };
+    let passed = |id: &str| {
+        analysis
+            .findings
+            .iter()
+            .any(|finding| finding.id == id && finding.ok)
+    };
+    let manifest = if passed("manifest.wire") {
+        document(0)
+    } else {
+        Value::Null
+    };
+    let provenance = if passed("provenance.schema") {
+        document(2)
+    } else {
+        Value::Null
+    };
+    let model_document = if passed("model.schema") {
+        document(6)
+    } else {
+        Value::Null
+    };
+    let application = model_document
+        .get("application")
+        .cloned()
+        .unwrap_or(Value::Null);
+    let label = |index: usize| object(index).map(kappa_of);
+    let member = |value: &Value, key: &str| super::member(value, key);
+    let name = match member(&application, "name") {
+        Value::Null => member(&manifest, "name"),
+        value => value,
+    };
+    let contract = manifest
+        .get("layers")
+        .and_then(Value::as_array)
+        .and_then(|layers| {
+            layers
+                .iter()
+                .find(|layer| layer.get("kind").and_then(Value::as_str) == Some("wasm"))
+        })
+        .and_then(|layer| layer.get("contract").and_then(Value::as_str))
+        .map(str::to_owned);
+    let capabilities = object(3).map(|content| super::Section {
+        index: 3,
+        kind: KIND_CONTENT_BLOB,
+        offset: 0,
+        length: content.len() as u64,
+        bytes: content.to_vec(),
+        label: Some(kappa_of(content)),
+        content: Some(content.to_vec()),
+        name: None,
+        role: "capabilities",
+    });
+    let world = if capabilities.is_some() {
+        super::world_member(contract.as_deref(), object(4), capabilities.as_ref())
+    } else {
+        Value::Null
+    };
+    let attestations = analysis
+        .attestations
+        .as_ref()
+        .map_err(|message| PrismError::new("PP3003", message.clone()))?
+        .iter()
+        .map(|statement| {
+            json!({
+                "predicate_type": statement.predicate_type,
+                "subjects": statement
+                    .subjects
+                    .iter()
+                    .map(|subject| match &subject.blake3 {
+                        Some(blake3) => json!({ "name": subject.name, "digest": { "sha256": subject.sha256, "blake3": blake3 } }),
+                        None => json!({ "name": subject.name, "digest": { "sha256": subject.sha256 } }),
+                    })
+                    .collect::<Vec<Value>>(),
+            })
+        })
+        .collect::<Vec<Value>>();
+    Ok(json!({
+        "schema": super::INSPECTION_SCHEMA,
+        "name": name,
+        "revision": passed("format.revision").then_some(analysis.revision),
+        "physical_version": format.number(),
+        "flags": 0,
+        "size": bytes.len(),
+        "digest": digest_of(bytes),
+        "footer": hex(&bytes[bytes.len() - uorc::SEAL..]),
+        "sections": sections,
+        "manifest": if manifest.is_null() {
+            Value::Null
+        } else {
+            json!({
+                "uri": member(&manifest, "schema"),
+                "labels": { "capability_set": label(3), "guest": label(4), "view": label(5) },
+                "entry": manifest.pointer("/layers/0/entry").cloned().unwrap_or(Value::Null),
+                "contract": manifest.pointer("/layers/0/contract").cloned().unwrap_or(Value::Null),
+                "view_entry": super::VIEW_ENTRY,
+                "surface": super::MANIFEST_SURFACE,
+            })
+        },
+        "model": match object(6) {
+            Some(model) if !model_document.is_null() => json!({
+                "schema": member(&model_document, "schema"),
+                "name": member(&application, "name"),
+                "cargo_name": member(&application, "cargo_name"),
+                "cargo_version": member(&application, "cargo_version"),
+                "description": member(&application, "cargo_description"),
+                "profile": member(&application, "profile"),
+                "function": member(&application, "function_name"),
+                "vectors": application
+                    .get("acceptance_vectors")
+                    .and_then(Value::as_array)
+                    .map_or(0, Vec::len),
+                "limits": {
+                    "request": member(&application, "request_maximum"),
+                    "response": member(&application, "response_maximum"),
+                    "guest_allocation": member(&application, "guest_allocation_maximum"),
+                },
+                "digest": digest_of(model),
+            }),
+            _ => Value::Null,
+        },
+        "provenance": if provenance.is_null() {
+            Value::Null
+        } else {
+            json!({
+                "schema": member(&provenance, "schema"),
+                "application_kappa": member(&provenance, "application_kappa"),
+                "model_id": member(&provenance, "model_id"),
+                "compiler_semantics_id": member(&provenance, "compiler_semantics_id"),
+                "stdlib_semantics_id": member(&provenance, "stdlib_semantics_id"),
+                "lexlean_commit": member(&provenance, "lexlean_commit"),
+            })
+        },
+        "world": world,
+        "attestations": attestations,
+        "verification": {
+            "footer": analysis.footer_matches,
+            "labels": passed("blob.labels"),
+            "cross_references": passed("references"),
+        },
+    }))
+}
+
+#[path = "verdict_v5.rs"]
+mod v5;
 
 #[cfg(test)]
 #[path = "verdict_tests.rs"]

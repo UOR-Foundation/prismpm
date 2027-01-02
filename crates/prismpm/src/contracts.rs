@@ -5,11 +5,6 @@ use crate::holo::canonical::{content_id, decode_value, encode_value};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-// These two source-authoring envelopes use the pinned serde JSON Value codec,
-// including floats and LF framing. They are deliberately not CanonicalDocument.
-pub(crate) const SOURCE_AUTHORING_REQUEST_ID: &str = "prismpm/source-authoring-request/1";
-pub(crate) const SOURCE_AUTHORING_RESULT_ID: &str = "prismpm/source-authoring-result/1";
-
 struct Contract {
     id: &'static str,
     maximum_bytes: usize,
@@ -17,28 +12,60 @@ struct Contract {
     schema: &'static [u8],
 }
 
-#[cfg(test)]
-const SOURCE_AUTHORING_CONTRACTS: [Contract; 2] = [
+const CONTRACTS: [Contract; 80] = [
     Contract {
-        id: SOURCE_AUTHORING_REQUEST_ID,
-        maximum_bytes: 9_223_372_036_854_775_807,
-        maximum_items: 9_223_372_036_854_775_807,
-        schema: include_bytes!("../schemas/source-authoring-request.schema.json"),
+        id: "prismpm/model-document/9",
+        maximum_bytes: 16_777_216,
+        maximum_items: 65_536,
+        schema: include_bytes!("../schemas/model-document-v9.schema.json"),
     },
     Contract {
-        id: SOURCE_AUTHORING_RESULT_ID,
-        maximum_bytes: 9_223_372_036_854_775_807,
-        maximum_items: 9_223_372_036_854_775_807,
-        schema: include_bytes!("../schemas/source-authoring-result.schema.json"),
+        id: "prismpm/model-document/8",
+        maximum_bytes: 16_777_216,
+        maximum_items: 65_536,
+        schema: include_bytes!("../schemas/model-document-v8.schema.json"),
     },
-];
-
-const CONTRACTS: [Contract; 67] = [
+    Contract {
+        id: "prismpm/binary-verification-manifest/2",
+        maximum_bytes: 16_777_216,
+        maximum_items: 2_097_152,
+        schema: include_bytes!("../schemas/binary-verification-manifest-v2.schema.json"),
+    },
+    Contract {
+        id: "prismpm/model-document/10",
+        maximum_bytes: 16_777_216,
+        maximum_items: 2_097_152,
+        schema: include_bytes!("../schemas/model-document-v10.schema.json"),
+    },
+    Contract {
+        id: "prismpm/binary-build-binding/1",
+        maximum_bytes: 16_777_216,
+        maximum_items: 2_097_152,
+        schema: include_bytes!("../schemas/binary-build-binding.schema.json"),
+    },
+    Contract {
+        id: "prismpm/binary-acceptance/1",
+        maximum_bytes: 16_777_216,
+        maximum_items: 2_097_152,
+        schema: include_bytes!("../schemas/binary-acceptance.schema.json"),
+    },
+    Contract {
+        id: "prismpm/binary-verification-manifest/1",
+        maximum_bytes: 16_777_216,
+        maximum_items: 2_097_152,
+        schema: include_bytes!("../schemas/binary-verification-manifest.schema.json"),
+    },
     Contract {
         id: "prismpm/workbench-view-projection/1",
         maximum_bytes: 1_048_576,
         maximum_items: 4096,
         schema: include_bytes!("../schemas/workbench-view-projection.schema.json"),
+    },
+    Contract {
+        id: "prismpm/model-document/7",
+        maximum_bytes: 16_777_216,
+        maximum_items: 65_536,
+        schema: include_bytes!("../schemas/model-document-v7.schema.json"),
     },
     Contract {
         id: "prismpm/model-document/6",
@@ -71,6 +98,12 @@ const CONTRACTS: [Contract; 67] = [
         schema: include_bytes!("../schemas/browser-publication-integrity.schema.json"),
     },
     Contract {
+        id: "prismpm/browser-publication-integrity/2",
+        maximum_bytes: 1_048_576,
+        maximum_items: 4_096,
+        schema: include_bytes!("../schemas/browser-publication-integrity-v2.schema.json"),
+    },
+    Contract {
         id: "prismpm/library-build-binding/1",
         maximum_bytes: 4_194_304,
         maximum_items: 4_096,
@@ -101,10 +134,22 @@ const CONTRACTS: [Contract; 67] = [
         schema: include_bytes!("../schemas/model-document-v3.schema.json"),
     },
     Contract {
+        id: "prismpm/server-release-replay/1",
+        maximum_bytes: 1_048_576,
+        maximum_items: 4_096,
+        schema: include_bytes!("../schemas/server-release-replay.schema.json"),
+    },
+    Contract {
         id: "prismpm/browser-export/1",
         maximum_bytes: 1_048_576,
         maximum_items: 4_096,
         schema: include_bytes!("../schemas/browser-export.schema.json"),
+    },
+    Contract {
+        id: "prismpm/browser-export/2",
+        maximum_bytes: 1_048_576,
+        maximum_items: 4_096,
+        schema: include_bytes!("../schemas/browser-export-v2.schema.json"),
     },
     Contract {
         id: "prismpm/workspace-view-labels/1",
@@ -166,6 +211,12 @@ const CONTRACTS: [Contract; 67] = [
         maximum_bytes: 1_048_576,
         maximum_items: 4_096,
         schema: include_bytes!("../schemas/authority-binding.schema.json"),
+    },
+    Contract {
+        id: "prismpm/bootstrap-evidence/3",
+        maximum_bytes: 1_048_576,
+        maximum_items: 4_096,
+        schema: include_bytes!("../schemas/bootstrap-evidence-v3.schema.json"),
     },
     Contract {
         id: "prismpm/bootstrap-evidence/2",
@@ -268,6 +319,12 @@ const CONTRACTS: [Contract; 67] = [
         maximum_bytes: 16_777_216,
         maximum_items: 65_536,
         schema: include_bytes!("../schemas/fetch-result.schema.json"),
+    },
+    Contract {
+        id: "prismpm/generate-result/1",
+        maximum_bytes: 16_777_216,
+        maximum_items: 65_536,
+        schema: include_bytes!("../schemas/generate-result.schema.json"),
     },
     Contract {
         id: "prismpm/inspect-result/1",
@@ -468,7 +525,9 @@ pub(crate) fn satisfies_subschema(
     Ok(validator.is_valid(value))
 }
 
-fn strictly_ordered(rows: &[Value], key: impl Fn(&Value) -> Option<String>) -> bool {
+/// Whether the rows have strictly increasing keys by bytes, the identity order
+/// every contract and owner check uses.
+pub(crate) fn strictly_ordered(rows: &[Value], key: impl Fn(&Value) -> Option<String>) -> bool {
     let keys = rows.iter().map(key).collect::<Option<Vec<_>>>();
     keys.is_some_and(|keys| {
         keys.windows(2)
@@ -499,93 +558,11 @@ fn validate_semantic_order(id: &str, value: &Value) -> Result<(), PrismError> {
     }
     if matches!(
         id,
-        "prismpm/library-build-binding/1" | "prismpm/library-acceptance/1"
+        "prismpm/library-verification-manifest/1"
+            | "prismpm/library-verification-manifest/2"
+            | "prismpm/binary-verification-manifest/1"
+            | "prismpm/binary-verification-manifest/2"
     ) {
-        let invalid =
-            || PrismError::new("PP4004", "native-library evidence roots are inconsistent");
-        let roots = |rows: &Value| -> Result<Vec<String>, PrismError> {
-            let rows = rows.as_array().ok_or_else(invalid)?;
-            let names = rows
-                .iter()
-                .map(|row| row.as_str().map(str::to_owned).ok_or_else(invalid))
-                .collect::<Result<Vec<_>, _>>()?;
-            if names.is_empty()
-                || names.len() > 1024
-                || names
-                    .iter()
-                    .any(|name| !crate::holo::library::qualified(name))
-                || names.windows(2).any(|rows| rows[0] >= rows[1])
-            {
-                return Err(invalid());
-            }
-            Ok(names)
-        };
-        let exports = roots(&value["export_roots"])?;
-        let acceptance = if id == "prismpm/library-build-binding/1" {
-            roots(&value["acceptance_roots"])?
-        } else {
-            let first = roots(&value["executions"][0]["roots"])?;
-            if first != roots(&value["executions"][1]["roots"])? {
-                return Err(invalid());
-            }
-            first
-        };
-        if acceptance
-            .iter()
-            .any(|root| exports.binary_search(root).is_err())
-        {
-            return Err(invalid());
-        }
-        return Ok(());
-    }
-    if matches!(
-        id,
-        "prismpm/library-verification-manifest/1" | "prismpm/library-verification-manifest/2"
-    ) {
-        if id == "prismpm/library-verification-manifest/2" {
-            crate::exporter::validate_owner_record(
-                &value["exporter_owner"],
-                value["model_sha256"]
-                    .as_str()
-                    .expect("schema-validated model hash"),
-                "library",
-            )
-            .map_err(|error| PrismError::new("PP4004", error.message))?;
-            if value["exporter_owner"]["phases"][1]["artifacts"] != value["artifacts"] {
-                return Err(PrismError::new(
-                    "PP4004",
-                    "library owner products differ from the complete artifact bindings",
-                ));
-            }
-            let processes =
-                crate::release_verification::process_records(&value["processes"], false)
-                    .map_err(|error| PrismError::new("PP4004", error.message))?;
-            let replay = value["exporter_owner"]["phases"][1]["processes"]
-                .as_array()
-                .expect("validated owner replay");
-            if processes
-                .windows(replay.len())
-                .filter(|rows| *rows == replay.as_slice())
-                .count()
-                != 1
-                || processes
-                    .get(1)
-                    .is_none_or(|row| row["tool"] != "lake-version")
-                || value["exporter_owner"]["phases"]
-                    .as_array()
-                    .expect("validated phases")
-                    .iter()
-                    .any(|phase| {
-                        phase["processes"][0]["executable_sha256"]
-                            != processes[1]["executable_sha256"]
-                    })
-            {
-                return Err(PrismError::new(
-                    "PP4004",
-                    "library owner differs from original replay or native preflight",
-                ));
-            }
-        }
         let mut prior = None;
         for row in value["artifacts"]
             .as_array()
@@ -619,35 +596,11 @@ fn validate_semantic_order(id: &str, value: &Value) -> Result<(), PrismError> {
             }
         }
     }
-    if matches!(
-        id,
-        "prismpm/model-document/2"
-            | "prismpm/model-document/3"
-            | "prismpm/model-document/4"
-            | "prismpm/model-document/5"
-            | "prismpm/model-document/6"
-    ) {
-        let document = serde_json::from_value(value.clone()).map_err(|error| {
-            PrismError::new(
-                if id == "prismpm/model-document/4" {
-                    "PP2010"
-                } else if matches!(
-                    id,
-                    "prismpm/model-document/2"
-                        | "prismpm/model-document/5"
-                        | "prismpm/model-document/6"
-                ) {
-                    "PP2009"
-                } else {
-                    "PP4004"
-                },
-                format!("model document shape: {error}"),
-            )
-        })?;
-        return crate::holo::validate::validate(&document);
-    }
     let arrays: Vec<(&str, &str)> = match id {
-        "prismpm/browser-export/1" | "prismpm/browser-publication-integrity/1" => {
+        "prismpm/browser-export/1"
+        | "prismpm/browser-publication-integrity/1"
+        | "prismpm/browser-export/2"
+        | "prismpm/browser-publication-integrity/2" => {
             vec![("files", "path")]
         }
         "prismpm/capability-coverage/1" => {
@@ -721,35 +674,6 @@ fn validate_semantic_order(id: &str, value: &Value) -> Result<(), PrismError> {
             return Err(PrismError::new(
                 "PP1101",
                 format!("{id}.{field} identities are duplicate or noncanonical"),
-            ));
-        }
-    }
-    // A /3 lock carries every /2 field unchanged, so the same platform rules apply.
-    if id == "prismpm/sdk-lock/2" || id == "prismpm/sdk-lock/3" {
-        crate::sdk::validate_platform_lock(value)?;
-    }
-    if id == "prismpm/sdk-lock-migration/1" {
-        CanonicalDocument::from_value("prismpm/sdk-lock/1", value["patch"][0]["value"].clone())?;
-        CanonicalDocument::from_value("prismpm/sdk-lock/2", value["patch"][1]["value"].clone())?;
-    }
-    if id == "prismpm/sdk-lock-update/2" {
-        crate::sdk::validate_platform_lock(&value["proposed_lock"])?;
-        let changes = value["changes"]
-            .as_array()
-            .expect("schema-validated changes");
-        if !strictly_ordered(changes, |row| row["path"].as_str().map(str::to_owned))
-            || changes.iter().any(|row| {
-                row["from"] == row["to"]
-                    || row["to"]
-                        != value["proposed_lock"][row["path"]
-                            .as_str()
-                            .unwrap_or_default()
-                            .trim_start_matches('/')]
-            })
-        {
-            return Err(PrismError::new(
-                "PP5401",
-                "SDK update changes do not exactly describe the proposed fields",
             ));
         }
     }
@@ -839,23 +763,6 @@ fn validate_semantic_order(id: &str, value: &Value) -> Result<(), PrismError> {
                 ));
             }
         }
-    }
-    if id == "prismpm/production-acceptance/1" {
-        crate::acceptance::verify_transcript(value)?;
-        let rows = value["cases"].as_array().expect("schema-validated array");
-        if !strictly_ordered(rows, |row| match row["kind"].as_str()? {
-            "feature" => Some(format!("0/{}", row["feature_id"].as_str()?)),
-            "diagnostic" => Some(format!("1/{}", row["diagnostic"].as_str()?)),
-            _ => None,
-        }) {
-            return Err(PrismError::new(
-                "PP1101",
-                "production acceptance cases are duplicate or noncanonical",
-            ));
-        }
-    }
-    if id == "prismpm/conformance-result/1" {
-        crate::acceptance::verify_result_counts(value)?;
     }
     if id == "prismpm/ecosystem-release/2" {
         let platforms = value
@@ -1010,26 +917,62 @@ fn validate_semantic_order(id: &str, value: &Value) -> Result<(), PrismError> {
             }
         }
     }
-    if matches!(
-        id,
-        "prismpm/browser-export/1" | "prismpm/browser-publication-integrity/1"
-    ) {
-        let reference = value["reference"]
-            .as_str()
-            .expect("schema-validated reference");
-        let digest = crate::oci::validate_reference(reference, true)?;
-        let tree_digest = format!("sha256:{}", content_id(&encode_value(&value["files"])?));
-        if value["release_digest"] != digest || value["tree_digest"] != tree_digest {
-            return Err(PrismError::new(
-                "PP1101",
-                "browser export receipt identities disagree",
-            ));
-        }
-    }
-    if id == "prismpm/browser-publication-integrity/1" {
-        crate::oci::validate_browser_publication_receipt(value)?;
-    }
     Ok(())
+}
+
+/// The semantic check that the module owning a contract's meaning runs on a
+/// schema-valid value. Each owner declares one, naming itself.
+#[derive(Clone, Copy)]
+pub(crate) struct OwnerCheck {
+    pub(crate) owner: &'static str,
+    pub(crate) check: fn(&str, &Value) -> Result<(), PrismError>,
+}
+
+/// Contracts whose semantic checks live with the module that owns them
+/// (docs/proposals/440-nine-modules.md, "contracts splits"). The schema table
+/// and closed-shape checks stay here. `parse` and `from_value` refuse these
+/// ids, and the owned forms refuse a check from any other module, so a value
+/// of one of them can only be held after its owner's check ran.
+pub(crate) const OWNER_CHECKED: [(&str, &str); 25] = [
+    ("prismpm/binary-acceptance/1", "library_verification"),
+    ("prismpm/binary-build-binding/1", "library_build"),
+    (
+        "prismpm/binary-verification-manifest/2",
+        "library_verification",
+    ),
+    ("prismpm/browser-export/1", "oci"),
+    ("prismpm/browser-export/2", "oci"),
+    ("prismpm/browser-publication-integrity/1", "oci"),
+    ("prismpm/browser-publication-integrity/2", "oci"),
+    ("prismpm/conformance-result/1", "acceptance"),
+    ("prismpm/library-acceptance/1", "library_verification"),
+    ("prismpm/library-build-binding/1", "library_build"),
+    (
+        "prismpm/library-verification-manifest/2",
+        "library_verification",
+    ),
+    ("prismpm/model-document/10", "model_contract"),
+    ("prismpm/model-document/2", "model_contract"),
+    ("prismpm/model-document/3", "model_contract"),
+    ("prismpm/model-document/4", "model_contract"),
+    ("prismpm/model-document/5", "model_contract"),
+    ("prismpm/model-document/6", "model_contract"),
+    ("prismpm/model-document/7", "model_contract"),
+    ("prismpm/model-document/8", "model_contract"),
+    ("prismpm/model-document/9", "model_contract"),
+    ("prismpm/production-acceptance/1", "acceptance"),
+    ("prismpm/sdk-lock-migration/1", "sdk"),
+    ("prismpm/sdk-lock-update/2", "sdk"),
+    ("prismpm/sdk-lock/2", "sdk"),
+    ("prismpm/sdk-lock/3", "sdk"),
+];
+
+/// The module that owns the semantic checks of `id`, if any.
+pub(crate) fn owner_of(id: &str) -> Option<&'static str> {
+    OWNER_CHECKED
+        .iter()
+        .find(|(contract, _)| *contract == id)
+        .map(|(_, owner)| *owner)
 }
 
 /// One validated canonical contract value and its exact content identity.
@@ -1042,7 +985,49 @@ pub struct CanonicalDocument {
 
 impl CanonicalDocument {
     /// Validate exact canonical bytes against a registered closed schema.
+    ///
+    /// A contract whose semantic checks belong to another module is refused
+    /// here; parse it with that module's `parse_contract`.
     pub fn parse(id: &'static str, bytes: &[u8]) -> Result<Self, PrismError> {
+        if let Some(owner) = owner_of(id) {
+            return Err(PrismError::new(
+                "PP9001",
+                format!("{id} carries semantic checks owned by {owner}; parse it with {owner}::parse_contract"),
+            ));
+        }
+        Self::validated(id, bytes, None)
+    }
+
+    /// Validate a contract whose semantic checks its owner module supplies.
+    pub(crate) fn parse_owned(
+        id: &'static str,
+        bytes: &[u8],
+        check: OwnerCheck,
+    ) -> Result<Self, PrismError> {
+        if owner_of(id) != Some(check.owner) {
+            return Err(PrismError::new(
+                "PP9001",
+                format!("{} does not own the semantic checks of {id}", check.owner),
+            ));
+        }
+        Self::validated(id, bytes, Some(check))
+    }
+
+    /// Construct and validate an owner-checked contract from an in-memory value.
+    pub(crate) fn from_value_owned(
+        id: &'static str,
+        value: Value,
+        check: OwnerCheck,
+    ) -> Result<Self, PrismError> {
+        let bytes = encode_value(&value)?;
+        Self::parse_owned(id, &bytes, check)
+    }
+
+    fn validated(
+        id: &'static str,
+        bytes: &[u8],
+        owner: Option<OwnerCheck>,
+    ) -> Result<Self, PrismError> {
         let contract = contract(id)?;
         if bytes.len() > contract.maximum_bytes {
             return Err(PrismError::new(
@@ -1099,6 +1084,9 @@ impl CanonicalDocument {
             ));
         }
         validate_semantic_order(id, &value)?;
+        if let Some(owner) = owner {
+            (owner.check)(id, &value)?;
+        }
         Ok(Self {
             id,
             bytes: bytes.to_vec(),
@@ -1139,42 +1127,10 @@ impl CanonicalDocument {
 
 #[cfg(test)]
 mod tests {
-    use super::{CanonicalDocument, CONTRACTS, SOURCE_AUTHORING_CONTRACTS};
+    use super::{CanonicalDocument, CONTRACTS};
     use serde_json::json;
 
     const LABELS_ID: &str = "prismpm/workspace-view-labels/1";
-
-    #[test]
-    fn source_authoring_schemas_preserve_json_values_and_closed_envelopes() {
-        for contract in SOURCE_AUTHORING_CONTRACTS {
-            let schema: serde_json::Value = serde_json::from_slice(contract.schema).unwrap();
-            let validator = jsonschema::validator_for(&schema).unwrap();
-            let positive = if contract.id == super::SOURCE_AUTHORING_REQUEST_ID {
-                json!({"schema":contract.id,"source":"source","value":{"float":1.25,"null":null}})
-            } else {
-                json!({"schema":contract.id,"operation":"read","value":{"float":1.25,"null":null}})
-            };
-            assert!(validator.is_valid(&positive));
-            let mut unknown = positive.clone();
-            unknown["extra"] = json!(true);
-            assert!(!validator.is_valid(&unknown));
-            let mut missing = positive.clone();
-            missing.as_object_mut().unwrap().remove("schema");
-            assert!(!validator.is_valid(&missing));
-            let mut integer_only = positive;
-            integer_only["value"]["float"] = json!(1);
-            let error = CanonicalDocument::parse(
-                contract.id,
-                &crate::holo::canonical::encode_value(&integer_only).unwrap(),
-            )
-            .unwrap_err();
-            assert_eq!(error.code, "PP1101");
-            assert_eq!(
-                error.message,
-                format!("unsupported contract {}", contract.id)
-            );
-        }
-    }
 
     fn workspace_labels() -> serde_json::Value {
         let mut labels = serde_json::Map::new();
@@ -1324,7 +1280,6 @@ mod tests {
     fn runtime_contract_limits() -> std::collections::BTreeMap<String, (usize, usize)> {
         CONTRACTS
             .iter()
-            .chain(SOURCE_AUTHORING_CONTRACTS.iter())
             .map(|contract| {
                 (
                     contract.id.to_owned(),
@@ -1372,88 +1327,43 @@ mod tests {
     }
 
     #[test]
-    fn browser_export_receipt_binds_exact_identity_and_order_without_authority_claims() {
-        let files = [
-            "app.css",
-            "app.js",
-            "core.js",
-            "core_bg.wasm",
-            "index.html",
-            "provenance.json",
-        ]
-        .map(|path| json!({"path":path,"digest":format!("sha256:{}","1".repeat(64)),"size":1}));
-        let files = json!(files);
-        let digest = format!("sha256:{}", "2".repeat(64));
-        let id = "prismpm/browser-export/1";
-        let receipt = json!({
-            "schema":id,
-            "reference":format!("example.test/product@{digest}"),
-            "release_digest":digest,
-            "model_digest":format!("sha256:{}","3".repeat(64)),
-            "build_digest":format!("sha256:{}","4".repeat(64)),
-            "tree_digest":format!("sha256:{}",crate::holo::canonical::content_id(&crate::holo::canonical::encode_value(&files).unwrap())),
-            "output":"site",
-            "files":files,
-        });
-        CanonicalDocument::from_value(id, receipt.clone()).unwrap();
-        for (field, replacement) in [
-            ("reference", json!("example.test/product:main")),
-            (
-                "release_digest",
-                json!(format!("sha256:{}", "5".repeat(64))),
-            ),
-            ("tree_digest", json!(format!("sha256:{}", "6".repeat(64)))),
-            ("output", json!("../site")),
-            ("output", json!("site/child")),
-            ("output", json!(".prism")),
-            ("output", json!("")),
-            ("authorized", json!(true)),
-            ("accepted", json!(true)),
-        ] {
-            let mut changed = receipt.clone();
-            changed[field] = replacement;
+    fn owner_checked_contracts_are_registered_ordered_and_refused_without_their_owner() {
+        let ids = super::OWNER_CHECKED.map(|(id, _)| id);
+        assert!(
+            ids.windows(2).all(|pair| pair[0] < pair[1]),
+            "OWNER_CHECKED is sorted and unique"
+        );
+        for (id, owner) in super::OWNER_CHECKED {
             assert!(
-                CanonicalDocument::from_value(id, changed).is_err(),
-                "accepted changed {field}"
+                CONTRACTS.iter().any(|contract| contract.id == id),
+                "{id} is registered"
+            );
+            let error = CanonicalDocument::from_value(id, json!({"schema": id})).unwrap_err();
+            assert_eq!(error.code, "PP9001", "{id}");
+            assert!(error.message.contains(owner), "{id}: {}", error.message);
+            let impostor = super::OwnerCheck {
+                owner: "errors",
+                check: |_, _| Ok(()),
+            };
+            let error = CanonicalDocument::from_value_owned(id, json!({"schema": id}), impostor)
+                .unwrap_err();
+            assert_eq!(
+                error.code, "PP9001",
+                "{id} refuses a check from another module"
             );
         }
-        for field in receipt.as_object().unwrap().keys() {
-            let mut changed = receipt.clone();
-            changed.as_object_mut().unwrap().remove(field);
-            assert!(
-                CanonicalDocument::from_value(id, changed).is_err(),
-                "accepted missing {field}"
-            );
-        }
-        for mutation in 0..4 {
-            let mut changed = receipt.clone();
-            let files = changed["files"].as_array_mut().unwrap();
-            match mutation {
-                0 => {
-                    files.swap(0, 1);
-                }
-                1 => {
-                    files[1]["path"] = files[0]["path"].clone();
-                }
-                2 => {
-                    files.remove(0);
-                }
-                3 => {
-                    files[0]["path"] = json!("../app.css");
-                }
-                _ => unreachable!(),
-            }
-            changed["tree_digest"] = json!(format!(
-                "sha256:{}",
-                crate::holo::canonical::content_id(
-                    &crate::holo::canonical::encode_value(&changed["files"]).unwrap()
-                )
-            ));
-            assert!(
-                CanonicalDocument::from_value(id, changed).is_err(),
-                "accepted file mutation {mutation}"
-            );
-        }
+        let unowned = super::OwnerCheck {
+            owner: "oci",
+            check: |_, _| Ok(()),
+        };
+        let id = "prismpm/product-release-result/1";
+        assert_eq!(
+            CanonicalDocument::from_value_owned(id, json!({"schema": id}), unowned)
+                .unwrap_err()
+                .code,
+            "PP9001",
+            "a contract without an owner check takes no owner's check"
+        );
     }
 
     #[test]
@@ -1499,6 +1409,78 @@ mod tests {
             let mut changed = value.clone();
             changed["oracle_results"] = records;
             assert!(CanonicalDocument::from_value(id, changed).is_err());
+        }
+    }
+
+    #[test]
+    fn check_result_binds_one_compiler_identity_form_and_a_sha256_model_identity() {
+        let id = "prismpm/check-result/1";
+        let hex = |digit: &str| digit.repeat(64);
+        let kappa = |digit: &str| format!("blake3:{}", digit.repeat(64));
+        let legacy = json!({
+            "schema": id, "entity_count": 18, "model_id": hex("1"),
+            "semantic_id": hex("2"), "snapshot_id": hex("3")
+        });
+        // LexLean 0.4.4 writes its identities as complete kappa labels.
+        let mut tagged = legacy.clone();
+        tagged["semantic_id"] = json!(kappa("2"));
+        tagged["snapshot_id"] = json!(kappa("3"));
+        for accepted in [&legacy, &tagged] {
+            CanonicalDocument::from_value(id, accepted.clone()).unwrap();
+        }
+        for (base, other) in [(&legacy, kappa("a")), (&tagged, hex("a"))] {
+            let form = base["semantic_id"].as_str().unwrap().to_owned();
+            let mut refused = vec![
+                // PrismPM's own model identity never takes the compiler's form.
+                ("model_id", json!(kappa("1"))),
+                ("model_id", json!(format!("sha256:{}", hex("1")))),
+                ("model_id", json!("1".repeat(63))),
+                ("model_id", json!("1".repeat(65))),
+                ("model_id", json!(hex("A"))),
+                ("model_id", json!(7)),
+            ];
+            for field in ["semantic_id", "snapshot_id"] {
+                refused.extend([
+                    // One representation for the pair.
+                    (field, json!(other.clone())),
+                    (field, json!(form[..form.len() - 1].to_owned())),
+                    (field, json!(format!("{form}0"))),
+                    (field, json!(format!("{form}\n"))),
+                    (field, json!(format!(" {form}"))),
+                    (field, json!(form.replace('2', "A"))),
+                    (field, json!(format!("sha256:{}", hex("a")))),
+                    (field, json!(format!("blake2:{}", hex("a")))),
+                    (field, json!(format!("BLAKE3:{}", hex("a")))),
+                    (field, json!(format!("blake3:blake3:{}", hex("a")))),
+                    (field, serde_json::Value::Null),
+                ]);
+            }
+            for (field, value) in refused {
+                let mut changed = base.clone();
+                changed[field] = value.clone();
+                assert!(
+                    CanonicalDocument::from_value(id, changed).is_err(),
+                    "{field} = {value}"
+                );
+            }
+            for field in ["model_id", "semantic_id", "snapshot_id"] {
+                let mut changed = base.clone();
+                changed.as_object_mut().unwrap().remove(field);
+                assert!(
+                    CanonicalDocument::from_value(id, changed).is_err(),
+                    "{field}"
+                );
+            }
+        }
+        // A pair that agrees on an unregistered axis is still not a form.
+        for axis in ["sha256:", "BLAKE3:", "blake2:"] {
+            let mut changed = legacy.clone();
+            changed["semantic_id"] = json!(format!("{axis}{}", hex("2")));
+            changed["snapshot_id"] = json!(format!("{axis}{}", hex("3")));
+            assert!(
+                CanonicalDocument::from_value(id, changed).is_err(),
+                "{axis}"
+            );
         }
     }
 
@@ -1599,6 +1581,161 @@ mod tests {
     }
 
     #[test]
+    fn bootstrap_v3_holds_one_identity_representation_per_record_and_refuses_mixed_tuples() {
+        const ID: &str = "prismpm/bootstrap-evidence/3";
+        // SHA-256 of the canonical empty pair list.
+        const NO_PAIRS: &str =
+            "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945";
+        fn bare(digit: char) -> String {
+            digit.to_string().repeat(64)
+        }
+        fn label(digit: char) -> String {
+            format!("blake3:{}", bare(digit))
+        }
+        fn identity(digit: char, lexlean: fn(char) -> String) -> serde_json::Value {
+            json!({
+                "capture_digest": format!("sha256:{}", bare(digit)),
+                "compiler_semantics_id": lexlean(digit),
+                "emitter_semantics_id": "e".repeat(64),
+                "entity_count": 1,
+                "lock_digest": format!("sha256:{}", "f".repeat(64)),
+                "model_id": bare(digit),
+                "result_digest": format!("sha256:{}", bare(digit)),
+                "semantic_id": lexlean(digit),
+                "snapshot_id": lexlean(digit),
+                "source_id": lexlean(digit)
+            })
+        }
+        fn evidence(
+            prior: fn(char) -> String,
+            current: fn(char) -> String,
+            rule: &str,
+            pairs: u64,
+        ) -> serde_json::Value {
+            let digest = if rule == "same-representation" {
+                NO_PAIRS.to_owned()
+            } else {
+                format!("sha256:{}", "9".repeat(64))
+            };
+            json!({
+                "bootstrap": {
+                    "archive_digest": "sha256:f3dd999f5618db154fa06222a06f9de95d86e1dbf683954426ea91c974cbe24c",
+                    "binary_digest": format!("sha256:{}", "b".repeat(64)),
+                    "source_commit": "f378fd3a8dc5711cb4b22cec9ee2f874353628c3",
+                    "version": "0.2.0"
+                },
+                "compatibility_projection": {
+                    "current": identity('a', current),
+                    "identity_bridge": {"digest": digest, "pairs": pairs, "rule": rule},
+                    "prior": identity('b', prior),
+                    "shared_content_digest": format!("sha256:{}", "c".repeat(64)),
+                    "shared_model_digest": format!("sha256:{}", "d".repeat(64))
+                },
+                "production_model": {
+                    "schema": "prismpm/check-result/1", "entity_count": 18,
+                    "model_id": "1".repeat(64), "result_digest": format!("sha256:{}", "1".repeat(64)),
+                    "semantic_id": current('2'), "snapshot_id": current('3')
+                },
+                "schema": ID,
+                "source_manifest": {"digest": format!("sha256:{}", "4".repeat(64)), "file_count": 200},
+                "status": "passed"
+            })
+        }
+        // The prior SDK's SHA-256 identities against the current SDK's kappa
+        // labels, bound pair by pair; and two records of one representation.
+        let bridged = evidence(bare, label, "common-preimage", 83);
+        CanonicalDocument::from_value(ID, bridged.clone()).unwrap();
+        CanonicalDocument::from_value(ID, evidence(bare, bare, "same-representation", 0)).unwrap();
+        CanonicalDocument::from_value(ID, evidence(label, label, "same-representation", 0))
+            .unwrap();
+        for refused in [
+            // A kappa prior with a SHA-256 current is no succession.
+            evidence(label, bare, "common-preimage", 83),
+            // Two representations are never equal without bound pairs.
+            evidence(bare, label, "same-representation", 0),
+            evidence(bare, label, "common-preimage", 0),
+            // One representation is compared member for member, with no pair.
+            evidence(bare, bare, "common-preimage", 83),
+            evidence(bare, bare, "same-representation", 1),
+        ] {
+            assert!(CanonicalDocument::from_value(ID, refused).is_err());
+        }
+        // A mixed tuple on either side, or in the production model.
+        for side in ["prior", "current"] {
+            for field in [
+                "compiler_semantics_id",
+                "semantic_id",
+                "snapshot_id",
+                "source_id",
+            ] {
+                let pointer = format!("/compatibility_projection/{side}/{field}");
+                let mut changed = bridged.clone();
+                let value = changed
+                    .pointer(&pointer)
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                let other = value
+                    .strip_prefix("blake3:")
+                    .map_or_else(|| format!("blake3:{value}"), str::to_owned);
+                *changed.pointer_mut(&pointer).unwrap() = json!(other);
+                assert!(
+                    CanonicalDocument::from_value(ID, changed).is_err(),
+                    "{pointer}"
+                );
+            }
+        }
+        for field in ["semantic_id", "snapshot_id"] {
+            let mut changed = bridged.clone();
+            changed["production_model"][field] = json!(bare('2'));
+            assert!(
+                CanonicalDocument::from_value(ID, changed).is_err(),
+                "{field}"
+            );
+        }
+        // PrismPM's own identities stay SHA-256 in every record.
+        for pointer in [
+            "/compatibility_projection/prior/model_id",
+            "/compatibility_projection/current/model_id",
+            "/compatibility_projection/current/emitter_semantics_id",
+            "/production_model/model_id",
+        ] {
+            let mut changed = bridged.clone();
+            *changed.pointer_mut(pointer).unwrap() = json!(label('1'));
+            assert!(
+                CanonicalDocument::from_value(ID, changed).is_err(),
+                "{pointer}"
+            );
+        }
+        for pointer in [
+            "/compatibility_projection/identity_bridge",
+            "/compatibility_projection/identity_bridge/digest",
+            "/compatibility_projection/current/lock_digest",
+            "/compatibility_projection/prior/compiler_semantics_id",
+            "/compatibility_projection/shared_content_digest",
+            "/compatibility_projection/shared_model_digest",
+        ] {
+            let mut changed = bridged.clone();
+            *changed.pointer_mut(pointer).unwrap() = serde_json::Value::Null;
+            assert!(
+                CanonicalDocument::from_value(ID, changed).is_err(),
+                "{pointer}"
+            );
+        }
+        let mut changed = bridged.clone();
+        changed["compatibility_projection"]["identity_bridge"]["rule"] = json!("excused");
+        assert!(CanonicalDocument::from_value(ID, changed).is_err());
+        // The earlier contracts keep their own meaning: neither accepts this record.
+        let mut changed = bridged.clone();
+        changed["schema"] = json!("prismpm/bootstrap-evidence/2");
+        assert!(CanonicalDocument::from_value("prismpm/bootstrap-evidence/2", changed).is_err());
+        let mut changed = bridged;
+        changed["schema"] = json!("prismpm/bootstrap-evidence/1");
+        assert!(CanonicalDocument::from_value("prismpm/bootstrap-evidence/1", changed).is_err());
+    }
+
+    #[test]
     fn contracts_reject_unknown_fields_and_noncanonical_bytes() {
         let value = json!({
             "build_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -1626,7 +1763,7 @@ mod tests {
 
     #[test]
     fn every_registered_schema_compiles_without_external_resolution() {
-        for contract in CONTRACTS.iter().chain(SOURCE_AUTHORING_CONTRACTS.iter()) {
+        for contract in CONTRACTS {
             let schema: serde_json::Value = serde_json::from_slice(contract.schema).unwrap();
             jsonschema::validator_for(&schema)
                 .unwrap_or_else(|error| panic!("{} does not compile: {error}", contract.id));
@@ -1640,11 +1777,7 @@ mod tests {
         let modeled = modeled_contract_limits(&modeled);
         let runtime = runtime_contract_limits();
         assert_eq!(modeled.len(), row_count, "duplicate modeled contract");
-        assert_eq!(
-            runtime.len(),
-            CONTRACTS.len() + SOURCE_AUTHORING_CONTRACTS.len(),
-            "duplicate runtime contract"
-        );
+        assert_eq!(runtime.len(), CONTRACTS.len(), "duplicate runtime contract");
         assert_eq!(runtime, modeled, "runtime and modeled contracts diverged");
     }
 
