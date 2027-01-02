@@ -85,7 +85,7 @@ test('deleting a format file with no scenario fails', () => {
 test('a new check in a mapped scenario file satisfies the rule', () => {
   const scope = scratch();
   scope.write(WRITER, 'fn writer() { changed(); }\n');
-  scope.write(LOAD, scenario(check('load.one'), check('load.two')));
+  scope.write(LOAD, scenario(check('load.one'), check('load.two', { archive: 'empty', expect: { ok: false, error: { code: 'holo.invalid' } } })));
   const outcome = gate(scope, scope.commit('format and scenario'));
   assert.equal(outcome.passed, true);
   assert.deepEqual(outcome.findings[0].covered, ['load.two']);
@@ -115,6 +115,53 @@ for (const [what, edit] of [
     assert.equal(outcome.passed, false, formatGate(outcome));
   });
 }
+
+for (const [name, edit] of [
+  ['an id-only rename', () => scenario(check('load.renamed'))],
+  ['an identical new id beside the original', () => scenario(check('load.one'), check('load.copy'))],
+  ['JSON member reorder', () => scenario({ expect: { result: {}, ok: true }, archive: 'reference', op: 'load', title: 'New title.', id: 'load.one' })],
+  ['explicit default input and environment', () => scenario(check('load.one', { input: {}, env: {} }))],
+]) {
+  test(`format gate refuses ${name}`, () => {
+    const scope = scratch();
+    scope.write(WRITER, 'fn writer() { changed(); }\n');
+    scope.write(LOAD, edit());
+    const outcome = gate(scope, scope.commit(name));
+    assert.equal(outcome.passed, false, formatGate(outcome));
+    assert.deepEqual(outcome.findings[0].covered, []);
+  });
+}
+
+test('format gate refuses an equivalent hex shorthand and nested member reorder', () => {
+  const scope = scratch();
+  scope.write(LOAD, scenario(check('load.one', { input: { sample: { $utf8: 'OK' }, options: { a: 1, z: 2 } } })));
+  const base = scope.commit('original meaningful input');
+  scope.write(WRITER, 'fn writer() { changed(); }\n');
+  scope.write(LOAD, scenario(check('load.one', { input: { options: { z: 2, a: 1 }, sample: '4f4b' } })));
+  assert.equal(runGate({ repo: scope.repo, base, head: scope.commit('same request') }).passed, false);
+});
+
+test('format gate refuses an unchanged branch scenario when main changes it after branching', () => {
+  const scope = scratch();
+  execFileSync('git', ['-C', scope.repo, 'checkout', '-q', '-b', 'topic']);
+  scope.write(WRITER, 'fn writer() { changed(); }\n');
+  const head = scope.commit('format without coverage');
+  execFileSync('git', ['-C', scope.repo, 'checkout', '-q', 'main']);
+  scope.write(LOAD, scenario(check('load.one', { expect: { ok: true, result: { kind: 'new' } } })));
+  const base = scope.commit('main independently changes scenario');
+  assert.equal(runGate({ repo: scope.repo, base, head }).passed, false);
+});
+
+test('format gate still admits a real request change and an array-order change', () => {
+  const scope = scratch();
+  scope.write(LOAD, scenario(check('load.one', { input: { values: [1, 2] } })));
+  const base = scope.commit('original ordered request');
+  scope.write(WRITER, 'fn writer() { changed(); }\n');
+  scope.write(LOAD, scenario(check('load.one', { input: { values: [2, 1] } })));
+  const result = runGate({ repo: scope.repo, base, head: scope.commit('changed request') });
+  assert.equal(result.passed, true, formatGate(result));
+  assert.deepEqual(result.findings[0].covered, ['load.one']);
+});
 
 test('a scenario in a file the rule does not map does not satisfy it', () => {
   const scope = scratch();
@@ -156,6 +203,28 @@ test('an exemption already on the base exempts nothing later', () => {
   assert.equal(runGate({ repo: scope.repo, base, head }).passed, false);
 });
 
+test('an old exemption reordered in the branch does not become a new exemption', () => {
+  const scope = scratch();
+  scope.write(GATE_CONFIG, withExemption(CONFIG, { files: [WRITER], reason: 'Historical exemption.' }));
+  const base = scope.commit('old exemption');
+  scope.write(WRITER, 'fn writer() { changed(); }\n');
+  scope.write(GATE_CONFIG, withExemption(CONFIG, { reason: 'Historical exemption.', files: [WRITER] }));
+  assert.equal(runGate({ repo: scope.repo, base, head: scope.commit('metadata reorder') }).passed, false);
+});
+
+test('an inherited exemption removed on main cannot be reused by an older branch', () => {
+  const scope = scratch();
+  scope.write(GATE_CONFIG, withExemption(CONFIG, { files: [WRITER], reason: 'Historical exemption.' }));
+  scope.commit('old exemption');
+  execFileSync('git', ['-C', scope.repo, 'checkout', '-q', '-b', 'topic']);
+  scope.write(WRITER, 'fn writer() { changed(); }\n');
+  const head = scope.commit('format without coverage');
+  execFileSync('git', ['-C', scope.repo, 'checkout', '-q', 'main']);
+  scope.write(GATE_CONFIG, JSON.stringify(CONFIG));
+  const base = scope.commit('retired exemption');
+  assert.equal(runGate({ repo: scope.repo, base, head }).passed, false);
+});
+
 test('a change cannot loosen the rules that judge it: they are read from the base', () => {
   const scope = scratch();
   scope.write(WRITER, 'fn writer() { changed(); }\n');
@@ -190,7 +259,7 @@ test('the CLI exits 1 on a refused change and 0 on a covered one', () => {
   const bad = spawnSync(process.execPath, [BIN, 'gate', '--repo', scope.repo, '--base', scope.base, '--head', refused], { encoding: 'utf8' });
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /FAIL archive container/);
-  scope.write(LOAD, scenario(check('load.one'), check('load.two')));
+  scope.write(LOAD, scenario(check('load.one'), check('load.two', { archive: 'empty', expect: { ok: false, error: { code: 'holo.invalid' } } })));
   const covered = scope.commit('scenario');
   assert.equal(spawnSync(process.execPath, [BIN, 'gate', '--repo', scope.repo, '--base', scope.base, '--head', covered]).status, 0);
   assert.equal(spawnSync(process.execPath, [BIN, 'gate']).status, 64);

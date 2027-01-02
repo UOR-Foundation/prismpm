@@ -4,8 +4,8 @@
  * cover them, and this compares two commits.
  *
  * A rule is satisfied when one of its scenario files adds or changes a check.
- * Whitespace, titles, placeholders and removals do not count: none of them tests
- * anything. A change that truly leaves the format alone, such as a refactor of
+ * Whitespace, titles, renamed/duplicate checks, JSON member order, placeholders
+ * and removals do not count: none of them tests anything. A change that truly leaves the format alone, such as a refactor of
  * the writer, adds an entry to `exemptions` in the same change, with a reason a
  * reviewer can read. Only entries the change itself adds count, so an old entry
  * exempts nothing.
@@ -17,6 +17,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { expand } from './match.mjs';
 
 export const GATE_CONFIG = 'sdk/npm/conformance/format-gate.json';
 export const SCENARIO_DIR = 'sdk/npm/conformance/scenarios';
@@ -55,29 +56,41 @@ function parsed(repo, commit, path) {
   }
 }
 
-/** A check as the gate compares it: everything that changes what it tests. */
+/** Object member order is not part of the scenario contract; array order is. */
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  }
+  return value;
+}
+
+/** Compare the request and expectation, not the name or presentation of a check. */
 function substance(check) {
-  const { title, ...rest } = check;
-  return JSON.stringify(rest);
+  return JSON.stringify(canonical({
+    op: check.op, archive: check.archive,
+    input: expand(check.input ?? {}), env: check.env ?? {},
+    expect: expand(check.expect),
+  }));
 }
 
 const realChecks = (file) => (Array.isArray(file?.checks) ? file.checks.filter((check) => !('placeholder' in check)) : []);
 
-/** The ids of the checks this scenario file adds or changes between the two commits. */
+/** IDs in a scenario file whose executable substance did not exist before the branch. */
 export function changedChecks(repo, base, head, feature) {
   const path = `${SCENARIO_DIR}/${feature}.json`;
-  const before = new Map(realChecks(parsed(repo, base, path)).map((check) => [check.id, substance(check)]));
+  const before = new Set(realChecks(parsed(repo, base, path)).map(substance));
   return realChecks(parsed(repo, head, path))
-    .filter((check) => before.get(check.id) !== substance(check))
+    .filter((check) => !before.has(substance(check)))
     .map((check) => check.id);
 }
 
 /** The exemptions added between the two commits that give a reason, as a set of file paths. */
-function addedExemptions(baseConfig, headConfig) {
-  const before = new Set((baseConfig?.exemptions ?? []).map((entry) => JSON.stringify(entry)));
+function addedExemptions(baseConfig, headConfig, ancestorConfig) {
+  const before = new Set([...(baseConfig?.exemptions ?? []), ...(ancestorConfig?.exemptions ?? [])].map((entry) => JSON.stringify(canonical(entry))));
   const exempt = new Map();
   for (const entry of headConfig?.exemptions ?? []) {
-    if (before.has(JSON.stringify(entry))) continue;
+    if (before.has(JSON.stringify(canonical(entry)))) continue;
     if (typeof entry?.reason !== 'string' || entry.reason.trim().length === 0) continue;
     for (const file of entry.files ?? []) exempt.set(file, entry.reason);
   }
@@ -89,18 +102,19 @@ function addedExemptions(baseConfig, headConfig) {
  * finding per rule a changed format file fell under.
  */
 export function runGate({ repo, base, head }) {
-  const changed = git(repo, ['diff', '--name-only', '--no-renames', `${base}...${head}`]).split('\n').map((line) => line.trim()).filter(Boolean);
+  const mergeBase = git(repo, ['merge-base', base, head]).trim();
+  const changed = git(repo, ['diff', '--name-only', '--no-renames', `${mergeBase}..${head}`]).split('\n').map((line) => line.trim()).filter(Boolean);
   const headConfig = parsed(repo, head, GATE_CONFIG);
   const baseConfig = parsed(repo, base, GATE_CONFIG);
   const config = baseConfig ?? headConfig;
   if (!config) throw new Error(`${GATE_CONFIG} exists at neither commit`);
-  const exempt = addedExemptions(baseConfig, headConfig);
+  const exempt = addedExemptions(baseConfig, headConfig, parsed(repo, mergeBase, GATE_CONFIG));
   const findings = [];
   for (const rule of config.rules) {
     const patterns = rule.format.map(globToRegExp);
     const files = changed.filter((file) => patterns.some((pattern) => pattern.test(file)));
     if (files.length === 0) continue;
-    const covered = rule.scenarios.flatMap((feature) => changedChecks(repo, base, head, feature));
+    const covered = rule.scenarios.flatMap((feature) => changedChecks(repo, mergeBase, head, feature));
     const uncovered = files.filter((file) => !exempt.has(file));
     const finding = { rule: rule.name, files, scenarios: rule.scenarios, covered, exempted: files.filter((file) => exempt.has(file)).map((file) => ({ file, reason: exempt.get(file) })) };
     findings.push({ ...finding, passed: covered.length > 0 || uncovered.length === 0 });
