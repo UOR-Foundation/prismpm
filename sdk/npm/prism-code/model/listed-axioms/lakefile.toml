@@ -1,0 +1,6 @@
+name = "PrismListed"
+version = "0.1.0"
+defaultTargets = ["PrismListed"]
+
+[[lean_lib]]
+name = "PrismListed"

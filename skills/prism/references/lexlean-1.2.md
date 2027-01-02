@@ -38,7 +38,7 @@ theorem{
 - definitions lists every definition the proof unfolds, the breaks definition included, without repeats, sorted as text: App::… before breaksFreeShort.
 - A guarantee about every request bounds it: (((project request hours) <=? 24) && …) inside the breaks body.
 - A guarantee of an app that keeps state is an invariant: one theorem that it holds in the initial state, and one per action that the action keeps it, given it held before.
-- Declare axioms: [Quot.sound, propext]. A proof that needs fewer is still proved, and said.
+- Declare axioms: [Quot.sound, propext]. A proof that needs fewer is still proved, and said. Any name but these and Classical.choice is refused.
 - Lean's kernel proves linear_arithmetic, decide, reflexivity and simplify proofs here; any other proof kind is reported not proved.
 - The proof search covers Nat parameters and records of them: where a theorem would take a Bool, give it a Nat, 1 or 0.
 

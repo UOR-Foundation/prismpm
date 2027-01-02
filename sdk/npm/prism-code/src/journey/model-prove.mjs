@@ -14,10 +14,8 @@
  * writes is the one LexLean's model names.
  *
  * The kernel, its loader and the base library ship in the package (`wasm/pinned/`),
- * each admitted only when it decodes to its BLAKE3 label. A package without them
- * fetches each once per machine into the pinned store; `PRISM_MODEL_KERNEL_DIR`
- * names a folder to read them from by name. The request names no
- * app and carries nothing of the user's.
+ * each admitted only when it decodes to its BLAKE3 label, or in the pinned store; `PRISM_MODEL_KERNEL_DIR`
+ * names a folder to read them from by name. Nothing is ever fetched.
  */
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,7 +24,6 @@ import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { admittedLabel, decoded, kappaDirectory, keptFile, pinnedFile, touch, writeAtomic } from './kappa-store.mjs';
 import { knownStores, storeSync } from './stores.mjs';
-import { PINNED_OBJECTS_CID, fetchFromIpfs, pinnedObjectPath } from './ipfs.mjs';
 // The UOR content-addressed label, BLAKE3: what this machine keeps is named by it.
 import { kappa } from '../blake3.mjs';
 import { COVERED } from '../vendor/kernel-path/plan.mjs';
@@ -50,7 +47,7 @@ const admitted = new Map();
 
 /** One kept file's decoded bytes, admitted when they have its κ-label. Throws `ModelKernelMissing` otherwise. */
 function readFile(name, env) {
-  // Read from the store, else from the package's own copy; a fetched file is written to the store only (fileOf).
+  // Read from the store, else from the package's own copy.
   const file = env.PRISM_MODEL_KERNEL_DIR ? fileOf(name, env) : keptFile(MODEL_KERNEL_FILES[name].kappa, env);
   if (!existsSync(file)) throw new ModelKernelMissing(`${name} is not on this machine yet`);
   const want = MODEL_KERNEL_FILES[name].kappa;
@@ -65,23 +62,9 @@ function readFile(name, env) {
   return bytes;
 }
 
-/** Make sure every file is on this machine, fetching what is missing; a file is written only when it has its pinned label. */
-export async function ensureModelKernel({ env = process.env, fetch = globalThis.fetch, log = () => {} } = {}) {
-  let said = false;
-  for (const [name, want] of Object.entries(MODEL_KERNEL_FILES)) {
-    try {
-      readFile(name, env);
-      continue;
-    } catch (error) {
-      if (!(error instanceof ModelKernelMissing)) throw error;
-    }
-    if (env.PRISM_MODEL_KERNEL_DIR) throw new ModelKernelMissing(`${name} is not in PRISM_MODEL_KERNEL_DIR with its pinned bytes`);
-    if (!said) log(`Fetching Lean's kernel and its base library once (about 1.7 MB) from IPFS (${PINNED_OBJECTS_CID}); each file is checked against its BLAKE3 label. Nothing about the app is sent.`);
-    said = true;
-    const { bytes, tried } = await fetchFromIpfs(PINNED_OBJECTS_CID, pinnedObjectPath(want.kappa), { env, fetch, admit: (b) => admittedLabel(b) === want.kappa });
-    if (!bytes) throw new ModelKernelMissing(`${name} (${want.kappa}) was not had from IPFS: ${tried.join('; ') || 'no gateway is named'}`);
-    writeAtomic(fileOf(name, env), bytes);
-  }
+/** Make sure every file is on this machine with its pinned label. prism-code ships them, so nothing is fetched. */
+export async function ensureModelKernel({ env = process.env } = {}) {
+  for (const name of Object.keys(MODEL_KERNEL_FILES)) readFile(name, env);
 }
 
 
@@ -235,7 +218,7 @@ export async function modelProve(snapshot, { env = process.env, fetch = globalTh
   let k = kernel;
   if (!k) {
     const t0 = performance.now();
-    await ensureModelKernel({ env, fetch, log });
+    await ensureModelKernel({ env });
     k = await openModelKernel({ env });
     spent(times, 'open', t0);
   }
@@ -256,10 +239,10 @@ export async function modelProve(snapshot, { env = process.env, fetch = globalTh
  * produced proof the kernel refuses is set aside and its theorem found like any other, so it never sinks the rest.
  * Resolves the same shape as `modelProve`, each theorem also carrying `produced` and, when set aside, `setAside`.
  */
-export async function modelProveDeclared(document, { env = process.env, fetch = globalThis.fetch, log = () => {}, kernel = null } = {}) {
+export async function modelProveDeclared(document, { env = process.env, kernel = null } = {}) {
   let k = kernel;
   if (!k) {
-    await ensureModelKernel({ env, fetch, log });
+    await ensureModelKernel({ env });
     k = await openModelKernel({ env });
   }
   return proveDeclared(document, k);

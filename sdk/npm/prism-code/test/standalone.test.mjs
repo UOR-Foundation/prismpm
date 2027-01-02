@@ -91,7 +91,7 @@ test('the package has no runtime dependency', () => {
   const manifest = JSON.parse(text('package.json'));
   assert.equal(manifest.dependencies, undefined);
   assert.equal(manifest.type, 'module');
-  assert.equal(manifest.engines.node, '>=18.20');
+  assert.equal(manifest.engines.node, '>=22');
 });
 
 const run = (args, { cwd, env = {} } = {}) => {
@@ -103,7 +103,7 @@ test('setup, mcp and open are not verbs, and the model verbs refuse the flags th
   const cwd = scratch();
   for (const verb of ['setup', 'mcp', 'open', 'axioms', 'conformance']) {
     const r = run([verb], { cwd });
-    assert.equal(r.code, 64, verb);
+    assert.equal(r.code, 2, verb);
     assert.match(r.err, new RegExp(`^unknown command ${verb}`), verb);
   }
   const help = run(['--help', '--all'], { cwd }).out;

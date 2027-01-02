@@ -56,7 +56,7 @@
  * capability set grants, a world outside the grant, a manifest that fails
  * its checks, or a provider that failed, included), no verdict, or an export that
  * differs from its build manifest, 3 signing failed or the sigstore
- * packages are missing, 10 to 13 a typed error from a run, 64 usage, 70
+ * packages are missing, 10 to 13 a typed error from a run, 64 usage (2 for an unknown command), 70
  * something untyped, otherwise the plugin's code. The model verbs (check,
  * build, verify) exit 0, 1 or 2, as src/model-cli.mjs says. `EXIT_CODES` in src/errors.mjs is the table for typed errors.
  * `push` and `pull` exit 1 when a digest or the holo fails, 2 when the registry
@@ -65,7 +65,6 @@
  * Every verb runs in this process. None starts another program for a build,
  * and nothing about a model is sent anywhere.
  */
-import '../src/node-globals.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -364,12 +363,12 @@ Add --json to check, build, verify, eval or lock for a report a program reads.
 With no network, npx waits about a minute before it starts the copy it kept: npx --prefer-offline prism-code@<version> does not.
 `;
 
-function usage(message) {
+function usage(message, code = 64) {
   if (message) process.stderr.write(`${message}\n\n`);
   // The usage of the command that was misused, which the message starts with; never the whole list.
   const command = /^[a-z][a-z-]*/.exec(message ?? '')?.[0];
   process.stderr.write((command && command !== 'unknown' && commandHelp(command)) || SHORT);
-  return 64;
+  return code;
 }
 
 // Options that take a value. `--subject` also repeats, and collects into an array.
@@ -1239,7 +1238,8 @@ let ran = null;
 
 async function commandPlugin(command, args) {
   const file = BUILTINS.has(command) ? null : discover().get(command);
-  if (!file) return usage(`unknown command ${command}`);
+  // A verb prism-code does not have is a malformed invocation: exit 2, as the standalone CLI contract says.
+  if (!file) return usage(`unknown command ${command}`, 2);
   const { problem } = readMetadata(file);
   if (problem) return usage(`prism-${command} is not a valid plugin: ${problem}`);
   ran = command;

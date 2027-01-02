@@ -6,6 +6,12 @@ Version 0.1.0 was a canonicalization library with no entry here; its API lives o
 
 To move to 1.0, read the [migration guide](../../../docs/site/migration/to-1-0.md).
 
+## Unreleased
+
+### Bugs Fixed
+
+- Core-Wasm target/2 guests with both stack linker global exports can load using their existing @1 contract. A lone stack export, a non-global stack export and other extra exports are refused; session and checkpoint world export rules are unchanged (#640).
+
 ## [0.12.0](https://github.com/UOR-Foundation/prismpm/compare/prism-code-v0.11.21...prism-code-v0.12.0) (2026-12-28)
 
 ### Features Added

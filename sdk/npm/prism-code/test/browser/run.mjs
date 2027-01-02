@@ -4,23 +4,27 @@
 //
 // For each starter that builds a holo, this process starts the app in a temporary folder, takes its snapshot with
 // LexLean as WebAssembly and builds its holo. The page then does the same from the same files, in a worker, and
-// must name the holo by the same κ-label. With --shell, the holo is also kept in the shell's store, a changed byte
+// must produce identical bytes and κ-labels for each of the proved and unproved profiles. With --shell, the holo is also kept in the shell's store, a changed byte
 // planted there must be refused, and the shell's own path must answer `verified`. When the lean-prover package is
 // beside this one, the page also opens Lean's kernel from its three pinned files and proves each model's theorems
 // before it builds; --no-prove leaves that out.
 //
 // Playwright is not a dependency of this package: it is taken from PLAYWRIGHT (a path to its index.mjs), else
 // from the global npm root. PW_EXECUTABLES='{"firefox":"…"}' names browsers installed elsewhere.
+import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { execSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { appDir, startApp } from '../../src/journey/project.mjs';
-import { LEXLEAN_WASM, lexleanReady, lexleanWasmFile, projectFiles, wasmSnapshot } from '../../src/journey/lexlean-wasm.mjs';
+import { LEXLEAN_WASM, lexleanReady, lexleanWasmFile, lexleanModule, projectFiles, wasmSnapshot } from '../../src/journey/lexlean-wasm.mjs';
 import { EVALUATOR_GUEST } from '../../src/journey/model-guest.mjs';
-import { buildHolo } from '../../src/journey/model-holo.mjs';
+import { buildFromFiles } from '../../src/journey/build-core.mjs';
+import { readAttestations, stripAttestations } from '../../src/attestations.mjs';
+import { KERNEL_PROOF_PREDICATE_TYPE } from '../../src/journey/proof-record.mjs';
+import { kernelProver, openKernelFrom } from '../../src/journey/prove-core.mjs';
 import { modelProgram } from '../../src/journey/model-eval.mjs';
 import { MODEL_KERNEL_FILES } from '../../src/journey/model-prove.mjs';
 
@@ -38,6 +42,18 @@ const base64 = (bytes) => Buffer.from(bytes).toString('base64');
 if (!(await lexleanReady({}))) throw new Error('LexLean as WebAssembly is not on this machine');
 const lexleanFile = lexleanWasmFile({});
 const evaluator = readFileSync(new URL(`../../src/journey/${EVALUATOR_GUEST.file}`, import.meta.url));
+const { module: lexlean } = await lexleanModule({});
+// Both engines build the same source-bearing archive with the same independently admitted toolchain.
+// The kernel loader is imported from its checked bytes, using Node's file-module port instead of a blob.
+const kernelPins = { loader: kernelPin('lean-kernel.mjs'), kernel: kernelPin('lean-kernel.wasm.gz'), library: kernelPin('base.ndjson.gz') };
+const prove = proving ? kernelProver(await openKernelFrom(kernelPins, {
+  fetch: async (url) => new Response(readFileSync(KERNEL[url.slice('/kernel/'.length)])),
+  load: async (glue) => {
+    const file = join(mkdtempSync(join(tmpdir(), 'prism-browser-kernel-')), 'lean-kernel.mjs');
+    writeFileSync(file, glue);
+    return (await import(pathToFileURL(file).href)).default;
+  },
+})) : null;
 
 // Each starter, started here, and what this process builds from it.
 const projects = new Map();
@@ -50,14 +66,34 @@ for (const name of NAMES) {
   const taken = await wasmSnapshot(dir, {});
   if (!taken.ok) throw new Error(`${name}: LexLean refused the starter`);
   const t1 = performance.now();
-  const built = await buildHolo(taken.snapshot, { evaluator, snapshotBytes: taken.bytes });
+  const files = projectFiles(dir);
+  const bare = await buildFromFiles({ files, lexlean, evaluator });
+  assert.ok(bare.ok && !bare.proved && bare.holo.carries.sources && bare.holo.carries.snapshot && !bare.holo.carries.proof, bare.message);
+  assert.equal(readAttestations(bare.holo.bytes).length, 0, 'unproved archive has no proof record');
+  const result = proving ? await buildFromFiles({ files, lexlean, evaluator, prove }) : bare;
+  assert.ok(result.ok, result.message);
+  assert.equal(result.proved, proving);
+  const built = result.holo;
+  assert.equal(built.carries.proof, proving);
+  if (proving) {
+    assert.ok(result.theorems.length > 0 && result.theorems.every((t) => t.status === 'proved'));
+    const records = readAttestations(built.bytes);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].predicateType, KERNEL_PROOF_PREDICATE_TYPE);
+    assert.equal(records[0].signed, false);
+    assert.equal(records[0].resolved, true);
+    assert.equal(records[0].statement.predicate.kernel, kernelPins.kernel.kappa);
+    assert.equal(records[0].statement.predicate.library, kernelPins.library.kappa);
+    assert.ok(built.label !== bare.holo.label, 'proof changes the archive label');
+    assert.deepEqual(Buffer.from(stripAttestations(built.bytes)), Buffer.from(bare.holo.bytes), 'proof adds only its record');
+  }
   const vector = modelProgram(taken.snapshot).application.acceptanceVectors.find((v) => v.request.length > 0);
-  node.push({ name, snapshotMs: Math.round(t1 - t0), buildMs: Math.round(performance.now() - t1), holoBytes: built.bytes.length, label: built.label });
-  projects.set(name, JSON.stringify({ expected: built.label, vector: { request: base64(vector.request), response: base64(vector.response) }, files: Object.fromEntries([...projectFiles(dir)].map(([path, bytes]) => [path, base64(bytes)])) }));
+  node.push({ name, snapshotMs: Math.round(t1 - t0), buildMs: Math.round(performance.now() - t1), holoBytes: built.bytes.length, label: built.label, unprovedBytes: bare.holo.bytes.length, unprovedLabel: bare.holo.label, carries: built.carries });
+  projects.set(name, JSON.stringify({ expected: built.label, expectedBytes: base64(built.bytes), unprovedLabel: bare.holo.label, unprovedBytes: base64(bare.holo.bytes), vector: { request: base64(vector.request), response: base64(vector.response) }, files: Object.fromEntries([...files].map(([path, bytes]) => [path, base64(bytes)])) }));
 }
 
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.holo': 'application/octet-stream', '.gz': 'application/gzip' };
-const pins = { kernel: proving ? { loader: kernelPin('lean-kernel.mjs'), kernel: kernelPin('lean-kernel.wasm.gz'), library: kernelPin('base.ndjson.gz') } : null, lexlean: LEXLEAN_WASM.kappa, shell: shellDir ? JSON.parse(readFileSync(join(shellDir, 'kernels', 'kernel.json'), 'utf8')).sha256 : null };
+const pins = { kernel: proving ? kernelPins : null, lexlean: LEXLEAN_WASM.kappa, shell: shellDir ? JSON.parse(readFileSync(join(shellDir, 'kernels', 'kernel.json'), 'utf8')).sha256 : null };
 const under = (folder, rest) => { const file = resolve(folder, `.${sep}${rest}`); return file.startsWith(resolve(folder) + sep) && existsSync(file) && statSync(file).isFile() ? file : null; };
 const server = createServer((request, response) => {
   const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);

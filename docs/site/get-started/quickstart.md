@@ -5,6 +5,8 @@ available_in: "0.2.0"
 ---
 In five minutes you start a working app, change its rule, see a mistake caught before anything runs, and end with one file that anyone can check. You need Node.js 22 or later and nothing else.
 
+This walkthrough targets the prism-code 0.12.0 starter on Node.js 22 or later. `@latest` selects the current release. If you already have a project, check [which workflow fits your project](/docs/get-started/introduction) before running any commands. Use the version recorded in your project for all subsequent steps.
+
 ## Start the app
 
 ```bash

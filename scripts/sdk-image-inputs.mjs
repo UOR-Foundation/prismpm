@@ -141,11 +141,27 @@ const TARGETS = ['runtime', 'adapter-compose', 'adapter-kubernetes', 'adapter-gi
 export function dockerArguments(source, revision, target, closure, args) {
   oid(revision); assert(TARGETS.includes(target), 'closed SDK build target');
   assert(Array.isArray(args));
+  const cacheOptions = new Set();
   const values = new Set(['--platform', '--output', '--tag', '--metadata-file', '--label']);
   for (let i = 0; i < args.length; i++) {
     assert.equal(typeof args[i], 'string'); assert(!args[i].includes('\0'));
     if (values.has(args[i])) {
       assert(typeof args[++i] === 'string' && args[i].length > 0 && !args[i].startsWith('-') && !args[i].includes('\0'));
+      continue;
+    }
+    if (args[i] === '--cache-from' || args[i] === '--cache-to') {
+      assert(!args.includes('--no-cache'), 'independently cold builds refuse cache transport');
+      assert(!cacheOptions.has(args[i]), 'duplicate cache transport option');
+      cacheOptions.add(args[i]);
+      const exporting = args[i] === '--cache-to';
+      // Cache transport cannot replace source contexts, build arguments or
+      // inventory checks. Restrict it to this workflow's GHA cache service.
+      const syntax = exporting
+        ? /^type=gha,version=2,scope=[a-zA-Z0-9_-]{1,128},mode=(?:min|max)$(?![\s\S])/
+        : /^type=gha,version=2,scope=[a-zA-Z0-9_-]{1,128}$(?![\s\S])/;
+      const value = args[++i] ?? '';
+      assert(typeof value === 'string' && !/[\r\n]/.test(value), 'single-line GHA cache configuration');
+      assert.match(value, syntax, 'closed GHA cache configuration');
       continue;
     }
     if (args[i] === '--build-arg') {

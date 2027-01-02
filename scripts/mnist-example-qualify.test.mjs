@@ -239,7 +239,7 @@ test('two native renders agree only when both passed with the same identities an
 
 // One qualification with git, cosign and docker replaced: the real orchestration, receipts and
 // evidence files, against a disposable copy of the example's policy files.
-function harness(t, { mode, architecture = 'amd64', committed = mode === 'check', fail = {} }) {
+function harness(t, { mode, sdkRevision = revision, expectedEvent = 'workflow_dispatch', architecture = 'amd64', committed = mode === 'check', fail = {} }) {
   const base = mkdtempSync(join(tmpdir(), 'mnist-example-qualify-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const root = join(base, 'repository');
@@ -278,7 +278,7 @@ function harness(t, { mode, architecture = 'amd64', committed = mode === 'check'
       }
       return Buffer.from(args[2] === 'rev-parse' ? `${TEMPLATE_REVISION}\n` : '');
     } else if (tool === process.execPath) {
-      assert.equal(options.env.GITHUB_EVENT_NAME, 'workflow_dispatch');
+      assert.equal(options.env.GITHUB_EVENT_NAME, expectedEvent);
       if (fail.signature) throw new Error('cosign verify exited 1');
       return Buffer.from('[{"critical":{}}]\n');
     } else if (tool === 'docker') {
@@ -313,7 +313,7 @@ function harness(t, { mode, architecture = 'amd64', committed = mode === 'check'
     return { exit_code: fail.exit?.[label] ?? 0, deadline_exceeded: fail.deadline === label };
   };
   const evidence = join(base, 'evidence');
-  const environment = { EVIDENCE_DIRECTORY: evidence, RUNNER_TEMP: join(base, 'temp'), SDK_IMAGE: sdkImage, SDK_REVISION: revision,
+  const environment = { EVIDENCE_DIRECTORY: evidence, RUNNER_TEMP: join(base, 'temp'), SDK_IMAGE: sdkImage, SDK_REVISION: sdkRevision,
     QUALIFICATION_MODE: mode, QUALIFICATION_ARCHITECTURE: fail.named ?? architecture, GITHUB_SHA: 'c'.repeat(40),
     GITHUB_REF: 'refs/heads/main', GITHUB_REPOSITORY: 'UOR-Foundation/prismpm', GITHUB_RUN_ID: '7', GITHUB_RUN_ATTEMPT: '1',
     GITHUB_STEP_SUMMARY: join(base, 'summary.md') };
@@ -549,4 +549,29 @@ test('every action is a full commit already used by another root workflow, or th
     assert.ok(others.includes(`uses: ${reference}`), `${reference} is not used by another workflow`);
   }
   assert.ok(read('.github/actions/prepare-devcontainer-runner/action.yml').includes('using: composite'));
+});
+
+test('the published v0.5.0 index alone selects the exact release push and source', async t => {
+  const sdkImage = 'ghcr.io/uor-foundation/prismpm-sdk@sha256:2fe53e71b6b6238b2c1d4dcc5a235fabee537fdcac32cb20338b440590190aa7';
+  const sdkRevision = '5a36dc03a8d61f2ddd580bdc9af771c36d40cff7';
+  for (const mode of ['render', 'check']) {
+    validateInputs({ sdkImage, sdkRevision, mode });
+    assert.throws(() => validateInputs({ sdkImage, sdkRevision: revision, mode }), /published SDK source/);
+  }
+  const h = harness(t, { mode: 'render', sdkRevision, expectedEvent: 'push', fail: { image: sdkImage, signature: true } });
+  const { record, code } = await h.go();
+  assert.equal(code, 1);
+  assert.ok(h.calls.some(call => call.includes(`image-verify ${sdkImage} ${sdkRevision} refs/heads/release/v0.5 `)));
+  assert.equal(h.calls.filter(call => call.includes('image-verify')).length, 1);
+  assert.ok(!h.calls.some(call => call.startsWith('docker ')));
+  // Check the failed run against its receipt. The release-phase suite binds
+  // both receipt identities and summaries to the verifier's exact policy.
+  const expected = receipt(facts({ sdk_image: sdkImage, sdk_revision: sdkRevision }));
+  assert.equal(record.sdk.signer, expected.sdk.signer);
+  assert.ok(record.sdk.signer.endsWith('@refs/heads/release/v0.5'));
+  assert.equal(record.sdk.signer_event, 'push');
+  assert.ok(summary(record).includes(`on release/v0.5, source \`${sdkRevision}\``));
+  const other = receipt(facts({ sdk_image: image, sdk_revision: sdkRevision }));
+  assert.ok(other.sdk.signer.endsWith('@refs/heads/main'));
+  assert.equal(other.sdk.signer_event, 'workflow_dispatch');
 });
