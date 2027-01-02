@@ -67,7 +67,7 @@ fn test_hologram_oracle_pinned_source_identities() {
     );
     assert_eq!(
         sha256_file(&r.join("crates/prismpm/src/embedded/hologram-oracle.browser.mjs")),
-        "0fe5599c609d2f535d45569ec93b1330b116eded471e25163f6330f9ed29150d",
+        "358a516ad047223b21399508c75d6cb84044ed775af002bc4223f7fa1b0e35a9",
         "hologram-oracle browser.mjs checksum changed"
     );
 

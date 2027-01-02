@@ -308,22 +308,25 @@ function frame(vector) {
 }
 // Failure-only observations, never a substitute for the correlated network
 // body or an acceptance predicate. No document text or exception escapes.
-async function failedClientState(target, expectedDisplay) {
+async function failedClientState(target, expectedDisplay, {form: formSelector, button: buttonSelector} =
+  {form: '#application-form', button: '#submit'}) {
   let timer;
   try {
     if (target.isClosed()) return {state: 'closed'};
     const expected = expectedDisplay();
     return await Promise.race([
-      target.evaluate(({expected, responseError}) => {
+      target.evaluate(({expected, responseError, formSelector, buttonSelector, statusRegion}) => {
         const output = document.querySelector('#result');
-        const form = document.querySelector('#application-form');
-        const button = document.querySelector('#submit');
+        const form = document.querySelector(formSelector);
+        const button = document.querySelector(buttonSelector);
+        const status = statusRegion ? document.querySelector('#status') : output;
         return {state: 'observed', outputPresent: output !== null,
           expectedResult: output !== null && output.textContent === expected,
-          responseError: output !== null && output.textContent === responseError,
+          responseError: status !== null && status.textContent === responseError,
           busy: form !== null && form.hasAttribute('aria-busy') === true,
           disabled: button === null || button.disabled === true};
-      }, {expected, responseError: workbench ? view.statuses.response_error : text ? view.response_error : view.input_error}),
+      }, {expected, responseError: workbench ? view.statuses.response_error : text ? view.response_error : view.input_error,
+        formSelector, buttonSelector, statusRegion: workbench}),
       new Promise(resolve => {timer = setTimeout(() => resolve({state: 'unavailable'}), 250);}),
     ]);
   } catch { return {state: 'unavailable'}; }
@@ -558,7 +561,8 @@ async function submit(vector, target = page, keyboard = false, {fillInputs = tru
     check = 'main-frame-navigation';
     assert.equal(navigated, false, 'submission must not navigate the main frame');
   } catch (error) {
-    const client = await failedClientState(target, () => displayed(vector));
+    const client = await failedClientState(target, () => displayed(vector),
+      {form: prepared.form, button: triggerSelector ?? prepared.button});
     emitDiagnostic({schema: 'prismpm/browser-submission-diagnostic/2',
       journey: activeJourney, vectorIndex: app.acceptance_vectors.indexOf(vector),
       phase, check, keyboard, events, eventsTruncated, invocationCount, navigated, client, network: network.summary(), failure: failureKind(error)});

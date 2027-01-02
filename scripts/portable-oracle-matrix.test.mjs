@@ -1269,7 +1269,35 @@ test('failure-only client observation is bounded and emits no document text or r
   const began = performance.now();
   assert.deepEqual(plain(await observe({isClosed: () => false, evaluate: () => new Promise(() => {})}, privateText)), {state: 'unavailable'});
   assert(performance.now() - began < 2000, 'failure diagnostics must not hang');
-  assert(source.includes('const client = await failedClientState(target, () => displayed(vector));'));
+  // Guided and raw forms can have opposite states. Workbench response
+  // errors are status messages, not application result bytes.
+  const raw = {form: '#application-form', button: '#submit'};
+  const guided = {form: '#guided-form', button: '#guided-submit'};
+  const retry = {form: '#guided-form', button: '#retry'};
+  const nodes = {'#result': {textContent: privateText}, '#status': {textContent: 'expected-error'},
+    '#application-form': {hasAttribute: () => false}, '#submit': {disabled: false},
+    '#guided-form': {hasAttribute: () => true}, '#guided-submit': {disabled: true},
+    '#retry': {disabled: false}};
+  const workbenchObserve = runInNewContext('(' + source.slice(start, end) + ')',
+    {setTimeout, clearTimeout, document: {querySelector: selector => nodes[selector] ?? null},
+      workbench: true, text: true, view: {statuses: {response_error: 'expected-error'}}});
+  const inspect = selectors => workbenchObserve(target, () => 'expected-result', selectors);
+  assert.deepEqual(plain(await inspect(guided)), {state: 'observed', outputPresent: true,
+    expectedResult: false, responseError: true, busy: true, disabled: true});
+  assert.deepEqual(plain(await inspect(raw)), {state: 'observed', outputPresent: true,
+    expectedResult: false, responseError: true, busy: false, disabled: false});
+  assert.deepEqual(plain(await inspect(retry)), {state: 'observed', outputPresent: true,
+    expectedResult: false, responseError: true, busy: true, disabled: false});
+  nodes['#result'].textContent = 'expected-error';
+  nodes['#status'].textContent = privateText;
+  assert.equal((await inspect(guided)).responseError, false);
+  nodes['#result'].textContent = 'expected-result';
+  assert.equal((await inspect(guided)).expectedResult, true);
+  delete nodes['#guided-submit']; delete nodes['#guided-form']; delete nodes['#status'];
+  assert.deepEqual(plain(await inspect(guided)), {state: 'observed', outputPresent: true,
+    expectedResult: true, responseError: false, busy: false, disabled: true});
+  assert(!JSON.stringify(await inspect(guided)).includes(privateText));
+  assert(source.includes('const client = await failedClientState(target, () => displayed(vector),\n      {form: prepared.form, button: triggerSelector ?? prepared.button});'));
   for (const prepare of [
     () => new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.of(255)),
     () => assert.match('malformed-numeric-response', /^ok\t-?\d+$/),
