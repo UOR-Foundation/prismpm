@@ -154,9 +154,10 @@ export const PRODUCTION_PROJECTION = 'application/vnd.lexlean.production-project
  * check or a projection costs a call, not a process. Resolves `{ ask, setFiles, pages }`.
  *
  * `ask({ media_types, params, timing })` sends one `lexlean/serve-request/1` over the files given last when it is called, each named
- * by its BLAKE3 label (computed here from the bytes, so the compiler finds no mismatch), and resolves the answer as
+ * by its BLAKE3 label (computed over a private copy when supplied, so the compiler finds no mismatch), and resolves the answer as
  * LexLean wrote it, parsed, with `ms` and `retried` beside it. `setFiles(files)` replaces the project the next request
- * is asked of. An answer is a function of the request and the files alone (CL-30's history independence), which is
+ * is asked of, taking a private copy of the supplied bytes. The request is serialized when ask is called.
+ * An answer is a function of the request and the files alone (CL-30's history independence), which is
  * what makes the rest sound:
  *   - a request asked again on a new instance is the same request, so a trap is answered as lexleanRun answers it:
  *     the instance is dropped, and the request is asked of a new one, on the same module, then on the admitted bytes
@@ -165,17 +166,24 @@ export const PRODUCTION_PROJECTION = 'application/vnd.lexlean.production-project
  * A refusal is an answer (`refused`, or a facet's `refused`), not an error.
  */
 export async function lexleanServe(module, files) {
-  let given = files;
+  // Take custody of the bytes once per supplied project, not once per ask. Never retain caller-owned maps or buffers.
+  // Derive labels from the same private copies the WASI host will read.
+  const snapshot = (map) => {
+    const files = new Map();
+    const names = {};
+    for (const [path, bytes] of map) {
+      if (typeof bytes !== 'string' && !(bytes instanceof Uint8Array)) throw new TypeError('serve files must be strings or Uint8Array bytes');
+      const owned = typeof bytes === 'string' ? enc.encode(bytes) : new Uint8Array(bytes);
+      files.set(path, owned);
+      names[path.replace(/^\/+/, '')] = kappa(owned);
+    }
+    return { files, names };
+  };
+  let given = snapshot(files);
   let instance = null;
   let current = replaced.get(module) ?? module;
   let fresh = false;
   let next = 0;
-  const labels = (map) => {
-    const named = {};
-    for (const [path, bytes] of map) named[path.replace(/^\/+/, '')] = kappa(typeof bytes === 'string' ? enc.encode(bytes) : bytes);
-    return named;
-  };
-  let named = labels(given);
   // What the instance holds: the files it was opened on or given last. A request is asked over the files and labels
   // that were current when `ask` was called, and the instance is given those files before it is asked, so the labels
   // a request names and the bytes the instance reads are always the same snapshot.
@@ -193,10 +201,8 @@ export async function lexleanServe(module, files) {
     }
     return instance;
   };
-  const asked = async ({ media_types, params = {}, timing = false }, files, names) => {
+  const asked = async (line, files) => {
     const started = performance.now();
-    const id = String(++next);
-    const line = enc.encode(JSON.stringify({ spec: SERVE_REQUEST, files: names, media_types, params, id, ...(timing ? { timing: true } : {}) }) + '\n');
     let retried = 0;
     for (;;) {
       try {
@@ -226,14 +232,15 @@ export async function lexleanServe(module, files) {
   };
   return Object.freeze({
     setFiles(files2) {
-      given = files2;
-      named = labels(given);
+      given = snapshot(files2);
     },
     pages: () => instance?.pages() ?? 0,
-    ask(request) {
-      const files = given;
-      const names = named;
-      const answer = turn.then(() => asked(request, files, names));
+    async ask({ media_types, params = {}, timing = false }) {
+      const { files, names } = given;
+      const id = String(++next);
+      // Serialize now, before the queued turn can be delayed by another request or caller edits.
+      const line = enc.encode(JSON.stringify({ spec: SERVE_REQUEST, files: names, media_types, params, id, ...(timing ? { timing: true } : {}) }) + '\n');
+      const answer = turn.then(() => asked(line, files));
       turn = answer.catch(() => {});
       return answer;
     },

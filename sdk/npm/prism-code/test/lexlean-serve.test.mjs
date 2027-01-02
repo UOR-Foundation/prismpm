@@ -137,6 +137,124 @@ test('setFiles while the instance is still opening: each request reads the bytes
   }
 });
 
+test('initial file snapshot owns the caller map and byte buffers', async () => {
+  const path = '/src/Main.lex.tex';
+  const backup = '/lexlean.toml';
+  const bytes = enc.encode('original');
+  const map = new Map([[path, bytes], [backup, enc.encode('[package]')]]);
+  const { result } = await planted(async () => {
+    const server = await lexleanServe(module, map);
+    const first = server.ask({ media_types: [COMMAND_RESULT] });
+    bytes.fill(120);
+    map.set(backup, enc.encode('modified'));
+    return first;
+  }, { reads: [path, backup] });
+  assert.equal(result.read[path], 'original');
+  assert.equal(result.read[backup], '[package]');
+  const names = serveFacet(result, COMMAND_RESULT).body.files;
+  assert.equal(names['src/Main.lex.tex'], kappa(enc.encode(result.read[path])));
+  assert.equal(names['lexlean.toml'], kappa(enc.encode(result.read[backup])));
+});
+
+// A real minimal WASI command (no replacement exports): open src/Main.lex.tex, read through the host's
+// fd_read, then write those bytes to stdout as the JSON answer. This exercises actual WASM imports,
+// not compiler semantics. All immediates/lengths below are small except the read capacity (64).
+function fileEchoModule() {
+  const v = (xs) => [xs.length, ...xs.flat()];
+  const str = (s) => [enc.encode(s).length, ...enc.encode(s)];
+  const section = (n, bytes) => [n, bytes.length, ...bytes];
+  const i32 = 0x7f, i64 = 0x7e;
+  const type = (args, returns) => [0x60, ...v(args), ...v(returns)];
+  const imp = (s, t) => [...str('wasi_snapshot_preview1'), ...str(s), 0, t];
+  const ex = (s, kind, index) => [...str(s), kind, index];
+  const code = [
+    0, // no locals
+    // path_open(3, 0, 0, 16, 0, 0n, 0n, 0, 24)
+    0x41, 3, 0x41, 0, 0x41, 0, 0x41, 16, 0x41, 0, 0x42, 0, 0x42, 0, 0x41, 0, 0x41, 24, 0x10, 0, 0x1a,
+    // iovec: pointer 48, capacity 64
+    0x41, 32, 0x41, 48, 0x36, 2, 0, 0x41, 36, 0x41, 0xc0, 0, 0x36, 2, 0,
+    // fd_read(*(24), 32, 1, 40)
+    0x41, 24, 0x28, 2, 0, 0x41, 32, 0x41, 1, 0x41, 40, 0x10, 1, 0x1a,
+    // iovec length = nread; fd_write(1,32,1,40)
+    0x41, 36, 0x41, 40, 0x28, 2, 0, 0x36, 2, 0,
+    0x41, 1, 0x41, 32, 0x41, 1, 0x41, 40, 0x10, 2, 0x1a, 0x0b,
+  ];
+  const filename = enc.encode('src/Main.lex.tex');
+  return WebAssembly.compile(Uint8Array.from([
+    0, 97, 115, 109, 1, 0, 0, 0,
+    ...section(1, v([type([i32,i32,i32,i32,i32,i64,i64,i32,i32], [i32]), type([i32,i32,i32,i32], [i32]), type([], [])])),
+    ...section(2, v([imp('path_open',0), imp('fd_read',1), imp('fd_write',1)])),
+    ...section(3, v([2])),
+    ...section(5, v([[0,1]])),
+    ...section(7, v([ex('memory',2,0), ex('_start',0,3)])),
+    ...section(10, v([[code.length,...code]])),
+    ...section(11, v([[0,0x41,0,0x0b,filename.length,...filename]])),
+  ]));
+}
+
+test('real WASM command sees the snapshotted bytes despite queued caller mutation', async () => {
+  const guest = await fileEchoModule();
+  const initial = Buffer.from('{"marker":"original"}');
+  const replacement = Buffer.from('{"marker":"modified"}');
+  const map = new Map([['/src/Main.lex.tex', initial]]);
+  const server = await lexleanServe(guest, map);
+  const pending = server.ask({ media_types: [COMMAND_RESULT] });
+  replacement.copy(initial);
+  map.set('/src/Main.lex.tex', replacement);
+  assert.equal((await pending).marker, 'original');
+});
+
+test('setFiles snapshots reused maps and buffers without altering earlier queued turns', async () => {
+  const path = '/src/Main.lex.tex';
+  const shared = Buffer.from('one');
+  const map = new Map([[path, shared]]);
+  const { result, made } = await planted(async () => {
+    const server = await lexleanServe(module, map);
+    const first = server.ask({ media_types: [COMMAND_RESULT] });
+    shared.write('two');
+    server.setFiles(map);
+    const second = server.ask({ media_types: [COMMAND_RESULT] });
+    shared.write('bad');
+    map.set(path, Buffer.from('bad'));
+    return Promise.all([first, second]);
+  }, { reads: [path] });
+  assert.equal(made, 1);
+  for (const [answer, text] of [[result[0], 'one'], [result[1], 'two']]) {
+    assert.equal(answer.read[path], text);
+    assert.equal(serveFacet(answer, COMMAND_RESULT).body.files['src/Main.lex.tex'], kappa(enc.encode(text)));
+  }
+});
+
+test('queued ask binds nested request parameters and media types at invocation', async () => {
+  const { result } = await planted(async () => {
+    const server = await lexleanServe(module, project);
+    const params = { request: { roots: ['original'] } };
+    const media_types = [COMMAND_RESULT];
+    const first = server.ask({ media_types, params });
+    params.request.roots[0] = 'changed';
+    media_types.push(PRODUCTION_PROJECTION);
+    const second = server.ask({ media_types, params });
+    return Promise.all([first, second]);
+  });
+  assert.equal(result[0].facets.length, 1);
+  assert.deepEqual(serveFacet(result[0], COMMAND_RESULT).body.params, { request: { roots: ['original'] } });
+  assert.equal(result[1].facets.length, 2);
+  assert.deepEqual(serveFacet(result[1], PRODUCTION_PROJECTION).body.params, { request: { roots: ['changed'] } });
+});
+
+test('invalid request serialization rejects without poisoning subsequent queued asks', async () => {
+  const { result } = await planted(async () => {
+    const server = await lexleanServe(module, project);
+    const cycle = {};
+    cycle.self = cycle;
+    const first = server.ask({ media_types: [COMMAND_RESULT], params: cycle });
+    const second = server.ask({ media_types: [COMMAND_RESULT] });
+    await assert.rejects(first, TypeError);
+    return second;
+  });
+  assert.equal(result.facets.length, 1);
+});
+
 test('two asks at once open one instance and are answered in order', async () => {
   const { result, made } = await planted(async () => {
     const server = await lexleanServe(module, project);
