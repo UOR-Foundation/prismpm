@@ -44,6 +44,25 @@ function regular(path, limit = 1024 * 1024) {
   } finally { closeSync(fd); }
 }
 
+// The observer's closed, numeric result is diagnosis only. Never copy arbitrary
+// logs, source, environment or an aliased path out of the isolated SDK.
+function validateGateDiagnostic(bytes) {
+  assert(Buffer.isBuffer(bytes) && bytes.length <= 256, 'bounded gate diagnostic required');
+  const value = JSON.parse(bytes);
+  if (value.state === 'running') keys(value, ['state']);
+  else {
+    keys(value, ['state', 'exitCode', 'diagnosticsError']);
+    assert.equal(value.state, 'completed');
+    assert(Number.isInteger(value.exitCode) && value.exitCode >= 0 && value.exitCode <= 255);
+    assert.equal(typeof value.diagnosticsError, 'boolean');
+  }
+  const exact = value.state === 'running' ? {state: 'running'} :
+    {state: 'completed', exitCode: value.exitCode, diagnosticsError: value.diagnosticsError};
+  assert.equal(bytes.toString(), JSON.stringify(exact) + '\n', 'original closed observer record required');
+  return bytes;
+}
+export function readGateDiagnostic(path) { return validateGateDiagnostic(regular(path, 256)); }
+
 export function readRuntimeLock(bytes) {
   assert(Buffer.isBuffer(bytes) && bytes.length < 16384);
   const lock = JSON.parse(bytes);
@@ -288,7 +307,7 @@ export async function runOuter({image, revision, arch, part, destination, source
     assert.equal(result.signal, null, 'Docker transport interrupted');
     return result;
   };
-  const owned = [], phases = []; let resultRecord, failure;
+  const owned = [], phases = []; let resultRecord, failure, runAttempted = false, runCompleted = false;
   const own = async (kind, name, args) => {
     // A random name is not a substitute for proving fresh ownership.
     const prior = await call([kind, 'inspect', name]); assert.notEqual(prior.status, 0, 'resource already exists');
@@ -435,9 +454,11 @@ export async function runOuter({image, revision, arch, part, destination, source
     };
     const before = await checkNetwork();
     phases.push('isolated-native-sdk-probed');
+    runAttempted = true;
     const run = await inside(['exec', names.sdk, 'node', `${SHARED}/conformance-root/scripts/sdk-vv-run.mjs`,
       'run', image, revision, part, '/workspace/run'], {timeout: 18000000, limit: 64 * 1024 * 1024});
     successful(run, 'one installed V&V part');
+    runCompleted = true;
     const after = await checkNetwork();
     const bytes = await sdk(['cat', '/workspace/run/evidence/execution.json']);
     const original = await sdk(['cat', '/workspace/run/evidence/part/vv-part.json']);
@@ -477,6 +498,21 @@ export async function runOuter({image, revision, arch, part, destination, source
   } catch (error) { failure = error; }
   finally {
     cleaning = true;
+    // The SDK work volume is removed below. Preserve the actual observer result
+    // first, even on a failed execution; never substitute it for acceptance.
+    if (failure && runAttempted && !runCompleted) {
+      let diagnostic = {scope: 'diagnostic-retention-only', status: 'unavailable'};
+      try {
+        const script = `import { readGateDiagnostic } from 'file://${SHARED}/conformance-root/scripts/sdk-vv-check.mjs';` +
+          `try { process.stdout.write(readGateDiagnostic('/workspace/run/evidence/part/diagnostics/gate-result.json')); } catch { process.exitCode = 1; }`;
+        const captured = await inside(['exec', names.sdk, 'node', '--input-type=module', '-e', script], {timeout: 10000, limit: 256});
+        const raw = validateGateDiagnostic(successful(captured, 'gate diagnostic capture'));
+        writeFileSync(join(destination, 'failed-gate-result.json'), raw, {flag: 'wx', mode: 0o444});
+        diagnostic = {scope: 'diagnostic-retention-only', status: 'retained', sha256: hash(raw)};
+      } catch { /* original execution failure remains primary; capture transcript is retained by call() */ }
+      try { writeFileSync(join(destination, 'gate-diagnostic.json'), canonical(diagnostic), {flag: 'wx', mode: 0o444}); }
+      catch { /* diagnostics must not mask the original failure or stop cleanup */ }
+    }
     if (registryReader && !registryRetired) {
       try { closeSdkRegistryReader(registryReader); registryRetired = true; } catch (error) { failure ??= error; }
     }

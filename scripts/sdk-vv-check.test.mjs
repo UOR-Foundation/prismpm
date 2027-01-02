@@ -1,12 +1,12 @@
 // These unit adapters validate orchestration, never installed SDK acceptance.
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statfsSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import {createServer as createTlsServer} from 'node:https';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {networkInterfaces} from 'node:os';
 import test from 'node:test';
 import {parts} from './vv-assemble.mjs';
@@ -344,8 +344,17 @@ function orchestrationFixture(t, fault, store = 'classic', registryEndpoint) {
     }
     if (command[0] === 'node' && command[1].endsWith('/sdk-vv-run.mjs')) {
       assert.deepEqual(command.slice(2), ['run', images.sdk.reference, revision, 'source', '/workspace/run']);
-      if (fault === 'run-one' || fault === 'run-two') return bad(42);
+      if (fault?.startsWith('run-')) return bad(42);
       executed = fault !== 'omitted-execution'; return ok('unit-only execution transcript');
+    }
+    if (command[0] === 'node' && command[1] === '--input-type=module') {
+      assert.equal(command[2], '-e'); assert.equal(command.length, 4);
+      assert(command[3].includes("readGateDiagnostic('/workspace/run/evidence/part/diagnostics/gate-result.json')"));
+      if (fault === 'run-capture-throws') throw Error('unit diagnostic transport failure');
+      if (fault === 'run-missing-record') return bad(1);
+      if (fault === 'run-invalid-record') return ok('{"state":"completed","exitCode":0,"diagnosticsError":false,"unexpected":"private"}\n');
+      if (fault === 'run-running-record') return ok('{"state":"running"}\n');
+      return ok('{"state":"completed","exitCode":42,"diagnosticsError":false}\n');
     }
     assert.equal(command[0], 'cat'); const path = command[1];
     if (path === '/etc/resolv.conf') return ok(fault === 'dns' ? 'nameserver 8.8.8.8\n' : isolatedResolver);
@@ -514,6 +523,42 @@ test('orchestration refuses each missing authority, isolation, execution, eviden
     const f = orchestrationFixture(t, fault); await assert.rejects(f.run(), undefined, fault);
     assert(!existsSync(join(f.destination, 'acceptance.json')), fault);
     if (fault !== 'cleanup') assert.equal(f.resources.size, 0, fault);
+  }
+  for (const fault of ['run-one', 'run-running-record', 'run-missing-record', 'run-invalid-record', 'run-capture-throws']) {
+    const f = orchestrationFixture(t, fault);
+    await assert.rejects(f.run(), /one installed V&V part failed/);
+    assert(!existsSync(join(f.destination, 'acceptance.json')));
+    assert.equal(f.resources.size, 0);
+    const capture = f.calls.findIndex(args => args.includes('--input-type=module'));
+    assert(capture >= 0 && capture < f.calls.findIndex(args => args[1] === 'rm'), 'capture must precede removal');
+    const manifest = JSON.parse(readFileSync(join(f.destination, 'gate-diagnostic.json')));
+    const path = join(f.destination, 'failed-gate-result.json');
+    assert.equal(manifest.scope, 'diagnostic-retention-only');
+    if (['run-one', 'run-running-record'].includes(fault)) {
+      const raw = readFileSync(path);
+      assert.equal(raw.toString(), fault === 'run-one' ? '{"state":"completed","exitCode":42,"diagnosticsError":false}\n' : '{"state":"running"}\n');
+      assert.deepEqual(manifest, {scope: 'diagnostic-retention-only', status: 'retained', sha256: digest(raw).slice(7)});
+    } else { assert.equal(manifest.status, 'unavailable'); assert(!existsSync(path)); }
+  }
+  const unavailableBeforeRun = orchestrationFixture(t, 'wrong-platform');
+  await assert.rejects(unavailableBeforeRun.run());
+  assert(!unavailableBeforeRun.calls.some(args => args.includes('--input-type=module')));
+  const {readGateDiagnostic} = await import('./sdk-vv-check.mjs');
+  const directory = mkdtempSync(join(tmpdir(), 'prismpm-observer-unit-'));
+  t.after(() => rmSync(directory, {recursive: true, force: true}));
+  const diagnostics = join(directory, 'diagnostics'), real = join(diagnostics, 'gate-result.json');
+  const observer = spawnSync(process.execPath, [new URL('./ci-observe.mjs', import.meta.url).pathname,
+    'run', diagnostics, '--', process.execPath, '-e', 'process.exit(42)'], {env: {PATH: process.env.PATH}, timeout: 15000});
+  assert.equal(observer.status, 42);
+  assert.deepEqual(readGateDiagnostic(real), readFileSync(real));
+  assert.equal(JSON.parse(readGateDiagnostic(real)).exitCode, 42);
+  const alias = join(directory, 'alias'); symlinkSync(real, alias); assert.throws(() => readGateDiagnostic(alias));
+  const parent = join(directory, 'parent'); symlinkSync(diagnostics, parent); assert.throws(() => readGateDiagnostic(join(parent, 'gate-result.json')));
+  const linked = join(directory, 'linked'); linkSync(real, linked); assert.throws(() => readGateDiagnostic(linked));
+  const invalid = join(directory, 'invalid');
+  for (const raw of ['{"state":"completed","exitCode":256,"diagnosticsError":false}\n', '{"state":"running","secret":"planted"}\n',
+    '{"state":"running","state":"running"}\n', '{"state":"completed","exitCode":7,"diagnosticsError":"false"}\n', 'x'.repeat(257)]) {
+    writeFileSync(invalid, raw); assert.throws(() => readGateDiagnostic(invalid));
   }
 });
 
