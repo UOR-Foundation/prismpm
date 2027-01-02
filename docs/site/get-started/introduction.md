@@ -5,6 +5,18 @@ available_in: "1.0-beta"
 ---
 This page tells you what Prism is and maps each Prism noun and verb to the Docker one you already know. Read it once. After that, every command in these docs should feel familiar.
 
+## Which workflow fits this project?
+
+Start with the files in the checkout. The [quickstart](/docs/get-started/quickstart) uses the CLI starter. A guide's version label does not upgrade your project.
+
+| Project and status | Authored input and toolchain | Acceptance |
+| --- | --- | --- |
+| New app, [prism-code 0.12.0](https://github.com/UOR-Foundation/prismpm/tree/prism-code-v0.12.0/sdk/npm/prism-code) | Node.js 22 or later, bundled starter, `app/src/App.lex.tex` and `model/ids.toml` | Use the same CLI version for `check`, `build` and `verify`. |
+| [MNIST template instance](https://github.com/UOR-Foundation/prismpm/tree/7a6d2933b6768209643e3563371c8996c3a0e90e/examples/mnist), qualified | [Template revision 1bea460](https://github.com/UOR-Foundation/template/tree/1bea460bac6ea50bae53a7eeb674589d7900e6cb), `src/Mnist`, signed SDK v0.5.0, LexLean 0.4.4, language 1.2 | From `examples/mnist` in the locked image run `prismpm template check`, `prismpm lock check`, then `just vv`. [Both native checks passed](https://github.com/UOR-Foundation/prismpm/actions/runs/52865714530). |
+| Older SDK checkout | Follow its template contract, `prismpm.lock` and version of [SPEC.md](https://github.com/UOR-Foundation/prismpm/blob/main/SPEC.md) | Keep the project's own gates. The v0.4.0 image cannot replay the MNIST language 1.2 lock. |
+
+For an existing project, stop if the lock or CLI version differs. Do not run `init` over it or replace its model with `prism/spec.json`. The earlier JSON proposal and planned `asTool()` API are outside the CLI starter. A passing example does not establish [production release acceptance](https://github.com/UOR-Foundation/prismpm/blob/main/RELEASE-STATUS.md).
+
 ## Why
 
 Software should prove what it does. Tests show how a program behaves on the inputs you tried. A proof shows how it behaves on every input. Prism makes the proof part of the build. You write examples and plain sentences of intent. `build` turns them into a holo: an image that carries its own proof. `check` reads that proof before anything runs. A holo whose proof is missing or wrong does not run.
@@ -51,4 +63,4 @@ A holo is one file with a digest. You build it once and run the same bytes every
 
 - [Quickstart](/docs/get-started/quickstart)
 - [Core concepts](/docs/get-started/core-concepts)
-- [Write from examples](/docs/guides/write-from-examples)
+- [Write the model](/docs/guides/write-the-model)

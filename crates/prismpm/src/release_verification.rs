@@ -5,13 +5,16 @@
 //! boundary. Imported LexLean documents retain their canonical final LF.
 
 use crate::error::PrismError;
-use crate::holo::canonical::{content_id, decode_canonical, encode_value};
+use crate::holo::canonical::{content_id, encode_value};
+use crate::holo::model_document::decode_canonical;
 use crate::holo::model_document::{Application, ModelDocument};
 use lexlean::artifact::content_id as lex_ids;
 use lexlean::artifact::snapshot::snapshot_spec;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
+
+mod server;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,6 +40,25 @@ fn ensure(condition: bool, message: &str) -> Result<(), PrismError> {
 
 fn hex(bytes: &[u8]) -> String {
     content_id(bytes)
+}
+
+fn kappa(value: &Value) -> Result<lex_ids::Kappa, PrismError> {
+    lex_ids::Kappa::parse(string(value)?).map_err(invalid)
+}
+
+/// The LexLean identity of retained snapshot bytes: the κ-label the compiler
+/// states as `snapshot_id`, never PrismPM's own SHA-256 of the same bytes.
+fn snapshot_label(bytes: &[u8]) -> String {
+    lex_ids::Kappa::of(bytes).label()
+}
+
+fn lex_descriptor(value: &Value, bytes: &[u8]) -> Result<(), PrismError> {
+    keys(value, &["byte_length", "kappa"])?;
+    ensure(
+        value["byte_length"].as_u64() == u64::try_from(bytes.len()).ok()
+            && kappa(&value["kappa"])? == lex_ids::Kappa::of(bytes),
+        "LexLean descriptor size or content identity differs",
+    )
 }
 
 fn digest(value: &Value) -> Result<&str, PrismError> {
@@ -68,20 +90,16 @@ fn array(value: &Value) -> Result<&[Value], PrismError> {
 /// own (`attestation-v2`), earlier languages keep the frozen version 1.
 fn attestation_spec(language: &str) -> &'static str {
     if language == "1.2" {
-        "lexlean/attestation/2"
+        "lexlean/attestation/4"
     } else {
-        "lexlean/attestation/1"
+        "lexlean/attestation/3"
     }
 }
 
-/// The build-manifest spec LexLean emits for a language. LexLean 0.4 keeps
-/// `lexlean/build-manifest/1` for languages 1.1 and 1.2 (BuildManifest::to_json
-/// in vendor/lexlean/src/artifact/manifest.rs; the 1.1/1.2 shape is
-/// build-manifest-v2.schema.json, whose `spec` const is the same id). Any other
-/// language has no manifest spec and is refused.
+/// Only accept the Kappa manifest emitted by the selected compiler.
 fn build_manifest_spec(language: &str) -> Result<&'static str, PrismError> {
     match language {
-        "1.1" | "1.2" => Ok("lexlean/build-manifest/1"),
+        "1.1" | "1.2" => Ok("lexlean/build-manifest/2"),
         _ => Err(invalid("LexLean evidence language is unsupported")),
     }
 }
@@ -200,13 +218,15 @@ fn exact_files(
 }
 
 fn file_rows(
+    lexlean: bool,
     value: &Value,
     files: &BTreeMap<String, Vec<u8>>,
     prefix: &str,
 ) -> Result<BTreeSet<String>, PrismError> {
     let mut expected = BTreeSet::new();
     for row in array(value)? {
-        keys(row, &["byte_length", "kind", "path", "sha256"])?;
+        let field = if lexlean { "kappa" } else { "sha256" };
+        keys(row, &["byte_length", "kind", "path", field])?;
         let path = string(&row["path"])?;
         safe_path(path)?;
         ensure(
@@ -218,11 +238,10 @@ fn file_rows(
             expected.insert(name.clone()),
             "verification file declaration is duplicated",
         )?;
-        descriptor(
-            &json!({"byte_length":row["byte_length"],"sha256":row["sha256"]}),
-            file(files, &name)?,
-        )
-        .map_err(|error| invalid(format!("{name}: {}", error.message)))?;
+        let record = json!({"byte_length":row["byte_length"],(field):row[field]});
+        let verify = if lexlean { lex_descriptor } else { descriptor };
+        verify(&record, file(files, &name)?)
+            .map_err(|error| invalid(format!("{name}: {}", error.message)))?;
     }
     Ok(expected)
 }
@@ -240,7 +259,7 @@ pub(crate) fn validate(
         build["schema"] == "prismpm/build-manifest/1",
         "unknown build evidence schema",
     )?;
-    let declared = file_rows(&build["files"], build_files, "")?;
+    let declared = file_rows(false, &build["files"], build_files, "")?;
     exact_files(build_files, &declared)?;
     let order = array(&build["files"])?;
     ensure(
@@ -255,6 +274,10 @@ pub(crate) fn validate(
     ensure(
         model.library.is_none(),
         "native-library evidence cannot authorize a product release",
+    )?;
+    ensure(
+        model.program.is_none(),
+        "binary-package evidence cannot authorize a product release",
     )?;
     let inputs = &build["inputs"];
     let mut input_fields = vec![
@@ -291,12 +314,16 @@ pub(crate) fn validate(
         "application_generator_sha256",
         "dependency_register_sha256",
         "emitter_semantics_id",
-        "lexlean_build_id",
-        "lexlean_semantic_id",
-        "lexlean_source_id",
         "model_id",
     ] {
         digest(&inputs[key])?;
+    }
+    for key in [
+        "lexlean_build_id",
+        "lexlean_semantic_id",
+        "lexlean_source_id",
+    ] {
+        kappa(&inputs[key])?;
     }
     if model.application.is_some() {
         ensure(
@@ -344,6 +371,12 @@ pub(crate) fn validate(
             "validator",
         ]
     };
+    if matches!(model.application, Some(Application::Server(_))) {
+        // The acceptance record is what a server release is for: say which file lacks.
+        for name in names {
+            file(verification_files, name)?;
+        }
+    }
     exact_files(
         verification_files,
         &names.iter().map(|name| (*name).to_owned()).collect(),
@@ -366,7 +399,18 @@ pub(crate) fn validate(
     let lex = canonical_json(file(verification_files, "lexlean-attestation.json")?, true)?;
     let snapshot = canonical_json(file(build_files, "lexlean/snapshot.json")?, true)?;
     lexlean_binding(&build, build_files, &model, &lex, &snapshot)?;
-    if let Some(application) = &model.application {
+    if let Some(Application::Server(server)) = &model.application {
+        server::binding(
+            &manifest,
+            &lex,
+            &model,
+            server,
+            &build_id,
+            build_files,
+            verification_files,
+            processes,
+        )?;
+    } else if let Some(application) = &model.application {
         application_binding(
             &manifest,
             &lex,
@@ -406,7 +450,7 @@ fn attestation_shape(
     let language_12 = language == "1.2";
     if language_12 {
         // Language 1.2 attestations carry optional source-package origins and
-        // the compiler-input and preservation rows (attestation-v2 schema).
+        // the compiler-input and preservation rows (attestation-v4 schema).
         for optional in ["compiler_input", "origins", "preservation"] {
             if lex.get(optional).is_some() {
                 fields.push(optional);
@@ -424,8 +468,8 @@ fn attestation_shape(
     )?;
     for row in ["compiler_input", "preservation"] {
         if let Some(value) = lex.get(row) {
-            keys(value, &["byte_length", "sha256"])?;
-            digest(&value["sha256"])?;
+            keys(value, &["byte_length", "kappa"])?;
+            kappa(&value["kappa"])?;
             ensure(
                 value["byte_length"]
                     .as_u64()
@@ -492,12 +536,12 @@ fn lexlean_binding(
     let typed: lexlean::artifact::snapshot::SemanticSnapshot =
         serde_json::from_value(snapshot.clone())
             .map_err(|error| invalid(format!("LexLean snapshot: {error}")))?;
-    descriptor(&lex["build_manifest"], lex_manifest_bytes)?;
+    lex_descriptor(&lex["build_manifest"], lex_manifest_bytes)?;
     let p = &model.provenance;
     for key in ["source_id", "semantic_id"] {
-        let expected = digest(&build["inputs"][format!("lexlean_{key}")])?;
+        let expected = kappa(&build["inputs"][format!("lexlean_{key}")])?.label();
         ensure(
-            digest(&lex[key])? == expected
+            kappa(&lex[key])?.label() == expected
                 && manifest[key] == expected
                 && snapshot[key] == expected,
             "LexLean source or semantic identity differs",
@@ -510,11 +554,9 @@ fn lexlean_binding(
             && build["inputs"]["emitter_semantics_id"] == p.emitter_semantics_id,
         "LexLean compiler or snapshot identity differs",
     )?;
-    let source =
-        lex_ids::Sha256Digest::from_hex(digest(&snapshot["source_id"])?).map_err(invalid)?;
-    let semantic =
-        lex_ids::Sha256Digest::from_hex(digest(&snapshot["semantic_id"])?).map_err(invalid)?;
-    let lex_build_id = lex_ids::build_id(source, semantic).to_hex();
+    let source = kappa(&snapshot["source_id"])?;
+    let semantic = kappa(&snapshot["semantic_id"])?;
+    let lex_build_id = lex_ids::build_id(source, semantic).label();
     ensure(
         lex["build_id"] == lex_build_id
             && manifest["build_id"] == lex_build_id
@@ -528,11 +570,11 @@ fn lexlean_binding(
     let body_bytes = encode_value(&body).map_err(|error| invalid(error.message))?;
     let body_text = std::str::from_utf8(&body_bytes).map_err(|error| invalid(error.to_string()))?;
     ensure(
-        digest(&lex["attestation_id"])? == lex_ids::attestation_id(body_text).to_hex(),
+        kappa(&lex["attestation_id"])?.label() == lex_ids::attestation_id(body_text).label(),
         "LexLean attestation identity differs",
     )?;
 
-    let mut output_files = file_rows(&manifest["outputs"], files, "lexlean/build/")?;
+    let mut output_files = file_rows(true, &manifest["outputs"], files, "lexlean/build/")?;
     output_files.insert("lexlean/build/manifest.json".to_owned());
     ensure(
         output_files
@@ -587,7 +629,7 @@ fn lexlean_binding(
         ensure(
             snapshot["source_id"] == p.source_id
                 && snapshot["semantic_id"] == p.semantic_id
-                && p.snapshot_id == hex(file(files, "lexlean/snapshot.json")?),
+                && p.snapshot_id == snapshot_label(file(files, "lexlean/snapshot.json")?),
             "native model snapshot identity differs",
         )?;
     } else {
@@ -600,59 +642,114 @@ fn lexlean_binding(
             .and_then(|_| crate::system::browser::replay(projected, files))
             .map_err(|error| invalid(format!("browser system replay: {}", error.message)))?;
     }
-    let runtime = runtime_modules(lex, files, &modules)?;
-    declaration_audits(lex, snapshot_modules, &runtime)?;
-    lexlean_processes(lex, &modules, &runtime)?;
+    let closure = language_closure(lex, &modules, files)?;
+    declaration_audits(lex, snapshot_modules, &closure)?;
+    lexlean_processes(lex, &closure)?;
     Ok(())
 }
 
-/// The LexLean runtime modules (language 1.2, SPEC 17.12) the attestation
-/// compiled, replayed and audited beside the project's modules.
-///
-/// The attested olean inventory names them. Each must be a shipped runtime
-/// module, the set must be closed under the runtime's own imports, and it
-/// must include every runtime module the retained generated Lean imports, so
-/// evidence cannot omit a module the build needs or name a foreign one.
-fn runtime_modules(
+/// What a language-1.2 verification compiles beside the project's own
+/// modules, derived here from the retained build exactly as the compiler
+/// derives it, so that no row of the attestation is accepted on its own say.
+struct Closure {
+    /// The project's modules and the runtime modules they import: compiled,
+    /// replayed, audited and held as oleans.
+    modules: BTreeSet<String>,
+    /// The runtime modules among them, with their exact axioms.
+    runtime: Vec<&'static lexlean::backend::runtime::RuntimeModule>,
+    /// Whether any module has a production root, so that its computational
+    /// closure is extracted and its certificates are compiled.
+    roots: bool,
+    /// The preservation environment compiled in its own workspace.
+    environment: Vec<String>,
+    /// The certificate modules of every root and target, compiled and
+    /// replayed in that workspace.
+    certificates: BTreeSet<String>,
+}
+
+fn language_closure(
     lex: &Value,
-    files: &BTreeMap<String, Vec<u8>>,
     modules: &BTreeSet<String>,
-) -> Result<Vec<&'static lexlean::backend::runtime::RuntimeModule>, PrismError> {
-    let registry = lexlean::backend::runtime::modules().map_err(|d| invalid(d.message))?;
-    let mut named = BTreeSet::new();
-    for row in array(&lex["oleans"])? {
-        let module = string(&row["module"])?;
-        if !modules.contains(module) {
-            ensure(
-                registry.iter().any(|runtime| runtime.name == module),
-                "LexLean olean closure differs",
-            )?;
-            named.insert(module.to_owned());
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Result<Closure, PrismError> {
+    use lexlean::production::preserve;
+    let mut texts = Vec::new();
+    for module in modules {
+        let name = format!("lexlean/build/modules/{}.lean", module.replace('.', "/"));
+        texts.push(
+            std::str::from_utf8(file(files, &name)?)
+                .map_err(|error| invalid(format!("LexLean module text: {error}")))?,
+        );
+    }
+    // The production roots, in the order the compiler numbers them: by
+    // module name, then as the module's report lists them.
+    let mut reports = Vec::new();
+    for (name, bytes) in files {
+        if name.starts_with("lexlean/build/production/") && name.ends_with(".eligibility.json") {
+            reports.push(canonical_json(bytes, true)?);
         }
     }
-    let mut texts = Vec::with_capacity(modules.len());
-    for module in modules {
-        let path = format!("lexlean/build/modules/{}.lean", module.replace('.', "/"));
-        texts.push(std::str::from_utf8(file(files, &path)?).map_err(|e| invalid(e.to_string()))?);
+    reports.sort_by(|left, right| left["module"].as_str().cmp(&right["module"].as_str()));
+    let mut targets = Vec::new();
+    for report in &reports {
+        for root in array(&report["roots"])? {
+            let mut rows = Vec::new();
+            for row in array(&root["targets"])? {
+                rows.push(string(&row["target"])?.to_owned());
+            }
+            targets.push(rows);
+        }
     }
-    let mut required =
-        lexlean::backend::runtime::imported_by(texts).map_err(|d| invalid(d.message))?;
-    required.retain(|runtime| !modules.contains(&runtime.name));
-    let runtime = registry
-        .iter()
-        .filter(|runtime| named.contains(&runtime.name))
-        .collect::<Vec<_>>();
+    let roots = !targets.is_empty();
     ensure(
-        required.iter().all(|need| named.contains(&need.name))
-            && runtime.iter().all(|module| {
-                module
-                    .imports
-                    .iter()
-                    .all(|import| modules.contains(import) || named.contains(import))
-            }),
-        "LexLean runtime module closure differs",
+        lex.get("preservation").is_some() == roots && lex.get("compiler_input").is_some() == roots,
+        "LexLean preservation evidence differs from the production roots",
     )?;
-    Ok(runtime)
+    if roots {
+        for module in preserve::TARGET_MODULES {
+            texts.push(preserve::module_text(module).map_err(|error| invalid(error.message))?);
+        }
+    }
+    let mut runtime =
+        lexlean::backend::runtime::imported_by(texts).map_err(|error| invalid(error.message))?;
+    // The runtime's own project generates these modules itself.
+    runtime.retain(|module| !modules.contains(&module.name));
+    let mut all = modules.clone();
+    all.extend(runtime.iter().map(|module| module.name.clone()));
+    let mut environment = Vec::new();
+    let mut certificates = BTreeSet::new();
+    if roots {
+        environment.extend(
+            preserve::TARGET_MODULES
+                .iter()
+                .map(|module| (*module).to_owned()),
+        );
+        environment.extend(
+            preserve::library()
+                .map_err(|error| invalid(error.message))?
+                .modules,
+        );
+        let semantic = kappa(&lex["semantic_id"])?;
+        for (index, rows) in targets.iter().enumerate() {
+            let module = format!("LexLeanPreserve.C{}.R{index}", &semantic.hex()[..32]);
+            for target in rows {
+                for base in [module.clone(), format!("{module}.Compose")] {
+                    certificates.insert(
+                        lexlean::production::rust_cert::module_for(&base, target)
+                            .ok_or_else(|| invalid("a production target is not a Rust target"))?,
+                    );
+                }
+            }
+            certificates.insert(module);
+        }
+    }
+    Ok(Closure {
+        modules: all,
+        runtime,
+        roots,
+        environment,
+        certificates,
+    })
 }
 
 fn lexlean_modules(manifest: &Value) -> Result<BTreeSet<String>, PrismError> {
@@ -680,8 +777,7 @@ fn snapshot_semantics(snapshot: &Value) -> Result<(), PrismError> {
         "LexLean snapshot module order differs",
     )?;
     let linked = json!({"modules":modules.iter().map(|module| module["linked_ir"].clone()).collect::<Vec<_>>(),"spec":"lexlean/linked-ir/1"});
-    let compiler = lex_ids::Sha256Digest::from_hex(digest(&snapshot["compiler_semantics_id"])?)
-        .map_err(invalid)?;
+    let compiler = kappa(&snapshot["compiler_semantics_id"])?;
     let linked = String::from_utf8(encode_value(&linked).map_err(|error| invalid(error.message))?)
         .map_err(|error| invalid(error.to_string()))?;
     let closure = String::from_utf8(
@@ -690,8 +786,8 @@ fn snapshot_semantics(snapshot: &Value) -> Result<(), PrismError> {
     .map_err(|error| invalid(error.to_string()))?;
     ensure(
         lex_ids::semantic_id_for(compiler, string(&snapshot["language"])?, &linked, &closure)
-            .to_hex()
-            == digest(&snapshot["semantic_id"])?,
+            .label()
+            == kappa(&snapshot["semantic_id"])?.label(),
         "LexLean snapshot semantic recipe differs",
     )?;
     Ok(())
@@ -710,7 +806,7 @@ fn selected_application_snapshot(
     snapshot_semantics(&snapshot)?;
     let p = &model.provenance;
     ensure(
-        p.snapshot_id == hex(bytes)
+        p.snapshot_id == snapshot_label(bytes)
             && snapshot["source_id"] == p.source_id
             && snapshot["semantic_id"] == p.semantic_id
             && snapshot["compiler_semantics_id"] == p.compiler_semantics_id,
@@ -763,10 +859,10 @@ fn selected_application_snapshot(
             && manifest["project"] == full_manifest["project"],
         "application selected build identity differs",
     )?;
-    let source = lex_ids::Sha256Digest::from_hex(&p.source_id).map_err(invalid)?;
-    let semantic = lex_ids::Sha256Digest::from_hex(&p.semantic_id).map_err(invalid)?;
+    let source = lex_ids::Kappa::parse(&p.source_id).map_err(invalid)?;
+    let semantic = lex_ids::Kappa::parse(&p.semantic_id).map_err(invalid)?;
     ensure(
-        manifest["build_id"] == lex_ids::build_id(source, semantic).to_hex(),
+        manifest["build_id"] == lex_ids::build_id(source, semantic).label(),
         "application selected build recipe differs",
     )?;
     let modules = array(&snapshot["modules"])?;
@@ -816,7 +912,12 @@ fn selected_application_snapshot(
     // Source maps carry selection-specific identities, so retain and validate
     // the actual selected closure separately. Only Lean code must be byte-
     // identical to the modules covered by the full build's kernel replay.
-    let selected_files = file_rows(&manifest["outputs"], files, "application/lexlean-build/")?;
+    let selected_files = file_rows(
+        true,
+        &manifest["outputs"],
+        files,
+        "application/lexlean-build/",
+    )?;
     ensure(
         selected_files
             == files
@@ -858,12 +959,46 @@ fn selected_application_snapshot(
             true,
         )?;
         ensure(
-            map["spec"] == "lexlean/source-map/1"
+            map["spec"] == "lexlean/source-map/2"
                 && map["source_id"] == p.source_id
                 && map["semantic_id"] == p.semantic_id
                 && map["module"] == name,
             "application selected source map identity differs",
         )?;
+    }
+    // The production roots of the selected modules are exported with their
+    // eligibility records, and, from LexLean 0.4.3, every selected module with
+    // its declaration identities (both LexLean language 1.2); nothing else is
+    // added.
+    let selected_names = modules
+        .iter()
+        .map(|module| string(&module["lean_module"]))
+        .collect::<Result<BTreeSet<_>, _>>()?;
+    for row in array(&full_manifest["outputs"])? {
+        let (kind, prefix, suffix, refusal) = match string(&row["kind"])? {
+            "production-eligibility" => (
+                "production-eligibility",
+                "production/",
+                ".eligibility.json",
+                "LexLean production eligibility path is not canonical",
+            ),
+            "declarations" => (
+                "declarations",
+                "declarations/",
+                ".json",
+                "LexLean declarations path is not canonical",
+            ),
+            _ => continue,
+        };
+        let path = string(&row["path"])?;
+        let name = path
+            .strip_prefix(prefix)
+            .and_then(|path| path.strip_suffix(suffix))
+            .ok_or_else(|| invalid(refusal))?
+            .replace('/', ".");
+        if selected_names.contains(name.as_str()) {
+            expected_rows.push((kind.to_owned(), path.to_owned()));
+        }
     }
     expected_rows.sort();
     let observed_rows = array(&manifest["outputs"])?
@@ -881,12 +1016,20 @@ fn selected_application_snapshot(
     )
 }
 
-fn declaration_audits(
-    lex: &Value,
-    modules: &[Value],
-    runtime: &[&lexlean::backend::runtime::RuntimeModule],
-) -> Result<(), PrismError> {
-    let mut expected = BTreeMap::new();
+fn declaration_audits(lex: &Value, modules: &[Value], closure: &Closure) -> Result<(), PrismError> {
+    let mut expected: BTreeMap<String, Value> = BTreeMap::new();
+    // A runtime module's every declaration observes exactly the axioms its
+    // native source pins.
+    for module in &closure.runtime {
+        for (name, axioms) in &module.declarations {
+            ensure(
+                expected
+                    .insert(name.clone(), json!({"axioms": axioms, "kind": "exact"}))
+                    .is_none(),
+                "duplicate LexLean declaration",
+            )?;
+        }
+    }
     for module in modules {
         for declaration in array(&module["declarations"])? {
             let name = format!(
@@ -896,7 +1039,7 @@ fn declaration_audits(
             );
             ensure(
                 expected
-                    .insert(name, &declaration["axiom_policy"])
+                    .insert(name, declaration["axiom_policy"].clone())
                     .is_none(),
                 "duplicate LexLean declaration",
             )?;
@@ -906,14 +1049,11 @@ fn declaration_audits(
     for row in array(&lex["declarations"])? {
         keys(row, &["name", "observed", "policy", "result"])?;
         let name = string(&row["name"])?;
-        let pinned = match expected.get(name) {
-            Some(policy) => Some((*policy).clone()),
-            None => crate::library_verification::runtime_declaration_axioms(name)?
-                .map(|axioms| json!({"axioms": axioms, "kind": "exact"})),
-        };
         ensure(
             seen.insert(name.to_owned())
-                && pinned.is_some_and(|policy| policy == row["policy"])
+                && expected
+                    .get(name)
+                    .is_some_and(|policy| *policy == row["policy"])
                 && row["result"] == "ok",
             "LexLean declaration audit closure or policy differs",
         )?;
@@ -928,16 +1068,8 @@ fn declaration_audits(
         };
         ensure(permitted, "LexLean declaration has unapproved axioms")?;
     }
-    let runtime_names = runtime
-        .iter()
-        .flat_map(|module| module.declarations.iter().map(|(name, _)| name.clone()))
-        .collect::<BTreeSet<_>>();
     ensure(
-        seen == expected
-            .keys()
-            .cloned()
-            .chain(runtime_names)
-            .collect::<BTreeSet<_>>(),
+        seen == expected.keys().cloned().collect(),
         "LexLean declaration audit is incomplete",
     )
 }
@@ -952,14 +1084,18 @@ pub(crate) fn process_records(value: &Value, lexlean: bool) -> Result<&[Value], 
     for row in rows {
         let mut fields = vec![
             "argv",
-            "executable_sha256",
+            if lexlean {
+                "executable_kappa"
+            } else {
+                "executable_sha256"
+            },
             "exit_code",
             "stderr",
             "stdout",
             "tool",
         ];
         if lexlean {
-            fields.extend(["stderr_sha256", "stdout_sha256"]);
+            fields.extend(["stderr_kappa", "stdout_kappa"]);
             if row.get("module").is_some() {
                 fields.push("module");
             }
@@ -975,7 +1111,11 @@ pub(crate) fn process_records(value: &Value, lexlean: bool) -> Result<&[Value], 
             row["exit_code"].as_i64() == Some(0),
             "verification process did not succeed",
         )?;
-        digest(&row["executable_sha256"])?;
+        if lexlean {
+            kappa(&row["executable_kappa"])?;
+        } else {
+            digest(&row["executable_sha256"])?;
+        }
         ensure(
             !string(&row["tool"])?.is_empty(),
             "verification process tool is absent",
@@ -989,7 +1129,7 @@ pub(crate) fn process_records(value: &Value, lexlean: bool) -> Result<&[Value], 
             )?;
             if lexlean {
                 ensure(
-                    digest(&row[format!("{stream}_sha256")])? == hex(bytes),
+                    kappa(&row[format!("{stream}_kappa")])? == lex_ids::Kappa::of(bytes),
                     "LexLean process output digest differs",
                 )?;
             }
@@ -1098,103 +1238,108 @@ fn validate_exporter_authority(
     Ok(())
 }
 
-fn lexlean_processes(
-    lex: &Value,
-    project: &BTreeSet<String>,
-    runtime: &[&lexlean::backend::runtime::RuntimeModule],
-) -> Result<(), PrismError> {
-    // The runtime modules are compiled, replayed, audited and hashed exactly
-    // like the project's own (SPEC 17.12).
-    let modules = &project
-        .iter()
-        .cloned()
-        .chain(runtime.iter().map(|module| module.name.clone()))
-        .collect::<BTreeSet<_>>();
+fn lexlean_processes(lex: &Value, closure: &Closure) -> Result<(), PrismError> {
     keys(&lex["toolchain"], &["lake", "lean", "leanchecker"])?;
     for name in ["lake", "lean", "leanchecker"] {
         keys(
             &lex["toolchain"][name],
-            &["executable_sha256", "version_output"],
+            &["executable_kappa", "version_output"],
         )?;
-        digest(&lex["toolchain"][name]["executable_sha256"])?;
+        kappa(&lex["toolchain"][name]["executable_kappa"])?;
         ensure(
             !string(&lex["toolchain"][name]["version_output"])?.is_empty(),
             "LexLean toolchain evidence is absent",
         )?;
     }
     let processes = process_records(&lex["processes"], true)?;
-    let mut compiled = BTreeSet::new();
-    let mut replayed = BTreeSet::new();
-    let mut audited = BTreeSet::new();
-    let semantic = string(&lex["semantic_id"])?;
-    let prefix = &semantic[..32];
-    let mut probe = false;
-    for row in processes {
-        let module = string(&row["module"])?;
-        let argv = strings(&row["argv"])?;
-        match string(&row["tool"])? {
-            "leanchecker" => {
-                ensure(
-                    modules.contains(module)
-                        && replayed.insert(module.to_owned())
-                        && argv == ["env", "$TOOLCHAIN/bin/leanchecker", module],
-                    "LexLean replay process identity differs",
-                )?;
-            }
-            "lean" if modules.contains(module) => {
-                let path = module.replace('.', "/");
-                ensure(
-                    compiled.insert(module.to_owned())
-                        && row["argv"]
-                            == json!([
-                                "env",
-                                "lean",
-                                "-R",
-                                "$STAGING/lean-src",
-                                "-o",
-                                format!("$STAGING/oleans/{path}.olean"),
-                                format!("$STAGING/lean-src/{path}.lean")
-                            ]),
-                    "LexLean compilation process identity differs",
-                )?;
-            }
-            "lean" if module == format!("LexLeanProbe.P{prefix}") => {
-                ensure(
-                    !probe
-                        && row["argv"]
-                            == json!(["env", "lean", format!("$STAGING/probe/{module}.lean")]),
-                    "LexLean probe process identity differs",
-                )?;
-                probe = true;
-            }
-            "lean" => {
-                let original = module
-                    .strip_prefix(&format!("LexLeanAudit.A{prefix}."))
-                    .ok_or_else(|| invalid("LexLean audit process identity differs"))?;
-                ensure(
-                    modules.contains(original)
-                        && audited.insert(original.to_owned())
-                        && row["argv"]
-                            == json!(["env", "lean", format!("$STAGING/audit/{module}.lean")]),
-                    "LexLean audit process closure differs",
-                )?;
-            }
-            _ => return Err(invalid("unknown LexLean verification process")),
+    let semantic = kappa(&lex["semantic_id"])?;
+    let prefix = &semantic.hex()[..32];
+    let modules = &closure.modules;
+    // The processes a verification runs, by tool and module, each once.
+    let compile = |source: &str, objects: &str, module: &str| {
+        let path = module.replace('.', "/");
+        json!([
+            "env",
+            "lean",
+            "-R",
+            format!("$STAGING/{source}"),
+            "-o",
+            format!("$STAGING/{objects}/{path}.olean"),
+            format!("$STAGING/{source}/{path}.lean")
+        ])
+    };
+    let replay = |module: &str| json!(["env", "$TOOLCHAIN/bin/leanchecker", module]);
+    let mut expected: BTreeMap<(&str, String), Value> = BTreeMap::new();
+    let probe = format!("LexLeanProbe.P{prefix}");
+    expected.insert(
+        ("lean", probe.clone()),
+        json!(["env", "lean", format!("$STAGING/probe/{probe}.lean")]),
+    );
+    for module in modules {
+        expected.insert(
+            ("lean", module.clone()),
+            compile("lean-src", "oleans", module),
+        );
+        expected.insert(("leanchecker", module.clone()), replay(module));
+        let audit = format!("LexLeanAudit.A{prefix}.{module}");
+        let argv = json!(["env", "lean", format!("$STAGING/audit/{audit}.lean")]);
+        expected.insert(("lean", audit), argv);
+    }
+    if closure.roots {
+        let extract = format!("LexLeanExtract.X{prefix}");
+        let argv = json!(["env", "lean", format!("$STAGING/extract/{extract}.lean")]);
+        expected.insert(("lean", extract), argv);
+        for module in &closure.environment {
+            expected.insert(
+                ("lean", module.clone()),
+                compile("preserve-src", "preserve-oleans", module),
+            );
         }
+        for module in &closure.certificates {
+            expected.insert(
+                ("lean", module.clone()),
+                compile("preserve-src", "preserve-oleans", module),
+            );
+            expected.insert(("leanchecker", module.clone()), replay(module));
+        }
+        expected.insert(
+            ("lean", "LexLeanPreserve.Audit".to_owned()),
+            json!([
+                "env",
+                "lean",
+                "-R",
+                "$STAGING/preserve-src",
+                "$STAGING/preserve-src/LexLeanPreserve/Audit.lean"
+            ]),
+        );
+    }
+    for row in processes {
+        let tool = string(&row["tool"])?;
+        let module = string(&row["module"])?;
+        let key = (
+            ["lean", "leanchecker"]
+                .into_iter()
+                .find(|known| *known == tool)
+                .ok_or_else(|| invalid("unknown LexLean verification process"))?,
+            module.to_owned(),
+        );
+        let argv = expected
+            .remove(&key)
+            .ok_or_else(|| invalid("unknown LexLean verification process"))?;
         ensure(
-            row["executable_sha256"]
-                == lex["toolchain"][string(&row["tool"])?]["executable_sha256"],
+            row["argv"] == argv,
+            "LexLean verification process identity differs",
+        )?;
+        ensure(
+            row["executable_kappa"] == lex["toolchain"][tool]["executable_kappa"],
             "LexLean process executable identity differs",
         )?;
     }
-    ensure(
-        probe && compiled == *modules && replayed == *modules && audited == *modules,
-        "LexLean process closure is incomplete",
-    )?;
+    ensure(expected.is_empty(), "LexLean process closure is incomplete")?;
     let mut oleans = BTreeSet::new();
     for row in array(&lex["oleans"])? {
-        keys(row, &["byte_length", "module", "sha256"])?;
-        digest(&row["sha256"])?;
+        keys(row, &["byte_length", "module", "kappa"])?;
+        kappa(&row["kappa"])?;
         ensure(
             row["byte_length"].as_u64().is_some_and(|length| length > 0)
                 && oleans.insert(string(&row["module"])?.to_owned()),
@@ -1210,16 +1355,16 @@ fn lexlean_processes(
                     "byte_length",
                     "compile",
                     "module",
-                    "pdf_sha256",
+                    "pdf_kappa",
                     "recipe_id",
                     "version",
                 ],
             )?;
-            digest(&row["pdf_sha256"])?;
-            digest(&row["recipe_id"])?;
+            kappa(&row["pdf_kappa"])?;
+            kappa(&row["recipe_id"])?;
             ensure(
                 row["byte_length"].as_u64().is_some_and(|length| length > 0)
-                    && project.contains(string(&row["module"])?),
+                    && modules.contains(string(&row["module"])?),
                 "LexLean PDF descriptor differs",
             )?;
             for key in ["compile", "version"] {
@@ -1276,9 +1421,9 @@ fn process_platform(rows: &[Value]) -> Result<&'static str, PrismError> {
             "verification preflight process differs",
         )?;
     }
-    let (host, platform) = [("x86_64-unknown-linux-gnu", "linux/amd64"), ("aarch64-unknown-linux-gnu", "linux/arm64")].into_iter().find(|(host, _)| rows[0]["stdout"] == format!("Lean (version 4.32.1, {host}, commit f054605aea4b840552cca2e725580bffd1e1b704, Release)\n")).ok_or_else(|| invalid("verification process Lean version differs"))?;
+    let (host, platform) = [("x86_64-unknown-linux-gnu", "linux/amd64"), ("aarch64-unknown-linux-gnu", "linux/arm64")].into_iter().find(|(host, _)| rows[0]["stdout"] == format!("Lean (version 4.32.2, {host}, commit f3b06c705e6c85f5314019d5d3baab0fec5b580c, Release)\n")).ok_or_else(|| invalid("verification process Lean version differs"))?;
     ensure(
-        rows[1]["stdout"] == "Lake version 5.0.0-src+f054605 (Lean version 4.32.1)\n"
+        rows[1]["stdout"] == "Lake version 5.0.0-src+f3b06c7 (Lean version 4.32.2)\n"
             && rows[2]["stdout"] == "rustfmt 1.9.0-stable (8bab26f4f6 2026-07-14)\n",
         "verification process tool version differs",
     )?;
@@ -1678,15 +1823,17 @@ fn application_archive(
     let bytes = file(files, &format!("{}.holo", application.name()))?;
     let archive = crate::holo::archive::parse_application(bytes)
         .map_err(|error| invalid(format!("application archive: {}", error.message)))?;
+    // A holo v6 names its objects `blake3:`, a v5 `sha256:` (ADR-018).
+    let format = crate::holo::v5::format_of(bytes).unwrap_or(crate::holo::v5::Format::V5);
     let model_bytes = file(files, "model.prism.json")?;
     ensure(
         archive.blobs.values().any(|content| content == model_bytes)
             && archive.blobs.values().any(|content| content == guest)
-            && archive.application_manifest == file(files, "application/application-manifest.bin")?
+            && archive.application_manifest == file(files, "application/holo-manifest.json")?
             && archive.metadata == file(files, "application/source-manifest.json")?
-            && archive.identities.guest_content_kappa == crate::holo::archive::content_kappa(guest)
+            && archive.identities.guest_content_kappa == crate::holo::v5::label(format, guest)
             && archive.identities.model_content_kappa
-                == crate::holo::archive::content_kappa(model_bytes),
+                == crate::holo::v5::label(format, model_bytes),
         "application archive content differs from release artifacts",
     )?;
     let identities = serde_json::to_value(&archive.identities)
@@ -1696,8 +1843,7 @@ fn application_archive(
         "application Holo identities differ",
     )?;
     ensure(
-        archive.directory == file(files, "application/directory.json")?
-            && archive.prism_extension == file(files, "application/model-provenance.json")?,
+        archive.prism_extension == file(files, "application/model-provenance.json")?,
         "application archive extension bytes differ",
     )?;
     let provenance = canonical_json(&archive.prism_extension, false)?;
@@ -1762,26 +1908,14 @@ fn application_archive(
         "application LCNF evidence differs",
     )?;
     let stem = application.cargo_name().replace('-', "_");
-    let expected_browser: BTreeSet<_> = [
-        "app.css".to_owned(),
-        "app.js".to_owned(),
-        "index.html".to_owned(),
-        format!("{stem}.js"),
-        format!("{stem}_bg.wasm"),
-        "provenance.json".to_owned(),
-    ]
-    .into_iter()
-    .map(|name| format!("view/browser/{name}"))
-    .collect();
-    ensure(
-        files
-            .keys()
-            .filter(|name| name.starts_with("view/browser/"))
-            .cloned()
-            .collect::<BTreeSet<_>>()
-            == expected_browser,
-        "application browser closure differs",
-    )?;
+    // Exactly closure v1 (the six-file page) or closure v2 (v1 plus the brand files).
+    let browser_names = files
+        .keys()
+        .filter_map(|name| name.strip_prefix("view/browser/"))
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    let closure = crate::brand::closure_version(&browser_names, &stem);
+    ensure(closure.is_some(), "application browser closure differs")?;
     let browser_bytes = file(files, "view/browser/provenance.json")?;
     let browser = canonical_json(browser_bytes, false)?;
     ensure(
@@ -1797,6 +1931,28 @@ fn application_archive(
             && browser["view_model_id"] == provenance["view_binding"]["view_model_id"],
         "application browser provenance differs",
     )?;
+    if closure == Some(2) {
+        // Closure v2 provenance names the digest of every other closure file.
+        let mut listed = BTreeSet::new();
+        for name in browser_names
+            .iter()
+            .filter(|name| name.as_str() != "provenance.json")
+        {
+            ensure(
+                browser["schema"] == "prismpm/browser-provenance/2"
+                    && browser["files"][name.as_str()]
+                        == hex(file(files, &format!("view/browser/{name}"))?),
+                "application browser provenance differs",
+            )?;
+            listed.insert(name.as_str());
+        }
+        ensure(
+            browser["files"].as_object().is_some_and(|rows| {
+                rows.len() == listed.len() && rows.keys().all(|name| listed.contains(name.as_str()))
+            }),
+            "application browser provenance differs",
+        )?;
+    }
     Ok(identities)
 }
 

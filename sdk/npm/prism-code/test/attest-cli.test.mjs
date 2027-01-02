@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { generateKeyPairSync } from 'node:crypto';
 
 const bin = fileURLToPath(new URL('../bin/prism-code.mjs', import.meta.url));
-const fixture = fileURLToPath(new URL('../fixtures/Calculator.holo', import.meta.url));
+const fixture = fileURLToPath(new URL('../fixtures/Calculator.v5.holo', import.meta.url));
 const PROOF = 'https://uor.foundation/prism/proof/v1';
 
 const run = (...args) => {
@@ -131,7 +131,7 @@ test('keyless attest with no identity token exits 3 and says how to give one', (
 });
 
 test('the help names both verbs', () => {
-  const out = run('--help');
+  const out = run('--help', '--all');
   assert.match(out.stdout, /prism-code attest <app\.holo> --predicate <file> --type <uri>/);
   assert.match(out.stdout, /prism-code verify-attestation <app\.holo>/);
 });

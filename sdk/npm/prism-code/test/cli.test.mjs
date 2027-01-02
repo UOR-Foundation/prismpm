@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sdkImageFromLock, dockerArguments } from '../src/docker.mjs';
+import { sdkImageFromLock } from '../src/lock.mjs';
 
 const bin = fileURLToPath(new URL('../bin/prism-code.mjs', import.meta.url));
 const fixture = fileURLToPath(new URL('../fixtures/Calculator.holo', import.meta.url));
@@ -43,9 +43,15 @@ test('vectors on a closure needs the model for the numeric profile', () => {
 
 test('usage errors exit 64 and name the problem', () => {
   assert.equal(run([]).code, 64);
-  assert.equal(run(['frobnicate']).code, 64);
+  assert.equal(run(['frobnicate']).code, 2, 'an unknown command is a malformed invocation');
   assert.equal(run(['vectors']).code, 64);
-  assert.match(run(['--help']).out, /Usage:/);
+  const short = run(['--help']).out;
+  assert.match(short, /Usage:/);
+  // What a newcomer needs, and where the rest is.
+  for (const verb of ['init', 'run', 'check', 'build', 'verify', 'eval', 'lock']) assert.match(short, new RegExp(`^ {2}prism-code ${verb} `, 'm'));
+  assert.match(short, /prism-code --help --all/);
+  assert.ok(short.length < 2000, `${short.length} characters`);
+  assert.ok(run(['--help', '--all']).out.length > 5 * short.length);
   assert.match(run(['--version']).out, /^\d+\.\d+\.\d+/);
 });
 
@@ -67,32 +73,17 @@ test('the lock admits only an immutable image reference', () => {
   assert.throws(() => sdkImageFromLock('not json'), (e) => e.code === 'lock.image');
 });
 
-test('the docker invocation is the template\'s, minus the socket unless building', () => {
-  const check = dockerArguments({ image: IMAGE, cwd: '/home/u/app', command: 'check', uid: 1000, gid: 1000, platform: 'linux' });
-  assert.deepEqual(check, [
-    'run', '--rm', '--user', '1000:1000', '--tmpfs', '/tmp:rw,exec,nosuid,size=2g',
-    '--volume', '/home/u/app:/home/u/app', '--workdir', '/home/u/app',
-    '--env', 'HOME=/tmp/prismpm-home', '--env', 'PRISMPM_EPHEMERAL_HOME=1',
-    IMAGE, 'prismpm', 'check',
-  ]);
-  const build = dockerArguments({ image: IMAGE, cwd: '/home/u/app', command: 'build', args: ['--release'], uid: 1000, gid: 1000, platform: 'linux', build: true, dockerSocketGid: 999 });
-  assert.ok(build.includes('--group-add') && build.includes('999'));
-  assert.ok(build.includes('/var/run/docker.sock:/var/run/docker.sock'));
-  assert.ok(build.includes(`SDK_IMAGE=${IMAGE}`));
-  assert.deepEqual(build.slice(-3), ['build', '--release'].length === 2 ? ['prismpm', 'build', '--release'] : null);
-  const windows = dockerArguments({ image: IMAGE, cwd: 'C:\\app', command: 'check', platform: 'win32' });
-  assert.ok(!windows.includes('--user'));
-  assert.ok(windows.includes('C:\\app:/work'));
-  assert.ok(windows.includes('/work'));
-});
-
-test('check runs docker with the lock\'s image (dry run)', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'prism-code-lock-'));
-  writeFileSync(join(dir, 'prismpm.lock'), JSON.stringify({ spec: 'prismpm/sdk-lock/2', sdk_image: IMAGE }));
-  const { code, out } = run(['check', '--verbose'], { cwd: dir, env: { ...process.env, PRISM_CODE_DRY_RUN: '1' } });
-  assert.equal(code, 0, out);
-  assert.match(out, /^docker run --rm /);
-  assert.ok(out.includes(`${IMAGE} prismpm check --verbose`));
-  const missing = run(['check'], { cwd: mkdtempSync(join(tmpdir(), 'prism-code-nolock-')), env: { ...process.env, PRISM_CODE_DRY_RUN: '1' } });
-  assert.equal(missing.code, 64);
+test('vectors refuses an altered holo, and with --allow-unverified runs it and still exits 1 (#583)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'prism-code-583-'));
+  const altered = new Uint8Array(readFileSync(fixture));
+  altered[300] ^= 1;
+  const path = join(dir, 'altered.holo');
+  writeFileSync(path, altered);
+  const refused = run(['vectors', path]);
+  assert.notEqual(refused.code, 0, refused.out);
+  assert.equal(refused.out, '');
+  assert.match(refused.err, /the holo was altered/);
+  const allowed = run(['vectors', path, '--allow-unverified']);
+  assert.equal(allowed.code, 1, allowed.err);
+  assert.match(allowed.out, /22 of 22 vectors passed \(holo, Calculator, identities NOT verified\)/);
 });

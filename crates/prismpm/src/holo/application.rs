@@ -413,7 +413,7 @@ fn operation_list(
     }
 }
 
-fn bytes(value: &Value, field: &str) -> Result<Vec<u8>, PrismError> {
+pub(super) fn bytes(value: &Value, field: &str) -> Result<Vec<u8>, PrismError> {
     if value.get("kind").and_then(Value::as_str) != Some("bytes") {
         return Err(PrismError::new(
             "PP2001",
@@ -768,6 +768,24 @@ pub fn project_application_with_facets(
             Application::Browser(Box::new(browser)),
         );
     }
+    if member_name(declaration) == Some("BinaryApplication") {
+        let binary = super::binary_application::project(&definitions, module, declaration)?;
+        super::binary_application::validate_roots(&binary, snapshot)?;
+        return projected_document(
+            snapshot,
+            facet_snapshot,
+            Application::Binary(Box::new(binary)),
+        );
+    }
+    if member_name(declaration) == Some("ServerApplication") {
+        let server = super::server_application::project(&definitions, module, declaration)?;
+        super::server_application::validate_roots(&server, snapshot)?;
+        return projected_document(
+            snapshot,
+            facet_snapshot,
+            Application::Server(Box::new(server)),
+        );
+    }
     let fields = record_with_unevaluated_fields(
         &definitions,
         module,
@@ -800,19 +818,12 @@ pub fn project_application_with_facets(
         let profile = string(&fields, "profile")?;
         let resource_profile = matches!(
             profile.as_str(),
-            "prismpm/text-application/2"
-                | "prismpm/text-application/3"
-                | "prismpm/text-application/4"
+            "prismpm/text-application/2" | "prismpm/text-application/3"
         );
-        let command_profile = matches!(
-            profile.as_str(),
-            "prismpm/text-application/3" | "prismpm/text-application/4"
-        );
-        let session_profile = profile == "prismpm/text-application/4";
+        let command_profile = profile == "prismpm/text-application/3";
         let expected_owner = match profile.as_str() {
             "prismpm/text-application/2" => Some("Foundation.View.Text.V2.Model"),
             "prismpm/text-application/3" => Some("Foundation.View.Text.V3.Model"),
-            "prismpm/text-application/4" => Some("Foundation.View.Text.V4.Model"),
             _ => None,
         };
         let actual_owner = declaration
@@ -822,9 +833,7 @@ pub fn project_application_with_facets(
                 member_name(declaration) == Some("TextApplication")
                     && matches!(
                         *owner,
-                        "Foundation.View.Text.V2.Model"
-                            | "Foundation.View.Text.V3.Model"
-                            | "Foundation.View.Text.V4.Model"
+                        "Foundation.View.Text.V2.Model" | "Foundation.View.Text.V3.Model"
                     )
             });
         if expected_owner != actual_owner {
@@ -859,9 +868,6 @@ pub fn project_application_with_facets(
         }
         if command_profile {
             expected_fields.extend(["cli", "workbench"]);
-        }
-        if session_profile {
-            expected_fields.push("session");
         }
         exact_fields(&fields, &expected_fields)?;
         Application::Text(Box::new(TextApplicationModel {
@@ -900,11 +906,6 @@ pub fn project_application_with_facets(
             view: text_view(&definitions, module, &fields)?,
             cli: if command_profile {
                 Some(super::text_cli::project(&definitions, &fields)?)
-            } else {
-                None
-            },
-            session: if session_profile {
-                Some(workbench::project_session(&definitions, &fields)?)
             } else {
                 None
             },
@@ -971,9 +972,6 @@ fn projected_document(
     let document = ModelDocument {
         schema: match &application {
             Application::Legacy(_) => "prismpm/model-document/1",
-            Application::Text(value) if value.profile == "prismpm/text-application/4" => {
-                "prismpm/model-document/7"
-            }
             Application::Text(value) if value.profile == "prismpm/text-application/3" => {
                 "prismpm/model-document/6"
             }
@@ -982,6 +980,8 @@ fn projected_document(
             }
             Application::Text(_) => "prismpm/model-document/2",
             Application::Browser(_) => "prismpm/model-document/4",
+            Application::Server(_) => "prismpm/model-document/7",
+            Application::Binary(_) => super::binary_application::SCHEMA,
         }
         .to_owned(),
         provenance: ProjectionProvenance {
@@ -998,6 +998,7 @@ fn projected_document(
         quality,
         application: Some(application),
         library: None,
+        program: None,
     };
     super::validate::validate(&document)?;
     Ok(Some(document))

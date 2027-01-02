@@ -58,6 +58,34 @@
     {
       "files": ["sdk/npm/spec/schemas/documents/sdk-lock-v3.schema.json"],
       "reason": "prismpm.lock is a project file and is never written into a holo; the optional authoring record (#325) changes no holo byte."
+    },
+    {
+      "files": ["sdk/npm/spec/schemas/documents/browser-provenance-v2.schema.json"],
+      "reason": "provenance.json is a file of the browser export (closure v2), written beside the holo and never into it; the holo and its HOLOVIEW bundle format are unchanged."
+    },
+    {
+      "files": ["crates/prismpm/src/holo/model_document.rs"],
+      "reason": "Slice 1 of #216 (#246) adds the Server variant, model-document/7, which no holo carries: a server application's build writes its certified core and host adapter under server/, and its release (#342) is an OCI image of the consumer workspace; neither assembles a holo. Every other application keeps its document version and its document layout; the accessors that now return owned values change no encoding. Existing holos change only through the emitter semantics id, as with any change to an emitter input. The scenario comes with the change that writes a server holo."
+    },
+    {
+      "files": ["crates/prismpm/src/holo/canonical.rs", "crates/prismpm/src/holo/model_document.rs"],
+      "reason": "Module cut (#448, #626): encode_canonical and decode_canonical move verbatim from canonical.rs to model_document.rs, so the errors module keeps only the value codec. No document byte changes; existing holos change only through the emitter semantics id, as with any change to an emitter input."
+    },
+    {
+      "files": ["crates/prismpm/src/holo/archive.rs"],
+      "reason": "The Rust reader and composer learn holo v6 (ADR-018), the format #798 already defines and the scenarios already pin: load.reference-v6.opens, verify.reference-v6.default-policy and verify.reference-v6.seal-broken. The Rust runtime's declaration drops its expected failure for the verify check, which now passes, so that check holds this change. No byte of v5 changes: compose_application still writes v5, and upgrade_application_v6 writes the same bytes as prism-code's upgradeToV6, the committed corpus/Calculator.v6.holo."
+    },
+    {
+      "files": ["crates/prismpm/src/holo/archive.rs"],
+      "reason": "Signing and stripping a holo v6 in Rust keep it a v6: attach_attestations and strip_attestations reseal with the holo's own format, as prism-code's appendAttestations and stripAttestations do since #798. The format is the one the v6 scenarios pin; attest::tests::a_holo_v6_is_signed_with_blake3_and_sha256_subjects_and_verifies holds the Rust side. No byte of a v5 changes."
+    },
+    {
+      "files": ["crates/prismpm/src/holo/archive.rs"],
+      "reason": "ADR-019 step 1 adds a reader-side derivation, application_identity, that names an application by the κ of its AppManifest; no reader accepts or refuses a different holo and no writer emits a different byte. Its κ is not yet in any verdict or inspection a scenario can observe, so tests/data/holo-app-identity.json holds the Rust and JavaScript derivations to one κ per application instead. ADR-019 step 3 surfaces the κ in the verdict and adds the scenario check."
+    },
+    {
+      "files": ["crates/prismpm/src/holo/model_document.rs"],
+      "reason": "BinaryProgram adds package-only model-document/10 and uses the separate Binary generator; it is not emitted as a .holo application. Existing application model-document /1, /2, /5 and /6 schemas, the .holo writer, and npm format revisions/readers are unchanged. The new program field is omitted for existing applications, and relocated DTOs retain their serde shapes. Recomputed provenance/emitter identities use the existing encoding and do not change the .holo format."
     }
   ]
 }

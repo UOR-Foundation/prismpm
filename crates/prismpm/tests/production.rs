@@ -2,7 +2,8 @@
 
 use lexlean::{CheckRequest as LexCheckRequest, Engine, Selection};
 use prismpm::controller::{BuildRequest, CheckRequest, Controller};
-use prismpm::holo::canonical::{content_id, decode_canonical, encode_canonical};
+use prismpm::holo::canonical::content_id;
+use prismpm::holo::model_document::{decode_canonical, encode_canonical};
 use prismpm::holo::projector::project_snapshot;
 use proptest::prelude::*;
 use std::path::{Path, PathBuf};
@@ -66,6 +67,32 @@ fn copy_tree(from: &Path, to: &Path) {
     ] {
         std::fs::copy(from.join(relative), to.join(relative)).expect("copy project file");
     }
+}
+
+fn project_tree(root: &Path) -> std::collections::BTreeMap<PathBuf, Option<String>> {
+    walkdir::WalkDir::new(root)
+        .into_iter()
+        .map(|entry| {
+            let entry = entry.expect("project tree entry");
+            let relative = entry
+                .path()
+                .strip_prefix(root)
+                .expect("relative")
+                .to_path_buf();
+            let bytes = if entry.file_type().is_file() {
+                Some(content_id(
+                    &std::fs::read(entry.path()).expect("project file bytes"),
+                ))
+            } else {
+                assert!(
+                    entry.file_type().is_dir(),
+                    "fixture contains only files and directories"
+                );
+                None
+            };
+            (relative, bytes)
+        })
+        .collect()
 }
 
 #[test]
@@ -147,10 +174,18 @@ fn check_is_no_write_and_build_detects_tampering() {
     let temp = tempfile::tempdir().expect("tempdir");
     copy_tree(&root(), temp.path());
     let controller = Controller::load(temp.path()).expect("controller");
+    let before_check = project_tree(temp.path());
     let checked = controller
         .check(CheckRequest { config_path: None })
         .expect("check");
-    assert_eq!(checked.entity_count, 18);
+    // The committed fixture has 8 architecture, 6 security and 8 quality
+    // records, including the registered WCAG requirements.
+    assert_eq!(checked.entity_count, 22);
+    assert_eq!(
+        project_tree(temp.path()),
+        before_check,
+        "check changes no project bytes or paths"
+    );
     assert!(!temp.path().join(".prism").exists());
     assert!(!temp.path().join(".lexlean").exists());
 
@@ -265,6 +300,23 @@ fn cli_machine_contract_is_one_canonical_line_with_stable_exits() {
         serde_json::from_slice(&success.stdout).expect("machine result JSON");
     assert_eq!(value["schema"], "prismpm/check-result/1");
     assert!(!String::from_utf8_lossy(&success.stdout).contains(": "));
+    // The emitted line is the registered contract, not only its name. The
+    // compiler pair is LexLean's complete label and the model identity is
+    // PrismPM's bare SHA-256; SDK construction records exactly this line.
+    prismpm::contracts::CanonicalDocument::parse(
+        "prismpm/check-result/1",
+        &success.stdout[..success.stdout.len() - 1],
+    )
+    .expect("the machine result implements its registered contract");
+    for field in ["semantic_id", "snapshot_id"] {
+        let id = value[field].as_str().expect("compiler identity");
+        assert_eq!(lexlean::Kappa::parse(id).expect(field).as_str(), id);
+    }
+    let model_id = value["model_id"].as_str().expect("model identity");
+    assert_eq!(model_id.len(), 64);
+    assert!(model_id
+        .bytes()
+        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
 
     std::fs::write(temp.path().join("prismpm.toml"), "spec = \"wrong\"\n").expect("bad config");
     let failure = Command::new(binary)

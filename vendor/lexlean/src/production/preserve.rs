@@ -151,6 +151,28 @@ fn internal(reason: impl std::fmt::Display) -> Diagnostic {
     Diagnostic::new(code!("LLI9001"), format!("phase preservation: {reason}"))
 }
 
+/// Refuse, as `LLC0205`, work that needs the native library in a build that
+/// does not embed it (the `production-data` feature, SPEC.md §8.4).
+/// Certificate generation calls this before reading the library, so the
+/// refusal is the registered code rather than whatever the first missing
+/// file would turn into on the way out.
+///
+/// # Errors
+///
+/// `LLC0205` when this build was made without the production data.
+pub fn require_library() -> Result<(), Diagnostic> {
+    if crate::embedded::PRODUCTION_DATA {
+        Ok(())
+    } else {
+        Err(Diagnostic::new(
+            code!("LLC0205"),
+            format!(
+                "this lexlean was built without the `production-data` feature and does not embed `{LIBRARY_DIR}/`, which certificate generation reads; use a build with default features"
+            ),
+        ))
+    }
+}
+
 fn embedded_text(path: &str) -> Result<&'static str, Diagnostic> {
     crate::embedded::FILES
         .iter()
@@ -437,6 +459,7 @@ pub fn check_native_sources(
 
 fn native() -> Result<&'static Native, Diagnostic> {
     static NATIVE: OnceLock<Result<Native, String>> = OnceLock::new();
+    require_library()?;
     NATIVE.get_or_init(load_native).as_ref().map_err(internal)
 }
 
@@ -1710,7 +1733,7 @@ pub struct CertifiedRoot {
     pub renderings: Vec<CertifiedRendering>,
 }
 
-/// The identity of the library a record is about: the framed SHA-256 of
+/// The identity of the library a record is about: the framed κ-label of
 /// the module list and, in its order, every native source. A source written
 /// in the authoring notation contributes its data form (§21.2), as it does to
 /// the compiler-semantics ID: the form a library is written in is not part of
@@ -1726,7 +1749,7 @@ fn library_identity() -> String {
 #[must_use]
 pub fn library_identity_of(read: &dyn Fn(&str) -> String) -> String {
     use crate::artifact::content_id::FramedHasher;
-    let mut hasher = FramedHasher::new("lexlean-preservation-library-v1");
+    let mut hasher = FramedHasher::new("lexlean-preservation-library-v2");
     let registry = read(LIBRARY_PATH);
     hasher.frame("registry", registry.as_bytes());
     if let Ok(library) = registry_modules() {
@@ -1737,7 +1760,7 @@ pub fn library_identity_of(read: &dyn Fn(&str) -> String) -> String {
             }
         }
     }
-    hasher.finish().to_hex()
+    hasher.finish().label()
 }
 
 fn registry_modules() -> Result<Vec<String>, String> {
@@ -1745,21 +1768,21 @@ fn registry_modules() -> Result<Vec<String>, String> {
 }
 
 /// The tag of `preservation.json`.
-pub const PRESERVATION_SPEC: &str = "lexlean/preservation/1";
+pub const PRESERVATION_SPEC: &str = "lexlean/preservation/2";
 
 /// `preservation.json`: the registry identity, and per root its targets,
 /// certificate module, theorem, and certificate source identity.
 #[must_use]
 pub fn record(roots: &[CertifiedRoot]) -> crate::artifact::canonical_json::Json {
     use crate::artifact::canonical_json::Json;
-    use crate::artifact::content_id::Sha256Digest;
+    use crate::artifact::content_id::Kappa;
     let library_identity = library_identity();
     Json::object(vec![
         ("spec", Json::Str(PRESERVATION_SPEC.to_owned())),
         (
             "library",
             Json::object(vec![
-                ("registry_sha256", Json::Str(library_identity)),
+                ("registry_kappa", Json::Str(library_identity)),
                 (
                     "axioms",
                     Json::Arr(
@@ -1793,17 +1816,12 @@ pub fn record(roots: &[CertifiedRoot]) -> crate::artifact::canonical_json::Json 
                                 "program",
                                 Json::object(vec![
                                     ("byte_length", Json::from_usize(root.program.len())),
-                                    (
-                                        "sha256",
-                                        Json::Str(Sha256Digest::of(&root.program).to_hex()),
-                                    ),
+                                    ("kappa", Json::Str(Kappa::of(&root.program).label())),
                                 ]),
                             ),
                             (
-                                "sha256",
-                                Json::Str(
-                                    Sha256Digest::of(recorded_bytes(&root.certificate)).to_hex(),
-                                ),
+                                "kappa",
+                                Json::Str(Kappa::of(recorded_bytes(&root.certificate)).label()),
                             ),
                             (
                                 "renderings",
@@ -1845,12 +1863,12 @@ pub fn record(roots: &[CertifiedRoot]) -> crate::artifact::canonical_json::Json 
                                                             ),
                                                         ),
                                                         (
-                                                            "sha256",
+                                                            "kappa",
                                                             Json::Str(
-                                                                Sha256Digest::of(
+                                                                Kappa::of(
                                                                     rendering.crate_text.as_bytes(),
                                                                 )
-                                                                .to_hex(),
+                                                                .label(),
                                                             ),
                                                         ),
                                                     ]),
@@ -1863,12 +1881,10 @@ pub fn record(roots: &[CertifiedRoot]) -> crate::artifact::canonical_json::Json 
                                                     ),
                                                 ),
                                                 (
-                                                    "sha256",
+                                                    "kappa",
                                                     Json::Str(
-                                                        Sha256Digest::of(recorded_bytes(
-                                                            certificate,
-                                                        ))
-                                                        .to_hex(),
+                                                        Kappa::of(recorded_bytes(certificate))
+                                                            .label(),
                                                     ),
                                                 ),
                                                 (
@@ -1889,12 +1905,10 @@ pub fn record(roots: &[CertifiedRoot]) -> crate::artifact::canonical_json::Json 
                                                             ),
                                                         ),
                                                         (
-                                                            "sha256",
+                                                            "kappa",
                                                             Json::Str(
-                                                                Sha256Digest::of(recorded_bytes(
-                                                                    composed,
-                                                                ))
-                                                                .to_hex(),
+                                                                Kappa::of(recorded_bytes(composed))
+                                                                    .label(),
                                                             ),
                                                         ),
                                                     ]),

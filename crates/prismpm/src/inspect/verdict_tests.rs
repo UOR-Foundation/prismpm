@@ -17,12 +17,16 @@ use std::path::{Path, PathBuf};
 const CALCULATOR: &[u8] = include_bytes!("../../../../sdk/npm/prism-code/fixtures/Calculator.holo");
 const PAYMENT_APPROVAL: &[u8] =
     include_bytes!("../../../../sdk/npm/prism-code/fixtures/PaymentApproval.holo");
-/// `appendAttestations(CALCULATOR, two placeholder bundles)` as written by `sdk/npm/prism-code`.
+/// The reference archive as a holo v5 (ADR-017): the only format that can be signed.
+const CALCULATOR_V5: &[u8] =
+    include_bytes!("../../../../sdk/npm/prism-code/fixtures/Calculator.v5.holo");
+/// `appendAttestations(CALCULATOR_V5, two placeholder bundles)` as written by `sdk/npm/prism-code`.
 const SIGNED_BY_JAVASCRIPT: &[u8] = include_bytes!(
-    "../../../../sdk/npm/prism-code/test/fixtures/attestation/Calculator.signed.holo"
+    "../../../../sdk/npm/prism-code/test/fixtures/attestation/Calculator.v5.signed.holo"
 );
 const FOOTER: &str = "8408e0895572fab09e783f7aadb129dc4cb96d0b62850a16f3ddbe44ed6021ba";
 const GUEST_LABEL: &str = "blake3:2adca3e7ca42d7415a5227a20002baad90047d087249cbb9ea36e557f5a4a380";
+const GUEST_KAPPA: &str = "sha256:dcf53677c7c80636f8fc2247676b8f747d1549ce4af742c8505eb0f0ae334c03";
 const GUEST_SHA256: &str = "dcf53677c7c80636f8fc2247676b8f747d1549ce4af742c8505eb0f0ae334c03";
 const STATEMENTS: [&str; 3] = [
     "provenance.statement",
@@ -64,17 +68,14 @@ fn tampered() -> Vec<u8> {
     bytes
 }
 
-/// The file offset of the guest blob's content: its row offset in the body plus the label.
+/// The file offset of the guest blob's content, in a v4 or a v5 holo: where the
+/// reference guest's bytes occur.
 fn guest_content_offset(bytes: &[u8]) -> usize {
-    let table_at = 10;
-    for row in 0..9 {
-        let at = table_at + row * 24;
-        let offset = u64::from_le_bytes(bytes[at + 8..at + 16].try_into().unwrap()) as usize;
-        if bytes.get(offset..offset + 71) == Some(GUEST_LABEL.as_bytes()) {
-            return offset + 71;
-        }
-    }
-    panic!("the guest blob is not in the table");
+    let guest = &parse_application(CALCULATOR_V5).unwrap().blobs[GUEST_KAPPA];
+    bytes
+        .windows(guest.len())
+        .position(|window| window == guest.as_slice())
+        .expect("the guest blob is in the holo")
 }
 
 fn reseal(bytes: &mut [u8]) {
@@ -128,21 +129,18 @@ fn bundle(statement: &Value) -> Vec<u8> {
 }
 
 fn guest_subject() -> Value {
-    let blobs = parse_application(CALCULATOR).unwrap().blobs;
-    let content = &blobs[GUEST_LABEL];
+    let blobs = parse_application(CALCULATOR_V5).unwrap().blobs;
+    assert!(blobs.contains_key(GUEST_KAPPA));
     json!({
         "name": "core-wasm/prism_calculator_core_wasm.wasm",
-        "digest": {
-            "blake3": GUEST_LABEL.strip_prefix("blake3:").unwrap(),
-            "sha256": format!("{:x}", Sha256::digest(content)),
-        }
+        "digest": {"sha256": GUEST_SHA256},
     })
 }
 
 /// A proof statement whose every check this CLI can run passes for the
 /// reference archive. `verified_levels` is the signer's claim.
 fn proof_statement(verified_levels: Value) -> Value {
-    let parsed = parse_application(CALCULATOR).unwrap();
+    let parsed = parse_application(CALCULATOR_V5).unwrap();
     let provenance: Value = serde_json::from_slice(&parsed.prism_extension).unwrap();
     let model_label = provenance["model_content_kappa"].as_str().unwrap();
     let model = &parsed.blobs[model_label];
@@ -173,7 +171,7 @@ fn proof_statement(verified_levels: Value) -> Value {
             },
             "policy": {"uri": "https://uor.foundation/prism/axioms/v1", "digest": {"sha256": "0".repeat(64)}},
             "model": {
-                "document": {"sha256": format!("{:x}", Sha256::digest(model)), "blake3": model_label.strip_prefix("blake3:").unwrap()},
+                "document": {"sha256": format!("{:x}", Sha256::digest(model))},
                 "sourceId": digest("source_id"),
                 "semanticId": digest("semantic_id"),
                 "snapshotId": digest("snapshot_id"),
@@ -192,7 +190,7 @@ fn proof_statement(verified_levels: Value) -> Value {
 }
 
 fn with_proof(verified_levels: Value) -> Vec<u8> {
-    attach_attestations(CALCULATOR, &[bundle(&proof_statement(verified_levels))]).unwrap()
+    attach_attestations(CALCULATOR_V5, &[bundle(&proof_statement(verified_levels))]).unwrap()
 }
 
 #[test]
@@ -265,7 +263,7 @@ fn a_tampered_guest_blob_fails_holo_integrity_twice_and_drops_to_p0() {
         [
             &["holo.integrity", "holo.integrity"][..],
             &STATEMENTS[..],
-            &["policy.level"]
+            &["policy.integrity", "policy.level"]
         ]
         .concat()
     );
@@ -279,8 +277,12 @@ fn a_tampered_guest_blob_fails_holo_integrity_twice_and_drops_to_p0() {
         "Section 4 is labelled {GUEST_LABEL} but its content hashes to blake3:"
     )));
     assert_eq!(verdict.reasons[0].withholds, Some(Level::P1));
-    // P0 asks only that check could read the file, so a policy of P0 accepts even a damaged holo.
-    assert!(verify(&bytes, &p0()).unwrap().passed);
+    // Planted defect G7: an integrity failure fails every policy, so even a policy of P0 refuses a damaged holo.
+    assert!(!verify(&bytes, &p0()).unwrap().passed);
+    assert!(verdict
+        .reasons
+        .iter()
+        .any(|r| r.check == "policy.integrity" && r.withholds.is_none()));
 }
 
 #[test]
@@ -290,7 +292,12 @@ fn a_resealed_footer_does_not_hide_a_changed_blob() {
     let verdict = verify(&bytes, &Policy::default()).unwrap();
     assert_eq!(
         checks(&verdict),
-        [&["holo.integrity"][..], &STATEMENTS[..], &["policy.level"]].concat()
+        [
+            &["holo.integrity"][..],
+            &STATEMENTS[..],
+            &["policy.integrity", "policy.level"],
+        ]
+        .concat()
     );
     assert!(verdict.reasons[0]
         .message
@@ -362,8 +369,8 @@ fn a_pinned_world_is_compared_with_the_declared_one() {
     let mut pinned = p0();
     pinned.world = Some(Some(super::WorldPin {
         contract: Some("hologram:guest/core-wasm@1".to_owned()),
-        blake3: Some(super::CORE_WASM_WORLD_BLAKE3.to_owned()),
-        sha256: Some(super::CORE_WASM_WORLD_SHA256.to_owned()),
+        blake3: Some(crate::inspect::CORE_WASM_WORLD_BLAKE3.to_owned()),
+        sha256: Some(crate::inspect::CORE_WASM_WORLD_SHA256.to_owned()),
     }));
     assert!(verify(CALCULATOR, &pinned).unwrap().passed);
     let mut none = p0();
@@ -627,10 +634,7 @@ fn al_03_the_javascript_signed_fixture_reaches_a_verdict_and_its_bare_proof_stat
     assert_eq!(verdict.level, Level::P0);
     assert_eq!(
         verdict.holo,
-        format!(
-            "blake3:{}",
-            blake3::hash(&SIGNED_BY_JAVASCRIPT[..SIGNED_BY_JAVASCRIPT.len() - 32]).to_hex()
-        )
+        format!("sha256:{:x}", Sha256::digest(SIGNED_BY_JAVASCRIPT))
     );
     assert_eq!(
         checks(&verdict),
@@ -667,7 +671,7 @@ fn a_tampered_guest_under_a_proof_statement_fails_with_proof_mismatch() {
     assert_eq!(title_of(&mismatch.check), "ProofMismatch");
     assert!(mismatch
         .message
-        .contains("which is not this holo's guest (blake3 "));
+        .contains("which is not this holo's guest (sha256 "));
     assert_eq!(&checks(&verdict)[..2], ["holo.integrity", "holo.integrity"]);
 }
 
@@ -677,7 +681,7 @@ fn a_proof_about_another_model_or_a_failed_theorem_or_a_short_tcb_is_reported() 
     statement["predicate"]["model"]["sourceId"] = json!("0".repeat(64));
     statement["predicate"]["theorems"][0]["verdict"] = json!("FAILED");
     statement["predicate"]["tcb"].as_array_mut().unwrap().pop();
-    let bytes = attach_attestations(CALCULATOR, &[bundle(&statement)]).unwrap();
+    let bytes = attach_attestations(CALCULATOR_V5, &[bundle(&statement)]).unwrap();
     let verdict = verify(&bytes, &Policy::default()).unwrap();
     assert_valid(&verdict);
     let codes = verdict
@@ -863,4 +867,203 @@ fn the_no_verdict_diagnostic_is_registered_with_exit_two() {
         "PP5603: no verdict: policy.invalid: x"
     );
     assert_eq!(error.diagnostic().exit_code(), super::EXIT_NO_VERDICT);
+}
+
+/// The reference archive as a holo v6 (ADR-018), as `sdk/npm/prism-code`'s `upgradeToV6` wrote it.
+const CALCULATOR_V6_BY_JAVASCRIPT: &[u8] =
+    include_bytes!("../../../../sdk/npm/conformance/corpus/Calculator.v6.holo");
+
+#[test]
+fn rust_upgrades_a_v5_to_the_v6_javascript_writes_byte_for_byte() {
+    let upgraded = crate::holo::archive::upgrade_application_v6(CALCULATOR_V5).unwrap();
+    assert_eq!(upgraded, CALCULATOR_V6_BY_JAVASCRIPT);
+    assert_eq!(
+        crate::holo::archive::upgrade_application_v6(&upgraded).unwrap(),
+        upgraded,
+        "a v6 is left as it is"
+    );
+    let parsed = parse_application(&upgraded).unwrap();
+    let v5 = parse_application(CALCULATOR_V5).unwrap();
+    assert_eq!(parsed.blobs.len(), 4);
+    for (label, content) in &parsed.blobs {
+        assert_eq!(label, &format!("blake3:{}", blake3::hash(content).to_hex()));
+        assert!(
+            v5.blobs.values().any(|old| old == content),
+            "every content object keeps its bytes"
+        );
+    }
+    assert_eq!(
+        parsed.identities.archive_kappa,
+        format!("blake3:{}", blake3::hash(&upgraded).to_hex())
+    );
+}
+
+#[test]
+fn a_signed_or_legacy_holo_is_not_upgraded_to_v6() {
+    assert_eq!(
+        crate::holo::archive::upgrade_application_v6(SIGNED_BY_JAVASCRIPT)
+            .unwrap_err()
+            .code
+            .as_str(),
+        "PP3016"
+    );
+    assert_eq!(
+        crate::holo::archive::upgrade_application_v6(CALCULATOR)
+            .unwrap_err()
+            .code
+            .as_str(),
+        "PP3001"
+    );
+}
+
+#[test]
+fn a_v6_gets_the_verdict_of_its_v5_named_by_its_blake3_kappa() {
+    let five = verify(CALCULATOR_V5, &Policy::default()).unwrap().value();
+    let six = verify(CALCULATOR_V6_BY_JAVASCRIPT, &Policy::default())
+        .unwrap()
+        .value();
+    assert_eq!(six["level"], five["level"]);
+    assert_eq!(six["passed"], five["passed"]);
+    let checks = |verdict: &Value| {
+        verdict["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|reason| reason["check"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(checks(&six), checks(&five));
+    assert_eq!(
+        six["holo"],
+        json!(format!(
+            "blake3:{}",
+            blake3::hash(CALCULATOR_V6_BY_JAVASCRIPT).to_hex()
+        ))
+    );
+
+    let mut broken = CALCULATOR_V6_BY_JAVASCRIPT.to_vec();
+    let at = broken.len() - 64;
+    broken[at] ^= 1;
+    let verdict = verify(&broken, &p0()).unwrap().value();
+    assert_eq!(verdict["passed"], json!(false));
+    assert!(verdict["reasons"][0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("BLAKE3"));
+}
+
+#[test]
+fn the_inspection_of_a_v6_lists_both_digests_and_its_blake3_labels() {
+    let inspection = crate::inspect::inspect(CALCULATOR_V6_BY_JAVASCRIPT).unwrap();
+    assert_eq!(inspection["physical_version"], json!(6));
+    assert_eq!(
+        inspection["digest"],
+        json!({
+            "sha256": format!("{:x}", Sha256::digest(CALCULATOR_V6_BY_JAVASCRIPT)),
+            "blake3": blake3::hash(CALCULATOR_V6_BY_JAVASCRIPT).to_hex().to_string(),
+        })
+    );
+    for section in inspection["sections"].as_array().unwrap() {
+        assert_eq!(
+            section["label"],
+            json!(format!(
+                "blake3:{}",
+                section["digest"]["blake3"].as_str().unwrap()
+            ))
+        );
+    }
+}
+
+/// A holo v6 built by prism-code with nothing compiled: evaluator provenance,
+/// snapshot, sources and an unsigned kernel-proof statement (ADR-018).
+const EVALUATOR_V6: &[u8] = include_bytes!("../../testdata/evaluator-proof-record.v6.holo");
+
+#[test]
+fn an_evaluator_built_v6_has_its_documents_and_objects_accepted() {
+    crate::holo::archive::validate_application(EVALUATOR_V6).unwrap();
+    let verdict = verify(EVALUATOR_V6, &p0()).unwrap();
+    assert_valid(&verdict);
+    let failing = checks(&verdict);
+    for check in ["holo.documents", "holo.integrity", "holo.format"] {
+        assert!(
+            !failing.contains(&check),
+            "{check} failed: {:?}",
+            verdict.reasons
+        );
+    }
+    assert!(verdict.passed, "{:?}", verdict.reasons);
+}
+
+#[test]
+fn a_provenance_states_the_lexlean_identity_tuple_in_one_representation() {
+    use super::{lexlean_identity_tuple, ModelProvenanceV1};
+    // The @prism-code/spec fixture of a `prismpm/model-provenance/3`, and the
+    // cases its JavaScript reader holds the schema to (compiler-ids.test.mjs).
+    let original =
+        fixture("sdk/npm/spec/test/fixtures/documents/model-provenance-v3/calculator.json");
+    let keys = [
+        "compiler_semantics_id",
+        "semantic_id",
+        "snapshot_id",
+        "source_id",
+        "stdlib_semantics_id",
+    ];
+    let held = |value: &Value, labels: bool| {
+        lexlean_identity_tuple(
+            &serde_json::from_value::<ModelProvenanceV1>(value.clone()).expect("closed shape"),
+            labels,
+        )
+    };
+    // The tuple a LexLean 0.4.4 build records: the label of each identity.
+    let mut tagged = original.clone();
+    for key in keys {
+        tagged[key] = json!(format!("blake3:{}", original[key].as_str().unwrap()));
+    }
+    assert_eq!(held(&original, true), Ok(()));
+    assert_eq!(held(&original, false), Ok(()));
+    assert_eq!(held(&tagged, true), Ok(()));
+    // A revision no labelling LexLean wrote carries bare SHA-256 only.
+    assert!(held(&tagged, false)
+        .unwrap_err()
+        .contains("64 lowercase hex"));
+
+    for (valid, other) in [(&original, &tagged), (&tagged, &original)] {
+        for key in keys {
+            // One member in the other representation: a mixed tuple.
+            let mut mixed = valid.clone();
+            mixed[key] = other[key].clone();
+            assert!(
+                held(&mixed, true)
+                    .unwrap_err()
+                    .contains("in one representation"),
+                "{key}"
+            );
+            assert!(held(&mixed, false).is_err(), "{key}");
+        }
+    }
+    let digits = original["source_id"].as_str().unwrap();
+    for (malformed, case) in [
+        (format!("sha256:{digits}"), "another prefix"),
+        (format!("BLAKE3:{digits}"), "an uppercase prefix"),
+        (format!("blake3:{}", &digits[1..]), "a short label"),
+        (format!("blake3:{digits}0"), "a long label"),
+        (
+            format!("blake3:{}", digits.to_uppercase()),
+            "uppercase digits",
+        ),
+        (digits.to_uppercase(), "uppercase bare digits"),
+        (digits[1..].to_owned(), "short bare digits"),
+        (String::new(), "nothing"),
+    ] {
+        for valid in [&original, &tagged] {
+            let mut changed = valid.clone();
+            changed["source_id"] = json!(malformed);
+            assert!(held(&changed, true).is_err(), "{case}");
+            assert!(held(&changed, false).is_err(), "{case}");
+        }
+    }
+    // PrismPM's own identities are not members of the tuple.
+    let mut owned = tagged.clone();
+    owned["model_id"] = original["model_id"].clone();
+    assert_eq!(held(&owned, true), Ok(()));
 }

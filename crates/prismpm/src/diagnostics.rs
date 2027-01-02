@@ -39,6 +39,9 @@ enum Rule {
     BrowserApplication,
     BrowserRuntime,
     DesignView,
+    ServerApplication,
+    ServedApplication,
+    ServerCore,
     FeatureCall,
     FeatureAcceptance,
     FeatureStep,
@@ -48,6 +51,8 @@ enum Rule {
     ControlEvidence,
     ThreatCategory,
     ThreatModelDeclaration,
+    ServerEffects,
+    BinaryApplication,
 }
 
 impl Rule {
@@ -64,6 +69,37 @@ impl Rule {
                 json!({"component": "Probe::component"}),
                 json!({"component": "Probe::unknown"}),
             ),
+            Self::ServerApplication => {
+                let valid = server_specimen();
+                let mut invalid = valid.clone();
+                invalid["host"]["effect_budget"] = json!(0);
+                (valid, invalid)
+            }
+            Self::ServerCore => (
+                json!({"root": "Probe.Probe.run", "effects": ["allocation", "overflow"]}),
+                json!({"root": "Probe.Probe.run", "effects": ["allocation", "recursion"]}),
+            ),
+            Self::BinaryApplication => {
+                let valid = binary_specimen();
+                let mut invalid = valid.clone();
+                invalid["session"] = Value::Null;
+                (valid, invalid)
+            }
+            Self::ServerEffects => (
+                json!({"effects": [
+                    {"name": "store.get", "role": "core", "steps": 1, "served": 0},
+                    {"name": "tool.calls", "role": "frame", "steps": 0, "served": 2}
+                ]}),
+                json!({"effects": [
+                    {"name": "store.get", "role": "core", "steps": 0, "served": 0}
+                ]}),
+            ),
+            Self::ServedApplication => {
+                let valid = served_specimen();
+                let mut invalid = valid.clone();
+                invalid["serving"][0]["address"] = json!("0.0.0.0");
+                (valid, invalid)
+            }
             Self::FeatureCall
             | Self::FeatureAcceptance
             | Self::FeatureStep
@@ -148,6 +184,12 @@ impl Rule {
             Self::BrowserApplication => validate_browser_specimen(value).is_ok(),
             Self::BrowserRuntime => validate_browser_runtime(value).is_ok(),
             Self::DesignView => crate::design::probe(value).is_ok(),
+            Self::ServerApplication | Self::ServedApplication => {
+                validate_server_specimen(value).is_ok()
+            }
+            Self::ServerCore => validate_server_core(value).is_ok(),
+            Self::ServerEffects => validate_server_effects(value).is_ok(),
+            Self::BinaryApplication => validate_binary_specimen(value).is_ok(),
             Self::FeatureCall
             | Self::FeatureAcceptance
             | Self::FeatureStep
@@ -266,6 +308,11 @@ probes!(
         BrowserRuntime
     ),
     ("PP2012", "unknown-design-view-name", DesignView),
+    (
+        "PP2013",
+        "invalid-server-application-declaration",
+        ServerApplication
+    ),
     ("PP2014", "feature-without-call", FeatureCall),
     ("PP2015", "feature-without-acceptance", FeatureAcceptance),
     ("PP2016", "journey-step-undeclared-feature", FeatureStep),
@@ -287,6 +334,10 @@ probes!(
         "invalid-threat-model-declaration",
         ThreatModelDeclaration
     ),
+    ("PP2024", "invalid-serving-declaration", ServedApplication),
+    ("PP2025", "server-core-build-refused", ServerCore),
+    ("PP2026", "server-effect-not-exercised", ServerEffects),
+    ("PP2027", "invalid-binary-application", BinaryApplication),
     ("PP3002", "malformed-holo-section-table", PositiveBound),
     ("PP3003", "invalid-holo-section-closure", Complete),
     ("PP3004", "holo-footer-mismatch", Digest),
@@ -303,6 +354,7 @@ probes!(
     ("PP3015", "prism-provenance-disagreement", Exact),
     ("PP3016", "attestation-section-disagreement", Exact),
     ("PP3017", "attestation-bundle-disagreement", Exact),
+    ("PP3018", "build-provenance-refused", Exact),
     ("PP3101", "attestation-signing-failure", Complete),
     ("PP3102", "attestation-signature-invalid", Exact),
     ("PP3103", "attestation-identity-mismatch", Exact),
@@ -310,6 +362,8 @@ probes!(
     ("PP3105", "attestation-subject-mismatch", Exact),
     ("PP3106", "attestation-not-found", Required),
     ("PP3107", "trusted-root-invalid", Required),
+    ("PP3201", "bindings-generation-refused", Exact),
+    ("PP3202", "bindings-output-refused", Complete),
     ("PP4001", "artifact-checksum-mismatch", ArtifactIntegrity),
     ("PP4002", "missing-published-artifact", Required),
     ("PP4003", "emitter-input-digest-drift", Digest),
@@ -471,6 +525,140 @@ fn validate_browser_specimen(value: &Value) -> Result<(), PrismError> {
     crate::holo::browser_application::validate(&declaration)
 }
 
+fn server_specimen() -> Value {
+    json!({
+        "profile":"prismpm/server-application/1",
+        "name":"Server Contract",
+        "cargo_name":"prism-server-contract",
+        "cargo_version":"0.1.0",
+        "cargo_description":"Source projection fixture, not an executable application.",
+        "cargo_repository":"https://github.com/UOR-Foundation/PrismPM",
+        "cargo_homepage":"https://github.com/UOR-Foundation/PrismPM",
+        "acceptance_vectors":[{"request":[97],"response":[98]}],
+        "core":{"root":"ServerContract.Probe.dispatch","package":"server_contract_core","version":"0.1.0"},
+        "bindings":[{"path":"bindings/server-contract-binding","crate_name":"server-contract-binding","host":"server_contract_binding::Native"}],
+        "serving":[],
+        "verify_build_timeout_seconds":1800,
+        "request_maximum":8,
+        "response_maximum":8,
+        "host":{
+            "protocol":"prismpm/host-effects/1",
+            "description":"Diagnostic fixture for the server application declaration.",
+            "usage_code":2,"io_code":3,"fault_code":4,
+            "effect_budget":1,
+            "effects":[{
+                "name":"store.get",
+                "request":[{"name":"key","kind":"bytes"}],
+                "result":[{"name":"found","kind":"flag"}],
+                "failures":["unavailable"],
+                "request_maximum":64,
+                "result_maximum":16
+            }],
+            "transcripts":[{"vector":0,"steps":[{
+                "effect":"store.get",
+                "request":[0,0,0,1,97],
+                "outcome":[0,0,0,0,1]
+            }]}]
+        }
+    })
+}
+
+/// The server specimen served over loopback: one HTTP exchange of the one frame
+/// vector, with the smallest bounds the declaration admits.
+fn served_specimen() -> Value {
+    let mut value = server_specimen();
+    value["request_maximum"] = json!(1024);
+    value["serving"] = json!([{
+        "address":"127.0.0.1","port":0,"connection_maximum":1,"read_timeout_millis":1000,
+        "root_stack_bytes":65536,"request_line_maximum":16,"header_count_maximum":1,
+        "header_bytes_maximum":64,"body_maximum":1,"origins":[],"accept":[],"content_types":[],
+        "enforced_methods":[],"counted_field":"","counted_value":"","frame":[],
+        "vectors":[{"vector":0,"request":[71,69,84,32,47,32,72,84,84,80,47,49,46,49],"response":[72,84,84,80]}]
+    }]);
+    value
+}
+
+fn validate_server_specimen(value: &Value) -> Result<(), PrismError> {
+    let declaration = serde_json::from_value(value.clone())
+        .map_err(|_| PrismError::new("PP2013", "invalid server declaration specimen"))?;
+    crate::holo::server_application::validate(&declaration)
+}
+
+fn validate_server_core(value: &Value) -> Result<(), PrismError> {
+    let root = value["root"]
+        .as_str()
+        .ok_or_else(|| PrismError::new("PP2025", "invalid server core specimen"))?;
+    let effects = value["effects"]
+        .as_array()
+        .map(|effects| {
+            effects
+                .iter()
+                .filter_map(|effect| effect.as_str().map(str::to_owned))
+                .collect::<Vec<_>>()
+        })
+        .ok_or_else(|| PrismError::new("PP2025", "invalid server core specimen"))?;
+    crate::server_build::admit_effects(root, &effects)
+}
+
+/// A session-world counter: the smallest binary application the profile admits.
+fn binary_specimen() -> Value {
+    json!({
+        "profile": "prismpm/binary-application/1",
+        "name": "Binary Probe",
+        "cargo_name": "binary-probe",
+        "cargo_version": "0.1.0",
+        "cargo_description": "Executable binary profile diagnostic specimen",
+        "cargo_repository": "https://github.com/UOR-Foundation/PrismPM",
+        "cargo_homepage": "https://github.com/UOR-Foundation/PrismPM",
+        "library_roots": ["BinaryProbe.step"],
+        "entry_root": "BinaryProbe.step",
+        "core_contract": "hologram:guest/core-wasm@2",
+        "request_maximum": 64, "response_maximum": 16,
+        "input_count_maximum": 0, "input_maximum": 0, "input_total_maximum": 0,
+        "core_memory_pages": 2, "core_stack_bytes": 16384,
+        "session": {"state_maximum": 8, "response_count_maximum": 1},
+        "acceptance_vectors": [],
+        "acceptance_sessions": [[{"request": [], "inputs": [], "responses": [[0, 0, 0, 1]]}]],
+        "acceptance_inputs": [],
+        "capabilities_empty": true, "fat_archive": true, "primary_layer": 0, "view_layer": 1
+    })
+}
+
+fn validate_binary_specimen(value: &Value) -> Result<(), PrismError> {
+    let application = serde_json::from_value(value.clone())
+        .map_err(|_| PrismError::new("PP2027", "invalid binary application specimen"))?;
+    crate::holo::binary_application::validate(&application)
+}
+
+fn validate_server_effects(value: &Value) -> Result<(), PrismError> {
+    use crate::server_host::acceptance::{require_exercised, Exercise, Role};
+    let specimen = || PrismError::new("PP2026", "invalid server effects specimen");
+    let rows = value["effects"]
+        .as_array()
+        .ok_or_else(specimen)?
+        .iter()
+        .map(|row| {
+            let count = |key: &str| {
+                row[key]
+                    .as_u64()
+                    .and_then(|count| usize::try_from(count).ok())
+            };
+            Some(Exercise {
+                name: row["name"].as_str()?.to_owned(),
+                role: match row["role"].as_str()? {
+                    "core" => Role::Core,
+                    "frame" => Role::Frame,
+                    _ => return None,
+                },
+                steps: count("steps")?,
+                served: count("served")?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(specimen)?;
+    require_exercised(&rows)
+}
+
 fn validate_browser_runtime(value: &Value) -> Result<(), PrismError> {
     let declaration = serde_json::from_value(value.clone())
         .map_err(|_| PrismError::new("PP2010", "invalid application runtime specimen"))?;
@@ -483,6 +671,18 @@ fn validate(spec: ProbeSpec, value: &Value) -> Result<(), PrismError> {
     }
     if matches!(spec.rule, Rule::BrowserRuntime) {
         return validate_browser_runtime(value);
+    }
+    if matches!(spec.rule, Rule::ServerApplication | Rule::ServedApplication) {
+        return validate_server_specimen(value);
+    }
+    if matches!(spec.rule, Rule::BinaryApplication) {
+        return validate_binary_specimen(value);
+    }
+    if matches!(spec.rule, Rule::ServerCore) {
+        return validate_server_core(value);
+    }
+    if matches!(spec.rule, Rule::ServerEffects) {
+        return validate_server_effects(value);
     }
     if matches!(
         spec.rule,

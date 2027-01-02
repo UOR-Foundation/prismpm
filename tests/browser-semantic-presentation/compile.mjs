@@ -1,3 +1,4 @@
+import {kappa} from '../../sdk/npm/prism-code/src/blake3.mjs';
 import { readSemantic, writeSemantic } from '../../scripts/semantic-source.mjs';
 import assert from 'node:assert/strict';
 import {chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync} from 'node:fs';
@@ -16,7 +17,7 @@ export const repository = resolve(draft, '../..');
 export const modules = Object.freeze(['Fixture', 'Foundation.View.Browser.V1.Model',
   'Foundation.View.Browser.V1.Wire', 'Foundation.Bytes',
   'Foundation.Codec', 'Foundation.Codec.Cbor.V1.Primitive',
-  'Foundation.View.Browser.V1.Design', 'Foundation.View.Browser.V1.DesignWire',
+  'Foundation.View.Browser.V1.Design', 'Foundation.View.Browser.V1.DesignWire', 'Foundation.View.Browser.V1.HologramDesign',
   'Foundation.View.Browser.V1.Semantics', 'Foundation.View.Browser.V1.SemanticsWire'].sort());
 const modulePath = name => (name === 'Fixture' ? 'tests/browser-semantic-presentation' : 'stdlib')
   + '/src/' + name.replaceAll('.', '/') + '.lex.tex';
@@ -32,13 +33,13 @@ export function frozenInputs() {
       'provenance.mjs', 'fixture-files.mjs'].map(path => 'tests/browser-presentation/' + path),
     ...['compile.mjs', 'driver-cache.mjs', 'prerequisites.mjs', 'generated-package.mjs',
       'generated-package.test.mjs', 'file-custody.mjs', 'compiler-owner.mjs',
-      'compiler-artifact.mjs', 'compiler-owner-checks.mjs', 'generated-wasm.mjs']
+      'compiler-artifact.mjs', 'compiler-owner-checks.mjs', 'generated-wasm.mjs', 'lexicon-inputs.mjs']
       .map(path => 'tests/browser-view/' + path),
     ...lexiconPaths(repository), 'tests/fixtures/library/native-library/project/lexlean.toml', 'model/authorities.toml',
     'model/dependencies.toml', 'rust-toolchain.toml', 'lean-toolchain', 'LICENSE-MIT', 'LICENSE-APACHE',
     'sdk/oracles/package.json', 'sdk/oracles/package-lock.json',
     'model/browser-semantic-presentation-oracles.json', 'model/browser-semantic-presentation-diagnostics.json',
-    'scripts/browser-api-sdk-check.mjs', 'sdk/account-genesis-artifact.mjs', 'scripts/owning-node-reporter.mjs', 'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs',
+    'scripts/browser-api-sdk-check.mjs', 'sdk/npm/prism-code/src/blake3.mjs', 'sdk/account-genesis-artifact.mjs', 'scripts/owning-node-reporter.mjs', 'scripts/semantic-source.mjs', 'crates/conformance/src/bin/prismpm-semantic-source.rs',
     'scripts/sdk-command-owner.mjs', 'scripts/sdk-command-owner.py',
     'vendor/lean4-prod/lean.tar', 'vendor/lean4-prod/rust/MANIFEST.sha256', 'vendor/lexlean/MANIFEST.sha256',
   ]);
@@ -160,7 +161,11 @@ function prepareStage(mutation, sourceOnly, baseline, inputs) {
       sources.set(name, Buffer.from(writeSemantic(text, canonical(model))));
     }
     const project = join(work, 'project');
-    for (const path of lexiconPaths(repository)) stage('project/' + path, capturedInput(path, inputs));
+    for (const path of lexiconPaths(repository)) {
+      const destination = join(project, path);
+      mkdirSync(dirname(destination), {recursive: true});
+      writeFileSync(destination, capturedInput(path, inputs), {flag: 'wx'});
+    }
     for (const [module, bytes] of sources) {
       const destination = join(project, 'src', ...module.split('.')) + '.lex.tex';
       mkdirSync(dirname(destination), {recursive: true}); writeFileSync(destination, bytes, {flag: 'wx'});
@@ -193,7 +198,7 @@ function prepareStage(mutation, sourceOnly, baseline, inputs) {
     const attestationBytes = readFileSync(join(verified.root, 'attestation.json'));
     const attestation = JSON.parse(attestationBytes);
     assert.equal(attestation.status, 'verified');
-    assert.equal(attestation.build_manifest.sha256, sha(manifestBytes));
+    assert.equal(attestation.build_manifest.kappa, kappa(manifestBytes));
     assert.equal(attestation.attestation_id, verified.attestation_id);
     const expected = new Map([...sources].flatMap(([module, bytes]) => {
       const semantic = readSemantic(bytes.toString('utf8'));

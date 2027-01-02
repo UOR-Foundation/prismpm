@@ -296,7 +296,7 @@ const diagnosticRoot=t=>{const root=mkdtempSync(join(tmpdir(),'portable-diagnost
 const hash=value=>createHash('sha256').update(value).digest('hex');
 test('live observation qualification transforms only diagnostics and retains all original acceptance predicates',()=>{
  const source=read('crates/prismpm/src/embedded/hologram-oracle.browser.mjs');
- const call='    network = await submissionNetworkOwner(target, `${origin}/_hologram/intent`, expectedRequest, record, diagnosticCleanup, transportRequestMaximum);';
+ const call='    network = await submissionNetworkOwner(target, `${origin}/_hologram/intent`, expectedRequest, record, diagnosticCleanup);';
  for(const mode of ['observed','unobserved','ordinary'])for(const trigger of ['click','keyboard']){
   const driver=observationDriver(source,mode,trigger);
   assert.equal(driver.includes(call),mode!=='unobserved');
@@ -327,7 +327,7 @@ test('live observation qualification transforms only diagnostics and retains all
  assert(owner.includes("for (const mode of ['observed', 'unobserved', 'ordinary'])"));
  assert(owner.includes('assert.deepEqual(acceptanceReport(pair[2].report),acceptanceReport(pair[1].report)'));
  // Only the per-run timing samples are exempt; every other report field stays strict.
- const timed=(duration,status='passed')=>({schema:'prismpm/hologram-oracle/3',direct_vectors:22,
+ const timed=(duration,status='passed')=>({schema:'prismpm/hologram-oracle/2',direct_vectors:22,
   portable_browser:{status,cases:[{name:'modeled-vectors',status:'passed',attempts:1}],
    browser_timing:[{vector_index:0,duration_milliseconds:duration,engine:'chromium',engine_version:'157.0.8099.0'}]}});
  assert.deepEqual(acceptanceReport(timed(54.86)),acceptanceReport(timed(54.29)));
@@ -1091,7 +1091,7 @@ test('diagnostics retain exact independently measured subjects and drivers incre
  assert.throws(()=>bundle.bytes('late',Buffer.alloc(0)));
  const matrixSource=read('scripts/portable-oracle-matrix.mjs');assert(matrixSource.includes("'scripts/portable-oracle-diagnostics.mjs'"));
  assert(matrixSource.indexOf('original_receipt_sha256')<matrixSource.indexOf('assert.ifError(result.error)'));
- for(const path of ['.github/workflows/vv.yml','.github/workflows/bootstrap.yml'])assert(read(path).includes('target/ci-diagnostics/'));
+ for(const path of ['.github/workflows/bootstrap.yml'])assert(read(path).includes('target/ci-diagnostics/'));
 });
 test('diagnostic custody rejects aliases, hard links, substituted hashes and unowned destinations without acceptance',t=>{
  const root=diagnosticRoot(t),source=join(root,'source');writeFileSync(source,'source');const bundle=new PortableDiagnosticBundle(root);
@@ -1269,7 +1269,35 @@ test('failure-only client observation is bounded and emits no document text or r
   const began = performance.now();
   assert.deepEqual(plain(await observe({isClosed: () => false, evaluate: () => new Promise(() => {})}, privateText)), {state: 'unavailable'});
   assert(performance.now() - began < 2000, 'failure diagnostics must not hang');
-  assert(source.includes('const client = await failedClientState(target, () => displayed(vector));'));
+  // Guided and raw forms can have opposite states. Workbench response
+  // errors are status messages, not application result bytes.
+  const raw = {form: '#application-form', button: '#submit'};
+  const guided = {form: '#guided-form', button: '#guided-submit'};
+  const retry = {form: '#guided-form', button: '#retry'};
+  const nodes = {'#result': {textContent: privateText}, '#status': {textContent: 'expected-error'},
+    '#application-form': {hasAttribute: () => false}, '#submit': {disabled: false},
+    '#guided-form': {hasAttribute: () => true}, '#guided-submit': {disabled: true},
+    '#retry': {disabled: false}};
+  const workbenchObserve = runInNewContext('(' + source.slice(start, end) + ')',
+    {setTimeout, clearTimeout, document: {querySelector: selector => nodes[selector] ?? null},
+      workbench: true, text: true, view: {statuses: {response_error: 'expected-error'}}});
+  const inspect = selectors => workbenchObserve(target, () => 'expected-result', selectors);
+  assert.deepEqual(plain(await inspect(guided)), {state: 'observed', outputPresent: true,
+    expectedResult: false, responseError: true, busy: true, disabled: true});
+  assert.deepEqual(plain(await inspect(raw)), {state: 'observed', outputPresent: true,
+    expectedResult: false, responseError: true, busy: false, disabled: false});
+  assert.deepEqual(plain(await inspect(retry)), {state: 'observed', outputPresent: true,
+    expectedResult: false, responseError: true, busy: true, disabled: false});
+  nodes['#result'].textContent = 'expected-error';
+  nodes['#status'].textContent = privateText;
+  assert.equal((await inspect(guided)).responseError, false);
+  nodes['#result'].textContent = 'expected-result';
+  assert.equal((await inspect(guided)).expectedResult, true);
+  delete nodes['#guided-submit']; delete nodes['#guided-form']; delete nodes['#status'];
+  assert.deepEqual(plain(await inspect(guided)), {state: 'observed', outputPresent: true,
+    expectedResult: true, responseError: false, busy: false, disabled: true});
+  assert(!JSON.stringify(await inspect(guided)).includes(privateText));
+  assert(source.includes('const client = await failedClientState(target, () => displayed(vector),\n      {form: prepared.form, button: triggerSelector ?? prepared.button});'));
   for (const prepare of [
     () => new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.of(255)),
     () => assert.match('malformed-numeric-response', /^ok\t-?\d+$/),
@@ -1589,7 +1617,8 @@ test('portable oracle owns the complete two-profile and two-trigger boundary inv
   const common = ['attachment-assets', 'modeled-vectors', 'input-validation-recovery',
     'transport-failure-recovery', 'pre-init-privacy', 'delayed-init', 'intent-boundaries'];
   assert.deepEqual(matrix.profiles[0].journeys, [...common, 'detached-session']);
-  assert.deepEqual(matrix.profiles[1].journeys, [...common, 'text-response-bounds', 'text-safe-rendering', 'detached-session']);
+  assert.deepEqual(matrix.profiles[1].journeys, [...common.slice(0, 2), 'text-textarea-normalized-vectors', ...common.slice(2),
+    'text-response-bounds', 'text-safe-rendering', 'detached-session']);
 });
 
 test('the existing interoperability binary owns both complete acceptances and one fresh matrix', () => {
@@ -1599,6 +1628,10 @@ test('the existing interoperability binary owns both complete acceptances and on
     assert.equal(rust.split(`fn ${name}()`).length, 2);
     assert.equal(rust.split(`= ${name}();`).length, 2);
   }
+  // The only browser execution of a non-empty textarea-normalized vector list.
+  assert.equal(rust.split('fn text_carriage_return_vector_hologram_oracle_acceptance()').length, 2);
+  assert.equal(rust.split('\n    text_carriage_return_vector_hologram_oracle_acceptance();\n').length, 2);
+  assert.match(rust, /assert_eq!\(browser\["textarea_normalized_vector_indexes"\], json!\(\[6\]\)\);/);
   assert.equal(rust.split('scripts/portable-oracle-matrix.mjs').length, 2);
   assert.equal(rust.split('#[test]').length - 1, 3, 'source pin, report negatives and both-profile matrix owners remain unconditional');
   assert.equal(/#\[(?:ignore|cfg|cfg_attr)/.test(rust), false);
@@ -1620,58 +1653,5 @@ test('portable probe rejects undeclared triggers and infrastructure keyboard cla
     assert.ifError(result.error);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, message);
-  }
-});
-
-test('file-session failures retain journey and vector without exposing matter content or weakening acceptance', async () => {
-  const source = read('crates/prismpm/src/embedded/hologram-oracle.browser.mjs');
-  const helpers = source.slice(source.indexOf('const sanitizedFailures ='), source.indexOf('// Pending observers'));
-  const submission = source.slice(source.indexOf('  const step=async(name,run)=>'), source.indexOf("  await step('attachment-assets'"));
-  assert(helpers.startsWith('const sanitizedFailures ='));
-  assert(submission.startsWith('  const step=async(name,run)=>'));
-  class TimeoutError extends Error {}
-  for (const fault of ['none','navigation','fill','dispatch','response','body','envelope','render','duplicate','save','unavailable']) {
-    const diagnostics = [], cases = [];
-    const privateText = 'confidential-client-source-and-journal';
-    const expected = {status:'ok',message:privateText,response:privateText};
-    const row = {index:17,raw:true,values:[privateText],request:privateText,vector:{response:[...Buffer.from(JSON.stringify(expected))]}};
-    const page = new EventEmitter();
-    const fail = phase => {if (fault === phase) throw new TimeoutError(privateText);};
-    const request = {url:()=> 'http://local/_hologram/intent',postDataJSON:()=>({payload:privateText})};
-    const reply = {url:request.url,request:()=>request,status:()=>200,body:async()=>{
-      fail('body');
-      if(fault==='unavailable')throw new Error('Network.getResponseBody: No data found for resource '+privateText);
-      return Buffer.from(JSON.stringify({version:1,outputs:[fault==='envelope'?'incorrect':JSON.stringify(expected)]}));
-    }};
-    page.goto = async()=>fail('navigation');
-    page.waitForFunction = async(fn,value)=>{if(value!==undefined)fail('render');};
-    page.waitForResponse = async predicate=>{fail('response');assert.equal(predicate(reply),true);return reply;};
-    page.waitForEvent = async()=>{fail('save');return{path:async()=>'/private-journal'};};
-    page.locator = selector=>({
-      evaluate:async fn=>fn({}),fill:async()=>fail('fill'),
-      click:async()=>{if(selector==='#save-session')return;fail('dispatch');page.emit('request',request);page.emit('response',reply);if(fault==='duplicate')page.emit('request',request);},
-      textContent:async()=>privateText,
-    });
-    const run = runInNewContext(`(async()=>{${helpers}\nlet activeJourney;${submission}\nawait step('file-session-vectors',()=>submitRow(row));return cases;})()`,
-      {assert,errors:{TimeoutError},console:{error:value=>diagnostics.push(JSON.parse(value))},page,row,cases,
-        origin:'http://local',session:{},decode:new TextDecoder(),Uint8Array,Buffer,
-        readFileSync:()=>privateText,setTimeout,clearTimeout});
-    if(fault==='none') {await run;assert.equal(cases.length,1);assert.deepEqual(diagnostics,[]);}
-    else {
-      await assert.rejects(run,error=>{
-        assert.match(error.message,/portable View oracle file-session-vectors:/);
-        assert(!error.message.includes(privateText));return true;
-      });
-      assert.equal(cases.length,0);
-      assert.equal(diagnostics.length,1);
-      const diagnostic = diagnostics[0];
-      const phase = fault==='envelope'||fault==='unavailable'?'body':fault==='duplicate'?'render':fault;
-      assert.deepEqual(Object.keys(diagnostic).sort(),['schema','journey','vectorIndex','phase','requests','responses','matchedResponses','failure'].sort());
-      assert.equal(diagnostic.phase,phase);assert.equal(diagnostic.vectorIndex,17);
-      assert.equal(diagnostic.journey,'file-session-vectors');
-      assert.equal(diagnostic.failure,fault==='unavailable'?'response-body-unavailable':['envelope','duplicate'].includes(fault)?'assertion':'timeout');
-      assert(!JSON.stringify(diagnostics).includes(privateText));
-    }
-    assert.equal(page.listenerCount('request'),0);assert.equal(page.listenerCount('response'),0);
   }
 });

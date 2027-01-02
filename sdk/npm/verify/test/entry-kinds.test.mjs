@@ -17,8 +17,8 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 const failed = (result) => [...new Set(result.reasons.map((r) => r.check))];
 const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-// These Rekor v1 bundles carry no RFC 3161 timestamp, and a Rekor v1 integrated time is never the clock, so the
-// certificate cannot be placed in time; every tlog check still runs and must pass or fail on its own.
+// These Rekor v1 bundles carry no RFC 3161 timestamp. Their authenticated SET
+// can place the certificate in time; the original body, proof and checkpoint checks still apply.
 const logOnly = (bundle) => verifyTransparency(bundle, root, { timestamps: 0 });
 // What the entry itself failed on; `tlog.count` only restates that no entry verified.
 const tlogReasons = (result) => result.reasons.filter((r) => r.check.startsWith('tlog.') && r.check !== 'tlog.count').map((r) => r.check);
